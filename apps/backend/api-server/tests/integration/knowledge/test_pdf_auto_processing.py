@@ -10,13 +10,13 @@ import pytest
 from alembic import command
 from fastapi.testclient import TestClient
 from pypdf import PdfWriter
+from sqlalchemy import create_engine, text
 
 from src.infrastructure.app_factory import create_app
 from src.modules.knowledge.ingestion.sources import pdf_segments
 from src.modules.knowledge.provider_policy import MINERU_POLICY
 from tests.integration.knowledge.test_knowledge_catalog_api import (
     HEADERS,
-    _clear,
     _config,
     _settings,
 )
@@ -42,6 +42,22 @@ def _docx_bytes() -> bytes:
         archive.writestr("[Content_Types].xml", "<Types/>")
         archive.writestr("word/document.xml", "<document/>")
     return output.getvalue()
+
+
+def _prepared_root(postgres_url: str, tmp_path: Path, base_id: str, job: dict) -> Path:
+    engine = create_engine(postgres_url)
+    try:
+        with engine.connect() as connection:
+            candidate = connection.execute(
+                text("SELECT candidate_canonical_id FROM knowledge_ingestion_jobs WHERE id=:id"),
+                {"id": job["id"]},
+            ).scalar_one()
+    finally:
+        engine.dispose()
+    assert candidate is not None
+    return (
+        tmp_path / "data" / "knowledge" / "artifacts" / base_id / job["documentId"] / str(candidate)
+    )
 
 
 def test_cancel_is_idempotent_and_retry_invalidates_generation(
@@ -117,7 +133,6 @@ def test_cancel_is_idempotent_and_retry_invalidates_generation(
 
 def test_six_segments_start_without_confirmation(postgres_url: str, tmp_path: Path) -> None:
     command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
     source = _many_page_pdf(tmp_path / "large.pdf", 1_001)
     app = create_app(_settings(postgres_url, _data_dir(tmp_path)))
     with TestClient(app) as client:
@@ -145,18 +160,8 @@ def test_six_segments_start_without_confirmation(postgres_url: str, tmp_path: Pa
             f"/api/v1/knowledge-bases/{base['id']}/documents/{job['documentId']}",
             headers=HEADERS,
         ).json()
-        assert detail["versions"][0]["segmented"] is True
-        assert detail["versions"][0]["segmentCount"] == 6
-        version_id = detail["versions"][0]["id"]
-        artifact_root = (
-            tmp_path
-            / "data"
-            / "knowledge"
-            / "artifacts"
-            / base["id"]
-            / job["documentId"]
-            / version_id
-        )
+        assert detail["versions"] == []
+        artifact_root = _prepared_root(postgres_url, tmp_path, base["id"], job)
         segment_manifest = json.loads(
             (artifact_root / "derived" / "source-segments.json").read_text(encoding="utf-8")
         )
@@ -174,7 +179,6 @@ def test_six_segments_start_without_confirmation(postgres_url: str, tmp_path: Pa
 
 def test_small_pdf_is_prepared_without_confirmation(postgres_url: str, tmp_path: Path) -> None:
     command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
     source = _many_page_pdf(tmp_path / "small.pdf", 2)
     app = create_app(_settings(postgres_url, _data_dir(tmp_path)))
     with TestClient(app) as client:
@@ -193,19 +197,10 @@ def test_small_pdf_is_prepared_without_confirmation(postgres_url: str, tmp_path:
             f"/api/v1/knowledge-bases/{base['id']}/documents/{job['documentId']}",
             headers=HEADERS,
         ).json()
-        version_id = detail["versions"][0]["id"]
+        assert detail["versions"] == []
+        artifact_root = _prepared_root(postgres_url, tmp_path, base["id"], job)
         full_segment_manifest = json.loads(
-            (
-                tmp_path
-                / "data"
-                / "knowledge"
-                / "artifacts"
-                / base["id"]
-                / job["documentId"]
-                / version_id
-                / "derived"
-                / "source-segments.json"
-            ).read_text(encoding="utf-8")
+            (artifact_root / "derived" / "source-segments.json").read_text(encoding="utf-8")
         )
         assert len(full_segment_manifest["segments"]) == 1
         assert full_segment_manifest["segments"][0]["kind"] == "full"
@@ -236,7 +231,6 @@ def test_oversized_non_pdf_requires_pdf_without_creating_segments(
     content: bytes,
 ) -> None:
     command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
     monkeypatch.setattr(
         pdf_segments,
         "MINERU_POLICY",
@@ -260,16 +254,6 @@ def test_oversized_non_pdf_requires_pdf_without_creating_segments(
             f"/api/v1/knowledge-bases/{base['id']}/documents/{job['documentId']}",
             headers=HEADERS,
         ).json()
-        version_id = detail["versions"][0]["id"]
-        segments = (
-            tmp_path
-            / "data"
-            / "knowledge"
-            / "artifacts"
-            / base["id"]
-            / job["documentId"]
-            / version_id
-            / "derived"
-            / "segments"
-        )
+        assert detail["versions"] == []
+        segments = _prepared_root(postgres_url, tmp_path, base["id"], job) / "derived" / "segments"
         assert not segments.exists()

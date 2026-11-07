@@ -1,15 +1,16 @@
+from dataclasses import replace
 from hashlib import sha256
 from uuid import UUID
 
 import pytest
 
-from src.modules.knowledge.integrations.qdrant import KnowledgeCandidate
 from src.modules.knowledge.retrieval.contracts import (
     KnowledgeSearchRequest,
     KnowledgeSearchResponse,
 )
 from tests.evaluation.knowledge_retrieval.harness import (
     ABLATION_GRID,
+    PageAnchorObservation,
     ProfileObservation,
     score_page_anchor,
     score_retrieval,
@@ -73,24 +74,10 @@ def test_metrics_use_actual_rank_and_relevance() -> None:
 
 
 def test_page_anchor_proxy_scores_cross_page_rank_and_scope() -> None:
-    unrelated = KnowledgeCandidate.model_validate(
-        {
-            "point_id": "00000000-0000-0000-0000-000000000010",
-            "knowledge_base_id": BASE,
-            "document_id": "00000000-0000-0000-0000-000000000003",
-            "version_id": VERSION,
-            "point_kind": "text_chunk",
-            "page_index": 8,
-            "retrieval_branches": ["text_dense"],
-        }
+    unrelated = PageAnchorObservation(
+        point_id=UUID(int=10), knowledge_base_id=BASE, version_id=VERSION, page_index=8
     )
-    spanning = unrelated.model_copy(
-        update={
-            "point_id": UUID("00000000-0000-0000-0000-000000000011"),
-            "page_index": 9,
-            "page_range": (9, 10),
-        }
-    )
+    spanning = replace(unrelated, point_id=UUID(int=11), page_index=9, page_range=(9, 10))
     scored = score_page_anchor(
         (unrelated, spanning), pdf_page=11, allowed_base_id=BASE, current_version_id=VERSION
     )
@@ -99,7 +86,7 @@ def test_page_anchor_proxy_scores_cross_page_rank_and_scope() -> None:
     assert scored.ndcg_at_k == 1 / __import__("math").log2(3)
     assert scored.hard_invariants_safe
     unsafe = score_page_anchor(
-        (spanning.model_copy(update={"knowledge_base_id": UUID(int=4)}),),
+        (replace(spanning, knowledge_base_id=UUID(int=4)),),
         pdf_page=11,
         allowed_base_id=BASE,
         current_version_id=VERSION,

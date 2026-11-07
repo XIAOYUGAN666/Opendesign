@@ -12,8 +12,7 @@ from tests.unit.infrastructure.test_settings import make_settings
 def test_knowledge_defaults_and_secret_redaction() -> None:
     settings = make_settings(
         mineru_token="mineru-private",
-        openai_api_key="openai-private",
-        openrouter_api_key="openrouter-private",
+        dashscope_api_key="dashscope-private",
         qdrant_api_key="qdrant-private",
     )
     assert str(settings.qdrant_url) == "http://127.0.0.1:6333/"
@@ -23,12 +22,9 @@ def test_knowledge_defaults_and_secret_redaction() -> None:
     assert (
         settings.knowledge_worker_concurrency,
         settings.knowledge_mineru_concurrency,
-        settings.knowledge_openai_concurrency,
-        settings.knowledge_openrouter_concurrency,
-        settings.knowledge_qdrant_write_concurrency,
-    ) == (2, 2, 4, 1, 2)
+    ) == (2, 2)
     rendered = repr(settings) + str(settings.model_dump(mode="json"))
-    for secret in ("mineru-private", "openai-private", "openrouter-private", "qdrant-private"):
+    for secret in ("mineru-private", "dashscope-private", "qdrant-private"):
         assert secret not in rendered
 
 
@@ -87,9 +83,6 @@ def test_qdrant_url_rejects_non_loopback_or_ambiguous_origins(url: str) -> None:
         ("knowledge_max_source_bytes", 0),
         ("knowledge_worker_concurrency", 0),
         ("knowledge_mineru_concurrency", 9),
-        ("knowledge_openai_concurrency", 17),
-        ("knowledge_openrouter_concurrency", 9),
-        ("knowledge_qdrant_write_concurrency", 9),
     ],
 )
 def test_knowledge_resource_bounds_fail_closed(field: str, value: int) -> None:
@@ -115,21 +108,31 @@ def test_empty_qdrant_key_normalizes_and_catalog_starts_without_cloud_keys(tmp_p
         "capabilities": {
             "knowledgeCatalog": "ready",
             "knowledgeIngestion": "configurationRequired",
-            "knowledgeRetrieval": "configurationRequired",
+            "knowledgeRetrieval": "unavailable",
         },
     }
     assert all("token" not in key.lower() for key in body)
+
+
+class _Worker:
+    async def start(self):
+        pass
+
+    async def recover_nonterminal(self):
+        return 0
+
+    async def stop(self):
+        pass
 
 
 def test_configured_health_reports_only_stable_capability_category(tmp_path) -> None:
     settings = make_settings(
         api_server_data_dir=str(tmp_path),
         mineru_token="private-mineru",
-        openai_api_key="private-openai",
-        openrouter_api_key="private-openrouter",
+        dashscope_api_key="private-dashscope",
     )
-    integrations = KnowledgeIntegrations(object(), object(), object(), object(), object())
-    app = create_app(settings, knowledge_integrations=integrations)
+    integrations = KnowledgeIntegrations(object(), object(), object())
+    app = create_app(settings, knowledge_integrations=integrations, knowledge_worker=_Worker())
 
     async def skip_database_health() -> None:
         return None
@@ -145,25 +148,14 @@ def test_configured_lifespan_builds_server_owned_integrations_once(tmp_path) -> 
     settings = make_settings(
         api_server_data_dir=str(tmp_path),
         mineru_token="private-mineru",
-        openai_api_key="private-openai",
-        openrouter_api_key="private-openrouter",
+        dashscope_api_key="private-dashscope",
     )
-    integrations = KnowledgeIntegrations(object(), object(), object(), object(), object())
+    integrations = KnowledgeIntegrations(object(), object(), object())
     calls = []
 
     def factory(received_settings, store):
         calls.append((received_settings, store.root))
         return integrations
-
-    class _Worker:
-        async def start(self):
-            pass
-
-        async def recover_nonterminal(self):
-            return 0
-
-        async def stop(self):
-            pass
 
     app = create_app(
         settings,

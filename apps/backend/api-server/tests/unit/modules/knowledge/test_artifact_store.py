@@ -15,6 +15,83 @@ from src.modules.knowledge.artifacts.store import (
 )
 
 
+def test_delete_reserved_embedding_batches_preserves_other_partition(tmp_path):
+    store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024)
+    operation = uuid4()
+    root = store.root / "staging" / str(operation) / "embedding-batches"
+    root.mkdir(parents=True)
+    for name in ("a.json", "b.json", f".a.{uuid4().hex}.partial", ".a.unknown.partial"):
+        (root / name).write_bytes(b"untrusted bytes")
+    store.delete_reserved_embedding_batches(operation, ("a",))
+    assert {p.name for p in root.iterdir()} == {"b.json", ".a.unknown.partial"}
+    store.delete_reserved_embedding_batches(operation, ("a",))
+
+
+def test_reserved_embedding_delete_rejects_invalid_names_and_non_regular_target(tmp_path):
+    store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024)
+    operation = uuid4()
+    for name in ("../escape", "a.json", "", "x" * 81):
+        with pytest.raises(ArtifactStoreError):
+            store.delete_reserved_embedding_batches(operation, (name,))
+    root = store.root / "staging" / str(operation) / "embedding-batches"
+    (root / "a.json").mkdir(parents=True)
+    with pytest.raises(ArtifactStoreError):
+        store.delete_reserved_embedding_batches(operation, ("a",))
+
+
+def test_owned_tree_delete_tolerates_concurrent_missing_only_after_exact_absence(
+    tmp_path, monkeypatch
+):
+    import shutil
+
+    store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024)
+    ids = _ids()
+    store.write_immutable(ids, PurePosixPath("source/original.bin"), io.BytesIO(b"owned"))
+    outside = tmp_path / "keep.bin"
+    outside.write_bytes(b"outside")
+    real_rmtree = shutil.rmtree
+
+    def disappeared(path, **kwargs):
+        real_rmtree(path, **kwargs)
+        raise FileNotFoundError("another exact owner already removed this root")
+
+    monkeypatch.setattr(shutil, "rmtree", disappeared)
+    store.delete_version_tree(ids)
+    assert not store.version_root(ids).exists() and outside.read_bytes() == b"outside"
+
+
+def test_owned_tree_delete_does_not_accept_missing_error_while_root_remains(tmp_path, monkeypatch):
+    import shutil
+
+    store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024)
+    ids = _ids()
+    store.write_immutable(ids, PurePosixPath("source/original.bin"), io.BytesIO(b"owned"))
+
+    def missing_child(_path, **_kwargs):
+        raise FileNotFoundError("missing child does not prove root absence")
+
+    monkeypatch.setattr(shutil, "rmtree", missing_child)
+    with pytest.raises(ArtifactStoreError, match="incomplete"):
+        store.delete_version_tree(ids)
+    assert store.version_root(ids).exists()
+
+
+def test_owned_tree_delete_preserves_other_io_errors(tmp_path, monkeypatch):
+    import shutil
+
+    store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024)
+    ids = _ids()
+    store.write_immutable(ids, PurePosixPath("source/original.bin"), io.BytesIO(b"owned"))
+
+    def denied(_path, **_kwargs):
+        raise PermissionError("unrelated locked filesystem error")
+
+    monkeypatch.setattr(shutil, "rmtree", denied)
+    with pytest.raises(PermissionError):
+        store.delete_version_tree(ids)
+    assert store.version_root(ids).exists()
+
+
 class ChunkOnly(io.BytesIO):
     def read(self, size: int = -1) -> bytes:
         if size < 0:
@@ -270,6 +347,13 @@ def test_linked_owned_ancestors_are_rejected_before_read_or_delete(tmp_path, anc
         with pytest.raises(ArtifactStoreError):
             store.open_verified(reference)
         with pytest.raises(ArtifactStoreError):
+            store.read_manifest(
+                ids,
+                PurePosixPath("manifests/canonical.json"),
+                hashlib.sha256(b"body").hexdigest(),
+                max_bytes=10,
+            )
+        with pytest.raises(ArtifactStoreError):
             store.delete_version_tree(ids)
     assert sentinel.read_bytes() == b"untouched"
 
@@ -293,3 +377,36 @@ def test_linked_corpus_anchor_is_rejected(tmp_path, anchor) -> None:
     with pytest.raises(ArtifactStoreError):
         ArtifactStore(root, max_source_bytes=1024)
     assert sentinel.read_bytes() == b"untouched"
+
+
+def test_bounded_digest_reference_checks_hash_and_size(tmp_path) -> None:
+    store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024)
+    ids = _ids()
+    record = store.write_immutable(
+        ids, PurePosixPath("manifests/canonical.json"), io.BytesIO(b"manifest")
+    )
+    data, reference = store.read_manifest(
+        ids, PurePosixPath("manifests/canonical.json"), record.sha256, max_bytes=20
+    )
+    assert data == b"manifest"
+    with store.open_verified(reference) as source:
+        assert source.read() == b"manifest"
+    with pytest.raises(ArtifactStoreError):
+        store.read_manifest(ids, PurePosixPath("manifests/canonical.json"), "0" * 64, max_bytes=20)
+    with pytest.raises(ArtifactStoreError):
+        store.read_manifest(
+            ids, PurePosixPath("manifests/canonical.json"), record.sha256, max_bytes=1
+        )
+
+
+def test_canonical_manifest_rechecks_returned_bytes(tmp_path, monkeypatch) -> None:
+    store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024)
+    ids = _ids()
+    record = store.write_immutable(
+        ids, PurePosixPath("manifests/canonical.json"), io.BytesIO(b"original")
+    )
+    monkeypatch.setattr(store, "open_verified", lambda _reference: io.BytesIO(b"modified"))
+    with pytest.raises(ArtifactStoreError):
+        store.read_manifest(
+            ids, PurePosixPath("manifests/canonical.json"), record.sha256, max_bytes=100
+        )

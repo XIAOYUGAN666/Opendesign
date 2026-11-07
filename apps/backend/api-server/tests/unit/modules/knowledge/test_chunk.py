@@ -22,6 +22,76 @@ from src.modules.knowledge.ingestion.stages.normalize import NormalizedBlock, Te
 FIXTURE = Path(__file__).parents[3] / "fixtures" / "knowledge" / "chunk-cases.json"
 
 
+def test_formula_above_soft_budget_remains_one_complete_unit() -> None:
+    text = "σ = N / A + " + "αβγ + " * 80 + "条件：N > 0"
+    chunks = KnowledgeChunker(UUID(int=1), chunk_size=32, chunk_overlap=0).chunk(
+        (_block(0, text, block_type="formula"),)
+    )
+    assert len(chunks) == 1
+    assert chunks[0].content == text
+
+
+def test_literal_model_sentinel_is_counted_as_ordinary_source() -> None:
+    text = "source literal <|endoftext|> remains source"
+    chunks = KnowledgeChunker(UUID(int=1)).chunk((_block(0, text),))
+    assert chunks[0].content == text
+    assert chunks[0].token_count == len(tiktoken.get_encoding("cl100k_base").encode_ordinary(text))
+
+
+def test_text_split_checks_actual_decomposed_byte_ceiling_without_source_loss() -> None:
+    from src.modules.knowledge.retrieval.profile import text_payload_nfd_bytes
+
+    text = "木é\t" * 400
+    chunker = KnowledgeChunker(
+        UUID(int=1), chunk_size=1024, chunk_overlap=0, text_payload_byte_budget=180
+    )
+    parts = chunker.split_text(text)
+    assert "".join(parts) == text
+    assert all(text_payload_nfd_bytes(part) <= 180 for part in parts)
+    assert all(chunker._count(part) <= 1024 for part in parts)
+
+
+def test_final_pack_obeys_byte_limit_across_blocks() -> None:
+    from src.modules.knowledge.retrieval.profile import text_payload_nfd_bytes
+
+    blocks = tuple(_block(i, "木" * 20) for i in range(5))
+    chunks = KnowledgeChunker(
+        UUID(int=1), chunk_size=1024, chunk_overlap=128, text_payload_byte_budget=100
+    ).chunk(blocks)
+    assert all(text_payload_nfd_bytes(chunk.content) <= 100 for chunk in chunks)
+    assert {item for chunk in chunks for item in chunk.block_ids} == {b.block_id for b in blocks}
+
+
+def test_metadata_span_alignment_uses_only_provider_newline_boundaries() -> None:
+    text = "before\fafter\u2028same line\n# Header\nnext\rline\n"
+    chunks = KnowledgeChunker(UUID(int=1)).chunk((_block(0, text),))
+    assert "".join(c.content for c in chunks) == text
+
+
+@pytest.mark.parametrize("ending", ["```\n", ""])
+def test_markdown_metadata_retains_exact_raw_spans(ending: str) -> None:
+    text = (
+        "  intro\t\n\n# One\n\n  α e\u0301\t\n---\n## Again\n```python\n\tx = 1  \n# not a heading\n"
+        + ending
+    )
+    chunks = KnowledgeChunker(UUID(int=1), chunk_size=1024, chunk_overlap=0).chunk(
+        (_block(0, text, text_format=TextFormat.MARKDOWN),)
+    )
+    assert "".join(c.content for c in chunks) == text
+    assert any(c.section_path == ("Design", "One", "Again") for c in chunks)
+
+
+def test_table_indivisible_row_retains_complete_context_and_following_row() -> None:
+    row = "| " + "木" * 150 + " | 1 |"
+    table = "| Member | Value |\n| --- | --- |\n" + row + "\n| end | 2 |"
+    chunks = KnowledgeChunker(
+        UUID(int=1), chunk_size=80, chunk_overlap=12, text_payload_byte_budget=180
+    ).chunk((_block(0, table, block_type="table", text_format=TextFormat.MARKDOWN),))
+    assert any(row in c.content for c in chunks)
+    assert any("| end | 2 |" in c.content for c in chunks)
+    assert all("Member schedule" in c.content and "| Member | Value |" in c.content for c in chunks)
+
+
 def _block(
     ordinal: int,
     text: str | None,

@@ -1,38 +1,30 @@
+"""Generation-scoped Qdrant adapter; PostgreSQL owns generation allocation/publication."""
+
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import math
 import re
-from dataclasses import dataclass
-from datetime import datetime
-from typing import Any, Literal, cast
-from uuid import UUID
+from typing import Any, cast
+from uuid import UUID, uuid5
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from qdrant_client import models
 
-from src.modules.knowledge.enums import KnowledgeErrorCategory, PointKind, SourceKind
+from src.modules.knowledge.composition import (
+    EmbeddingBatch,
+    representation_vector_space,
+    validate_representation_embeddings,
+)
+from src.modules.knowledge.enums import KnowledgeErrorCategory
 from src.modules.knowledge.provider_policy import QDRANT_WRITE_POLICY
-from src.modules.knowledge.retrieval.query_embeddings import QueryEmbeddingBundle
-
-_VECTOR_NAMES = frozenset({"text_dense", "text_sparse", "multimodal_dense"})
-_FORBIDDEN_RAW_KEY = re.compile(
-    r"(?:api[_-]?key|authorization|credential|password|request[_-]?body|secret|token|vector|embedding)",
-    re.IGNORECASE,
+from src.modules.knowledge.representation.types import (
+    IndexCoverage,
+    RepresentationManifest,
+    RepresentationUnit,
 )
-_ABSOLUTE_WINDOWS_PATH = re.compile(r"^[a-zA-Z]:[\\/]")
-_RETRIEVAL_PAYLOAD_FIELDS = (
-    "knowledge_base_id",
-    "document_id",
-    "version_id",
-    "point_kind",
-    "page_index",
-    "page_range",
-    "content",
-    "asset_refs",
-    "asset_sha256",
-)
+from src.modules.knowledge.retrieval.profile import RepresentationProfile, canonical_json_bytes
 
 
 class QdrantIntegrationError(RuntimeError):
@@ -41,619 +33,554 @@ class QdrantIntegrationError(RuntimeError):
         super().__init__(category.value)
 
 
-class KnowledgeVectorSearch(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    knowledge_base_ids: tuple[UUID, ...]
-    version_ids: tuple[UUID, ...]
-    embeddings: QueryEmbeddingBundle = Field(repr=False)
-    branch_limit: int = Field(ge=2, le=100)
-    final_limit: int = Field(ge=1, le=30)
-    # Internal evaluation-only ablation input. Product requests cannot set it;
-    # the coordinator always uses the default all-three RRF profile.
-    branch_names: tuple[Literal["text_dense", "text_sparse", "multimodal_dense"], ...] = (
-        "text_dense",
-        "text_sparse",
-        "multimodal_dense",
-    )
-
-    @field_validator("branch_names")
-    @classmethod
-    def fixed_ablation_grid(cls, value: tuple[str, ...]) -> tuple[str, ...]:
-        allowed = {
-            ("text_dense",),
-            ("text_sparse",),
-            ("multimodal_dense",),
-            ("text_dense", "text_sparse"),
-            ("text_dense", "text_sparse", "multimodal_dense"),
-        }
-        if value not in allowed:
-            raise ValueError("unsupported internal retrieval ablation")
-        return value
+def generation_collection(generation_id: UUID) -> str:
+    if not isinstance(generation_id, UUID):
+        raise TypeError("generation identity must be allocated")
+    return f"knowledge_generation_{generation_id.hex}"
 
 
-class KnowledgeCandidate(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    point_id: UUID
-    knowledge_base_id: UUID
-    document_id: UUID
-    version_id: UUID
-    point_kind: PointKind
-    page_index: int | None = Field(default=None, ge=0)
-    page_range: tuple[int, int] | None = None
-    content: str | None = Field(default=None, repr=False)
-    asset_refs: tuple[str, ...] = Field(default=(), repr=False)
-    asset_sha256: tuple[str, ...] = Field(default=(), repr=False)
-    retrieval_branches: tuple[Literal["text_dense", "text_sparse", "multimodal_dense"], ...]
-
-    @model_validator(mode="after")
-    def ordered_page_range(self) -> KnowledgeCandidate:
-        if self.page_range is not None:
-            first, last = self.page_range
-            if (
-                first < 0
-                or last < first
-                or (self.page_index is not None and not first <= self.page_index <= last)
-            ):
-                raise ValueError("retrieved page range is inconsistent")
-        return self
+def representation_point_id(generation_id: UUID, representation_id: UUID) -> UUID:
+    return uuid5(generation_id, str(representation_id))
 
 
-def _retrieval_filter(
-    knowledge_base_ids: tuple[UUID, ...], version_ids: tuple[UUID, ...]
-) -> models.Filter:
-    if not knowledge_base_ids or not version_ids:
-        raise ValueError("Qdrant retrieval requires explicit base and version scope")
-    return models.Filter(
-        must=[
-            models.FieldCondition(
-                key="knowledge_base_id",
-                match=models.MatchAny(
-                    any=[
-                        str(item)
-                        for item in sorted(set(knowledge_base_ids), key=lambda item: item.hex)
-                    ]
-                ),
-            ),
-            models.FieldCondition(
-                key="version_id",
-                match=models.MatchAny(
-                    any=[str(item) for item in sorted(set(version_ids), key=lambda item: item.hex)]
-                ),
-            ),
-        ]
-    )
-
-
-class SparseVectorValues(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    indices: tuple[int, ...]
-    values: tuple[float, ...]
-
-
-class KnowledgePayload(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    knowledge_base_id: UUID
-    document_id: UUID
-    version_id: UUID
-    source_kind: SourceKind
-    point_kind: PointKind
-    block_id: UUID
-    parent_block_id: UUID | None = None
-    block_ids: tuple[UUID, ...] = ()
-    chunk_id: UUID | None = None
-    chunk_ordinal: int | None = Field(default=None, ge=0)
-    page_index: int | None = None
-    page_range: tuple[int, int] | None = None
-    bbox: tuple[float, float, float, float] | None = None
-    bbox_list: tuple[tuple[float, float, float, float], ...] = ()
-    section_path: tuple[str, ...] = ()
-    reading_order: int = Field(default=0, ge=0)
-    block_role: str = "content"
-    content: str | None = None
-    text_format: str | None = None
-    caption: tuple[str, ...] = ()
-    footnote: tuple[str, ...] = ()
-    source_filename: str
-    source_mime_type: str
-    source_sha256: str = Field(min_length=64, max_length=64)
-    asset_refs: tuple[str, ...] = ()
-    asset_sha256: tuple[str, ...] = ()
-    mineru_model: str | None = None
-    mineru_output_version: str | None = None
-    raw_block: dict[str, object]
-    raw_block_sha256: str = Field(min_length=64, max_length=64)
-    raw_redactions: tuple[dict[str, str], ...] = ()
-    created_at: datetime
-
-    @field_validator("raw_block")
-    @classmethod
-    def raw_projection_is_safe(cls, value: dict[str, object]) -> dict[str, object]:
-        _validate_safe_projection(value)
-        return value
-
-
-@dataclass(frozen=True, slots=True)
-class KnowledgePoint:
-    point_id: UUID
-    vectors: dict[str, tuple[float, ...] | SparseVectorValues]
-    payload: KnowledgePayload
-
-    def __post_init__(self) -> None:
-        if not self.vectors or not set(self.vectors) <= _VECTOR_NAMES:
-            raise ValueError("knowledge point has invalid vector names")
-        for name, vector in self.vectors.items():
-            if isinstance(vector, SparseVectorValues):
-                if (
-                    name != "text_sparse"
-                    or not vector.indices
-                    or tuple(sorted(vector.indices)) != vector.indices
-                    or len(set(vector.indices)) != len(vector.indices)
-                    or len(vector.indices) != len(vector.values)
-                    or not all(math.isfinite(value) for value in vector.values)
-                ):
-                    raise ValueError("knowledge point has invalid sparse vector")
-                continue
-            expected = 1536 if name == "text_dense" else 768
-            if (
-                name == "text_sparse"
-                or len(vector) != expected
-                or not all(math.isfinite(value) for value in vector)
-            ):
-                raise ValueError("knowledge point has invalid dense vector")
-
-    def as_qdrant(self) -> models.PointStruct:
-        vectors: dict[
-            str,
-            list[float]
-            | models.SparseVector
-            | list[list[float]]
-            | models.Document
-            | models.Image
-            | models.InferenceObject,
-        ] = {}
-        for name, vector in self.vectors.items():
-            if isinstance(vector, SparseVectorValues):
-                vectors[name] = models.SparseVector(
-                    indices=list(vector.indices), values=list(vector.values)
-                )
-            else:
-                vectors[name] = list(vector)
-        return models.PointStruct(
-            id=self.point_id,
-            vector=vectors,
-            payload=self.payload.model_dump(mode="json", exclude_none=True),
-        )
-
-
-@dataclass(frozen=True, slots=True)
-class PointVerification:
-    verified_ids: tuple[UUID, ...]
-    vector_names: dict[UUID, frozenset[str]]
-    version_ids: dict[UUID, UUID]
-
-
-class QdrantKnowledgeStore:
-    def __init__(
-        self,
-        client: Any,
-        *,
-        collection_name: str = "knowledge",
-        batch_size: int = QDRANT_WRITE_POLICY.max_batch_points,
-        max_point_bytes: int = QDRANT_WRITE_POLICY.max_point_json_bytes,
-        max_request_bytes: int = QDRANT_WRITE_POLICY.max_request_json_bytes,
-        write_concurrency: int = QDRANT_WRITE_POLICY.max_parallel_writes,
-    ) -> None:
-        if (
-            batch_size < 1
-            or max_point_bytes < 1
-            or max_request_bytes < max_point_bytes
-            or write_concurrency < 1
-        ):
-            raise ValueError("Qdrant write budgets must be positive")
-        self.client = client
-        self.collection_name = collection_name
-        self.batch_size = batch_size
-        self.max_point_bytes = max_point_bytes
-        self.max_request_bytes = max_request_bytes
-        self.write_concurrency = write_concurrency
-        self._write_semaphore = asyncio.Semaphore(write_concurrency)
-        self._schema_ready = False
-
-    async def verify_search_schema(self) -> None:
-        """Read-only retrieval readiness check; never creates a collection or index."""
-
-        try:
-            if not await self.client.collection_exists(self.collection_name):
-                raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH)
-            info = await self.client.get_collection(self.collection_name)
-            _validate_schema(info)
-            self._schema_ready = True
-        except QdrantIntegrationError:
-            raise
-        except Exception:  # noqa: BLE001 -- Qdrant details stay private.
-            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE) from None
-
-    async def search(self, request: KnowledgeVectorSearch) -> tuple[KnowledgeCandidate, ...]:
-        """Use Qdrant's top-level RRF order; branch queries supply provenance only."""
-
-        if not request.knowledge_base_ids or not request.version_ids:
-            return ()
-        if not self._schema_ready or request.branch_limit <= request.final_limit:
-            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH)
-        exact = _retrieval_filter(request.knowledge_base_ids, request.version_ids)
-        sparse_params = models.SearchParams(idf=models.IdfCorpusParams(corpus=exact))
-        dense_query = list(request.embeddings.text_dense.values)
-        sparse_query = models.SparseVector(
-            indices=list(request.embeddings.text_sparse.indices),
-            values=list(request.embeddings.text_sparse.values),
-        )
-        multimodal_query = list(request.embeddings.multimodal_dense.values)
-        branches = [
-            models.Prefetch(
-                query=dense_query,
-                using="text_dense",
-                filter=exact,
-                limit=request.branch_limit,
-            ),
-            models.Prefetch(
-                query=sparse_query,
-                using="text_sparse",
-                filter=exact,
-                params=sparse_params,
-                limit=request.branch_limit,
-            ),
-            models.Prefetch(
-                query=multimodal_query,
-                using="multimodal_dense",
-                filter=exact,
-                limit=request.branch_limit,
-            ),
-        ]
-        branches = [branch for branch in branches if branch.using in request.branch_names]
-        batch = [
-            models.QueryRequest(
-                prefetch=branches,
-                query=models.RrfQuery(rrf=models.Rrf()),
-                filter=exact,
-                limit=request.final_limit,
-                with_vector=False,
-                with_payload=list(_RETRIEVAL_PAYLOAD_FIELDS),
-            ),
-            *[
-                models.QueryRequest(
-                    query=branch.query,
-                    using=branch.using,
-                    filter=exact,
-                    params=branch.params,
-                    limit=request.branch_limit,
-                    with_vector=False,
-                    with_payload=False,
-                )
-                for branch in branches
-            ],
-        ]
-        try:
-            responses = await self.client.query_batch_points(
-                collection_name=self.collection_name,
-                requests=batch,
-                timeout=45,
-            )
-        except Exception:  # noqa: BLE001 -- Qdrant response details remain private.
-            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE) from None
-        if len(responses) != len(branches) + 1:
-            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH)
-        candidate_ids = [{str(point.id) for point in response.points} for response in responses[1:]]
-        results: list[KnowledgeCandidate] = []
-        seen: set[str] = set()
-        for point in responses[0].points:
-            point_key = str(point.id)
-            if point_key in seen:
-                continue
-            seen.add(point_key)
-            matched = tuple(
-                name
-                for name, branch_ids in zip(request.branch_names, candidate_ids, strict=True)
-                if point_key in branch_ids
-            )
-            if not matched:
-                raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH)
-            try:
-                payload = point.payload
-                if not isinstance(payload, dict):
-                    raise TypeError("missing retrieval payload")
-                candidate = KnowledgeCandidate.model_validate(
-                    {
-                        "point_id": point.id,
-                        "knowledge_base_id": payload.get("knowledge_base_id"),
-                        "document_id": payload.get("document_id"),
-                        "version_id": payload.get("version_id"),
-                        "point_kind": payload.get("point_kind"),
-                        "page_index": payload.get("page_index"),
-                        "page_range": payload.get("page_range"),
-                        "content": payload.get("content"),
-                        "asset_refs": payload.get("asset_refs", ()),
-                        "asset_sha256": payload.get("asset_sha256", ()),
-                        "retrieval_branches": matched,
-                    }
-                )
-                if (
-                    candidate.knowledge_base_id not in request.knowledge_base_ids
-                    or candidate.version_id not in request.version_ids
-                ):
-                    raise ValueError("candidate outside exact frozen scope")
-            except Exception:  # noqa: BLE001 -- malformed payload stays private.
-                raise QdrantIntegrationError(
-                    KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH
-                ) from None
-            results.append(candidate)
-        return tuple(results)
-
-    async def ensure_schema(self) -> None:
-        try:
-            exists = await self.client.collection_exists(self.collection_name)
-            if not exists:
-                await self.client.create_collection(
-                    collection_name=self.collection_name,
-                    vectors_config={
-                        "text_dense": models.VectorParams(
-                            size=1536, distance=models.Distance.COSINE
-                        ),
-                        "multimodal_dense": models.VectorParams(
-                            size=768, distance=models.Distance.COSINE
-                        ),
-                    },
-                    sparse_vectors_config={
-                        "text_sparse": models.SparseVectorParams(modifier=models.Modifier.IDF)
-                    },
-                    shard_number=1,
-                )
-                for field, schema in _PAYLOAD_INDEXES.items():
-                    result = await self.client.create_payload_index(
-                        self.collection_name,
-                        field,
-                        field_schema=schema,
-                        wait=True,
-                    )
-                    _require_completed(result)
-            info = await self.client.get_collection(self.collection_name)
-            _validate_schema(info)
-            self._schema_ready = True
-        except QdrantIntegrationError:
-            raise
-        except Exception:  # noqa: BLE001 -- Qdrant response details stay private.
-            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE) from None
-
-    async def upsert_points(
-        self, knowledge_base_id: UUID, points: tuple[KnowledgePoint, ...]
-    ) -> None:
-        if not self._schema_ready:
-            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH)
-        if any(point.payload.knowledge_base_id != knowledge_base_id for point in points):
-            raise ValueError("Qdrant write crossed a knowledge-base boundary")
-        batches = _point_batches(
-            points, self.batch_size, self.max_point_bytes, self.max_request_bytes
-        )
-
-        async def write(batch: tuple[KnowledgePoint, ...]) -> None:
-            async with self._write_semaphore:
-                try:
-                    result = await self.client.upsert(
-                        self.collection_name,
-                        [point.as_qdrant() for point in batch],
-                        wait=True,
-                    )
-                    _require_completed(result)
-                except QdrantIntegrationError:
-                    raise
-                except Exception:  # noqa: BLE001 -- Qdrant response details stay private.
-                    raise QdrantIntegrationError(
-                        KnowledgeErrorCategory.QDRANT_WRITE_FAILED
-                    ) from None
-
-        await asyncio.gather(*(write(batch) for batch in batches))
-
-    async def verify_points(
-        self, knowledge_base_id: UUID, point_ids: tuple[UUID, ...]
-    ) -> PointVerification:
-        try:
-            rows = await self.client.retrieve(
-                self.collection_name,
-                list(point_ids),
-                with_payload=True,
-                with_vectors=True,
-            )
-        except Exception:  # noqa: BLE001 -- Qdrant response details stay private.
-            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE) from None
-        by_id = {UUID(str(row.id)): row for row in rows}
-        if set(by_id) != set(point_ids):
-            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_WRITE_FAILED)
-        names: dict[UUID, frozenset[str]] = {}
-        versions: dict[UUID, UUID] = {}
-        for point_id in point_ids:
-            row = by_id[point_id]
-            if row.payload.get("knowledge_base_id") != str(knowledge_base_id):
-                raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_WRITE_FAILED)
-            if not isinstance(row.vector, dict) or not row.vector:
-                raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_WRITE_FAILED)
-            names[point_id] = frozenset(row.vector)
-            try:
-                versions[point_id] = UUID(str(row.payload["version_id"]))
-            except (KeyError, TypeError, ValueError):
-                raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_WRITE_FAILED) from None
-        return PointVerification(point_ids, names, versions)
-
-    async def delete_document(self, knowledge_base_id: UUID, document_id: UUID) -> None:
-        await self._delete(_scope(knowledge_base_id, document_id=document_id))
-
-    async def delete_base(self, knowledge_base_id: UUID) -> None:
-        await self._delete(_scope(knowledge_base_id))
-
-    async def delete_version(
-        self, knowledge_base_id: UUID, document_id: UUID, version_id: UUID
-    ) -> None:
-        await self._delete(
-            _scope(knowledge_base_id, document_id=document_id, version_id=version_id)
-        )
-
-    async def count_version(
-        self, knowledge_base_id: UUID, document_id: UUID, version_id: UUID
-    ) -> int:
-        try:
-            result = await self.client.count(
-                self.collection_name,
-                count_filter=_scope(
-                    knowledge_base_id, document_id=document_id, version_id=version_id
-                ),
-                exact=True,
-            )
-            count = result.count
-            if not isinstance(count, int) or isinstance(count, bool) or count < 0:
-                raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE)
-            return count
-        except Exception:  # noqa: BLE001 - safe vector boundary.
-            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE) from None
-
-    async def _delete(self, scope: models.Filter) -> None:
-        try:
-            result = await self.client.delete(
-                self.collection_name,
-                models.FilterSelector(filter=scope),
-                wait=True,
-            )
-            _require_completed(result)
-            remaining = await self.client.count(
-                self.collection_name,
-                count_filter=scope,
-                exact=True,
-            )
-            if remaining.count != 0:
-                raise QdrantIntegrationError(KnowledgeErrorCategory.DELETE_INCOMPLETE)
-        except QdrantIntegrationError:
-            raise
-        except Exception:  # noqa: BLE001 -- Qdrant response details stay private.
-            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_WRITE_FAILED) from None
-
-
-_PAYLOAD_INDEXES: dict[str, object] = {
+_PAYLOAD_INDEXES: dict[str, Any] = {
     "knowledge_base_id": models.KeywordIndexParams(
         type=models.KeywordIndexType.KEYWORD, is_tenant=True
     ),
-    "document_id": models.PayloadSchemaType.UUID,
-    "version_id": models.PayloadSchemaType.UUID,
-    "point_kind": models.PayloadSchemaType.KEYWORD,
-    "page_index": models.PayloadSchemaType.INTEGER,
+    **{
+        key: models.PayloadSchemaType.UUID
+        for key in (
+            "document_id",
+            "source_revision_id",
+            "canonical_revision_id",
+            "generation_id",
+            "representation_id",
+            "entity_id",
+            "parent_entity_id",
+        )
+    },
+    **{
+        key: models.PayloadSchemaType.KEYWORD
+        for key in (
+            "profile_sha256",
+            "input_sha256",
+            "representation_kind",
+            "entity_kind",
+            "printed_label",
+            "identifiers",
+            "language",
+            "math_type",
+            "section_path",
+            "block_type",
+        )
+    },
+    "effective": models.PayloadSchemaType.BOOL,
+    "physical_page": models.PayloadSchemaType.INTEGER,
+    "search_text": models.TextIndexParams(
+        type=models.TextIndexType.TEXT, tokenizer=models.TokenizerType.MULTILINGUAL, scoring=True
+    ),
 }
 
 
-def _validate_schema(info: Any) -> None:
+_HNSW_M = 16
+
+
+def _default(value: Any, default: Any) -> Any:
+    return default if value is None else value
+
+
+def _scoring_kind(value: Any) -> str | None:
+    if value is True:
+        return models.TextScoringType.BM25.value
+    if value is None or value is False:
+        return None
+    return (
+        str(getattr(value, "type", "unsupported"))
+        if not isinstance(value, models.TextScoringParams)
+        else value.type.value
+    )
+
+
+def _payload_semantics(kind: models.PayloadSchemaType, params: Any) -> dict[str, Any]:
+    # SDK 1.20 field descriptions and server v1.20 tokenizer/index source define
+    # these effective defaults; storage placement does not change matching.
+    result: dict[str, Any] = {
+        "type": kind.value,
+        "nested": getattr(params, "nested", None),
+        "enable_hnsw": _default(getattr(params, "enable_hnsw", None), True),
+    }
+    if kind in {models.PayloadSchemaType.KEYWORD, models.PayloadSchemaType.UUID}:
+        result["is_tenant"] = _default(getattr(params, "is_tenant", None), False)
+    if kind == models.PayloadSchemaType.KEYWORD:
+        result["prefix"] = _default(getattr(params, "prefix", None), False)
+    if kind == models.PayloadSchemaType.INTEGER:
+        for name, default in (("lookup", True), ("range", True), ("is_principal", False)):
+            result[name] = _default(getattr(params, name, None), default)
+    if kind == models.PayloadSchemaType.TEXT:
+        scoring = _scoring_kind(getattr(params, "scoring", None))
+        stemmer = getattr(params, "stemmer", None)
+        if isinstance(stemmer, models.DisabledStemmerParams):
+            stemmer = None
+        stopwords = getattr(params, "stopwords", None)
+        if (
+            isinstance(stopwords, models.StopwordsSet)
+            and not stopwords.languages
+            and not stopwords.custom
+        ):
+            stopwords = None
+        result.update(
+            {
+                "tokenizer": _default(
+                    getattr(params, "tokenizer", None), models.TokenizerType.WORD
+                ).value,
+                "min_token_len": getattr(params, "min_token_len", None),
+                "max_token_len": getattr(params, "max_token_len", None),
+                "lowercase": _default(getattr(params, "lowercase", None), True),
+                "ascii_folding": _default(getattr(params, "ascii_folding", None), False),
+                # Native BM25 records positions and enables phrases even if omitted.
+                "phrase_matching": bool(getattr(params, "phrase_matching", None))
+                or scoring is not None,
+                "scoring": scoring,
+                "stemmer": stemmer.model_dump(mode="json") if stemmer is not None else None,
+                "stopwords": stopwords.model_dump(mode="json")
+                if stopwords is not None and hasattr(stopwords, "model_dump")
+                else stopwords,
+            }
+        )
+    return result
+
+
+def _expected_vectors(profile: RepresentationProfile) -> dict[str, models.VectorParams]:
+    return {
+        "text_dense": models.VectorParams(
+            size=profile.text_dimensions, distance=models.Distance.COSINE
+        ),
+        "visual_dense": models.VectorParams(
+            size=profile.visual_dimensions, distance=models.Distance.COSINE
+        ),
+    }
+
+
+def _vector_semantics(vector: models.VectorParams) -> dict[str, Any]:
+    return {
+        "size": vector.size,
+        "distance": vector.distance.value,
+        "datatype": _default(vector.datatype, models.Datatype.FLOAT32).value,
+        "multivector": vector.multivector_config.model_dump(mode="json")
+        if vector.multivector_config is not None
+        else None,
+        "quantization": vector.quantization_config.model_dump(mode="json")
+        if vector.quantization_config is not None
+        else None,
+    }
+
+
+def _expected_physical_schema(profile: RepresentationProfile) -> dict[str, Any]:
+    return {
+        "version": "generation-preparation-v1",
+        "vectors": {
+            key: _vector_semantics(value) for key, value in _expected_vectors(profile).items()
+        },
+        "payload": {
+            key: _payload_semantics(
+                value
+                if isinstance(value, models.PayloadSchemaType)
+                else models.PayloadSchemaType(value.type),
+                None if isinstance(value, models.PayloadSchemaType) else value,
+            )
+            for key, value in _PAYLOAD_INDEXES.items()
+        },
+        "hnsw": {"m": _HNSW_M, "payload_m": _HNSW_M},
+    }
+
+
+def _preparation_metadata(generation_id: UUID, profile: RepresentationProfile) -> dict[str, Any]:
+    expected = _expected_physical_schema(profile)
+    return {
+        "generation_preparation": {
+            "generation_id": str(generation_id),
+            "profile_sha256": profile.sha256,
+            "schema_version": expected["version"],
+            "schema_sha256": hashlib.sha256(canonical_json_bytes(expected)).hexdigest(),
+        }
+    }
+
+
+def _schema(
+    info: Any, profile: RepresentationProfile, generation_id: UUID, *, incomplete: bool = False
+) -> None:
+    expected = _expected_physical_schema(profile)
     vectors = info.config.params.vectors
-    sparse = info.config.params.sparse_vectors
+    hnsw = info.config.hnsw_config
     valid = (
-        isinstance(vectors, dict)
-        and set(vectors) == {"text_dense", "multimodal_dense"}
-        and vectors["text_dense"].size == 1536
-        and vectors["text_dense"].distance == models.Distance.COSINE
-        and vectors["multimodal_dense"].size == 768
-        and vectors["multimodal_dense"].distance == models.Distance.COSINE
-        and isinstance(sparse, dict)
-        and set(sparse) == {"text_sparse"}
-        and sparse["text_sparse"].modifier == models.Modifier.IDF
-        and set(info.payload_schema) == set(_PAYLOAD_INDEXES)
+        info.config.metadata == _preparation_metadata(generation_id, profile)
+        and isinstance(vectors, dict)
+        and set(vectors) == set(expected["vectors"])
+        and not info.config.params.sparse_vectors
+        and info.config.quantization_config is None
+        and hnsw.m in ({0, _HNSW_M} if incomplete else {_HNSW_M})
+        and _default(hnsw.payload_m, hnsw.m) == hnsw.m
+        and set(info.payload_schema) <= set(expected["payload"])
+        and (incomplete or set(info.payload_schema) == set(expected["payload"]))
     )
     if valid:
-        for field, expected in _PAYLOAD_INDEXES.items():
-            actual = info.payload_schema[field]
-            expected_type = (
-                models.PayloadSchemaType.KEYWORD
-                if isinstance(expected, models.KeywordIndexParams)
-                else expected
-            )
-            if actual.data_type != expected_type:
+        for key, vector in vectors.items():
+            override = vector.hnsw_config
+            if _vector_semantics(vector) != expected["vectors"][key] or (
+                override is not None
+                and (
+                    _default(override.m, _HNSW_M) != _HNSW_M
+                    or _default(override.payload_m, _HNSW_M) != _HNSW_M
+                )
+            ):
                 valid = False
                 break
-            if field == "knowledge_base_id" and not (
-                actual.params is not None and actual.params.is_tenant is True
-            ):
+    if valid:
+        for key, actual in info.payload_schema.items():
+            if _payload_semantics(actual.data_type, actual.params) != expected["payload"][key]:
                 valid = False
                 break
     if not valid:
         raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH)
 
 
-def _scope(
-    knowledge_base_id: UUID, *, document_id: UUID | None = None, version_id: UUID | None = None
-) -> models.Filter:
-    conditions = [
-        models.FieldCondition(
-            key="knowledge_base_id", match=models.MatchValue(value=str(knowledge_base_id))
-        )
-    ]
-    if document_id is not None:
-        conditions.append(
-            models.FieldCondition(
-                key="document_id", match=models.MatchValue(value=str(document_id))
-            )
-        )
-    if version_id is not None:
-        conditions.append(
-            models.FieldCondition(key="version_id", match=models.MatchValue(value=str(version_id)))
-        )
-    return models.Filter(must=cast(Any, conditions))
-
-
-def _require_completed(result: Any) -> None:
+def _completed(result: Any) -> None:
     if getattr(result, "status", None) != models.UpdateStatus.COMPLETED:
         raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_WRITE_FAILED)
 
 
-def _point_batches(
-    points: tuple[KnowledgePoint, ...],
-    batch_size: int,
-    max_point_bytes: int,
-    max_request_bytes: int,
-) -> tuple[tuple[KnowledgePoint, ...], ...]:
-    batches: list[tuple[KnowledgePoint, ...]] = []
-    current: list[KnowledgePoint] = []
-    current_bytes = 16
-    for point in points:
-        encoded = len(
-            json.dumps(
-                point.as_qdrant().model_dump(mode="json", exclude_none=True),
-                separators=(",", ":"),
-            ).encode()
+def generation_scope(
+    knowledge_base_id: UUID,
+    generation_id: UUID,
+    *,
+    document_id: UUID | None = None,
+    effective: bool | None = True,
+) -> models.Filter:
+    values: dict[str, Any] = {
+        "knowledge_base_id": str(knowledge_base_id),
+        "generation_id": str(generation_id),
+    }
+    if effective is not None:
+        values["effective"] = effective
+    if document_id is not None:
+        values["document_id"] = str(document_id)
+    return models.Filter(
+        must=[
+            models.FieldCondition(key=k, match=models.MatchValue(value=v))
+            for k, v in values.items()
+        ]
+    )
+
+
+def _payload(
+    manifest: RepresentationManifest, unit: RepresentationUnit, generation_id: UUID
+) -> dict[str, Any]:
+    ref = unit.content_reference
+    location = unit.location
+    payload: dict[str, Any] = {
+        "knowledge_base_id": str(ref.knowledge_base_id),
+        "document_id": str(ref.document_id),
+        "source_revision_id": str(manifest.source_revision_id),
+        "canonical_revision_id": str(manifest.canonical_revision_id),
+        "generation_id": str(generation_id),
+        "profile_sha256": manifest.profile.sha256,
+        "representation_id": str(unit.representation_id),
+        "entity_id": str(unit.entity_id),
+        "representation_kind": unit.representation_kind,
+        "entity_kind": unit.entity_kind,
+        "effective": True,
+        "input_sha256": unit.input_sha256,
+        "search_text": unit.searchable_text or "",
+    }
+    if unit.parent_entity_id is not None:
+        payload["parent_entity_id"] = str(unit.parent_entity_id)
+    if location.kind == "page":
+        payload["physical_page"] = location.physical_page
+        if location.printed_label is not None:
+            payload["printed_label"] = location.printed_label
+    # Only predefined exact indexes cross this boundary; no raw provider projection.
+    for key in ("identifiers", "language", "math_type", "section_path", "block_type"):
+        if key in unit.exact_fields:
+            payload[key] = list(unit.exact_fields[key])
+    return payload
+
+
+def _points(
+    manifest: RepresentationManifest, batch: EmbeddingBatch, generation_id: UUID
+) -> tuple[models.PointStruct, ...]:
+    validate_representation_embeddings(manifest, batch)
+    return tuple(
+        models.PointStruct(
+            id=representation_point_id(generation_id, u.representation_id),
+            vector={
+                representation_vector_space(u, manifest.profile)[0]: list(
+                    batch.vectors[str(u.representation_id)]
+                )
+            }
+            if str(u.representation_id) in batch.vectors
+            else {},
+            payload=_payload(manifest, u, generation_id),
         )
-        if encoded > max_point_bytes:
-            raise ValueError("Qdrant point exceeds the point byte budget")
-        if current and (len(current) >= batch_size or current_bytes + encoded > max_request_bytes):
-            batches.append(tuple(current))
-            current = []
-            current_bytes = 16
-        current.append(point)
-        current_bytes += encoded + 1
-    if current:
-        batches.append(tuple(current))
-    return tuple(batches)
+        for u in manifest.units
+        if str(u.representation_id) in batch.vectors or u.searchable_text is not None
+    )
 
 
-def _validate_safe_projection(value: object, *, key: str = "") -> None:
-    if key and _FORBIDDEN_RAW_KEY.search(key):
-        raise ValueError("raw block projection contains a forbidden key")
-    if isinstance(value, dict):
-        for child_key, child in value.items():
-            _validate_safe_projection(child, key=child_key)
-    elif isinstance(value, list):
-        for child in value:
-            _validate_safe_projection(child)
-    elif isinstance(value, str):
-        lowered = value.strip().lower()
-        if (
-            len(value.encode()) > 65_536
-            or lowered.startswith(("http://", "https://", "data:"))
-            or value.startswith(("/", "\\\\"))
-            or _ABSOLUTE_WINDOWS_PATH.match(value)
+def _point_json_bytes(point: models.PointStruct) -> int:
+    return len(
+        json.dumps(
+            point.model_dump(mode="json", exclude_none=True), separators=(",", ":"), allow_nan=False
+        ).encode()
+    )
+
+
+def _bounded_points(
+    manifest: RepresentationManifest,
+    batch: EmbeddingBatch,
+    generation_id: UUID,
+) -> tuple[tuple[models.PointStruct, ...], dict[str, str]]:
+    failures = dict(batch.failures)
+    accepted: list[models.PointStruct] = []
+    for point in _points(manifest, batch, generation_id):
+        if _point_json_bytes(point) <= QDRANT_WRITE_POLICY.max_point_json_bytes:
+            accepted.append(point)
+            continue
+        payload = cast(dict[str, Any], point.payload)
+        key = payload["representation_id"]
+        lexical = point.model_copy(update={"vector": {}})
+        if payload["representation_kind"] in {"text", "navigation"} and (
+            _point_json_bytes(lexical) <= QDRANT_WRITE_POLICY.max_point_json_bytes
         ):
-            raise ValueError("raw block projection contains an unsafe string")
+            accepted.append(lexical)
+            failures[key] = "dense_payload_too_large"
+        else:
+            failures[key] = "index_payload_too_large"
+    return tuple(accepted), failures
+
+
+def _batches(points: tuple[models.PointStruct, ...]) -> tuple[tuple[models.PointStruct, ...], ...]:
+    result: list[tuple[models.PointStruct, ...]] = []
+    current: list[models.PointStruct] = []
+    size = 16
+    for point in points:
+        encoded = _point_json_bytes(point)
+        if encoded > QDRANT_WRITE_POLICY.max_point_json_bytes:
+            raise ValueError("Qdrant point exceeds byte budget")
+        if current and (
+            len(current) == QDRANT_WRITE_POLICY.max_batch_points
+            or size + encoded + 1 > QDRANT_WRITE_POLICY.max_request_json_bytes
+        ):
+            result.append(tuple(current))
+            current = []
+            size = 16
+        current.append(point)
+        size += encoded + 1
+    if current:
+        result.append(tuple(current))
+    return tuple(result)
+
+
+class QdrantKnowledgeStore:
+    def __init__(self, client: Any) -> None:
+        self.client = client
+        self._writers = asyncio.Semaphore(QDRANT_WRITE_POLICY.max_parallel_writes)
+        self._profiles: dict[UUID, str] = {}
+
+    async def verify_server_capability(self) -> None:
+        """Read server information without allocating logical or physical data."""
+        try:
+            info = await self.client.info()
+        except Exception:  # noqa: BLE001 -- SDK transport inputs remain private.
+            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE) from None
+        version = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:\+[A-Za-z0-9.-]+)?", info.version)
+        if version is None or tuple(map(int, version.groups())) < (1, 20, 0):
+            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH)
+
+    async def ensure_generation(
+        self, *, generation_id: UUID, profile: RepresentationProfile
+    ) -> None:
+        name = generation_collection(generation_id)
+        if generation_id in self._profiles and self._profiles[generation_id] != profile.sha256:
+            raise ValueError("allocated generation profile changed")
+        self._profiles.pop(generation_id, None)
+        try:
+            if not await self.client.collection_exists(name):
+                await self.client.create_collection(
+                    collection_name=name,
+                    vectors_config=_expected_vectors(profile),
+                    shard_number=1,
+                    hnsw_config=models.HnswConfigDiff(m=0),
+                    metadata=_preparation_metadata(generation_id, profile),
+                )
+            info = await self.client.get_collection(name)
+            # Only atomically marked owned preparation can be resumed. Validate
+            # every present setting before completing any missing step.
+            _schema(info, profile, generation_id, incomplete=True)
+            for field, schema in _PAYLOAD_INDEXES.items():
+                if field not in info.payload_schema:
+                    _completed(
+                        await self.client.create_payload_index(
+                            name, field, field_schema=schema, wait=True
+                        )
+                    )
+            if info.config.hnsw_config.m != _HNSW_M and not await self.client.update_collection(
+                collection_name=name, hnsw_config=models.HnswConfigDiff(m=_HNSW_M)
+            ):
+                raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_WRITE_FAILED)
+            _schema(await self.client.get_collection(name), profile, generation_id)
+            self._profiles[generation_id] = profile.sha256
+        except QdrantIntegrationError:
+            raise
+        except Exception:  # noqa: BLE001 -- provider transport details stay private.
+            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE) from None
+
+    def _ready(self, manifest: RepresentationManifest, generation_id: UUID) -> None:
+        if self._profiles.get(generation_id) != manifest.profile.sha256:
+            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH)
+
+    async def upsert_representations(
+        self, manifest: RepresentationManifest, embeddings: EmbeddingBatch, *, generation_id: UUID
+    ) -> IndexCoverage:
+        self._ready(manifest, generation_id)
+        points, _ = _bounded_points(manifest, embeddings, generation_id)
+        batches = _batches(points)
+
+        async def write(batch: tuple[models.PointStruct, ...]) -> None:
+            async with self._writers:
+                try:
+                    _completed(
+                        await self.client.upsert(
+                            generation_collection(generation_id), list(batch), wait=True
+                        )
+                    )
+                except QdrantIntegrationError:
+                    raise
+                except Exception:  # noqa: BLE001 -- provider transport details stay private.
+                    raise QdrantIntegrationError(
+                        KnowledgeErrorCategory.QDRANT_WRITE_FAILED
+                    ) from None
+
+        # Only two tasks exist even for a large manifest.
+        pending = iter(batches)
+        stopping = False
+
+        async def writer() -> None:
+            for batch in pending:
+                if stopping:
+                    return
+                await write(batch)
+
+        writers = (asyncio.create_task(writer()), asyncio.create_task(writer()))
+        group = asyncio.gather(*writers)
+        try:
+            # The caller's cancellation is handled below, so it cannot interrupt
+            # a sibling's asynchronous cleanup by repeatedly cancelling gather.
+            await asyncio.shield(group)
+        except BaseException:
+            stopping = True
+            for task in writers:
+                if not task.done():
+                    task.cancel()
+            drain = asyncio.gather(group, *writers, return_exceptions=True)
+            while not drain.done():
+                try:
+                    await asyncio.shield(drain)
+                except asyncio.CancelledError:
+                    # Keep the operation claim until all owned writers finish,
+                    # even if shutdown/cancellation is requested again.
+                    continue
+            raise
+        return await self.verify_representations(manifest, embeddings, generation_id=generation_id)
+
+    async def verify_representations(
+        self, manifest: RepresentationManifest, embeddings: EmbeddingBatch, *, generation_id: UUID
+    ) -> IndexCoverage:
+        self._ready(manifest, generation_id)
+        points, failures = _bounded_points(manifest, embeddings, generation_id)
+        indexed: list[UUID] = []
+        for batch in _batches(points):
+            try:
+                rows = await self.client.retrieve(
+                    generation_collection(generation_id),
+                    [p.id for p in batch],
+                    with_payload=True,
+                    with_vectors=True,
+                )
+            except Exception:  # noqa: BLE001 -- provider transport details stay private.
+                raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE) from None
+            by_id = {str(row.id): row for row in rows}
+            expected_ids = {str(p.id) for p in batch}
+            if len(by_id) != len(rows) or not set(by_id) <= expected_ids:
+                raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_WRITE_FAILED)
+            for point in batch:
+                key = cast(dict[str, Any], point.payload)["representation_id"]
+                row = by_id.get(str(point.id))
+                if row is None:
+                    failures[key] = "point_missing"
+                    continue
+                if row.payload != point.payload:
+                    failures[key] = "point_payload_mismatch"
+                    continue
+                expected_vector = cast(dict[str, list[float]], point.vector)
+                if not isinstance(row.vector, dict) or set(row.vector) != set(expected_vector):
+                    failures[key] = "vector_slot_mismatch"
+                    continue
+                if not expected_vector:
+                    # Valid lexical evidence remains searchable while dense coverage stays partial.
+                    failures.setdefault(key, "embedding_missing")
+                    continue
+                slot = next(iter(expected_vector))
+                values = row.vector[slot]
+                if (
+                    not isinstance(values, list)
+                    or len(values) != len(expected_vector[slot])
+                    or not all(isinstance(v, (float, int)) and math.isfinite(v) for v in values)
+                    or not any(values)
+                ):
+                    failures[key] = "vector_invalid"
+                    continue
+                indexed.append(UUID(key))
+        return IndexCoverage(
+            generation_id=generation_id,
+            canonical_revision_id=manifest.canonical_revision_id,
+            expected_representation_ids=tuple(u.representation_id for u in manifest.units),
+            indexed_representation_ids=tuple(indexed),
+            failures=failures,
+        )
+
+    async def delete_document(
+        self, knowledge_base_id: UUID, document_id: UUID, *, generation_ids: tuple[UUID, ...]
+    ) -> None:
+        await self._delete(knowledge_base_id, generation_ids, document_id=document_id)
+
+    async def delete_base(
+        self, knowledge_base_id: UUID, *, generation_ids: tuple[UUID, ...]
+    ) -> None:
+        await self._delete(knowledge_base_id, generation_ids)
+
+    async def _delete(
+        self,
+        knowledge_base_id: UUID,
+        generation_ids: tuple[UUID, ...],
+        *,
+        document_id: UUID | None = None,
+    ) -> None:
+        if len(set(generation_ids)) != len(generation_ids):
+            raise ValueError("duplicate allocated generation scope")
+        try:
+            for generation in generation_ids:
+                name = generation_collection(generation)
+                if not await self.client.collection_exists(name):
+                    continue
+                scope = generation_scope(
+                    knowledge_base_id, generation, document_id=document_id, effective=None
+                )
+                _completed(
+                    await self.client.delete(name, models.FilterSelector(filter=scope), wait=True)
+                )
+                if (await self.client.count(name, count_filter=scope, exact=True)).count != 0:
+                    raise QdrantIntegrationError(KnowledgeErrorCategory.DELETE_INCOMPLETE)
+        except QdrantIntegrationError:
+            raise
+        except Exception:  # noqa: BLE001 -- provider transport details stay private.
+            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_WRITE_FAILED) from None

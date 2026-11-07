@@ -26,7 +26,12 @@ from src.modules.knowledge.artifacts.store import (
     _filesystem_path,
 )
 from src.modules.knowledge.composition import MinerUPort
-from src.modules.knowledge.enums import IngestionStage, KnowledgeErrorCategory
+from src.modules.knowledge.enums import IngestionStage, KnowledgeErrorCategory, SourceKind
+from src.modules.knowledge.ingestion.checkpoints import (
+    CheckpointArtifact,
+    load_operation_checkpoint,
+    write_operation_checkpoint,
+)
 from src.modules.knowledge.ingestion.sources.url import PublicWebPageSource
 from src.modules.knowledge.integrations.mineru import (
     MinerUProviderError,
@@ -101,17 +106,34 @@ class MinerUParseStage:
         return await self._run(job_id, ids, ((source, True),), generation=generation)
 
     async def resume(
-        self, job_id: UUID, ids: ArtifactIds, *, generation: UUID | None = None
+        self,
+        job_id: UUID,
+        ids: ArtifactIds,
+        *,
+        segments: tuple[SourceSegmentInput, ...] | None = None,
+        generation: UUID | None = None,
     ) -> MinerUStageResult:
         job = await self._load(job_id, generation)
         if (
             job.knowledge_base_id != ids.knowledge_base_id
             or job.document_id != ids.document_id
-            or job.version_id != ids.version_id
+            or job.candidate_canonical_id != ids.version_id
         ):
             raise MinerUStageError(KnowledgeErrorCategory.MINERU_PARSE_FAILED)
+        if job.source_kind != SourceKind.WEB_PAGE:
+            # The caller reloads the complete prepared manifest through the
+            # existing verified source loader; a partial submission journal is
+            # never an authoritative source inventory.
+            if segments is None:
+                raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
+            return await self._run(
+                job_id, ids, tuple((s, False) for s in segments), generation=job.generation
+            )
+        if segments is not None:
+            raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
         if job.stage == IngestionStage.ARTIFACTS_SAVED:
-            return self._restored_result(job, ids)
+            expected = self._webpage_data_ids(job)
+            return self._restored_result(job, ids, expected_data_ids=expected)
         if job.stage not in {
             IngestionStage.MINERU_SUBMITTED,
             IngestionStage.MINERU_PROCESSING,
@@ -119,12 +141,13 @@ class MinerUParseStage:
         }:
             raise MinerUStageError(KnowledgeErrorCategory.MINERU_PARSE_FAILED)
         submissions = self._restore_submissions(job.provider_request_ids_json)
-        if not submissions:
+        if set(submissions) != self._webpage_data_ids(job):
             raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
         all_records: list[ArtifactRecord] = []
         try:
             for submission in submissions.values():
                 await self._wait(job_id, submission, job.generation)
+                await self._load(job_id, job.generation)
                 html_source = PurePosixPath(job.display_name).suffix.casefold() in {
                     ".html",
                     ".htm",
@@ -147,7 +170,8 @@ class MinerUParseStage:
             await self._persist_saved(
                 job_id, manifest_record.sha256, tuple(all_records), job.generation
             )
-            self.store.discard_job_staging(job_id)
+            # _save_segment removes only its exact scratch directory. Other
+            # operation-owned caches/recovery evidence remain for their owner.
             return MinerUStageResult(manifest_record.sha256, tuple(all_records))
         except MinerUProviderError as error:
             await self._persist_failure(job_id, error.category, job.generation)
@@ -169,11 +193,23 @@ class MinerUParseStage:
         if (
             job.knowledge_base_id != ids.knowledge_base_id
             or job.document_id != ids.document_id
-            or job.version_id != ids.version_id
+            or job.candidate_canonical_id != ids.version_id
         ):
             raise MinerUStageError(KnowledgeErrorCategory.MINERU_PARSE_FAILED)
+        expected_data_ids = self._expected_sources(job, sources)
+        submissions = self._restore_submissions(job.provider_request_ids_json)
+        raw_submissions = job.provider_request_ids_json.get("mineru", {})
+        if (
+            not isinstance(raw_submissions, dict)
+            or len(raw_submissions) != len(submissions)
+            or not set(submissions) <= expected_data_ids
+            or any(key != value.data_id for key, value in submissions.items())
+        ):
+            raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
         if job.stage == IngestionStage.ARTIFACTS_SAVED:
-            return self._restored_result(job, ids)
+            if set(submissions) != expected_data_ids:
+                raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
+            return self._restored_result(job, ids, expected_data_ids=expected_data_ids)
         if job.stage not in {
             IngestionStage.SOURCE_PREPARED,
             IngestionStage.MINERU_SUBMITTED,
@@ -182,10 +218,12 @@ class MinerUParseStage:
         }:
             raise MinerUStageError(KnowledgeErrorCategory.MINERU_PARSE_FAILED)
 
-        submissions = self._restore_submissions(job.provider_request_ids_json)
+        if job.stage != IngestionStage.SOURCE_PREPARED and not submissions:
+            raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
         all_records: list[ArtifactRecord] = []
         try:
             for source, is_webpage in sources:
+                await self._load(job_id, job.generation)
                 data_id = self._data_id(source)
                 submission = submissions.get(data_id)
                 if submission is None:
@@ -194,9 +232,12 @@ class MinerUParseStage:
                         if isinstance(source, PublicWebPageSource)
                         else await self.mineru.submit_file(source)
                     )
+                    if submission.data_id != data_id:
+                        raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
                     submissions[data_id] = submission
                     await self._persist_submitted(job_id, submissions, job.generation)
                 await self._wait(job_id, submission, job.generation)
+                await self._load(job_id, job.generation)
                 html_file = isinstance(source, SourceSegmentInput) and source.model == "html"
                 records = await self._save_segment(
                     job_id,
@@ -205,6 +246,8 @@ class MinerUParseStage:
                     is_webpage or html_file,
                 )
                 all_records.extend(records)
+            if set(submissions) != expected_data_ids:
+                raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
             manifest = ArtifactManifest(tuple(all_records))
             manifest_record = self.store.write_immutable(
                 ids,
@@ -215,7 +258,8 @@ class MinerUParseStage:
             await self._persist_saved(
                 job_id, manifest_record.sha256, tuple(all_records), job.generation
             )
-            self.store.discard_job_staging(job_id)
+            # _save_segment removes only its exact scratch directory. Other
+            # operation-owned caches/recovery evidence remain for their owner.
             return MinerUStageResult(manifest_record.sha256, tuple(all_records))
         except MinerUProviderError as error:
             await self._persist_failure(job_id, error.category, job.generation)
@@ -335,6 +379,15 @@ class MinerUParseStage:
             if (
                 job is None
                 or job.cancel_requested_at is not None
+                or job.stage
+                in {
+                    IngestionStage.CANCELED,
+                    IngestionStage.CANCEL_REQUESTED,
+                    IngestionStage.PUBLISHED,
+                    IngestionStage.TERMINAL_FAILED,
+                    IngestionStage.DUPLICATE,
+                    IngestionStage.ACTION_REQUIRED,
+                }
                 or (generation is not None and job.generation != generation)
             ):
                 raise MinerUStageError(KnowledgeErrorCategory.MINERU_PARSE_FAILED)
@@ -349,6 +402,10 @@ class MinerUParseStage:
                 "mineru": {key: value.private_checkpoint() for key, value in submissions.items()}
             }
             job.provider_models_json = {"mineru": "official-precision-api-v4"}
+            loaded = await load_operation_checkpoint(session, job_id)
+            write_operation_checkpoint(
+                job, loaded.checkpoint.model_copy(update={"stage": IngestionStage.MINERU_SUBMITTED})
+            )
             job.stage = IngestionStage.MINERU_SUBMITTED
             job.progress = max(job.progress, 25)
             job.safe_error_category = None
@@ -359,6 +416,11 @@ class MinerUParseStage:
     ) -> None:
         async with self.session_factory.begin() as session:
             job = await self._locked_job(session, job_id, generation)
+            loaded = await load_operation_checkpoint(session, job_id)
+            write_operation_checkpoint(
+                job,
+                loaded.checkpoint.model_copy(update={"stage": IngestionStage.MINERU_PROCESSING}),
+            )
             job.stage = IngestionStage.MINERU_PROCESSING
             job.progress = max(job.progress, min(55, 25 + provider_progress // 4))
             job.safe_error_category = None
@@ -379,6 +441,24 @@ class MinerUParseStage:
                 "mineruArtifactManifestSha256": manifest_sha256,
                 "mineruArtifacts": [record.as_json() for record in records],
             }
+            loaded = await load_operation_checkpoint(session, job_id)
+            write_operation_checkpoint(
+                job,
+                loaded.checkpoint.model_copy(
+                    update={
+                        "stage": IngestionStage.ARTIFACTS_SAVED,
+                        "artifacts": tuple(
+                            CheckpointArtifact(
+                                relative_path=str(r.relative_path),
+                                size_bytes=r.size_bytes,
+                                sha256=r.sha256,
+                            )
+                            for r in records
+                        ),
+                        "counts": {**loaded.checkpoint.counts, "artifactCount": len(records)},
+                    }
+                ),
+            )
             job.safe_error_category = None
 
     async def _persist_failure(
@@ -395,9 +475,11 @@ class MinerUParseStage:
                     **job.checkpoint_json,
                     "resumeStage": str(job.stage),
                 }
-            job.stage = (
-                IngestionStage.RETRYABLE_FAILED if retryable else IngestionStage.TERMINAL_FAILED
-            )
+            stage = IngestionStage.RETRYABLE_FAILED if retryable else IngestionStage.TERMINAL_FAILED
+            loaded = await load_operation_checkpoint(session, job_id)
+            write_operation_checkpoint(job, loaded.checkpoint.model_copy(update={"stage": stage}))
+            job.stage = stage
+            job.finished_at = datetime.now(UTC)
             job.safe_error_category = category
             if not retryable:
                 job.full_source_url_private = None
@@ -415,6 +497,15 @@ class MinerUParseStage:
         if (
             job is None
             or job.cancel_requested_at is not None
+            or job.stage
+            in {
+                IngestionStage.CANCELED,
+                IngestionStage.CANCEL_REQUESTED,
+                IngestionStage.PUBLISHED,
+                IngestionStage.TERMINAL_FAILED,
+                IngestionStage.DUPLICATE,
+                IngestionStage.ACTION_REQUIRED,
+            }
             or (generation is not None and job.generation != generation)
         ):
             raise MinerUStageError(KnowledgeErrorCategory.MINERU_PARSE_FAILED)
@@ -451,7 +542,38 @@ class MinerUParseStage:
             else source.data_id
         )
 
-    def _restored_result(self, job: KnowledgeIngestionJob, ids: ArtifactIds) -> MinerUStageResult:
+    @staticmethod
+    def _webpage_data_ids(job: KnowledgeIngestionJob) -> frozenset[str]:
+        if job.source_url_sha256 is None:
+            raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
+        return frozenset((job.source_url_sha256[:32],))
+
+    def _expected_sources(
+        self,
+        job: KnowledgeIngestionJob,
+        sources: tuple[tuple[SourceSegmentInput | PublicWebPageSource, bool], ...],
+    ) -> frozenset[str]:
+        ids = tuple(self._data_id(source) for source, _ in sources)
+        if not sources or len(set(ids)) != len(ids):
+            raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
+        if all(
+            isinstance(source, SourceSegmentInput) and not webpage for source, webpage in sources
+        ):
+            count = job.checkpoint_json.get("segmentCount")
+            if (
+                isinstance(count, bool)
+                or not isinstance(count, int)
+                or count < 0
+                or len(ids) != max(1, count)
+            ):
+                raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
+        elif len(sources) != 1 or not isinstance(sources[0][0], PublicWebPageSource):
+            raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
+        return frozenset(ids)
+
+    def _restored_result(
+        self, job: KnowledgeIngestionJob, ids: ArtifactIds, *, expected_data_ids: frozenset[str]
+    ) -> MinerUStageResult:
         manifest = job.checkpoint_json.get("mineruArtifactManifestSha256")
         raw_records = job.checkpoint_json.get("mineruArtifacts")
         if (
@@ -479,6 +601,24 @@ class MinerUParseStage:
                 if item.relative_path == PurePosixPath("manifests/mineru.json")
                 and item.sha256 == manifest
             )
+            payload_records = tuple(
+                r for r in records if r.relative_path != manifest_record.relative_path
+            )
+            if len({r.relative_path for r in records}) != len(records):
+                raise ValueError("duplicate saved parser artifact")
+            actual_data_ids = {
+                r.relative_path.parts[1]
+                for r in payload_records
+                if len(r.relative_path.parts) >= 3 and r.relative_path.parts[0] == "mineru"
+            }
+            if actual_data_ids != expected_data_ids or any(
+                not any(
+                    r.relative_path == PurePosixPath("mineru") / data_id / "raw-result.zip"
+                    for r in payload_records
+                )
+                for data_id in expected_data_ids
+            ):
+                raise ValueError("saved parser source inventory mismatch")
             with self.store.open_verified(
                 ArtifactReference(
                     ids,
@@ -487,7 +627,13 @@ class MinerUParseStage:
                     manifest_record.sha256,
                 )
             ) as source:
-                source.read()
+                if source.read() != ArtifactManifest(payload_records).to_bytes():
+                    raise ValueError("saved parser manifest receipt mismatch")
+            for record in payload_records:
+                with self.store.open_verified(
+                    ArtifactReference(ids, record.relative_path, record.size_bytes, record.sha256)
+                ):
+                    pass
         except (ArtifactStoreError, KeyError, StopIteration, TypeError, ValueError):
             raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED) from None
         return MinerUStageResult(manifest, tuple(records))

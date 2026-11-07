@@ -32,18 +32,6 @@ def _settings(database_url: str, data_dir: Path) -> Settings:
     )
 
 
-def _clear(database_url: str) -> None:
-    engine = create_engine(database_url)
-    with engine.begin() as connection:
-        connection.execute(text("DELETE FROM knowledge_deletion_jobs"))
-        connection.execute(text("DELETE FROM knowledge_ingestion_jobs"))
-        connection.execute(text("UPDATE knowledge_documents SET current_version_id = NULL"))
-        connection.execute(text("DELETE FROM knowledge_document_versions"))
-        connection.execute(text("DELETE FROM knowledge_documents"))
-        connection.execute(text("DELETE FROM knowledge_bases"))
-    engine.dispose()
-
-
 def test_catalog_order_uses_complete_set_and_current_revision(
     postgres_url: str, tmp_path: Path
 ) -> None:
@@ -96,7 +84,6 @@ def test_catalog_order_uses_complete_set_and_current_revision(
 
 def test_catalog_create_order_detail_and_patch(postgres_url: str, tmp_path: Path) -> None:
     command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
     app = create_app(_settings(postgres_url, tmp_path))
     with TestClient(app) as client:
         later = client.post(
@@ -131,57 +118,26 @@ def test_catalog_create_order_detail_and_patch(postgres_url: str, tmp_path: Path
 def test_document_and_version_reads_enforce_base_ownership(
     postgres_url: str, tmp_path: Path
 ) -> None:
-    command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
-    app = create_app(_settings(postgres_url, tmp_path))
-    with TestClient(app) as client:
-        left = client.post("/api/v1/knowledge-bases", headers=HEADERS, json={"name": "Left"}).json()
+    from tests.integration.knowledge.test_default_ingestion_pipeline import _pdf
+    from tests.integration.knowledge.test_knowledge_management_api import published_client
+
+    source = _pdf(tmp_path / "code.pdf")
+    with published_client(postgres_url, tmp_path, source=source) as (client, left, document_id, _):
         right = client.post(
             "/api/v1/knowledge-bases", headers=HEADERS, json={"name": "Right"}
         ).json()
-    engine = create_engine(postgres_url)
-    with engine.begin() as connection:
-        row = connection.execute(
-            text(
-                "INSERT INTO knowledge_documents "
-                "(id, knowledge_base_id, source_kind, source_identity_sha256, display_name, state) "
-                "VALUES (gen_random_uuid(), :base_id, 'local_file', :sha, 'code.pdf', 'active') RETURNING id"
-            ),
-            {"base_id": left["id"], "sha": "a" * 64},
-        )
-        document_id = str(row.scalar_one())
-        version_id = str(
-            connection.execute(
-                text(
-                    "INSERT INTO knowledge_document_versions "
-                    "(id, document_id, version_number, source_sha256, content_fingerprint_sha256, "
-                    "source_mime_type, source_size_bytes, mineru_model, mineru_output_version, "
-                    "artifact_manifest_sha256, publish_state, published_at) "
-                    "VALUES (gen_random_uuid(), :document_id, 1, :sha, :sha, 'application/pdf', 4, "
-                    "'vlm', 'v1', :sha, 'published', CURRENT_TIMESTAMP) RETURNING id"
-                ),
-                {"document_id": document_id, "sha": "b" * 64},
-            ).scalar_one()
-        )
-        connection.execute(
-            text(
-                "UPDATE knowledge_documents SET current_version_id = :version_id WHERE id = :document_id"
-            ),
-            {"version_id": version_id, "document_id": document_id},
-        )
-    engine.dispose()
-    with TestClient(app) as client:
-        documents = client.get(f"/api/v1/knowledge-bases/{left['id']}/documents", headers=HEADERS)
+        documents = client.get(f"/api/v1/knowledge-bases/{left}/documents", headers=HEADERS)
         assert documents.status_code == 200
         assert documents.json()[0]["displayName"] == "code.pdf"
         detail = client.get(
-            f"/api/v1/knowledge-bases/{left['id']}/documents/{document_id}", headers=HEADERS
+            f"/api/v1/knowledge-bases/{left}/documents/{document_id}", headers=HEADERS
         )
         assert detail.status_code == 200
         assert detail.json()["versions"][0]["versionNumber"] == 1
+        version_id = detail.json()["currentVersionId"]
+        assert version_id is not None
         versions = client.get(
-            f"/api/v1/knowledge-bases/{left['id']}/documents/{document_id}/versions",
-            headers=HEADERS,
+            f"/api/v1/knowledge-bases/{left}/documents/{document_id}/versions", headers=HEADERS
         )
         assert versions.status_code == 200
         assert versions.json()[0]["id"] == version_id
@@ -195,7 +151,6 @@ def test_document_and_version_reads_enforce_base_ownership(
 
 def test_deleting_base_is_hidden_and_rejects_mutation(postgres_url: str, tmp_path: Path) -> None:
     command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
     app = create_app(_settings(postgres_url, tmp_path))
     with TestClient(app) as client:
         item = client.post(

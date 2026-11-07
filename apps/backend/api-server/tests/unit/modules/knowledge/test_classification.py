@@ -37,7 +37,32 @@ def test_current_mapping_fixture_has_sixteen_types_and_seven_categories() -> Non
 
 
 @pytest.mark.parametrize("case", _CASES, ids=lambda case: case["content_type"])
-def test_indexing_uses_the_complete_classification(case: dict[str, str]) -> None:
-    from src.modules.knowledge.ingestion.stages.indexing import _point_kind
+def test_canonical_projection_uses_the_complete_classification(case: dict[str, str]) -> None:
+    from uuid import uuid4
 
-    assert _point_kind(case["content_type"]).value == case["point_kind"]
+    from src.modules.knowledge.ingestion.stages.normalize import AssetReference, NormalizedBlock
+    from src.modules.knowledge.management import body_view
+    from src.modules.knowledge.representation.canonical import canonical_from_normalized
+    from src.modules.knowledge.retrieval.contracts import PageLocation
+
+    block = NormalizedBlock(
+        block_id=uuid4(),
+        source_format="content_list_v2",
+        source_pointer="item/0",
+        type=case["content_type"],
+        page_index=0,
+        reading_order=0,
+        text="complete content",
+        asset_refs=(
+            AssetReference(
+                relative_path="mineru/assets/picture.png", size_bytes=3, sha256="a" * 64
+            ),
+        ),
+        raw_block={"type": case["content_type"]},
+        raw_block_sha256="b" * 64,
+    )
+    canonical = canonical_from_normalized(
+        block, location=PageLocation(kind="page", physical_page=1)
+    )
+    projected = body_view(canonical, document_id=uuid4(), ordinal=0)
+    assert projected.content.kind == case["point_kind"]

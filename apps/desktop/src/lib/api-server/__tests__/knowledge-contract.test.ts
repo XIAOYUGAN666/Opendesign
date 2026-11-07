@@ -87,6 +87,11 @@ describe("knowledge public contracts", () => {
     const version = {
       id: id2,
       versionNumber: 1,
+      sourceRevisionId: id,
+      sourceSha256: "a".repeat(64),
+      canonicalManifestSha256: "b".repeat(64),
+      parserVersion: "mineru-cloud-v1",
+      normalizerVersion: "canonical-v1",
       sourceMimeType: "application/pdf",
       sourceSizeBytes: 12,
       segmented: false,
@@ -102,6 +107,10 @@ describe("knowledge public contracts", () => {
       parseKnowledgeDocumentDetail({ ...document, versions: [version] }),
     ).toEqual({ ...document, versions: [version] });
     expect(parseKnowledgeVersionList([version])).toEqual([version]);
+    expect(
+      parseKnowledgeVersionList([{ ...version, pointCount: null }])[0]
+        .pointCount,
+    ).toBeNull();
     expect(parseKnowledgeIngestion(ingestion)).toEqual(ingestion);
     expect(
       parseDeletion({

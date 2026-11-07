@@ -4,14 +4,7 @@ import asyncio
 import inspect
 from pathlib import Path
 
-from src.modules.knowledge.composition import (
-    DenseEmbedding,
-    MinerUPort,
-    MultimodalEmbeddingInput,
-    MultimodalEmbeddingPort,
-    TextEmbeddingInput,
-    TextEmbeddingPort,
-)
+from src.modules.knowledge.composition import MinerUPort
 from src.modules.knowledge.ingestion.sources.url import PublicWebPageSource
 from src.modules.knowledge.integrations.mineru import (
     MinerUArtifactSet,
@@ -52,41 +45,3 @@ class ConcurrencyLimitedMinerU:
         result = close()
         if inspect.isawaitable(result):
             await result
-
-
-class ConcurrencyLimitedTextEmbeddings:
-    def __init__(self, delegate: TextEmbeddingPort, limit: int) -> None:
-        if limit < 1:
-            raise ValueError("OpenAI concurrency must be positive")
-        self.delegate = delegate
-        self.limit = limit
-        self._semaphore = asyncio.Semaphore(limit)
-
-    async def embed_documents(
-        self, inputs: tuple[TextEmbeddingInput, ...]
-    ) -> tuple[DenseEmbedding, ...]:
-        async with self._semaphore:
-            return await self.delegate.embed_documents(inputs)
-
-    async def embed_query(self, query: str) -> DenseEmbedding:
-        async with self._semaphore:
-            return await self.delegate.embed_query(query)
-
-
-class ConcurrencyLimitedMultimodalEmbeddings:
-    def __init__(self, delegate: MultimodalEmbeddingPort, limit: int) -> None:
-        if limit < 1:
-            raise ValueError("OpenRouter concurrency must be positive")
-        self.delegate = delegate
-        self.limit = limit
-        self._semaphore = asyncio.Semaphore(limit)
-
-    async def embed_assets(
-        self, inputs: tuple[MultimodalEmbeddingInput, ...]
-    ) -> tuple[DenseEmbedding, ...]:
-        async with self._semaphore:
-            return await self.delegate.embed_assets(inputs)
-
-    async def embed_text_query(self, query: str) -> DenseEmbedding:
-        async with self._semaphore:
-            return await self.delegate.embed_text_query(query)

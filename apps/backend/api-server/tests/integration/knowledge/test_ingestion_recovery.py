@@ -55,59 +55,36 @@ def test_status_and_retry_restore_precise_checkpoint_and_enqueue_once(
 ) -> None:
     command.upgrade(_config(postgres_url), "head")
     engine = create_engine(postgres_url)
-    base_id, document_id, version_id, job_id = (uuid4() for _ in range(4))
-    with engine.begin() as connection:
-        connection.execute(text("DELETE FROM knowledge_deletion_jobs"))
-        connection.execute(text("DELETE FROM knowledge_ingestion_jobs"))
-        connection.execute(text("UPDATE knowledge_documents SET current_version_id = NULL"))
-        connection.execute(text("DELETE FROM knowledge_document_versions"))
-        connection.execute(text("DELETE FROM knowledge_documents"))
-        connection.execute(text("DELETE FROM knowledge_bases"))
-        connection.execute(
-            text("INSERT INTO knowledge_bases (id,name,state) VALUES (:id,'Base','active')"),
-            {"id": base_id},
-        )
-        connection.execute(
-            text(
-                "INSERT INTO knowledge_documents "
-                "(id,knowledge_base_id,source_kind,source_identity_sha256,display_name,state) "
-                "VALUES (:id,:base,'local_file',:sha,'beam.pdf','processing')"
-            ),
-            {"id": document_id, "base": base_id, "sha": "a" * 64},
-        )
-        connection.execute(
-            text(
-                "INSERT INTO knowledge_document_versions "
-                "(id,document_id,version_number,source_sha256,content_fingerprint_sha256,"
-                "source_mime_type,source_size_bytes,mineru_model,mineru_output_version,"
-                "artifact_manifest_sha256,publish_state) "
-                "VALUES (:id,:document,1,:sha,:sha,'application/pdf',4,'vlm','v1',:sha,'pending')"
-            ),
-            {"id": version_id, "document": document_id, "sha": "b" * 64},
-        )
-        connection.execute(
-            text(
-                "INSERT INTO knowledge_ingestion_jobs "
-                "(id,knowledge_base_id,document_id,version_id,source_kind,idempotency_key,"
-                "display_name,stage,progress,attempt,checkpoint_json,safe_error_category"
-                ") VALUES (:id,:base,:document,:version,'local_file',"
-                ":key,'beam.pdf','retryable_failed',80,1,CAST(:checkpoint AS jsonb),"
-                "'qdrant_unavailable')"
-            ),
-            {
-                "id": job_id,
-                "base": base_id,
-                "document": document_id,
-                "version": version_id,
-                "key": uuid4(),
-                "checkpoint": '{"resumeStage":"embedded"}',
-            },
-        )
-    engine.dispose()
-
     worker = _Worker()
     app = create_app(_settings(postgres_url, tmp_path), knowledge_worker=worker)
+    from tests.integration.knowledge.test_default_ingestion_pipeline import _pdf
+    from tests.integration.knowledge.test_local_file_ingestion_api import TAURI_HEADERS
+
     with TestClient(app) as client:
+        base_id = client.post(
+            "/api/v1/knowledge-bases", headers=HEADERS, json={"name": "Base"}
+        ).json()["id"]
+        source = _pdf(tmp_path / "beam.pdf")
+        accepted = client.post(
+            f"/api/internal/v1/knowledge-bases/{base_id}/ingestions",
+            headers=TAURI_HEADERS,
+            json={
+                "idempotencyKey": str(uuid4()),
+                "files": [{"ordinal": 0, "selectedPath": str(source)}],
+            },
+        ).json()[0]
+        job_id, document_id = UUID(accepted["id"]), UUID(accepted["documentId"])
+        assert accepted["stage"] == "source_prepared"
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "UPDATE knowledge_ingestion_jobs SET stage='retryable_failed', progress=20, "
+                    "safe_error_category='qdrant_unavailable', "
+                    'checkpoint_json=checkpoint_json || \'{"resumeStage":"source_prepared"}\'::jsonb WHERE id=:id'
+                ),
+                {"id": job_id},
+            )
+        worker.enqueued.clear()
         recovered = client.get(f"/api/v1/knowledge-bases/{base_id}/ingestions", headers=HEADERS)
         assert recovered.status_code == 200
         assert recovered.json() == [
@@ -118,9 +95,9 @@ def test_status_and_retry_restore_precise_checkpoint_and_enqueue_once(
                 "sourceKind": "local_file",
                 "displayName": "beam.pdf",
                 "stage": "retryable_failed",
-                "progress": 80,
+                "progress": 20,
                 "attempt": 1,
-                "segmentCount": None,
+                "segmentCount": 1,
                 "errorCategory": "qdrant_unavailable",
                 "createdAt": recovered.json()[0]["createdAt"],
                 "updatedAt": recovered.json()[0]["updatedAt"],
@@ -134,7 +111,7 @@ def test_status_and_retry_restore_precise_checkpoint_and_enqueue_once(
             f"/api/v1/knowledge-ingestions/{job_id}/retry", headers=retry_headers, json={}
         )
         assert retry.status_code == 200
-        assert retry.json()["stage"] == "embedded"
+        assert retry.json()["stage"] == "source_prepared"
         assert retry.json()["attempt"] == 2
         assert retry.json()["errorCategory"] is None
         duplicate = client.post(
@@ -150,3 +127,5 @@ def test_status_and_retry_restore_precise_checkpoint_and_enqueue_once(
             == 409
         )
     assert worker.enqueued == [job_id]
+
+    engine.dispose()

@@ -23,8 +23,7 @@ from src.modules.knowledge.ingestion.checkpoints import (
         (IngestionStage.MINERU_PROCESSING, IngestionStage.ARTIFACTS_SAVED),
         (IngestionStage.ARTIFACTS_SAVED, IngestionStage.NORMALIZED),
         (IngestionStage.NORMALIZED, IngestionStage.CHUNKED),
-        (IngestionStage.CHUNKED, IngestionStage.EMBEDDED),
-        (IngestionStage.EMBEDDED, IngestionStage.QDRANT_STAGED),
+        (IngestionStage.CHUNKED, IngestionStage.QDRANT_STAGED),
         (IngestionStage.QDRANT_STAGED, IngestionStage.COVERAGE_VERIFIED),
         (IngestionStage.COVERAGE_VERIFIED, IngestionStage.PUBLISHED),
     ],
@@ -53,10 +52,11 @@ def test_checkpoint_requires_unique_hash_verified_artifacts_and_nonnegative_coun
         stage=IngestionStage.CHUNKED,
         artifacts=(artifact,),
         counts={"blockCount": 1, "chunkCount": 1},
-        vector_names=("text_dense", "text_sparse"),
+        vector_names=("text_dense", "visual_dense"),
         point_ids=(UUID(int=1),),
     )
     assert IngestionCheckpoint.model_validate_json(checkpoint.model_dump_json()) == checkpoint
+    assert checkpoint.schema_version == 2
 
     with pytest.raises(ValueError):
         IngestionCheckpoint(

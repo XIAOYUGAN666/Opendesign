@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import math
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Protocol, Self
+from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
-
-from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.modules.knowledge.ingestion.sources.url import PublicWebPageSource
 from src.modules.knowledge.integrations.mineru import (
@@ -20,7 +19,14 @@ from src.modules.knowledge.integrations.mineru import (
 )
 
 if TYPE_CHECKING:
-    from src.modules.knowledge.integrations.qdrant import KnowledgePoint, PointVerification
+    from src.modules.knowledge.representation.types import (
+        IndexCoverage,
+        RepresentationManifest,
+        RepresentationUnit,
+    )
+    from src.modules.knowledge.retrieval.profile import RepresentationProfile
+
+RequestGuard = Callable[[], Awaitable[None]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,9 +49,13 @@ class ProviderObservation:
 
 @dataclass(frozen=True, slots=True)
 class EmbeddingBatch:
-    vectors: dict[str, tuple[float, ...]]
+    vectors: dict[str, tuple[float, ...]] = field(repr=False)
     failures: dict[str, str]
-    observation: ProviderObservation | None = None
+    observations: tuple[ProviderObservation, ...] = ()
+    input_sha256: dict[str, str] = field(default_factory=dict)
+    profile_sha256: str | None = None
+    canonical_revision_id: UUID | None = None
+    manifest_sha256: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,112 +63,6 @@ class RerankBatch:
     scores: dict[str, float]
     failures: dict[str, str]
     observation: ProviderObservation | None = None
-
-
-class EmbeddingUsage(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    prompt_tokens: int | None = Field(default=None, ge=0)
-    total_tokens: int | None = Field(default=None, ge=0)
-    cost: float | None = Field(default=None, ge=0)
-
-
-class TextEmbeddingInput(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    attribution_id: UUID | None = None
-    content: str = Field(min_length=1, repr=False)
-    input_sha256: str = Field(min_length=64, max_length=64)
-
-    @classmethod
-    def from_content(cls, content: str, *, attribution_id: UUID | None = None) -> Self:
-        return cls(
-            attribution_id=attribution_id,
-            content=content,
-            input_sha256=hashlib.sha256(content.encode()).hexdigest(),
-        )
-
-
-class MultimodalEmbeddingInput(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    attribution_id: UUID
-    point_kind: Literal["image", "chart", "table", "formula"]
-    asset_bytes: bytes = Field(min_length=1, repr=False)
-    media_type: Literal["image/png", "image/jpeg", "image/webp"]
-    text: str | None = Field(default=None, repr=False)
-    input_sha256: str = Field(min_length=64, max_length=64)
-
-    @classmethod
-    def from_asset(
-        cls,
-        attribution_id: UUID,
-        point_kind: Literal["image", "chart", "table", "formula"],
-        asset_bytes: bytes,
-        media_type: Literal["image/png", "image/jpeg", "image/webp"],
-        *,
-        text: str | None = None,
-    ) -> Self:
-        digest = hashlib.sha256()
-        digest.update(point_kind.encode())
-        digest.update(b"\0")
-        digest.update((text or "").encode())
-        digest.update(b"\0")
-        digest.update(media_type.encode())
-        digest.update(b"\0")
-        digest.update(asset_bytes)
-        return cls(
-            attribution_id=attribution_id,
-            point_kind=point_kind,
-            asset_bytes=asset_bytes,
-            media_type=media_type,
-            text=text,
-            input_sha256=digest.hexdigest(),
-        )
-
-
-class DenseEmbedding(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    attribution_id: UUID | None = None
-    model: str = Field(min_length=1)
-    dimensions: int = Field(gt=0)
-    input_sha256: str = Field(min_length=64, max_length=64)
-    values: tuple[float, ...] = Field(repr=False)
-    provider_request_id: str | None = None
-    usage: EmbeddingUsage | None = None
-
-    @model_validator(mode="after")
-    def vector_matches_dimensions(self) -> Self:
-        if len(self.values) != self.dimensions or not all(
-            math.isfinite(value) for value in self.values
-        ):
-            raise ValueError("dense vector dimensions do not match")
-        return self
-
-
-class SparseEmbedding(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    attribution_id: UUID | None = None
-    model: str = Field(min_length=1)
-    tokenizer_version: str = Field(min_length=1)
-    input_sha256: str = Field(min_length=64, max_length=64)
-    indices: tuple[int, ...] = Field(repr=False)
-    values: tuple[float, ...] = Field(repr=False)
-
-    @model_validator(mode="after")
-    def sparse_arrays_align(self) -> Self:
-        if (
-            not self.indices
-            or len(self.indices) != len(self.values)
-            or tuple(sorted(self.indices)) != self.indices
-            or len(set(self.indices)) != len(self.indices)
-            or any(index < 0 for index in self.indices)
-            or not all(math.isfinite(value) for value in self.values)
-        ):
-            raise ValueError("sparse vector arrays do not align")
-        return self
 
 
 class MinerUPort(Protocol):
@@ -173,56 +77,89 @@ class MinerUPort(Protocol):
     ) -> MinerUArtifactSet: ...
 
 
-class TextEmbeddingPort(Protocol):
-    async def embed_documents(
-        self, inputs: tuple[TextEmbeddingInput, ...]
-    ) -> tuple[DenseEmbedding, ...]: ...
+class EmbeddingPort(Protocol):
+    async def embed_text(
+        self, items: tuple[EmbeddingInput, ...], *, query: bool, guard: RequestGuard | None = None
+    ) -> EmbeddingBatch: ...
 
-    async def embed_query(self, query: str) -> DenseEmbedding: ...
-
-
-class SparseEmbeddingPort(Protocol):
-    async def embed_documents(self, inputs: tuple[str, ...]) -> tuple[SparseEmbedding, ...]: ...
-
-    async def embed_query(self, query: str) -> SparseEmbedding: ...
-
-
-class MultimodalEmbeddingPort(Protocol):
-    async def embed_assets(
-        self, inputs: tuple[MultimodalEmbeddingInput, ...]
-    ) -> tuple[DenseEmbedding, ...]: ...
-
-    async def embed_text_query(self, query: str) -> DenseEmbedding: ...
+    async def embed_visual(
+        self, items: tuple[EmbeddingInput, ...], *, query: bool, guard: RequestGuard | None = None
+    ) -> EmbeddingBatch: ...
 
 
 class VectorStorePort(Protocol):
-    async def ensure_schema(self) -> None: ...
-
-    async def upsert_points(
-        self, knowledge_base_id: UUID, points: tuple[KnowledgePoint, ...]
+    async def ensure_generation(
+        self, *, generation_id: UUID, profile: RepresentationProfile
     ) -> None: ...
 
-    async def verify_points(
-        self, knowledge_base_id: UUID, point_ids: tuple[UUID, ...]
-    ) -> PointVerification: ...
+    async def upsert_representations(
+        self, manifest: RepresentationManifest, embeddings: EmbeddingBatch, *, generation_id: UUID
+    ) -> IndexCoverage: ...
 
-    async def delete_document(self, knowledge_base_id: UUID, document_id: UUID) -> None: ...
+    async def verify_representations(
+        self, manifest: RepresentationManifest, embeddings: EmbeddingBatch, *, generation_id: UUID
+    ) -> IndexCoverage: ...
 
-    async def delete_base(self, knowledge_base_id: UUID) -> None: ...
-
-    async def delete_version(
-        self, knowledge_base_id: UUID, document_id: UUID, version_id: UUID
+    async def delete_document(
+        self, knowledge_base_id: UUID, document_id: UUID, *, generation_ids: tuple[UUID, ...]
     ) -> None: ...
 
-    async def count_version(
-        self, knowledge_base_id: UUID, document_id: UUID, version_id: UUID
-    ) -> int: ...
+    async def delete_base(
+        self, knowledge_base_id: UUID, *, generation_ids: tuple[UUID, ...]
+    ) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
 class KnowledgeIntegrations:
     mineru: MinerUPort
-    text_embeddings: TextEmbeddingPort
-    sparse_embeddings: SparseEmbeddingPort
-    multimodal_embeddings: MultimodalEmbeddingPort
+    embeddings: EmbeddingPort
     vector_store: VectorStorePort
+
+
+def representation_vector_space(
+    unit: RepresentationUnit, profile: RepresentationProfile
+) -> tuple[str, int]:
+    return (
+        ("visual_dense", profile.visual_dimensions)
+        if unit.representation_kind in {"page_visual", "region_visual"}
+        else ("text_dense", profile.text_dimensions)
+    )
+
+
+def validate_representation_embeddings(
+    manifest: RepresentationManifest, batch: EmbeddingBatch
+) -> None:
+    expected = {str(u.representation_id): u.input_sha256 for u in manifest.units}
+    if (
+        batch.manifest_sha256 != manifest.sha256
+        or batch.profile_sha256 != manifest.profile.sha256
+        or batch.canonical_revision_id != manifest.canonical_revision_id
+        or batch.input_sha256 != expected
+    ):
+        raise ValueError("embedding scope or input digest mismatch")
+    if set(batch.vectors) & set(batch.failures) or set(batch.vectors) | set(batch.failures) != set(
+        expected
+    ):
+        raise ValueError("embedding coverage mismatch")
+    for unit in manifest.units:
+        if unit.representation_kind in {"text", "navigation"}:
+            if unit.searchable_text is None:
+                raise ValueError("representation text is not hydrated")
+            content = unit.searchable_text.encode("utf-8")
+            if (len(content), hashlib.sha256(content).hexdigest()) != (
+                unit.content_reference.size_bytes,
+                unit.content_reference.sha256,
+            ):
+                raise ValueError("representation manifest text integrity mismatch")
+        key = str(unit.representation_id)
+        if key in batch.vectors:
+            vector = batch.vectors[key]
+            if (
+                len(vector) != representation_vector_space(unit, manifest.profile)[1]
+                or not all(math.isfinite(v) for v in vector)
+                or not any(vector)
+            ):
+                raise ValueError("embedding vector dimensions or values invalid")
+    for category in batch.failures.values():
+        if not category or len(category) > 80 or not category.replace("_", "").isalnum():
+            raise ValueError("invalid safe embedding failure")

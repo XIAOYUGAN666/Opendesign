@@ -14,6 +14,30 @@ from src.modules.knowledge.integrations.bailian import BailianProvider
 from src.modules.knowledge.provider_policy import BEIJING_PROFILE
 
 
+def test_production_profile_binds_actual_text_envelope() -> None:
+    from src.modules.knowledge.retrieval import profile as profiles
+
+    profile = profiles.production_representation_profile()
+    assert profile.chunk_budget == 1024
+    assert profile.chunk_overlap == 128
+    assert profile.chunk_encoding_name == "cl100k_base"
+    assert profile.text_payload_byte_budget == 8064
+    assert profile.sha256 != profile.model_copy(update={"text_payload_byte_budget": 8000}).sha256
+    with pytest.raises(ValueError):
+        type(profile).model_validate({**profile.model_dump(), "text_payload_byte_budget": 8065})
+
+
+def test_shared_text_bound_preserves_decomposed_unicode_and_framing() -> None:
+    from src.modules.knowledge.retrieval import profile as profiles
+
+    assert profiles.text_payload_nfd_bytes("é") == 3
+    assert profiles.text_payload_nfd_bytes("e\u0301") == 3
+    assert profiles.text_embedding_token_bound("é") == 131
+    for text in ("", "x" * 8064, "木" * 2688, "é" * 2688):
+        item = EmbeddingInput(id="unit", text=text)
+        assert BailianProvider._token_bound(item) == profiles.text_embedding_token_bound(text)
+
+
 def png() -> bytes:
     buffer = io.BytesIO()
     Image.new("RGB", (64, 64), "red").save(buffer, format="PNG")
@@ -33,6 +57,74 @@ def test_beijing_profile_dimensions() -> None:
     assert BEIJING_PROFILE.text_dimensions == 2048
     assert BEIJING_PROFILE.visual_dimensions == 2560
     assert BEIJING_PROFILE.region == "cn-beijing"
+
+
+@pytest.mark.parametrize("boundary", ["batch", "retry"])
+async def test_request_guard_stops_each_http_batch_or_retry(boundary):
+    active = True
+    requests = []
+
+    def respond(request):
+        nonlocal active
+        requests.append(request)
+        active = False
+        if boundary == "retry":
+            return httpx.Response(429)
+        texts = json.loads(request.content)["input"]["texts"]
+        return httpx.Response(
+            200,
+            json={
+                "output": {
+                    "embeddings": [
+                        {"text_index": i, "embedding": [0.1] * 2048} for i in range(len(texts))
+                    ]
+                }
+            },
+        )
+
+    async def guard():
+        if not active:
+            raise RuntimeError("operation attempt or watermark changed")
+
+    api = provider(respond)
+    try:
+        with pytest.raises(RuntimeError, match="attempt or watermark changed"):
+            await api.embed_text(
+                tuple(EmbeddingInput(str(i), text="synthetic") for i in range(11)),
+                query=False,
+                guard=guard,
+            )
+        assert len(requests) == 1
+    finally:
+        await api.close()
+
+
+async def test_request_guard_does_not_leak_between_concurrent_provider_calls():
+    requests = []
+
+    def respond(request):
+        requests.append(json.loads(request.content)["input"]["texts"])
+        return httpx.Response(
+            200, json={"output": {"embeddings": [{"text_index": 0, "embedding": [0.1] * 2048}]}}
+        )
+
+    async def stopped():
+        raise RuntimeError("this operation stopped")
+
+    api = provider(respond)
+    try:
+        rejected, allowed = await asyncio.gather(
+            api.embed_text(
+                (EmbeddingInput("stopped", text="stopped"),), query=False, guard=stopped
+            ),
+            api.embed_text((EmbeddingInput("allowed", text="allowed"),), query=False),
+            return_exceptions=True,
+        )
+        assert isinstance(rejected, RuntimeError)
+        assert allowed.vectors["allowed"]
+        assert requests == [["allowed"]]
+    finally:
+        await api.close()
 
 
 async def test_reordered_result_keeps_identity() -> None:
@@ -328,7 +420,7 @@ async def test_safe_usage_and_retry_observation(caplog) -> None:
         result = await api.embed_text(
             (EmbeddingInput("a", text="private synthetic input"),), query=True
         )
-        obs = result.observation
+        obs = result.observations[0]
         assert obs.model == "text-embedding-v4" and obs.request_count == 1 and obs.retry_count == 1
         assert obs.input_tokens == 3 and obs.image_tokens == 2 and obs.total_tokens == 5
         assert (
@@ -361,7 +453,10 @@ async def test_missing_or_invalid_usage_is_unknown_not_zero() -> None:
     )
     try:
         result = await api.embed_text((EmbeddingInput("a", text="A"),), query=False)
-        assert result.observation.input_tokens is None and result.observation.total_tokens is None
+        assert (
+            result.observations[0].input_tokens is None
+            and result.observations[0].total_tokens is None
+        )
     finally:
         await api.close()
 
@@ -439,9 +534,9 @@ async def test_usage_aggregates_across_requests_and_failed_retry():
         result = await api.embed_text(
             tuple(EmbeddingInput(str(i), text="A") for i in range(11)), query=False
         )
-        assert result.observation.request_count == 2 and result.observation.retry_count == 1
-        assert result.observation.input_tokens == 6 and result.observation.total_tokens == 6
-        assert result.observation.image_tokens is None
+        assert result.observations[0].request_count == 2 and result.observations[0].retry_count == 1
+        assert result.observations[0].input_tokens == 6 and result.observations[0].total_tokens == 6
+        assert result.observations[0].image_tokens is None
     finally:
         await api.close()
 

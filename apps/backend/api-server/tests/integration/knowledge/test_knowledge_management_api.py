@@ -14,15 +14,14 @@ from tests.integration.knowledge.test_local_file_ingestion_api import TAURI_HEAD
 
 
 @contextmanager
-def published_client(postgres_url, tmp_path, integrations=None, source=None):
+def published_client(postgres_url, tmp_path, integrations=None, source=None, *, timeout_seconds=10):
     command.upgrade(_config(postgres_url), "head")
     data = tmp_path / "data"
     data.mkdir()
     settings = _settings(postgres_url, data).model_copy(
         update={
             "mineru_token": "configured",
-            "openai_api_key": "configured",
-            "openrouter_api_key": "configured",
+            "dashscope_api_key": "configured",
         }
     )
     bundle = integrations or _integrations()
@@ -41,13 +40,13 @@ def published_client(postgres_url, tmp_path, integrations=None, source=None):
                 ],
             },
         ).json()[0]
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + timeout_seconds
         while time.monotonic() < deadline:
             status = client.get(f"/api/v1/knowledge-ingestions/{job['id']}", headers=HEADERS).json()
             if status["stage"] in {"published", "terminal_failed"}:
                 break
             time.sleep(0.01)
-        assert status["stage"] == "published"
+        assert status["stage"] == "published", status
         yield client, base["id"], job["documentId"], bundle
 
 
@@ -66,18 +65,29 @@ def wait_operation(client, operation_id):
 def test_unpublished_document_can_be_renamed_but_cannot_be_enabled(postgres_url, tmp_path):
     from sqlalchemy import create_engine, text
 
-    with published_client(postgres_url, tmp_path) as (client, base, document, _):
+    command.upgrade(_config(postgres_url), "head")
+    app = create_app(_settings(postgres_url, tmp_path))
+    with TestClient(app) as client:
+        base = client.post(
+            "/api/v1/knowledge-bases", headers=HEADERS, json={"name": "Pending"}
+        ).json()["id"]
+        document = str(uuid4())
         engine = create_engine(postgres_url)
-        with engine.begin() as connection:
-            connection.execute(
-                text(
-                    "UPDATE knowledge_documents SET state='processing',current_version_id=NULL WHERE id=:id"
-                ),
-                {"id": document},
-            )
-        engine.dispose()
+        try:
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "INSERT INTO knowledge_documents "
+                        "(id,knowledge_base_id,source_kind,source_identity_sha256,display_name,state) "
+                        "VALUES (:id,:base,'local_file',:sha,'pending.pdf','processing')"
+                    ),
+                    {"id": document, "base": base, "sha": "a" * 64},
+                )
+        finally:
+            engine.dispose()
         path = f"/api/v1/knowledge-bases/{base}/documents/{document}"
         before = client.get(path, headers=HEADERS).json()
+        assert before["currentVersionId"] is None
         result = client.patch(
             path,
             headers={**HEADERS, "Idempotency-Key": str(uuid4())},
@@ -202,7 +212,11 @@ def test_document_batch_reports_each_target_without_cross_target_rollback(postgr
         result = wait_operation(client, response.json()["operationId"])
         assert result["state"] == "partial"
         outcomes = {item["targetId"]: item["state"] for item in result["items"]}
-        assert outcomes[document] == "applied" and outcomes[missing] == "failed"
+        assert outcomes[document] == "applied" and outcomes[missing] == "conflict"
+        assert (
+            next(item for item in result["items"] if item["targetId"] == missing)["reason"]
+            == "revision_conflict"
+        )
         after = client.get(path, headers=HEADERS).json()
         assert after["enabled"] is False and after["revision"] == before["revision"] + 1
 
@@ -234,25 +248,28 @@ def test_chunk_facets_count_search_and_the_other_group(postgres_url, tmp_path):
         assert {f["value"]: f["count"] for f in page["facets"]["status"]} == {"enabled": 1}
 
 
-def test_provider_failure_never_publishes_or_reports_applied_items(postgres_url, tmp_path):
+def test_fatal_provider_contract_failure_never_publishes_or_reports_applied_items(
+    postgres_url, tmp_path
+):
     from dataclasses import replace
 
-    from src.modules.knowledge.enums import KnowledgeErrorCategory
-
     class Failure(RuntimeError):
-        category = KnowledgeErrorCategory.OPENAI_UNAVAILABLE
+        pass
 
     class FailingText:
         def __init__(self, inner):
             self.inner = inner
 
-        async def embed_documents(self, inputs):
-            if any(item.content == "failed edit" for item in inputs):
+        async def embed_text(self, inputs, *, query, guard=None):
+            if any("failed edit" in (item.text or "") for item in inputs):
                 raise Failure("private-provider-token=do-not-expose")
-            return await self.inner.embed_documents(inputs)
+            return await self.inner.embed_text(inputs, query=query, guard=guard)
+
+        async def embed_visual(self, inputs, *, query, guard=None):
+            return await self.inner.embed_visual(inputs, query=query, guard=guard)
 
     bundle = _integrations()
-    bundle = replace(bundle, text_embeddings=FailingText(bundle.text_embeddings))
+    bundle = replace(bundle, embeddings=FailingText(bundle.embeddings))
     with published_client(postgres_url, tmp_path, bundle) as (client, base, document, _):
         path = f"/api/v1/knowledge-bases/{base}/documents/{document}"
         before = client.get(path + "/chunks", headers=HEADERS).json()

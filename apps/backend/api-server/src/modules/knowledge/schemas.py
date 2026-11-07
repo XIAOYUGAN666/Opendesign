@@ -23,7 +23,6 @@ from src.modules.knowledge.enums import (
     KnowledgeBaseState,
     KnowledgeErrorCategory,
     SourceKind,
-    VersionPublishState,
 )
 
 
@@ -78,14 +77,19 @@ class KnowledgeBaseView(KnowledgeSchema):
 class KnowledgeDocumentVersionView(KnowledgeSchema):
     id: UUID
     version_number: int = Field(gt=0)
+    source_revision_id: UUID
+    source_sha256: str = Field(pattern="^[0-9a-f]{64}$")
+    canonical_manifest_sha256: str = Field(pattern="^[0-9a-f]{64}$")
+    parser_version: str
+    normalizer_version: str
     source_mime_type: str
     source_size_bytes: int = Field(ge=0)
-    segmented: bool
-    segment_count: int = Field(ge=0)
+    segmented: bool | None
+    segment_count: int | None = Field(ge=0)
     block_count: int = Field(ge=0)
     chunk_count: int = Field(ge=0)
-    point_count: int = Field(ge=0)
-    publish_state: VersionPublishState
+    point_count: int | None = Field(ge=0)
+    publish_state: Literal["pending", "published", "superseded", "failed"]
     created_at: datetime
     published_at: datetime | None
 
@@ -227,7 +231,7 @@ class KnowledgeTextContent(KnowledgeContentSchema):
 
 class KnowledgeImageContent(KnowledgeContentSchema):
     kind: Literal["image"] = "image"
-    asset_ids: tuple[UUID, ...] = Field(min_length=1)
+    asset_ids: tuple[UUID, ...]
     caption: str | None = None
     footnotes: str | None = None
     recognized_text: str | None = None
@@ -305,7 +309,7 @@ class KnowledgeChunkView(KnowledgeSchema):
     content_asset_id: UUID | None = None
     source_links: tuple[KnowledgeSourceLink, ...] = ()
     editable_fields: tuple[str, ...] = ()
-    origin: Literal["parsed", "manual"]
+    origin: Literal["parsed", "edited", "manual"]
 
     @model_validator(mode="after")
     def exactly_one_content(self) -> KnowledgeChunkView:
@@ -352,6 +356,12 @@ class KnowledgeChunkCreate(KnowledgeSchema):
     content: KnowledgeChunkContent
     enabled: bool = True
     source_links: tuple[KnowledgeSourceLink, ...] = ()
+
+    @model_validator(mode="after")
+    def manual_image_requires_asset(self) -> KnowledgeChunkCreate:
+        if self.content.kind == "image" and not self.content.asset_ids:
+            raise ValueError("manual image requires an owned asset")
+        return self
 
 
 class KnowledgeChunkTarget(KnowledgeSchema):
@@ -429,6 +439,9 @@ class KnowledgeBaseOrderCommand(KnowledgeSchema):
     expected_order_revision: str = Field(pattern="^[0-9a-f]{64}$")
 
 
+PROCESSING_LOG_LIMIT = 1000
+
+
 class KnowledgeProcessingLog(KnowledgeSchema):
     time: datetime
     stage: IngestionStage
@@ -440,7 +453,7 @@ class KnowledgeDocumentInfo(KnowledgeSchema):
     document: KnowledgeDocumentDetailView
     started_at: datetime | None = None
     finished_at: datetime | None = None
-    logs: tuple[KnowledgeProcessingLog, ...] = ()
+    logs: tuple[KnowledgeProcessingLog, ...] = Field(default=(), max_length=PROCESSING_LOG_LIMIT)
 
 
 class KnowledgeDocumentTarget(KnowledgeSchema):

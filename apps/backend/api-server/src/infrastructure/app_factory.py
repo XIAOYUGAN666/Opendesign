@@ -5,7 +5,7 @@ import inspect
 import logging
 import sys
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Protocol
 from uuid import UUID, uuid4
 
@@ -26,25 +26,36 @@ from src.modules.common.exceptions import ApiContractViolation, ApiError
 from src.modules.common.schemas import ApiErrorBody, ApiErrorEnvelope
 from src.modules.knowledge.artifacts.store import ArtifactStore
 from src.modules.knowledge.composition import KnowledgeIntegrations
-from src.modules.knowledge.ingestion.pipeline import compose_knowledge_worker
+from src.modules.knowledge.deletion import KnowledgeDeletionCoordinator
+from src.modules.knowledge.generation import GenerationCoordinator
+from src.modules.knowledge.ingestion.pipeline import (
+    DefaultPipelineStageRunner,
+    KnowledgePipeline,
+    compose_knowledge_worker,
+)
 from src.modules.knowledge.ingestion.sources.url import AioHttpPinnedTransport, UrlSourceRouter
+from src.modules.knowledge.ingestion.stages.embed import EmbeddingRecoveryCache, EmbeddingStage
+from src.modules.knowledge.ingestion.stages.indexing import KnowledgeIndexingStage
+from src.modules.knowledge.ingestion.stages.parse import MinerUParseStage
+from src.modules.knowledge.integrations.bailian import BailianProvider
 from src.modules.knowledge.integrations.concurrency import (
     ConcurrencyLimitedMinerU,
-    ConcurrencyLimitedMultimodalEmbeddings,
-    ConcurrencyLimitedTextEmbeddings,
 )
 from src.modules.knowledge.integrations.mineru import MinerUClient
-from src.modules.knowledge.integrations.openai_embeddings import FastEmbedBM25, OpenAITextEmbeddings
-from src.modules.knowledge.integrations.openrouter_embeddings import OpenRouterMultimodalEmbeddings
-from src.modules.knowledge.integrations.qdrant import QdrantIntegrationError, QdrantKnowledgeStore
-from src.modules.knowledge.retrieval.coordinator import KnowledgeRetrievalCoordinator
-from src.modules.knowledge.service import KnowledgeService
+from src.modules.knowledge.integrations.qdrant import QdrantKnowledgeStore
+from src.modules.knowledge.publication import PublicationService
+from src.modules.knowledge.representation.builder import RepresentationBuilder
+from src.modules.knowledge.representation.canonical import CanonicalReader, CanonicalWriter
+from src.modules.knowledge.retrieval.profile import production_representation_profile
+from src.modules.knowledge.revisions import KnowledgeRevisionPublisher
+from src.modules.knowledge.service import KnowledgeService, resume_source_under_claim
 from src.modules.workspaces.filesystem.task_expiry import WorkspaceTaskExpiry
 
 logger = logging.getLogger(__name__)
 
 
 class KnowledgeWorkerPort(Protocol):
+    async def enqueue(self, job_id: UUID) -> None: ...
     async def start(self) -> None: ...
 
     async def recover_nonterminal(self) -> int: ...
@@ -55,65 +66,83 @@ class KnowledgeWorkerPort(Protocol):
 KnowledgeIntegrationFactory = Callable[[Settings, ArtifactStore], KnowledgeIntegrations]
 
 
-def _default_knowledge_integrations(
-    settings: Settings, store: ArtifactStore
-) -> KnowledgeIntegrations:
-    if (
-        settings.mineru_token is None
-        or settings.openai_api_key is None
-        or settings.openrouter_api_key is None
-    ):
-        raise ValueError("knowledge ingestion credentials are incomplete")
-    from qdrant_client import AsyncQdrantClient
-
-    model_cache = store.root / "provider-cache" / "fastembed"
-    model_cache.mkdir(parents=True, exist_ok=True)
-    qdrant = AsyncQdrantClient(
-        url=str(settings.qdrant_url).rstrip("/"),
-        api_key=(
-            settings.qdrant_api_key.get_secret_value()
-            if settings.qdrant_api_key is not None
-            else None
-        ),
-    )
-    return KnowledgeIntegrations(
-        mineru=ConcurrencyLimitedMinerU(
-            MinerUClient(
-                settings.mineru_token,
-                proxy_url=settings.knowledge_mineru_proxy_url,
-                artifact_transport=(
-                    AioHttpPinnedTransport(total_timeout_seconds=120)
-                    if settings.knowledge_mineru_cdn_addresses
-                    else None
-                ),
-                artifact_addresses=settings.knowledge_mineru_cdn_addresses,
-            ),
-            settings.knowledge_mineru_concurrency,
-        ),
-        text_embeddings=ConcurrencyLimitedTextEmbeddings(
-            OpenAITextEmbeddings(settings.openai_api_key),
-            settings.knowledge_openai_concurrency,
-        ),
-        sparse_embeddings=FastEmbedBM25(cache_dir=str(model_cache)),
-        multimodal_embeddings=ConcurrencyLimitedMultimodalEmbeddings(
-            OpenRouterMultimodalEmbeddings(settings.openrouter_api_key),
-            settings.knowledge_openrouter_concurrency,
-        ),
-        vector_store=QdrantKnowledgeStore(
-            qdrant,
-            write_concurrency=settings.knowledge_qdrant_write_concurrency,
-        ),
-    )
-
-
-async def _close_owned_knowledge_integrations(integrations: KnowledgeIntegrations) -> None:
-    for owner in (integrations.mineru, getattr(integrations.vector_store, "client", None)):
-        close = getattr(owner, "close", None)
-        if close is None:
-            continue
-        result = close()
+async def _complete_cleanup(callback: Callable[[], object]) -> None:
+    async def invoke() -> None:
+        result = callback()
         if inspect.isawaitable(result):
             await result
+
+    task = asyncio.create_task(invoke())
+    cancelled = False
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            cancelled = True
+        except Exception:  # noqa: BLE001 -- no private resource exception is logged.
+            break
+    try:
+        task.result()
+    except Exception:  # noqa: BLE001 -- the exit stack must close every remaining owner.
+        logger.error("API resource cleanup failed")
+        if cancelled:
+            raise asyncio.CancelledError from None
+        raise RuntimeError("api_server_cleanup_failed") from None
+    if cancelled:
+        raise asyncio.CancelledError
+
+
+def _register_owned_integrations(
+    stack: AsyncExitStack, integrations: KnowledgeIntegrations
+) -> None:
+    seen: set[int] = set()
+    for owner in (
+        integrations.mineru,
+        integrations.embeddings,
+        getattr(integrations.vector_store, "client", integrations.vector_store),
+    ):
+        close = getattr(owner, "close", None)
+        if callable(close) and id(owner) not in seen:
+            seen.add(id(owner))
+            stack.push_async_callback(_complete_cleanup, close)
+
+
+def _default_knowledge_integrations(
+    settings: Settings,
+    store: ArtifactStore,
+    stack: AsyncExitStack,
+) -> KnowledgeIntegrations:
+    del store
+    if settings.mineru_token is None or settings.dashscope_api_key is None:
+        raise RuntimeError("knowledge_configuration_required")
+    from qdrant_client import AsyncQdrantClient
+
+    mineru = ConcurrencyLimitedMinerU(
+        MinerUClient(
+            settings.mineru_token,
+            proxy_url=settings.knowledge_mineru_proxy_url,
+            artifact_transport=(
+                AioHttpPinnedTransport(total_timeout_seconds=120)
+                if settings.knowledge_mineru_cdn_addresses
+                else None
+            ),
+            artifact_addresses=settings.knowledge_mineru_cdn_addresses,
+        ),
+        settings.knowledge_mineru_concurrency,
+    )
+    stack.push_async_callback(_complete_cleanup, mineru.close)
+    embeddings = BailianProvider(
+        settings.dashscope_api_key, workspace_id=settings.knowledge_bailian_workspace_id
+    )
+    stack.push_async_callback(_complete_cleanup, embeddings.close)
+    client = AsyncQdrantClient(
+        url=str(settings.qdrant_url).rstrip("/"),
+        api_key=settings.qdrant_api_key.get_secret_value() if settings.qdrant_api_key else None,
+    )
+    stack.push_async_callback(_complete_cleanup, client.close)
+    return KnowledgeIntegrations(
+        mineru=mineru, embeddings=embeddings, vector_store=QdrantKnowledgeStore(client)
+    )
 
 
 async def _run_workspace_task_expiry(expiry: WorkspaceTaskExpiry) -> None:
@@ -121,8 +150,8 @@ async def _run_workspace_task_expiry(expiry: WorkspaceTaskExpiry) -> None:
         await asyncio.sleep(900)
         try:
             await expiry.expire_batch(limit=64)
-        except Exception:
-            logger.exception("workspace task expiry sweep failed")
+        except Exception:  # noqa: BLE001 -- expiry retry logs no private database exception.
+            logger.error("workspace task expiry sweep failed")
 
 
 def configure_windows_asyncio_policy() -> None:
@@ -168,98 +197,142 @@ def create_app(
     configure_windows_asyncio_policy()
     active_settings = settings or get_settings()
     development = active_settings.api_server_environment == "development"
-    active_integrations = knowledge_integrations
-    active_worker = knowledge_worker
-    owns_integrations = False
-
-    @asynccontextmanager
-    async def service_lifespan(app: FastAPI) -> AsyncIterator[None]:
-        nonlocal active_integrations, active_worker, owns_integrations
-        health_check = getattr(app.state, "database_health_check", None)
-        if health_check is None:
-            health_check = lambda: verify_database_health(active_settings)
-        await health_check()
-        store = ArtifactStore(
-            app.state.knowledge_artifact_root,
-            max_source_bytes=app.state.knowledge_max_source_bytes,
-        )
-        if active_integrations is None and active_settings.knowledge_ingestion_configured:
-            factory = knowledge_integration_factory or _default_knowledge_integrations
-            active_integrations = await asyncio.to_thread(factory, active_settings, store)
-            owns_integrations = True
-            app.state.knowledge_integrations = active_integrations
-        if (
-            active_integrations is not None
-            and active_settings.openai_api_key is not None
-            and active_settings.openrouter_api_key is not None
-            and isinstance(active_integrations.vector_store, QdrantKnowledgeStore)
-            and callable(getattr(active_integrations.text_embeddings, "embed_query", None))
-            and callable(getattr(active_integrations.sparse_embeddings, "embed_query", None))
-            and callable(
-                getattr(active_integrations.multimodal_embeddings, "embed_text_query", None)
-            )
-        ):
-            try:
-                await active_integrations.vector_store.verify_search_schema()
-            except QdrantIntegrationError:
-                app.state.knowledge_retrieval = None
-            else:
-                app.state.knowledge_retrieval = KnowledgeRetrievalCoordinator(
-                    session_factory=app.state.session_factory,
-                    text_embeddings=active_integrations.text_embeddings,
-                    sparse_embeddings=active_integrations.sparse_embeddings,
-                    multimodal_embeddings=active_integrations.multimodal_embeddings,
-                    vector_store=active_integrations.vector_store,
-                    artifact_store=store,
-                )
-        if active_worker is None and active_integrations is not None and owns_integrations:
-            active_worker = compose_knowledge_worker(
-                app.state.session_factory,
-                store,
-                active_integrations,
-                concurrency=active_settings.knowledge_worker_concurrency,
-            )
-            app.state.knowledge_worker = active_worker
-        knowledge_service = KnowledgeService(
-            app.state.session_factory,
-            app.state.knowledge_artifact_root,
-            active_integrations,
-            max_source_bytes=app.state.knowledge_max_source_bytes,
-            url_source_router_factory=app.state.knowledge_url_source_router_factory,
-        )
-        await knowledge_service.recover_stale_local_staging()
-        if active_worker is not None:
-            await active_worker.start()
-            await active_worker.recover_nonterminal()
-        extraction = ExtractionService(
-            get_attachment_service(Request({"type": "http", "app": app})),
-            concurrency=active_settings.attachment_extraction_concurrency,
-            timeout_seconds=active_settings.attachment_extraction_timeout_seconds,
-        )
-        app.state.attachment_extraction = extraction
-        await extraction.start()
-        task_expiry_task = asyncio.create_task(
-            _run_workspace_task_expiry(app.state.workspace_task_expiry),
-            name="workspace-task-expiry",
-        )
-        try:
-            yield
-        finally:
-            await extraction.stop()
-            task_expiry_task.cancel()
-            await asyncio.gather(task_expiry_task, return_exceptions=True)
-            if active_worker is not None:
-                await active_worker.stop()
-            if owns_integrations and active_integrations is not None:
-                await _close_owned_knowledge_integrations(active_integrations)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        try:
-            async with service_lifespan(app):
+        async with AsyncExitStack() as stack:
+            stack.push_async_callback(_complete_cleanup, owned_database_engine.dispose)
+            app.state.knowledge_ready = False
+            try:
+                health_check = getattr(app.state, "database_health_check", None)
+                await (health_check() if health_check else verify_database_health(active_settings))
+                store = ArtifactStore(
+                    app.state.knowledge_artifact_root,
+                    max_source_bytes=active_settings.knowledge_max_source_bytes,
+                )
+                integrations = knowledge_integrations
+                if integrations is None and active_settings.knowledge_ingestion_configured:
+                    if knowledge_integration_factory is None:
+                        integrations = _default_knowledge_integrations(
+                            active_settings, store, stack
+                        )
+                    else:
+                        integrations = knowledge_integration_factory(active_settings, store)
+                        _register_owned_integrations(stack, integrations)
+                if integrations is not None and isinstance(
+                    integrations.vector_store, QdrantKnowledgeStore
+                ):
+                    await integrations.vector_store.verify_server_capability()
+                worker = knowledge_worker
+                deletion = None
+                service: KnowledgeService
+                if integrations is not None:
+                    sessions = app.state.session_factory
+                    profile = production_representation_profile()
+                    reader, writer = (
+                        CanonicalReader(sessions, store),
+                        CanonicalWriter(sessions, store),
+                    )
+                    cache = EmbeddingRecoveryCache(store)
+                    coordinator = GenerationCoordinator(
+                        sessions,
+                        store,
+                        reader,
+                        RepresentationBuilder(reader, store),
+                        EmbeddingStage(integrations.embeddings, store, cache),
+                        KnowledgeIndexingStage(integrations.vector_store),
+                    )
+                    publication = PublicationService(sessions, store)
+                    deletion = KnowledgeDeletionCoordinator(
+                        sessions,
+                        store,
+                        integrations.vector_store,
+                        coordinator,
+                        publication,
+                        profile=profile,
+                    )
+                    if worker is None:
+
+                        async def resume_source(identifier: UUID) -> None:
+                            await resume_source_under_claim(sessions, store, identifier)
+
+                        async def run_batch(identifier: UUID) -> None:
+                            # Bound before start: one Service and worker, no setter or shadow owner.
+                            await service.run_document_batch(identifier)
+
+                        pipeline = KnowledgePipeline(
+                            sessions,
+                            DefaultPipelineStageRunner(
+                                sessions,
+                                store,
+                                MinerUParseStage(sessions, store, integrations.mineru),
+                                writer,
+                                reader,
+                                coordinator,
+                                publication,
+                                profile=profile,
+                            ),
+                            resume_source_under_claim=resume_source,
+                            cache=cache,
+                        )
+                        revisions = KnowledgeRevisionPublisher(
+                            sessions,
+                            store,
+                            writer,
+                            reader,
+                            coordinator,
+                            publication,
+                            profile=profile,
+                            cache=cache,
+                        )
+                        worker = compose_knowledge_worker(
+                            sessions,
+                            pipeline,
+                            concurrency=active_settings.knowledge_worker_concurrency,
+                            revision_publisher=revisions,
+                            deletion_runner=deletion.resume,
+                            document_batch_runner=run_batch,
+                        )
+                service = KnowledgeService(
+                    app.state.session_factory,
+                    store,
+                    url_source_router_factory=knowledge_url_source_router_factory,
+                    worker=worker,
+                    deletion_coordinator=deletion,
+                )
+                app.state.knowledge_service = service
+                app.state.knowledge_integrations = integrations
+                app.state.knowledge_worker = worker
+                await service.recover_stale_local_staging()
+                if worker is not None:
+                    stack.push_async_callback(_complete_cleanup, worker.stop)
+                    await worker.start()
+                    await worker.recover_nonterminal()
+                extraction = ExtractionService(
+                    get_attachment_service(Request({"type": "http", "app": app})),
+                    concurrency=active_settings.attachment_extraction_concurrency,
+                    timeout_seconds=active_settings.attachment_extraction_timeout_seconds,
+                )
+                app.state.attachment_extraction = extraction
+                stack.push_async_callback(_complete_cleanup, extraction.stop)
+                await extraction.start()
+                expiry_task = asyncio.create_task(
+                    _run_workspace_task_expiry(app.state.workspace_task_expiry),
+                    name="workspace-task-expiry",
+                )
+
+                async def stop_expiry() -> None:
+                    expiry_task.cancel()
+                    await asyncio.gather(expiry_task, return_exceptions=True)
+
+                stack.push_async_callback(_complete_cleanup, stop_expiry)
+                app.state.knowledge_ready = integrations is not None and worker is not None
+            except Exception:  # noqa: BLE001 -- startup exceptions may contain credentials/URLs.
+                raise RuntimeError("api_server_startup_failed") from None
+            try:
                 yield
-        finally:
-            await owned_database_engine.dispose()
+            finally:
+                app.state.knowledge_ready = False
 
     app = FastAPI(
         docs_url="/docs" if development else None,
@@ -277,11 +350,12 @@ def create_app(
         app.state.api_server_data_dir,
     )
     app.state.knowledge_artifact_root = app.state.api_server_data_dir / "knowledge"
-    app.state.knowledge_integrations = active_integrations
-    app.state.knowledge_retrieval = None
+    app.state.knowledge_integrations = knowledge_integrations
+    app.state.knowledge_service = None
+    app.state.knowledge_ready = False
     app.state.knowledge_max_source_bytes = active_settings.knowledge_max_source_bytes
     app.state.knowledge_url_source_router_factory = knowledge_url_source_router_factory
-    app.state.knowledge_worker = active_worker
+    app.state.knowledge_worker = knowledge_worker
     app.state.workspace_intent_ttl_seconds = active_settings.api_server_workspace_intent_ttl_seconds
     configure_logging()
     install_middleware(app, active_settings)
@@ -302,12 +376,7 @@ def create_app(
 
     @app.get("/ok", include_in_schema=False)
     async def ok() -> dict[str, object]:
-        ingestion = (
-            "ready"
-            if active_settings.knowledge_ingestion_configured
-            and isinstance(app.state.knowledge_integrations, KnowledgeIntegrations)
-            else "configurationRequired"
-        )
+        ingestion = "ready" if app.state.knowledge_ready else "configurationRequired"
         return {
             "ok": True,
             "service": "api-server",
@@ -315,11 +384,7 @@ def create_app(
             "capabilities": {
                 "knowledgeCatalog": "ready",
                 "knowledgeIngestion": ingestion,
-                "knowledgeRetrieval": (
-                    "ready"
-                    if isinstance(app.state.knowledge_retrieval, KnowledgeRetrievalCoordinator)
-                    else "configurationRequired"
-                ),
+                "knowledgeRetrieval": "unavailable",
             },
         }
 

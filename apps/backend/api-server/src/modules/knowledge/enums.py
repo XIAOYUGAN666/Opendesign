@@ -19,13 +19,6 @@ class DocumentState(StrEnum):
     DELETED = "deleted"
 
 
-class VersionPublishState(StrEnum):
-    PENDING = "pending"
-    PUBLISHED = "published"
-    SUPERSEDED = "superseded"
-    FAILED = "failed"
-
-
 class SourceKind(StrEnum):
     LOCAL_FILE = "local_file"
     DIRECT_FILE_URL = "direct_file_url"
@@ -75,6 +68,7 @@ class PointKind(StrEnum):
 
 
 class KnowledgeSearchErrorCode(StrEnum):
+    RETRIEVAL_UNAVAILABLE = "retrieval_unavailable"
     KNOWLEDGE_SCOPE_INVALID = "knowledge_scope_invalid"
     KNOWLEDGE_SCOPE_EMPTY = "knowledge_scope_empty"
     SNAPSHOT_UNSTABLE = "snapshot_unstable"

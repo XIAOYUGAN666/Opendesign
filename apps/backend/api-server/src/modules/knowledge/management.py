@@ -4,32 +4,41 @@ from __future__ import annotations
 
 import hashlib
 import json
-import mimetypes
+from dataclasses import dataclass
 from io import BytesIO
 from pathlib import PurePosixPath
+from typing import Literal
 from uuid import UUID, uuid4, uuid5
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from src.modules.knowledge.artifacts.manifest import ArtifactRecord
+from src.modules.knowledge.artifacts.manifest import (
+    CanonicalManifest,
+    GenerationArtifact,
+    SourceInventory,
+)
 from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactReference, ArtifactStore
+from src.modules.knowledge.classification import classify_content
 from src.modules.knowledge.enums import DocumentState, KnowledgeBaseState
 from src.modules.knowledge.exceptions import (
     KnowledgeChunkContentInvalid,
     KnowledgeDocumentNotFound,
     KnowledgeRevisionConflict,
 )
-from src.modules.knowledge.ingestion.stages.normalize import NormalizedBlock
-from src.modules.knowledge.integrations.qdrant import KnowledgePoint
 from src.modules.knowledge.models import (
+    CanonicalRevision,
     KnowledgeBase,
-    KnowledgeChunkIdentity,
-    KnowledgeChunkVersion,
     KnowledgeDocument,
+    KnowledgeGenerationCatalog,
     KnowledgeMutation,
+    SourceRevision,
 )
+from src.modules.knowledge.representation.canonical import CanonicalReader
+from src.modules.knowledge.representation.pages import PageRenderer
+from src.modules.knowledge.representation.types import CanonicalBody
+from src.modules.knowledge.retrieval.contracts import PageLocation, PageRegion, SourceLocation
 from src.modules.knowledge.schemas import (
     KnowledgeChunkContent,
     KnowledgeChunkMutationCommand,
@@ -38,7 +47,6 @@ from src.modules.knowledge.schemas import (
 )
 
 CONTENT: TypeAdapter[KnowledgeChunkContent] = TypeAdapter(KnowledgeChunkContent)
-PROFILE = "text-embedding-3-small:1536|Qdrant/bm25|google/gemini-embedding-2:768"
 
 
 class RevisionChunk(BaseModel):
@@ -50,13 +58,7 @@ class RevisionChunk(BaseModel):
     deleted: bool = False
     content: KnowledgeChunkContent
     source_links: tuple[KnowledgeSourceLink, ...] = ()
-    origin: str = "parsed"
-
-    @property
-    def input_sha256(self) -> str:
-        return command_hash(
-            {"profile": PROFILE, "content": self.content.model_dump(mode="json", exclude_none=True)}
-        )
+    origin: Literal["parsed", "edited", "manual"] = "parsed"
 
 
 def command_hash(value: object) -> str:
@@ -70,6 +72,62 @@ def editable_fields(content: KnowledgeChunkContent) -> tuple[str, ...]:
     return tuple(
         key for key, value in content.model_dump().items() if key in allowed and value is not None
     )
+
+
+def source_link_locations(
+    links: tuple[KnowledgeSourceLink, ...], *, inventory: SourceInventory
+) -> tuple[SourceLocation, ...]:
+    """Preserve user declarations separately from actual source/render geometry."""
+    pages = {
+        obj.location.physical_page
+        for obj in inventory.objects
+        if isinstance(obj.location, PageLocation)
+    }
+    locations: list[SourceLocation] = []
+    try:
+        for link in links:
+            if link.page_index is None or link.page_index + 1 not in pages:
+                raise ValueError("declared page is not in source inventory")
+            region = None
+            if link.bbox is not None:
+                region = PageRegion.model_validate(
+                    {
+                        "bbox": link.bbox,
+                        "coordinate_space": link.coordinate_space,
+                    }
+                )
+            locations.append(
+                PageLocation(kind="page", physical_page=link.page_index + 1, region=region)
+            )
+    except ValueError:
+        raise KnowledgeChunkContentInvalid() from None
+    return tuple(locations)
+
+
+async def validate_source_links(
+    session: AsyncSession,
+    manifest: CanonicalManifest,
+    links: tuple[KnowledgeSourceLink, ...],
+    *,
+    store: ArtifactStore,
+) -> tuple[SourceLocation, ...]:
+    locations = source_link_locations(links, inventory=manifest.inventory)
+    source = await session.get(SourceRevision, manifest.source_revision_id)
+    if source is None:
+        raise KnowledgeChunkContentInvalid()
+    record = manifest.source
+    reference = ArtifactReference(
+        ArtifactIds(record.knowledge_base_id, record.document_id, record.version_id),
+        PurePosixPath(record.relative_path),
+        record.size_bytes,
+        record.sha256,
+    )
+    try:
+        return PageRenderer(store).validate_locations(
+            source, reference, ids=reference.ids, locations=locations
+        )
+    except ValueError:
+        raise KnowledgeChunkContentInvalid() from None
 
 
 def apply_chunk_command(
@@ -147,65 +205,174 @@ def apply_chunk_command(
     )
 
 
-def row_view(row: KnowledgeChunkVersion) -> RevisionChunk:
-    return RevisionChunk.model_validate(
-        {
-            "chunk_id": row.chunk_id,
-            "revision": row.revision,
-            "ordinal": row.ordinal,
-            "enabled": row.enabled,
-            "deleted": row.deleted,
-            "content": row.content_json,
-            "source_links": row.source_links_json,
-            "origin": row.origin,
-        }
+def body_view(body: CanonicalBody, *, document_id: UUID, ordinal: int) -> RevisionChunk:
+    """Public editing projection of the full verified artifact body."""
+    block = body.block
+    kind = classify_content(block.type, output_format="normalized", subtype=block.sub_type).value
+    content: dict[str, object] = {"kind": kind}
+    assets = tuple(asset_uuid(document_id, item.relative_path) for item in block.asset_refs)
+    if kind in {"text_chunk", "code", "auxiliary"}:
+        content["text"] = block.text or ""
+        if kind == "text_chunk":
+            content["structure"] = block.structure
+        elif kind == "code":
+            content["language"] = block.language
+        else:
+            content["role"] = {
+                "header": "page_header",
+                "footer": "page_footer",
+                "aside": "page_aside_text",
+                "footnote": "page_footnote",
+                "reference": "page_footnote",
+                "caption": "page_footnote",
+            }.get(block.type, block.type)
+    else:
+        content["asset_ids"] = assets
+        if kind in {"table", "chart"}:
+            content["html"] = block.text
+        elif kind == "formula":
+            content.update(latex=block.text, math_type=block.math_type)
+        elif kind == "image":
+            content["recognized_text"] = block.text
+    if kind in {"image", "chart", "table", "code"}:
+        content["caption"] = "\n".join(block.captions) if block.captions else None
+    if kind in {"image", "chart", "table"}:
+        content["footnotes"] = "\n".join(block.footnotes) if block.footnotes else None
+    links: tuple[KnowledgeSourceLink, ...] = (
+        KnowledgeSourceLink.model_validate(
+            {
+                "page_index": block.page_index,
+                "bbox": block.bbox if block.bbox_coordinate_space else None,
+                "coordinate_space": block.bbox_coordinate_space,
+            }
+        ),
+    )
+    if body.declared_locations:
+        declared = []
+        for location in body.declared_locations:
+            if not isinstance(location, PageLocation):
+                raise KnowledgeChunkContentInvalid()
+            declared.append(
+                KnowledgeSourceLink(
+                    page_index=location.physical_page - 1,
+                    bbox=location.region.bbox if location.region else None,
+                    coordinate_space=location.region.coordinate_space if location.region else None,
+                )
+            )
+        links = tuple(declared)
+    return RevisionChunk(
+        chunk_id=block.block_id,
+        revision=body.revision,
+        ordinal=ordinal,
+        enabled=body.enabled,
+        deleted=body.deleted,
+        content=CONTENT.validate_python(content),
+        source_links=links,
+        origin=body.origin,
     )
 
 
 async def load_revision(
-    session: AsyncSession, document_id: UUID, version_id: UUID
+    session: AsyncSession, document_id: UUID, version_id: UUID, *, reader: CanonicalReader
 ) -> tuple[RevisionChunk, ...]:
-    rows = (
-        await session.scalars(
-            select(KnowledgeChunkVersion)
-            .where(
-                KnowledgeChunkVersion.document_id == document_id,
-                KnowledgeChunkVersion.version_id == version_id,
-            )
-            .order_by(KnowledgeChunkVersion.ordinal, KnowledgeChunkVersion.chunk_id)
-        )
-    ).all()
-    return tuple(row_view(row) for row in rows)
+    canonical = await session.get(CanonicalRevision, version_id)
+    if canonical is None or canonical.document_id != document_id:
+        raise KnowledgeDocumentNotFound()
+    manifest = await reader.load_manifest(canonical)
+    return tuple(
+        body_view(reader.read_body(record), document_id=document_id, ordinal=ordinal)
+        for ordinal, record in enumerate(manifest.blocks)
+    )
 
 
-async def save_revision(
-    session: AsyncSession, document_id: UUID, version_id: UUID, rows: tuple[RevisionChunk, ...]
-) -> None:
-    for row in rows:
-        if await session.get(KnowledgeChunkIdentity, row.chunk_id) is None:
-            session.add(KnowledgeChunkIdentity(id=row.chunk_id, document_id=document_id))
-            await session.flush()
-        identity = await session.get(KnowledgeChunkIdentity, row.chunk_id)
-        if identity is None or identity.document_id != document_id:
-            raise KnowledgeRevisionConflict()
-        session.add(
-            KnowledgeChunkVersion(
-                version_id=version_id,
-                chunk_id=row.chunk_id,
-                document_id=document_id,
-                revision=row.revision,
-                ordinal=row.ordinal,
-                content_asset_id=uuid5(version_id, f"chunk-content:{row.chunk_id}"),
-                point_kind=row.content.kind,
-                enabled=row.enabled,
-                deleted=row.deleted,
-                content_json=row.content.model_dump(mode="json", exclude_none=True),
-                source_links_json=[item.model_dump(mode="json") for item in row.source_links],
-                asset_ids_json=[str(item) for item in getattr(row.content, "asset_ids", ())],
-                origin=row.origin,
-                input_sha256=row.input_sha256,
-            )
-        )
+class AdmissionChanged(KnowledgeRevisionConflict):
+    """The verified observation changed before its short admission transaction."""
+
+
+@dataclass(frozen=True)
+class PreparedChunkAdmission:
+    base_id: UUID
+    document_id: UUID
+    canonical_id: UUID
+    canonical_sha256: str
+    source_revision_id: UUID
+    document_revision: int
+    command_sha256: str
+
+
+async def prepare_chunk_mutation(
+    sessions: async_sessionmaker[AsyncSession],
+    *,
+    base_id: UUID,
+    document_id: UUID,
+    command: KnowledgeChunkMutationCommand,
+    reader: CanonicalReader,
+    store: ArtifactStore,
+) -> PreparedChunkAdmission:
+    """Verify immutable content and PDF declarations without admission owner locks."""
+    from src.modules.knowledge.crud import current_canonical
+
+    async with sessions() as session:
+        document = await session.get(KnowledgeDocument, document_id)
+        base = await session.get(KnowledgeBase, base_id)
+        if (
+            document is None
+            or document.knowledge_base_id != base_id
+            or base is None
+            or base.state != KnowledgeBaseState.ACTIVE
+            or document.state
+            not in {DocumentState.ACTIVE, DocumentState.PROCESSING, DocumentState.FAILED}
+        ):
+            raise KnowledgeDocumentNotFound()
+        canonical = await current_canonical(session, document_id)
+        if canonical is None:
+            raise KnowledgeDocumentNotFound()
+    manifest = await reader.load_manifest(canonical)
+    rows = tuple(
+        body_view(reader.read_body(record), document_id=document_id, ordinal=i)
+        for i, record in enumerate(manifest.blocks)
+    )
+    if command.create is not None:
+        if command.create.source_links:
+            async with sessions() as session:
+                await validate_source_links(
+                    session, manifest, command.create.source_links, store=store
+                )
+        needed = set(getattr(command.create.content, "asset_ids", ()))
+        allowed = {asset for row in rows for asset in getattr(row.content, "asset_ids", ())}
+        if needed - allowed:
+            async with sessions() as session:
+                intakes = (
+                    await session.scalars(
+                        select(KnowledgeMutation).where(
+                            KnowledgeMutation.knowledge_base_id == base_id,
+                            KnowledgeMutation.document_id == document_id,
+                            KnowledgeMutation.command_json["scope"].as_string() == "image_intake",
+                            KnowledgeMutation.state == "applied",
+                        )
+                    )
+                ).all()
+            for intake in intakes:
+                value = (intake.result_json or {}).get("asset", {}).get("assetId")
+                if isinstance(value, str):
+                    try:
+                        allowed.add(UUID(value))
+                    except ValueError:
+                        continue
+        if needed - allowed:
+            raise KnowledgeChunkContentInvalid()
+    _, outcomes = apply_chunk_command(rows, command, allow_partial=len(command.targets) > 1)
+    if all(item.state == "conflict" for item in outcomes):
+        raise KnowledgeRevisionConflict()
+    return PreparedChunkAdmission(
+        base_id,
+        document_id,
+        canonical.id,
+        canonical.manifest_sha256,
+        canonical.source_revision_id,
+        document.revision,
+        command_hash(command.model_dump(mode="json")),
+    )
 
 
 async def admit_chunk_mutation(
@@ -215,10 +382,12 @@ async def admit_chunk_mutation(
     document_id: UUID,
     command: KnowledgeChunkMutationCommand,
     idempotency_key: UUID,
+    prepared: PreparedChunkAdmission,
 ) -> KnowledgeMutation:
     # One short admission lock protects same-key retries across different documents.
     from sqlalchemy import func
 
+    await session.get(KnowledgeGenerationCatalog, 1, with_for_update=True)
     await session.execute(
         select(func.pg_advisory_xact_lock(int.from_bytes(base_id.bytes[:8], "big", signed=True)))
     )
@@ -233,6 +402,7 @@ async def admit_chunk_mutation(
         if prior.document_id != document_id or prior.command_sha256 != digest:
             raise KnowledgeRevisionConflict()
         return prior
+    base = await session.get(KnowledgeBase, base_id, with_for_update=True)
     document = await session.scalar(
         select(KnowledgeDocument)
         .join(KnowledgeBase, KnowledgeBase.id == KnowledgeDocument.knowledge_base_id)
@@ -240,29 +410,68 @@ async def admit_chunk_mutation(
             KnowledgeDocument.id == document_id,
             KnowledgeDocument.knowledge_base_id == base_id,
             KnowledgeBase.state == KnowledgeBaseState.ACTIVE,
-            KnowledgeDocument.state == DocumentState.ACTIVE,
+            KnowledgeDocument.state.in_(
+                (DocumentState.ACTIVE, DocumentState.PROCESSING, DocumentState.FAILED)
+            ),
         )
         .with_for_update(of=KnowledgeDocument)
     )
-    if document is None or document.current_version_id is None:
+    from src.modules.knowledge.crud import current_canonical
+
+    canonical = await current_canonical(session, document_id) if document is not None else None
+    if canonical is None:
         raise KnowledgeDocumentNotFound()
-    rows = await load_revision(session, document_id, document.current_version_id)
-    _, outcomes = apply_chunk_command(rows, command, allow_partial=len(command.targets) > 1)
-    if all(item.state == "conflict" for item in outcomes):
+    if base is None or base.state != KnowledgeBaseState.ACTIVE:
+        raise KnowledgeDocumentNotFound()
+    if (prepared.base_id, prepared.document_id, prepared.command_sha256) != (
+        base_id,
+        document_id,
+        digest,
+    ):
         raise KnowledgeRevisionConflict()
+    if document is None or (
+        canonical.id,
+        canonical.manifest_sha256,
+        canonical.source_revision_id,
+        document.revision,
+    ) != (
+        prepared.canonical_id,
+        prepared.canonical_sha256,
+        prepared.source_revision_id,
+        prepared.document_revision,
+    ):
+        raise AdmissionChanged()
     expected = {str(item.chunk_id): item.expected_revision for item in command.targets}
     if command.patch:
         expected[str(command.patch.chunk_id)] = command.patch.expected_revision
     operation = KnowledgeMutation(
-        id=uuid4(),
+        id=mutation_operation_id(base_id, idempotency_key),
         knowledge_base_id=base_id,
         document_id=document_id,
         idempotency_key=idempotency_key,
         command_sha256=digest,
-        command_json=command.model_dump(mode="json"),
+        command_json={},
         expected_revisions_json=expected,
+        expected_canonical_id=canonical.id,
+        candidate_canonical_id=uuid4(),
         state="queued",
     )
+    data = mutation_command_bytes(command)
+    assert operation.candidate_canonical_id is not None
+    reference = GenerationArtifact(
+        knowledge_base_id=base_id,
+        document_id=document_id,
+        version_id=operation.candidate_canonical_id,
+        relative_path="manifests/command.json",
+        sha256=hashlib.sha256(data).hexdigest(),
+        size_bytes=len(data),
+    )
+    operation.command_json = {
+        "scope": "chunk_revision",
+        "action": command.action,
+        "ready": False,
+        "command_reference": reference.model_dump(mode="json"),
+    }
     session.add(operation)
     await session.flush()
     return operation
@@ -272,160 +481,78 @@ def asset_uuid(document_id: UUID, relative_path: str) -> UUID:
     return uuid5(document_id, "asset:" + relative_path)
 
 
-def _safe_structure(value: object) -> JsonValue:
-    if isinstance(value, dict):
-        allowed = {
-            "type",
-            "content",
-            "text",
-            "level",
-            "list_type",
-            "attribute",
-            "list_items",
-            "item_type",
-            "item_content",
-            "ilevel",
-            "prefix",
-            "anchor",
-        }
-        return {str(key): _safe_structure(item) for key, item in value.items() if key in allowed}
-    if isinstance(value, list):
-        return [_safe_structure(item) for item in value]
-    if value is None or isinstance(value, (str, int, float, bool)):
-        return value
-    return None
+def mutation_operation_id(base_id: UUID, key: UUID) -> UUID:
+    return uuid5(base_id, "chunk-mutation:" + str(key))
 
 
-def prepare_initial_snapshot(
-    store: ArtifactStore,
-    ids: ArtifactIds,
-    points: tuple[KnowledgePoint, ...],
-    blocks: tuple[NormalizedBlock, ...],
-) -> ArtifactRecord:
-    """Persist only verified representations; the file is never a public asset."""
-    blocks_by_id = {block.block_id: block for block in blocks}
-    rows = []
-    representations = {}
-    for ordinal, point in enumerate(points):
-        payload = point.payload
-        kind = payload.point_kind.value
-        assets = tuple(asset_uuid(ids.document_id, path) for path in payload.asset_refs)
-        content: dict[str, object] = {"kind": kind}
-        if kind in {"text_chunk", "code", "auxiliary"}:
-            content["text"] = payload.content or ""
-            if kind == "text_chunk" and len(payload.block_ids) == 1:
-                original = blocks_by_id[payload.block_id]
-                if payload.content == original.text and isinstance(
-                    original.raw_block.get("content"), dict
-                ):
-                    content["structure"] = [
-                        {
-                            "type": original.raw_block.get("type"),
-                            "content": _safe_structure(original.raw_block["content"]),
-                        }
-                    ]
-            if kind == "auxiliary":
-                role = {
-                    "header": "page_header",
-                    "footer": "page_footer",
-                    "aside": "page_aside_text",
-                    "footnote": "page_footnote",
-                    "caption": "page_footnote",
-                    "reference": "page_footnote",
-                }.get(payload.block_role, payload.block_role)
-                content["role"] = role
-            if kind == "code":
-                raw = payload.raw_block.get("content")
-                if isinstance(raw, dict) and raw.get("code_language"):
-                    content["language"] = raw["code_language"]
-        else:
-            content["asset_ids"] = assets
-            if kind == "table" and payload.content:
-                content["html"] = payload.content
-            if kind == "chart":
-                source_block = blocks_by_id[payload.block_id]
-                structured = source_block.raw_block.get("content")
-                chart_html = structured.get("content") if isinstance(structured, dict) else None
-                if isinstance(chart_html, str) and chart_html.strip():
-                    content["html"] = chart_html
-            if kind == "image":
-                actual = blocks_by_id[payload.block_id].text
-                if actual:
-                    content["recognized_text"] = actual
-            if kind == "formula" and payload.content:
-                content["latex"] = payload.content
-                structured = blocks_by_id[payload.block_id].raw_block.get("content")
-                if isinstance(structured, dict) and structured.get("math_type"):
-                    content["math_type"] = structured["math_type"]
-        if payload.caption and kind in {"image", "chart", "table", "code"}:
-            content["caption"] = "\n".join(payload.caption)
-        if payload.footnote and kind not in {"code", "auxiliary", "text_chunk", "formula"}:
-            content["footnotes"] = "\n".join(payload.footnote)
-        if kind == "text_chunk":
-            content.pop("caption", None)
-        source_links = tuple(
-            KnowledgeSourceLink.model_validate(
-                {
-                    "page_index": block.page_index,
-                    "bbox": block.bbox if block.bbox_coordinate_space else None,
-                    "coordinate_space": block.bbox_coordinate_space,
-                }
-            )
-            for block_id in payload.block_ids
-            if (block := blocks_by_id.get(block_id)) is not None
+def mutation_command_bytes(command: KnowledgeChunkMutationCommand) -> bytes:
+    data = (
+        json.dumps(
+            command.model_dump(mode="json"),
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
         )
-        row = RevisionChunk(
-            chunk_id=payload.chunk_id or payload.block_id,
-            revision=1,
-            ordinal=ordinal,
-            content=CONTENT.validate_python(content),
-            source_links=source_links,
-        )
-        rows.append(row.model_dump(mode="json"))
-        representations[str(row.chunk_id)] = {
-            "input_sha256": row.input_sha256,
-            "points": [
-                {
-                    "content": payload.content,
-                    "vectors": {
-                        name: value.model_dump(mode="json")
-                        if hasattr(value, "model_dump")
-                        else value
-                        for name, value in point.vectors.items()
-                    },
-                }
-            ],
-        }
-    asset_records = {
-        str(asset_uuid(ids.document_id, asset.relative_path)): {
-            "relativePath": asset.relative_path,
-            "sizeBytes": asset.size_bytes,
-            "sha256": asset.sha256,
-            "mediaType": mimetypes.guess_type(asset.relative_path)[0] or "application/octet-stream",
-        }
-        for block in blocks
-        for asset in block.asset_refs
-    }
-    data = json.dumps(
-        {
-            "profile": PROFILE,
-            "chunks": rows,
-            "representations": representations,
-            "assets": asset_records,
-        },
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
+        + "\n"
     ).encode()
-    return store.write_immutable(ids, PurePosixPath("manifests/management.json"), BytesIO(data))
+    if len(data) > 8_000_000:
+        raise KnowledgeChunkContentInvalid()
+    return data
 
 
-async def seed_initial_revision(
-    session: AsyncSession, store: ArtifactStore, reference: ArtifactReference, expected_count: int
+def mutation_command_reference(operation: KnowledgeMutation) -> ArtifactReference:
+    record = GenerationArtifact.model_validate(operation.command_json["command_reference"])
+    if (
+        record.knowledge_base_id != operation.knowledge_base_id
+        or record.document_id != operation.document_id
+        or record.relative_path != "manifests/command.json"
+        or record.size_bytes > 8_000_000
+    ):
+        raise KnowledgeRevisionConflict()
+    # The committed reference retains the original reserved root across candidate rebase.
+    # Its full-file digest is independent of the command/idempotency digest.
+    return ArtifactReference(
+        ArtifactIds(record.knowledge_base_id, record.document_id, record.version_id),
+        PurePosixPath(record.relative_path),
+        record.size_bytes,
+        record.sha256,
+    )
+
+
+def materialize_mutation_command(
+    store: ArtifactStore, operation: KnowledgeMutation, command: KnowledgeChunkMutationCommand
 ) -> None:
-    with store.open_verified(reference) as source:
-        snapshot = json.load(source)
-    rows = tuple(RevisionChunk.model_validate(item) for item in snapshot["chunks"])
-    if len(rows) != expected_count or len({row.chunk_id for row in rows}) != len(rows):
-        raise ValueError("management snapshot does not cover published logical chunks")
-    await save_revision(session, reference.ids.document_id, reference.ids.version_id, rows)
+    reference = mutation_command_reference(operation)
+    data = mutation_command_bytes(command)
+    if command_hash(command.model_dump(mode="json")) != operation.command_sha256 or (
+        len(data),
+        hashlib.sha256(data).hexdigest(),
+    ) != (reference.size_bytes, reference.sha256):
+        raise KnowledgeRevisionConflict()
+    store.write_immutable(reference.ids, reference.relative_path, BytesIO(data))
+    read_mutation_command(store, operation, allow_pending=True)
+
+
+def read_mutation_command(
+    store: ArtifactStore, operation: KnowledgeMutation, *, allow_pending: bool = False
+) -> KnowledgeChunkMutationCommand:
+    if operation.command_json.get("scope") != "chunk_revision" or (
+        not allow_pending and operation.command_json.get("ready") is not True
+    ):
+        raise KnowledgeRevisionConflict()
+    reference = mutation_command_reference(operation)
+    with store.open_verified(reference) as stream:
+        data = stream.read(8_000_001)
+    if (
+        len(data) > 8_000_000
+        or len(data) != reference.size_bytes
+        or hashlib.sha256(data).hexdigest() != reference.sha256
+    ):
+        raise KnowledgeRevisionConflict()
+    command = KnowledgeChunkMutationCommand.model_validate_json(data)
+    if (
+        mutation_command_bytes(command) != data
+        or command_hash(command.model_dump(mode="json")) != operation.command_sha256
+    ):
+        raise KnowledgeRevisionConflict()
+    return command

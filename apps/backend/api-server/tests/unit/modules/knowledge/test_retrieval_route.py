@@ -2,33 +2,12 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from src.infrastructure.app_factory import create_app
-from src.interfaces.api.dependencies import get_knowledge_retrieval
-from src.modules.knowledge.retrieval.contracts import (
-    KnowledgeSearchResponse,
-    RetrievalDiagnostics,
-)
 from tests.unit.infrastructure.test_settings import make_settings
-
-
-class _SyntheticSearch:
-    async def search(self, _request):
-        return KnowledgeSearchResponse(
-            status="no_evidence",
-            snapshot_id="a" * 64,
-            resolved_knowledge_base_ids=(),
-            evidence=(),
-            visual_parts=(),
-            limitations=(),
-            diagnostics=RetrievalDiagnostics(
-                candidate_count=0, returned_count=0, snapshot_attempt_count=1
-            ),
-        )
 
 
 @pytest.mark.asyncio
 async def test_internal_search_accepts_only_agent_principal_and_is_hidden(tmp_path) -> None:
     app = create_app(make_settings(api_server_data_dir=str(tmp_path)))
-    app.dependency_overrides[get_knowledge_retrieval] = _SyntheticSearch
 
     async def reject_startup() -> None:
         raise AssertionError("route authorization test must not start application services")
@@ -53,8 +32,9 @@ async def test_internal_search_accepts_only_agent_principal_and_is_hidden(tmp_pa
             json=body,
             headers={"Authorization": "Bearer agent-token-for-unit-tests"},
         )
-        assert response.status_code == 200
-        assert response.json()["status"] == "no_evidence"
+        assert response.status_code == 503
+        assert response.json()["error"]["details"] == {"code": "retrieval_unavailable"}
+        assert "query" not in str(response.json())
         invalid = await client.post(
             path,
             json={**body, "topK": 100},

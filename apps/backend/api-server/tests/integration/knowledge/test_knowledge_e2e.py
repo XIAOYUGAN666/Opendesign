@@ -1,52 +1,30 @@
 from __future__ import annotations
 
-import asyncio
+import hashlib
 import json
 import zipfile
-from pathlib import Path, PurePosixPath
-from uuid import UUID, uuid4
+from dataclasses import replace
+from io import BytesIO
+from pathlib import PurePosixPath
+from uuid import UUID
 
-from alembic import command
-from pypdf import PdfWriter
+from PIL import Image
 from sqlalchemy import create_engine, text
 
-from src.infrastructure.app_factory import uvicorn_selector_event_loop_factory
-from src.infrastructure.database.session import create_session_factory
-from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactReference, ArtifactStore
-from src.modules.knowledge.composition import (
-    DenseEmbedding,
-    KnowledgeIntegrations,
-    SparseEmbedding,
+from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactReference, _filesystem_path
+from src.modules.knowledge.integrations.mineru import MinerUArtifactSet
+from tests.integration.knowledge.test_default_ingestion_pipeline import (
+    _integrations,
+    _pdf,
+    _SuccessfulMinerU,
 )
-from src.modules.knowledge.deletion import KnowledgeDeletionCoordinator
-from src.modules.knowledge.ingestion.pipeline import compose_knowledge_worker
-from src.modules.knowledge.integrations.mineru import (
-    MinerUArtifactSet,
-    MinerUState,
-    MinerUStatus,
-    MinerUSubmission,
-)
-from src.modules.knowledge.integrations.qdrant import PointVerification
-from src.modules.knowledge.schemas import LocalFileIngestionRequest, LocalFileSelection
-from src.modules.knowledge.service import KnowledgeService
-from tests.integration.knowledge.test_knowledge_catalog_api import _clear, _config, _settings
+from tests.integration.knowledge.test_knowledge_catalog_api import HEADERS
+from tests.integration.knowledge.test_knowledge_management_api import published_client
 
 
-class _SyntheticMinerU:
-    def __init__(self) -> None:
-        self.submissions = 0
-
-    async def submit_file(self, segment):
-        self.submissions += 1
-        return MinerUSubmission("batch", segment.data_id, batch_id="synthetic-batch")
-
-    async def submit_webpage(self, source):
-        raise AssertionError("webpage submission is outside this test")
-
-    async def poll(self, submission):
-        return MinerUStatus(MinerUState.SUCCEEDED, 100)
-
+class _SyntheticMinerU(_SuccessfulMinerU):
     async def save_all(self, submission, destination):
+        self.saves += 1
         destination.mkdir(parents=True)
         archive = destination / "synthetic-result.zip"
         blocks = [
@@ -66,7 +44,7 @@ class _SyntheticMinerU:
             {
                 "type": "table",
                 "page_idx": 0,
-                "table_body": "| A | B |\n| - | - |\n| 1 | 2 |",
+                "table_body": "<table><tr><td>A</td><td>B</td></tr><tr><td>1</td><td>2</td></tr></table>",
                 "img_path": "assets/table.png",
             },
             {
@@ -76,240 +54,107 @@ class _SyntheticMinerU:
                 "img_path": "assets/formula.png",
             },
         ]
+        image = BytesIO()
+        Image.new("RGB", (8, 8), "blue").save(image, format="PNG")
         with zipfile.ZipFile(archive, "w") as target:
             target.writestr("document.md", "# Synthetic engineering document")
             target.writestr("document_content_list.json", json.dumps(blocks))
             for name in ("diagram.png", "table.png", "formula.png"):
-                target.writestr(f"assets/{name}", b"synthetic-png-bytes-" + name.encode())
+                target.writestr(f"assets/{name}", image.getvalue())
             target.writestr("provider-extra.bin", b"retained-provider-output")
         return MinerUArtifactSet(archive)
 
 
-class _TextEmbeddings:
-    async def embed_documents(self, inputs):
-        return tuple(
-            DenseEmbedding(
-                attribution_id=item.attribution_id,
-                model="text-embedding-3-small",
-                dimensions=1536,
-                input_sha256=item.input_sha256,
-                values=(1.0,) + (0.0,) * 1535,
-            )
-            for item in inputs
-        )
-
-
-class _SparseEmbeddings:
-    async def embed_documents(self, inputs):
-        return tuple(
-            SparseEmbedding(
-                model="Qdrant/bm25",
-                tokenizer_version="synthetic-v1",
-                input_sha256="0" * 64,
-                indices=(1, 7),
-                values=(1.0, 0.5),
-            )
-            for _ in inputs
-        )
-
-
-class _MultimodalEmbeddings:
-    async def embed_assets(self, inputs):
-        return tuple(
-            DenseEmbedding(
-                attribution_id=item.attribution_id,
-                model="google/gemini-embedding-2",
-                dimensions=768,
-                input_sha256=item.input_sha256,
-                values=(1.0,) + (0.0,) * 767,
-            )
-            for item in inputs
-        )
-
-
-class _TaskVectorStore:
-    def __init__(self) -> None:
-        self.points = ()
-        self.deleted_documents: list[tuple[UUID, UUID]] = []
-
-    async def ensure_schema(self):
-        return None
-
-    async def upsert_points(self, knowledge_base_id, points):
-        assert all(point.payload.knowledge_base_id == knowledge_base_id for point in points)
-        self.points = points
-
-    async def verify_points(self, knowledge_base_id, point_ids):
-        selected = tuple(
-            point
-            for point in self.points
-            if point.payload.knowledge_base_id == knowledge_base_id and point.point_id in point_ids
-        )
-        return PointVerification(
-            verified_ids=tuple(point.point_id for point in selected),
-            vector_names={point.point_id: frozenset(point.vectors) for point in selected},
-            version_ids={point.point_id: point.payload.version_id for point in selected},
-        )
-
-    async def delete_document(self, knowledge_base_id, document_id):
-        self.deleted_documents.append((knowledge_base_id, document_id))
-        self.points = tuple(
-            point
-            for point in self.points
-            if not (
-                point.payload.knowledge_base_id == knowledge_base_id
-                and point.payload.document_id == document_id
-            )
-        )
-
-    async def delete_base(self, knowledge_base_id):
-        self.points = tuple(
-            point for point in self.points if point.payload.knowledge_base_id != knowledge_base_id
-        )
-
-
-def _pdf(path: Path) -> Path:
-    writer = PdfWriter()
-    writer.add_blank_page(width=100, height=100)
-    with path.open("wb") as target:
-        writer.write(target)
-    return path
-
-
 def test_full_pipeline_preserves_evidence_publishes_idempotently_and_deletes(
-    postgres_url: str, tmp_path: Path
-) -> None:
-    command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
-    data_dir = tmp_path / "data"
-    data_dir.mkdir()
-    settings = _settings(postgres_url, data_dir)
+    postgres_url, tmp_path
+):
     source = _pdf(tmp_path / "synthetic.pdf")
-    engine = create_engine(postgres_url)
-    base_id = uuid4()
-    with engine.begin() as connection:
-        connection.execute(
-            text("INSERT INTO knowledge_bases (id,name,state) VALUES (:id,'E2E','active')"),
-            {"id": base_id},
-        )
-
-    store = ArtifactStore(data_dir / "knowledge", max_source_bytes=2_147_483_648)
-    vectors = _TaskVectorStore()
+    original_hash = hashlib.sha256(source.read_bytes()).hexdigest()
     mineru = _SyntheticMinerU()
-    integrations = KnowledgeIntegrations(
-        mineru,
-        _TextEmbeddings(),
-        _SparseEmbeddings(),
-        _MultimodalEmbeddings(),
-        vectors,
-    )
-    session_factory = create_session_factory(settings)
-    service = KnowledgeService(
-        session_factory,
-        data_dir / "knowledge",
-        integrations,
-        max_source_bytes=2_147_483_648,
-    )
-
-    with asyncio.Runner(loop_factory=uvicorn_selector_event_loop_factory) as runner:
-        accepted = runner.run(
-            service.accept_local_files(
-                base_id,
-                LocalFileIngestionRequest(
-                    idempotency_key=uuid4(),
-                    files=(LocalFileSelection(ordinal=0, selected_path=str(source)),),
-                ),
+    bundle = replace(_integrations(), mineru=mineru)
+    engine = create_engine(postgres_url)
+    try:
+        with published_client(postgres_url, tmp_path, bundle, source=source) as (
+            client,
+            base,
+            document,
+            _,
+        ):
+            route = f"/api/v1/knowledge-bases/{base}/documents/{document}"
+            metadata = client.get(route, headers=HEADERS).json()
+            version = metadata["currentVersionId"]
+            chunks = client.get(route + "/chunks", headers=HEADERS, params={"pageSize": 100}).json()
+            assert {item["pointKind"] for item in chunks["items"]} >= {
+                "text_chunk",
+                "image",
+                "table",
+                "formula",
+            }
+            with engine.connect() as connection:
+                job = connection.execute(
+                    text(
+                        "SELECT id,source_revision_id,candidate_canonical_id,stage FROM knowledge_ingestion_jobs WHERE document_id=:id"
+                    ),
+                    {"id": document},
+                ).one()
+                generation = connection.execute(
+                    text(
+                        "SELECT current_generation_id FROM knowledge_generation_catalog WHERE id=1"
+                    )
+                ).scalar_one()
+            assert job.stage == "published" and str(job.candidate_canonical_id) == version
+            worker = client.app.state.knowledge_worker
+            client.portal.call(worker.pipeline.run, job.id)
+            assert mineru.submissions == mineru.saves == 1
+            points = bundle.vector_store.points[generation]
+            assert {u.entity_kind for u in points.values()} >= {"block", "page"}
+            assert all(str(u.content_reference.knowledge_base_id) == base for u in points.values())
+            assert all(str(u.content_reference.document_id) == document for u in points.values())
+            assert r"C:\private\source.pdf" not in "\n".join(
+                u.model_dump_json() for u in points.values()
             )
-        )[0]
-        worker = compose_knowledge_worker(session_factory, store, integrations, concurrency=1)
-        runner.run(worker.pipeline.run(UUID(str(accepted.id))))
-        # A fresh worker replay must observe the published terminal state without provider replay.
-        restarted = compose_knowledge_worker(session_factory, store, integrations, concurrency=1)
-        runner.run(restarted.pipeline.run(UUID(str(accepted.id))))
-
-    with engine.connect() as connection:
-        row = connection.execute(
-            text(
-                "SELECT j.stage,j.checkpoint_json,d.id AS document_id,d.current_version_id,"
-                "v.id AS version_id,v.publish_state,v.block_count,v.chunk_count,v.point_count "
-                "FROM knowledge_ingestion_jobs j "
-                "JOIN knowledge_documents d ON d.id=j.document_id "
-                "JOIN knowledge_document_versions v ON v.id=j.version_id WHERE j.id=:id"
-            ),
-            {"id": accepted.id},
-        ).one()
-
-    assert row.stage == "published" and row.publish_state == "published"
-    assert row.current_version_id == row.version_id
-    assert row.block_count >= 4 and row.chunk_count > 0 and row.point_count == len(vectors.points)
-    assert mineru.submissions == 1
-    assert {point.payload.point_kind.value for point in vectors.points} >= {
-        "text_chunk",
-        "image",
-        "table",
-        "formula",
-    }
-    assert all(point.payload.page_index == 0 for point in vectors.points)
-    assert all(point.payload.knowledge_base_id == base_id for point in vectors.points)
-    assert any(
-        set(point.vectors) == {"text_dense", "text_sparse", "multimodal_dense"}
-        for point in vectors.points
-    )
-    serialized_payloads = "\n".join(point.payload.model_dump_json() for point in vectors.points)
-    assert r"C:\private\source.pdf" not in serialized_payloads
-    assert "x" * 1_000 not in serialized_payloads
-    assert any(point.payload.raw_redactions for point in vectors.points)
-
-    version_root = (
-        store.root / "artifacts" / str(base_id) / str(row.document_id) / str(row.version_id)
-    )
-    source_manifest = json.loads((version_root / "manifests" / "artifacts.json").read_bytes())
-    source_records = source_manifest["artifacts"]
-    assert any(record["relativePath"].startswith("source/original.") for record in source_records)
-    coverage_checkpoint = row.checkpoint_json["pipelineStages"]["coverage_verified"]
-    pipeline_records = coverage_checkpoint["artifacts"]
-    relative_files = {record["relative_path"] for record in pipeline_records}
-    assert any(path.endswith("raw-result.zip") for path in relative_files)
-    for suffix in (
-        "document.md",
-        "document_content_list.json",
-        "assets/diagram.png",
-        "assets/table.png",
-        "assets/formula.png",
-        "provider-extra.bin",
-    ):
-        assert any(path.endswith(suffix) for path in relative_files)
-    assert {
-        "manifests/mineru.json",
-        "manifests/normalization.json",
-        "manifests/chunking.json",
-        "manifests/embedding.json",
-        "manifests/indexing.json",
-    } <= relative_files
-    artifact_ids = ArtifactIds(base_id, row.document_id, row.version_id)
-    for record in (*source_records, *pipeline_records):
-        reference = ArtifactReference(
-            artifact_ids,
-            PurePosixPath(record.get("relativePath", record.get("relative_path"))),
-            record.get("sizeBytes", record.get("size_bytes")),
-            record["sha256"],
-        )
-        with store.open_verified(reference) as artifact:
-            assert artifact.read(1)
-    assert coverage_checkpoint["counts"] == {
-        "blockCount": row.block_count,
-        "chunkCount": row.chunk_count,
-        "pointCount": row.point_count,
-    }
-
-    coordinator = KnowledgeDeletionCoordinator(session_factory, store, vectors)
-    with asyncio.Runner(loop_factory=uvicorn_selector_event_loop_factory) as runner:
-        deleted = runner.run(coordinator.request_document_delete(base_id, row.document_id))
-        replay = runner.run(coordinator.request_document_delete(base_id, row.document_id))
-        runner.run(session_factory.kw["bind"].dispose())
-    engine.dispose()
-
-    assert deleted.state == "deleted" and replay == deleted
-    assert vectors.deleted_documents == [(base_id, row.document_id)]
-    assert vectors.points == ()
-    assert not version_root.exists()
+            assert "x" * 1000 not in "\n".join(u.model_dump_json() for u in points.values())
+            store = client.app.state.knowledge_service.store
+            ids = ArtifactIds(UUID(base), UUID(document), job.candidate_canonical_id)
+            source_records = json.loads(
+                _filesystem_path(store.version_root(ids) / "manifests/artifacts.json").read_bytes()
+            )["artifacts"]
+            assert any(r["relativePath"].startswith("source/original.") for r in source_records)
+            canonical_ids = ArtifactIds(UUID(base), UUID(document), UUID(version))
+            manifest = json.loads(
+                _filesystem_path(
+                    store.version_root(canonical_ids) / "manifests/canonical.json"
+                ).read_bytes()
+            )
+            artifacts = manifest["artifacts"]
+            for suffix in (
+                "raw-result.zip",
+                "document.md",
+                "document_content_list.json",
+                "assets/diagram.png",
+                "assets/table.png",
+                "assets/formula.png",
+                "provider-extra.bin",
+            ):
+                assert any(r["relative_path"].endswith(suffix) for r in artifacts)
+            for record in artifacts:
+                ref = ArtifactReference(
+                    canonical_ids,
+                    PurePosixPath(record["relative_path"]),
+                    record["size_bytes"],
+                    record["sha256"],
+                )
+                with store.open_verified(ref) as stream:
+                    assert stream.read(1)
+            delete = client.delete(route, headers=HEADERS)
+            assert delete.status_code == 200 and delete.json()["state"] == "deleted"
+            assert client.delete(route, headers=HEADERS).json() == delete.json()
+            assert not _filesystem_path(store.version_root(canonical_ids)).exists()
+            assert not any(
+                str(u.content_reference.document_id) == document
+                for collection in bundle.vector_store.points.values()
+                for u in collection.values()
+            )
+        assert hashlib.sha256(source.read_bytes()).hexdigest() == original_hash
+    finally:
+        engine.dispose()

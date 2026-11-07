@@ -8,12 +8,10 @@ from uuid import uuid4
 from alembic import command
 from fastapi.testclient import TestClient
 from pypdf import PdfWriter
-from sqlalchemy import create_engine, text
 
 from src.infrastructure.app_factory import create_app
 from tests.integration.knowledge.test_knowledge_catalog_api import (
     HEADERS,
-    _clear,
     _config,
     _settings,
 )
@@ -47,7 +45,6 @@ def test_local_intake_is_tauri_only_staged_and_idempotent(
     postgres_url: str, tmp_path: Path
 ) -> None:
     command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
     source = tmp_path / "private-parent" / "code.pdf"
     source.parent.mkdir()
     _valid_pdf(source, "content")
@@ -91,7 +88,6 @@ def test_local_intake_is_tauri_only_staged_and_idempotent(
 
 def test_per_file_failure_does_not_rollback_good_sibling(postgres_url: str, tmp_path: Path) -> None:
     command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
     good = tmp_path / "good.pdf"
     bad = tmp_path / "bad.pdf"
     _valid_pdf(good, "good")
@@ -123,12 +119,18 @@ def test_per_file_failure_does_not_rollback_good_sibling(postgres_url: str, tmp_
 
 def test_hash_dedup_versioning_and_cross_base_ownership(postgres_url: str, tmp_path: Path) -> None:
     command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
     original = tmp_path / "original.pdf"
     renamed = tmp_path / "renamed.pdf"
     _valid_pdf(original, "same")
     renamed.write_bytes(original.read_bytes())
-    app = create_app(_settings(postgres_url, _data_dir(tmp_path)))
+    from tests.integration.knowledge.test_default_ingestion_pipeline import (
+        _await_stage,
+        _integrations,
+    )
+
+    app = create_app(
+        _settings(postgres_url, _data_dir(tmp_path)), knowledge_integrations=_integrations()
+    )
     with TestClient(app) as client:
         left = client.post("/api/v1/knowledge-bases", headers=HEADERS, json={"name": "Left"}).json()
         right = client.post(
@@ -142,19 +144,11 @@ def test_hash_dedup_versioning_and_cross_base_ownership(postgres_url: str, tmp_p
         assert same_name["stage"] == "duplicate"
         assert same_name["documentId"] == first["documentId"]
 
-        engine = create_engine(postgres_url)
-        with engine.begin() as connection:
-            connection.execute(
-                text(
-                    "UPDATE knowledge_document_versions SET publish_state='published', "
-                    "published_at=CURRENT_TIMESTAMP WHERE document_id=:document_id"
-                ),
-                {"document_id": first["documentId"]},
-            )
-        engine.dispose()
+        _await_stage(client, first["id"], "published")
         _valid_pdf(original, "changed")
         changed = client.post(left_route, headers=TAURI_HEADERS, json=_request(original)).json()[0]
         assert changed["stage"] == "source_prepared"
+        _await_stage(client, changed["id"], "published")
 
         renamed_result = client.post(
             left_route, headers=TAURI_HEADERS, json=_request(renamed)
@@ -181,7 +175,6 @@ def test_startup_quarantines_only_stale_staging_without_database_owner(
     postgres_url: str, tmp_path: Path
 ) -> None:
     command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
     data_dir = _data_dir(tmp_path)
     source = tmp_path / "owned.pdf"
     _valid_pdf(source, "owned")

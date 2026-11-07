@@ -1,80 +1,106 @@
+"""Cloud embeddings of verified representations, with operation-owned recovery files."""
+
 from __future__ import annotations
 
+import asyncio
 import hashlib
-import json
 import os
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, cast
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import Field
 
-from src.modules.knowledge.composition import (
-    DenseEmbedding,
-    MultimodalEmbeddingInput,
-    MultimodalEmbeddingPort,
-    SparseEmbedding,
-    SparseEmbeddingPort,
-    TextEmbeddingInput,
-    TextEmbeddingPort,
+from src.modules.knowledge.artifacts.manifest import PrivateArtifactModel
+from src.modules.knowledge.artifacts.store import (
+    ArtifactStore,
+    _filesystem_path,
+    _require_private_regular_file,
 )
-from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunk
-from src.modules.knowledge.ingestion.stages.coverage import CoverageLedger
-from src.modules.knowledge.ingestion.stages.normalize import NormalizedBlock
+from src.modules.knowledge.composition import (
+    EmbeddingBatch,
+    EmbeddingInput,
+    EmbeddingPort,
+    ProviderObservation,
+    RequestGuard,
+    validate_representation_embeddings,
+)
+from src.modules.knowledge.representation.builder import representation_input_sha256
+from src.modules.knowledge.representation.canonical import _reference
+from src.modules.knowledge.representation.types import RepresentationManifest
 
 _CACHE_NAME = re.compile(r"^[a-zA-Z0-9_-]{1,80}$")
+_MAX_CACHE_BYTES = 8_000_000
+_MAX_INPUT_BYTES = 8_000_000
 
 
-class EmbeddingBatch(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    schema_version: int = 1
-    text_dense: tuple[DenseEmbedding, ...] = ()
-    text_sparse: tuple[SparseEmbedding, ...] = ()
-    multimodal_dense: tuple[DenseEmbedding, ...] = ()
-
-    def to_bytes(self) -> bytes:
-        return (
-            json.dumps(
-                self.model_dump(mode="json"),
-                ensure_ascii=False,
-                separators=(",", ":"),
-                sort_keys=True,
-            )
-            + "\n"
-        ).encode()
+class EmbeddingCacheRecord(PrivateArtifactModel):
+    operation_id: UUID
+    batch_name: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")
+    size_bytes: int = Field(gt=0, le=_MAX_CACHE_BYTES)
+    content_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
-@dataclass(frozen=True, slots=True)
-class EmbeddingCacheRecord:
-    job_id: UUID
+class _CacheEnvelope(PrivateArtifactModel):
+    operation_id: UUID
     batch_name: str
-    path: Path
-    size_bytes: int
-    sha256: str
+    manifest_sha256: str
+    batch: EmbeddingBatch = Field(repr=False)
 
 
 class EmbeddingRecoveryCache:
-    def __init__(self, knowledge_root: Path) -> None:
-        self.root = knowledge_root.resolve()
-        if self.root.name.casefold() != "knowledge":
-            raise ValueError("embedding cache requires the dedicated knowledge root")
-        (self.root / "staging").mkdir(parents=True, exist_ok=True)
+    def __init__(self, store: ArtifactStore) -> None:
+        self.store = store
 
-    def write(self, job_id: UUID, batch_name: str, batch: EmbeddingBatch) -> EmbeddingCacheRecord:
-        if not _CACHE_NAME.fullmatch(batch_name):
-            raise ValueError("invalid embedding cache name")
-        directory = self.root / "staging" / str(job_id) / "embedding-batches"
+    def _path(self, operation_id: UUID, batch_name: str) -> Path:
+        if not isinstance(operation_id, UUID) or not _CACHE_NAME.fullmatch(batch_name):
+            raise ValueError("invalid embedding operation identity")
+        path = (
+            self.store.root
+            / "staging"
+            / str(operation_id)
+            / "embedding-batches"
+            / f"{batch_name}.json"
+        )
+        self.store._guard_owned_path(path)
+        return path
+
+    def require_unused(self, operation_id: UUID, batch_name: str) -> None:
+        path = self._path(operation_id, batch_name)
+        if _filesystem_path(path).exists():
+            raise ValueError(
+                "embedding cache name already exists; trusted record or fresh reserved attempt required"
+            )
+
+    def write(
+        self,
+        operation_id: UUID,
+        batch_name: str,
+        manifest: RepresentationManifest,
+        batch: EmbeddingBatch,
+    ) -> EmbeddingCacheRecord:
+        validate_representation_embeddings(manifest, batch)
+        envelope = _CacheEnvelope(
+            operation_id=operation_id,
+            batch_name=batch_name,
+            manifest_sha256=manifest.sha256,
+            batch=batch,
+        )
+        data = envelope.to_bytes()
+        if len(data) > _MAX_CACHE_BYTES:
+            raise ValueError("embedding cache exceeds byte budget")
+        path = self._path(operation_id, batch_name)
+        directory = _filesystem_path(path.parent)
         directory.mkdir(parents=True, exist_ok=True)
-        path = directory / f"{batch_name}.json"
-        data = batch.to_bytes()
-        digest = hashlib.sha256(data).hexdigest()
-        record = EmbeddingCacheRecord(job_id, batch_name, path, len(data), digest)
-        if path.exists():
-            self.load(record)
+        record = EmbeddingCacheRecord(
+            operation_id=operation_id,
+            batch_name=batch_name,
+            size_bytes=len(data),
+            content_sha256=hashlib.sha256(data).hexdigest(),
+        )
+        if _filesystem_path(path).exists():
+            self.load(record, manifest)
             return record
         partial = directory / f".{batch_name}.{uuid4().hex}.partial"
         try:
@@ -83,51 +109,110 @@ class EmbeddingRecoveryCache:
                 target.flush()
                 os.fsync(target.fileno())
             partial.chmod(0o600)
+            self.store._guard_owned_path(path)
             try:
-                os.link(partial, path)
-                path.chmod(0o600)
+                os.link(partial, _filesystem_path(path))
             except FileExistsError:
-                self.load(record)
-            finally:
-                partial.unlink(missing_ok=True)
-        except Exception:
+                self.load(record, manifest)
+        finally:
             partial.unlink(missing_ok=True)
-            raise
+        self.load(record, manifest)
         return record
 
-    def discover(self, job_id: UUID, batch_name: str) -> EmbeddingCacheRecord | None:
-        if not _CACHE_NAME.fullmatch(batch_name):
-            raise ValueError("invalid embedding cache name")
-        path = self.root / "staging" / str(job_id) / "embedding-batches" / f"{batch_name}.json"
-        if not path.exists():
-            return None
-        if not path.is_file() or path.is_symlink():
-            raise ValueError("embedding cache identity is invalid")
-        data = path.read_bytes()
-        record = EmbeddingCacheRecord(
-            job_id,
-            batch_name,
-            path,
-            len(data),
-            hashlib.sha256(data).hexdigest(),
-        )
-        self.load(record)
-        return record
-
-    def load(self, record: EmbeddingCacheRecord) -> EmbeddingBatch:
-        expected = (
-            self.root
-            / "staging"
-            / str(record.job_id)
-            / "embedding-batches"
-            / f"{record.batch_name}.json"
-        ).resolve()
-        if record.path.resolve() != expected:
-            raise ValueError("embedding cache path escaped its job")
-        data = record.path.read_bytes()
-        if len(data) != record.size_bytes or hashlib.sha256(data).hexdigest() != record.sha256:
+    def load(
+        self, record: EmbeddingCacheRecord, manifest: RepresentationManifest
+    ) -> EmbeddingBatch:
+        path = self._path(record.operation_id, record.batch_name)
+        _require_private_regular_file(self.store.root, path)
+        with _filesystem_path(path).open("rb") as source:
+            data = source.read(_MAX_CACHE_BYTES + 1)
+        if (
+            len(data) > _MAX_CACHE_BYTES
+            or len(data) != record.size_bytes
+            or hashlib.sha256(data).hexdigest() != record.content_sha256
+        ):
             raise ValueError("embedding cache integrity check failed")
-        return EmbeddingBatch.model_validate_json(data)
+        envelope = _CacheEnvelope.model_validate_json(data)
+        if (
+            envelope.operation_id != record.operation_id
+            or envelope.batch_name != record.batch_name
+            or envelope.manifest_sha256 != manifest.sha256
+        ):
+            raise ValueError("embedding cache scope mismatch")
+        validate_representation_embeddings(manifest, envelope.batch)
+        _validate_observations(envelope.batch, manifest)
+        return envelope.batch
+
+    def clear(self, record: EmbeddingCacheRecord) -> None:
+        # Caller clears only after its durable publication/coverage boundary.
+        path = self._path(record.operation_id, record.batch_name)
+        if _filesystem_path(path).exists():
+            _require_private_regular_file(self.store.root, path)
+            with _filesystem_path(path).open("rb") as source:
+                data = source.read(_MAX_CACHE_BYTES + 1)
+            if (
+                len(data) != record.size_bytes
+                or hashlib.sha256(data).hexdigest() != record.content_sha256
+            ):
+                raise ValueError("embedding cache integrity check failed")
+            _filesystem_path(path).unlink()
+
+
+def _validate_observations(batch: EmbeddingBatch, manifest: RepresentationManifest) -> None:
+    allowed = {manifest.profile.text_embedding_model, manifest.profile.visual_embedding_model}
+    if len(batch.observations) > 2 or len({o.model for o in batch.observations}) != len(
+        batch.observations
+    ):
+        raise ValueError("invalid provider observations")
+    for observed in batch.observations:
+        if observed.model not in allowed or any(
+            v is not None and (isinstance(v, bool) or not isinstance(v, int) or v < 0 or v > 10**12)
+            for v in (
+                observed.request_count,
+                observed.retry_count,
+                observed.input_tokens,
+                observed.image_tokens,
+                observed.total_tokens,
+            )
+        ):
+            raise ValueError("invalid safe provider observation")
+
+
+def _inputs(
+    store: ArtifactStore, manifest: RepresentationManifest
+) -> tuple[tuple[EmbeddingInput, ...], tuple[EmbeddingInput, ...]]:
+    if len(manifest.units) > 64:
+        raise ValueError("embedding partition exceeds 64 representations")
+    total_bytes = 0
+    text: list[EmbeddingInput] = []
+    visual: list[EmbeddingInput] = []
+    for unit in manifest.units:
+        ref = unit.content_reference
+        total_bytes += ref.size_bytes
+        if ref.size_bytes > _MAX_INPUT_BYTES or total_bytes > _MAX_INPUT_BYTES:
+            raise ValueError("representation input exceeds byte budget")
+        with store.open_verified(_reference(ref)) as source:
+            data = source.read(_MAX_INPUT_BYTES + 1)
+        digest = representation_input_sha256(
+            data,
+            profile=manifest.profile,
+            canonical_revision_id=manifest.canonical_revision_id,
+            kind=unit.representation_kind,
+            content_reference=ref,
+        )
+        if digest != unit.input_sha256:
+            raise ValueError("representation input digest mismatch")
+        key = str(unit.representation_id)
+        if unit.representation_kind in {"page_visual", "region_visual"}:
+            if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+                raise ValueError("visual representation requires PNG")
+            visual.append(EmbeddingInput(key, image=data, mime_type="image/png"))
+        else:
+            content = data.decode("utf-8")
+            if content != unit.searchable_text:
+                raise ValueError("complete searchable text does not match artifact")
+            text.append(EmbeddingInput(key, text=content))
+    return tuple(text), tuple(visual)
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,179 +224,73 @@ class EmbeddingStageResult:
 
 class EmbeddingStage:
     def __init__(
-        self,
-        text_embeddings: TextEmbeddingPort,
-        sparse_embeddings: SparseEmbeddingPort,
-        multimodal_embeddings: MultimodalEmbeddingPort,
-        cache: EmbeddingRecoveryCache,
-        *,
-        asset_loader: Callable[
-            [NormalizedBlock],
-            tuple[bytes, Literal["image/png", "image/jpeg", "image/webp"]],
-        ],
+        self, provider: EmbeddingPort, store: ArtifactStore, cache: EmbeddingRecoveryCache
     ) -> None:
-        self.text_embeddings = text_embeddings
-        self.sparse_embeddings = sparse_embeddings
-        self.multimodal_embeddings = multimodal_embeddings
+        self.provider = provider
+        self.store = store
         self.cache = cache
-        self.asset_loader = asset_loader
 
     async def embed(
         self,
-        job_id: UUID,
+        operation_id: UUID,
         batch_name: str,
-        chunks: tuple[KnowledgeChunk, ...],
-        blocks: tuple[NormalizedBlock, ...],
+        manifest: RepresentationManifest,
         *,
+        guard: RequestGuard,
         cached: EmbeddingCacheRecord | None = None,
     ) -> EmbeddingStageResult:
-        text_inputs = tuple(
-            TextEmbeddingInput.from_content(
-                _text_embedding_content(chunk, blocks), attribution_id=chunk.chunk_id
-            )
-            for chunk in chunks
-        )
-        visual_inputs = tuple(self._visual_input(block) for block in blocks if _needs_visual(block))
+        if not callable(guard):
+            raise TypeError("embedding operation request guard required")
+        # Verify every complete input before cache lookup or any provider call.
+        text, visual = await asyncio.to_thread(_inputs, self.store, manifest)
         if cached is not None:
-            batch = self.cache.load(cached)
-            _verify_cached_batch(batch, text_inputs, visual_inputs)
-            return EmbeddingStageResult(batch, cached, reused=True)
-
-        dense_rows = await self.text_embeddings.embed_documents(text_inputs) if text_inputs else ()
-        sparse_rows = (
-            await self.sparse_embeddings.embed_documents(
-                tuple(item.content for item in text_inputs)
+            if cached.operation_id != operation_id or cached.batch_name != batch_name:
+                raise ValueError("embedding cache operation mismatch")
+            batch = await asyncio.to_thread(self.cache.load, cached, manifest)
+            return EmbeddingStageResult(batch, cached, True)
+        await asyncio.to_thread(self.cache.require_unused, operation_id, batch_name)
+        vectors: dict[str, tuple[float, ...]] = {}
+        failures: dict[str, str] = {}
+        observations: list[ProviderObservation] = []
+        for items, visual_space in ((text, False), (visual, True)):
+            if not items:
+                continue
+            await guard()
+            part = await (
+                self.provider.embed_visual(items, query=False, guard=guard)
+                if visual_space
+                else self.provider.embed_text(items, query=False, guard=guard)
             )
-            if text_inputs
-            else ()
-        )
-        visual_rows = (
-            await self.multimodal_embeddings.embed_assets(visual_inputs) if visual_inputs else ()
-        )
-        if len(dense_rows) != len(text_inputs) or len(sparse_rows) != len(text_inputs):
-            raise ValueError("partial text embedding stage")
-        if len(visual_rows) != len(visual_inputs):
-            raise ValueError("partial visual embedding stage")
-        sparse_with_identity = tuple(
-            row.model_copy(
-                update={
-                    "attribution_id": source.attribution_id,
-                    "input_sha256": source.input_sha256,
-                }
+            expected = {item.id for item in items}
+            if (
+                set(part.vectors) & set(part.failures)
+                or not set(part.vectors) | set(part.failures) <= expected
+            ):
+                raise ValueError("provider returned an unrelated representation")
+            model = (
+                manifest.profile.visual_embedding_model
+                if visual_space
+                else manifest.profile.text_embedding_model
             )
-            for source, row in zip(text_inputs, sparse_rows, strict=True)
-        )
+            if len(part.observations) != 1 or part.observations[0].model != model:
+                raise ValueError("provider observation model mismatch")
+            vectors.update(part.vectors)
+            failures.update(part.failures)
+            for missing in expected - set(part.vectors) - set(part.failures):
+                failures[missing] = "embedding_missing"
+            observations.extend(part.observations)
         batch = EmbeddingBatch(
-            text_dense=dense_rows,
-            text_sparse=sparse_with_identity,
-            multimodal_dense=visual_rows,
+            vectors,
+            failures,
+            tuple(observations),
+            {str(u.representation_id): u.input_sha256 for u in manifest.units},
+            manifest.profile.sha256,
+            manifest.canonical_revision_id,
+            manifest.sha256,
         )
-        _verify_cached_batch(batch, text_inputs, visual_inputs)
-        record = self.cache.write(job_id, batch_name, batch)
-        self.cache.load(record)
-        return EmbeddingStageResult(batch, record, reused=False)
-
-    def _visual_input(self, block: NormalizedBlock) -> MultimodalEmbeddingInput:
-        if len(block.asset_refs) != 1:
-            raise ValueError("visual boundary must resolve to exactly one asset")
-        asset_bytes, media_type = self.asset_loader(block)
-        asset = block.asset_refs[0]
-        if (
-            len(asset_bytes) != asset.size_bytes
-            or hashlib.sha256(asset_bytes).hexdigest() != asset.sha256
-        ):
-            raise ValueError("visual asset integrity check failed")
-        context = "\n\n".join(
-            value
-            for value in (
-                " > ".join(block.section_path),
-                block.text,
-                "\n".join(block.captions),
-            )
-            if value
+        validate_representation_embeddings(manifest, batch)
+        _validate_observations(batch, manifest)
+        record = await asyncio.to_thread(
+            self.cache.write, operation_id, batch_name, manifest, batch
         )
-        point_kind = cast(
-            Literal["image", "chart", "table", "formula"],
-            "formula" if block.type == "equation" else block.type,
-        )
-        return MultimodalEmbeddingInput.from_asset(
-            block.block_id,
-            point_kind,
-            asset_bytes,
-            media_type,
-            text=context or None,
-        )
-
-
-def update_embedding_coverage(
-    ledger: CoverageLedger,
-    chunks: tuple[KnowledgeChunk, ...],
-    blocks: tuple[NormalizedBlock, ...],
-    batch: EmbeddingBatch,
-) -> CoverageLedger:
-    dense_ids = {item.attribution_id for item in batch.text_dense}
-    sparse_ids = {item.attribution_id for item in batch.text_sparse}
-    visual_ids = {item.attribution_id for item in batch.multimodal_dense}
-    chunks_by_block: dict[UUID, set[UUID]] = {}
-    for chunk in chunks:
-        for block_id in chunk.block_ids:
-            chunks_by_block.setdefault(block_id, set()).add(chunk.chunk_id)
-    blocks_by_id = {block.block_id: block for block in blocks}
-    entries = []
-    for entry in ledger.entries:
-        names: list[str] = list(entry.vector_names)
-        related_chunk_ids = {
-            chunk_id
-            for block_id in entry.normalized_block_ids
-            for chunk_id in chunks_by_block.get(block_id, set())
-        }
-        if related_chunk_ids:
-            if not related_chunk_ids <= dense_ids or not related_chunk_ids <= sparse_ids:
-                raise ValueError("text embedding coverage is incomplete")
-            for name in ("text_dense", "text_sparse"):
-                if name not in names:
-                    names.append(name)
-        visual_block_ids = {
-            block_id
-            for block_id in entry.normalized_block_ids
-            if block_id in blocks_by_id and _needs_visual(blocks_by_id[block_id])
-        }
-        if visual_block_ids:
-            if not visual_block_ids <= visual_ids:
-                raise ValueError("visual embedding coverage is incomplete")
-            if "multimodal_dense" not in names:
-                names.append("multimodal_dense")
-        entries.append(entry.model_copy(update={"vector_names": tuple(names)}))
-    return ledger.model_copy(update={"entries": tuple(entries)})
-
-
-def _text_embedding_content(chunk: KnowledgeChunk, blocks: tuple[NormalizedBlock, ...] = ()) -> str:
-    section = " > ".join(chunk.section_path)
-    actual_notes = tuple(
-        value
-        for block in blocks
-        if block.block_id in chunk.block_ids
-        for value in (*block.captions, *block.footnotes)
-        if value and value not in chunk.content
-    )
-    return "\n\n".join(value for value in (section, chunk.content, *actual_notes) if value)
-
-
-def _needs_visual(block: NormalizedBlock) -> bool:
-    return block.type in {"image", "chart", "table", "formula", "equation"} and bool(
-        block.asset_refs
-    )
-
-
-def _verify_cached_batch(
-    batch: EmbeddingBatch,
-    text_inputs: tuple[TextEmbeddingInput, ...],
-    visual_inputs: tuple[MultimodalEmbeddingInput, ...],
-) -> None:
-    expected_text = {(item.attribution_id, item.input_sha256) for item in text_inputs}
-    dense = {(item.attribution_id, item.input_sha256) for item in batch.text_dense}
-    sparse = {(item.attribution_id, item.input_sha256) for item in batch.text_sparse}
-    expected_visual = {(item.attribution_id, item.input_sha256) for item in visual_inputs}
-    visual = {(item.attribution_id, item.input_sha256) for item in batch.multimodal_dense}
-    if dense != expected_text or sparse != expected_text or visual != expected_visual:
-        raise ValueError("embedding recovery cache does not match current inputs")
+        return EmbeddingStageResult(batch, record, False)

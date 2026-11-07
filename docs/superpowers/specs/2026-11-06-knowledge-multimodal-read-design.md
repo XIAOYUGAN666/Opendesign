@@ -104,6 +104,8 @@ API 负责确定性的检索、重排 provider 调用、关系读取、版本及
 
 分开保存三个不可变身份：`source_revision`（原始字节及 hash）、`canonical_revision`（绑定原件、parser/normalizer 版本及人工修订的规范化快照）、`index_generation`（由指定规范化快照和表示 profile 构建的索引）。API 发布 manifest 记录它们的对应关系；同一原件重新解析也创建新的 canonical revision，禁止覆盖旧块。人工修改通过带来源/作者的修订记录生成新快照，不回写原件。evidence ID 绑定 canonical revision 和该版块标识，旧 ID 不得静默重定向到新版不同内容；跨版映射只是显式关系，不能冒充身份相同。
 
+表示清单只持久化 scoped content reference、完整字节长度/SHA、input digest 和 profile，不再次内嵌整本文字。使用前验证清单 metadata、文件归属和完整字节，再恢复完整文本；未加载或正文不匹配的输入不得送入索引。清单、单项内容、provider batch 和 Qdrant 请求各自保持技术上限；超过 dense envelope 的完整公式/表格不能通过截断或提高整套全局限制伪装完成，应保留完整读取/lexical 能力并记录缺口。编码策略进入 profile，使更换策略创建可追踪的新表示。
+
 蓝绿重建可以共享未改变的 canonical revision；更换 parser/normalizer 时分别保留两代规范化产物及资产。人工修订按 source location 和内容前置条件重放到新解析结果；定位不唯一、结构变化或内容冲突进入待审，不能按旧 block ID 强行套用。旧代回滚和有效研究句柄依赖的规范化产物/资产在保留期内不可回收；权限撤销及删除仍覆盖所有保留代。依赖清单和引用计数由 API 管理，不能只保留旧向量却删除其原文。
 
 建立统一文档模型：document/version → section → page/source-location → evidence block；表格、图、公式、代码为有类型的 block。关系包括 belongs_to、previous/next、caption_of、defines_symbol、continues、references、supersedes。优先确定性解析和已知 source-link；推断关系记录依据与不确定性。关系由 PostgreSQL/规范化产物保存，不因“图结构”而默认引入 Neo4j。

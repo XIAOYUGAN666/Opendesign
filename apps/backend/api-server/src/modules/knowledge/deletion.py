@@ -1,15 +1,20 @@
+"""Journaled catalog removal and exact cross-storage deletion in the API owner."""
+
 from __future__ import annotations
 
 import asyncio
+import math
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
-from typing import Protocol
-from uuid import UUID, uuid4
+from typing import Any
+from uuid import UUID, uuid4, uuid5
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactStore, ArtifactStoreError
+from src.modules.knowledge.composition import VectorStorePort
+from src.modules.knowledge.crud import operation_claim
 from src.modules.knowledge.enums import (
     DeletionState,
     DeletionTargetKind,
@@ -23,21 +28,43 @@ from src.modules.knowledge.exceptions import (
     KnowledgeDocumentNotFound,
     KnowledgeRevisionConflict,
 )
+from src.modules.knowledge.generation import (
+    CatalogRemovalIntent,
+    GenerationConflict,
+    GenerationCoordinator,
+    MembershipAdmission,
+)
+from src.modules.knowledge.ingestion.checkpoints import (
+    GenerationReservation,
+    load_operation_checkpoint,
+    relevant_generation_reservations,
+    write_operation_checkpoint,
+)
+from src.modules.knowledge.management import command_hash, mutation_command_reference
 from src.modules.knowledge.models import (
+    CanonicalRevision,
+    GenerationCanonicalRevision,
+    IndexGeneration,
     KnowledgeBase,
     KnowledgeDeletionJob,
     KnowledgeDocument,
-    KnowledgeDocumentVersion,
+    KnowledgeGenerationCatalog,
     KnowledgeIngestionJob,
     KnowledgeMutation,
+    SourceRevision,
 )
-from src.modules.knowledge.schemas import DeletionJournalSnapshot, DeletionView
+from src.modules.knowledge.publication import CatalogConflict, PublicationService
+from src.modules.knowledge.retrieval.profile import RepresentationProfile
+from src.modules.knowledge.schemas import DeletionView
 
-
-class DeletionVectorStore(Protocol):
-    async def delete_document(self, knowledge_base_id: UUID, document_id: UUID) -> None: ...
-
-    async def delete_base(self, knowledge_base_id: UUID) -> None: ...
+_TERMINAL_INGESTION = {
+    "published",
+    "duplicate",
+    "terminal_failed",
+    "canceled",
+    "action_required",
+    "retryable_failed",
+}
 
 
 class KnowledgeDeletionCoordinator:
@@ -45,254 +72,717 @@ class KnowledgeDeletionCoordinator:
         self,
         session_factory: async_sessionmaker[AsyncSession],
         store: ArtifactStore,
-        vector_store: DeletionVectorStore,
+        vector_store: VectorStorePort,
+        coordinator: GenerationCoordinator,
+        publication: PublicationService,
+        *,
+        profile: RepresentationProfile,
+        claim_wait_seconds: float = 10.0,
+        claim_poll_interval_seconds: float = 0.05,
     ) -> None:
-        self.session_factory = session_factory
-        self.store = store
-        self.vector_store = vector_store
+        if any(
+            not math.isfinite(x) or x <= 0
+            for x in (claim_wait_seconds, claim_poll_interval_seconds)
+        ):
+            raise ValueError("deletion claim budgets must be positive and finite")
+        self.session_factory, self.store, self.vector_store = session_factory, store, vector_store
+        self.coordinator, self.publication, self.profile = (
+            coordinator,
+            publication,
+            profile,
+        )
+        self.claim_wait_seconds, self.claim_poll_interval_seconds = (
+            claim_wait_seconds,
+            claim_poll_interval_seconds,
+        )
 
     async def request_document_delete(
         self, knowledge_base_id: UUID, document_id: UUID, *, expected_revision: int | None = None
     ) -> DeletionView:
-        async with self.session_factory() as session:
-            replay = await session.scalar(
-                select(KnowledgeDeletionJob)
-                .where(
-                    KnowledgeDeletionJob.knowledge_base_id == knowledge_base_id,
-                    KnowledgeDeletionJob.document_id == document_id,
-                    KnowledgeDeletionJob.target_kind == DeletionTargetKind.DOCUMENT,
-                )
-                .order_by(KnowledgeDeletionJob.created_at.desc())
-                .limit(1)
-            )
-        if replay is not None:
-            return await self.resume(replay.id)
-        async with self.session_factory.begin() as session:
-            await session.scalar(
-                select(func.pg_advisory_xact_lock(_deletion_lock_key(knowledge_base_id)))
-            )
-            await session.scalar(
-                select(
-                    func.pg_advisory_xact_lock(_deletion_lock_key(knowledge_base_id, document_id))
-                )
-            )
-            base = await session.scalar(
-                select(KnowledgeBase).where(KnowledgeBase.id == knowledge_base_id).with_for_update()
-            )
-            if base is None or base.state == KnowledgeBaseState.DELETED:
-                raise KnowledgeBaseNotFound()
-            document = await session.scalar(
-                select(KnowledgeDocument)
-                .where(
-                    KnowledgeDocument.id == document_id,
-                    KnowledgeDocument.knowledge_base_id == knowledge_base_id,
-                )
-                .with_for_update()
-            )
-            if document is None or document.state == DocumentState.DELETED:
-                raise KnowledgeDocumentNotFound()
-            if expected_revision is not None and document.revision != expected_revision:
-                raise KnowledgeRevisionConflict()
-            existing = await session.scalar(
-                select(KnowledgeDeletionJob).where(
-                    KnowledgeDeletionJob.knowledge_base_id == knowledge_base_id,
-                    KnowledgeDeletionJob.document_id == document_id,
-                    KnowledgeDeletionJob.target_kind == DeletionTargetKind.DOCUMENT,
-                    KnowledgeDeletionJob.state != DeletionState.DELETED,
-                )
-            )
-            if existing is not None:
-                job_id = existing.id
-            else:
-                version_ids = tuple(
-                    (
-                        await session.scalars(
-                            select(KnowledgeDocumentVersion.id)
-                            .where(KnowledgeDocumentVersion.document_id == document_id)
-                            .order_by(KnowledgeDocumentVersion.id)
-                        )
-                    ).all()
-                )
-                version_ids += tuple(
-                    (
-                        await session.scalars(
-                            select(KnowledgeMutation.id).where(
-                                KnowledgeMutation.document_id == document_id,
-                                KnowledgeMutation.command_json["scope"].as_string()
-                                == "image_intake",
-                            )
-                        )
-                    ).all()
-                )
-                snapshot = self._snapshot(knowledge_base_id, document_id, version_ids)
-                cancelled_ids = await self._cancel_ingestions(
-                    session, knowledge_base_id, document_id
-                )
-                job_id = uuid4()
-                job = KnowledgeDeletionJob(
-                    id=job_id,
-                    knowledge_base_id=knowledge_base_id,
-                    document_id=document_id,
-                    target_kind=DeletionTargetKind.DOCUMENT,
-                    state=DeletionState.DELETING,
-                    attempt=1,
-                    target_version_ids_json=[str(value) for value in snapshot.target_version_ids],
-                    artifact_roots_json=list(snapshot.artifact_roots)
-                    + [f"staging/{value}" for value in cancelled_ids],
-                    checkpoint_json={
-                        "schemaVersion": 1,
-                        "ingestionJobIds": [str(value) for value in cancelled_ids],
-                    },
-                    writes_blocked=True,
-                    qdrant_deleted=False,
-                    artifacts_deleted=False,
-                    metadata_finalized=False,
-                )
-                session.add(job)
-                document.current_version_id = None
-                document.state = DocumentState.DELETING
+        job_id = await self._admit(knowledge_base_id, document_id, expected_revision)
         return await self.resume(job_id)
 
     async def request_knowledge_base_delete(self, knowledge_base_id: UUID) -> DeletionView:
-        async with self.session_factory() as session:
-            replay = await session.scalar(
-                select(KnowledgeDeletionJob)
-                .where(
-                    KnowledgeDeletionJob.knowledge_base_id == knowledge_base_id,
-                    KnowledgeDeletionJob.target_kind == DeletionTargetKind.KNOWLEDGE_BASE,
-                )
-                .order_by(KnowledgeDeletionJob.created_at.desc())
-                .limit(1)
-            )
-        if replay is not None:
-            return await self.resume(replay.id)
+        return await self.resume(await self._admit(knowledge_base_id, None, None))
+
+    async def _admit(
+        self, base_id: UUID, document_id: UUID | None, expected_revision: int | None
+    ) -> UUID:
         async with self.session_factory.begin() as session:
-            await session.scalar(
-                select(func.pg_advisory_xact_lock(_deletion_lock_key(knowledge_base_id)))
+            catalog = await session.get(KnowledgeGenerationCatalog, 1, with_for_update=True)
+            if catalog is None:
+                raise ArtifactStoreError("generation catalog unavailable")
+            query = select(KnowledgeDeletionJob).where(
+                KnowledgeDeletionJob.knowledge_base_id == base_id
             )
-            base = await session.scalar(
-                select(KnowledgeBase).where(KnowledgeBase.id == knowledge_base_id).with_for_update()
-            )
-            if base is None or base.state == KnowledgeBaseState.DELETED:
-                raise KnowledgeBaseNotFound()
-            existing = await session.scalar(
-                select(KnowledgeDeletionJob).where(
-                    KnowledgeDeletionJob.knowledge_base_id == knowledge_base_id,
-                    KnowledgeDeletionJob.target_kind == DeletionTargetKind.KNOWLEDGE_BASE,
-                    KnowledgeDeletionJob.state != DeletionState.DELETED,
+            if document_id is None:
+                query = query.where(
+                    KnowledgeDeletionJob.target_kind == DeletionTargetKind.KNOWLEDGE_BASE
                 )
+            else:
+                query = query.where(KnowledgeDeletionJob.document_id == document_id)
+            existing = await session.scalar(
+                query.order_by(KnowledgeDeletionJob.created_at.desc()).limit(1)
             )
             if existing is not None:
-                job_id = existing.id
-            else:
-                documents = tuple(
-                    (
-                        await session.scalars(
-                            select(KnowledgeDocument)
-                            .where(KnowledgeDocument.knowledge_base_id == knowledge_base_id)
-                            .with_for_update()
-                        )
-                    ).all()
-                )
-                document_ids = tuple(item.id for item in documents)
-                versions = (
-                    tuple(
-                        (
-                            await session.execute(
-                                select(
-                                    KnowledgeDocumentVersion.id,
-                                    KnowledgeDocumentVersion.document_id,
-                                )
-                                .where(KnowledgeDocumentVersion.document_id.in_(document_ids))
-                                .order_by(
-                                    KnowledgeDocumentVersion.document_id,
-                                    KnowledgeDocumentVersion.id,
-                                )
-                            )
-                        ).all()
+                return existing.id
+            base = await session.get(KnowledgeBase, base_id, with_for_update=True)
+            if base is None or base.state == KnowledgeBaseState.DELETED:
+                raise KnowledgeBaseNotFound()
+            if base.state != KnowledgeBaseState.ACTIVE:
+                parent = await session.scalar(
+                    select(KnowledgeDeletionJob)
+                    .where(
+                        KnowledgeDeletionJob.knowledge_base_id == base_id,
+                        KnowledgeDeletionJob.target_kind == DeletionTargetKind.KNOWLEDGE_BASE,
                     )
-                    if document_ids
-                    else ()
+                    .order_by(KnowledgeDeletionJob.created_at.desc())
+                    .limit(1)
                 )
-                intake_rows = (
-                    await session.execute(
-                        select(KnowledgeMutation.id, KnowledgeMutation.document_id).where(
-                            KnowledgeMutation.knowledge_base_id == knowledge_base_id,
-                            KnowledgeMutation.command_json["scope"].as_string() == "image_intake",
+                if parent is not None:
+                    return parent.id
+                raise KnowledgeRevisionConflict()
+            docs_query = select(KnowledgeDocument).where(
+                KnowledgeDocument.knowledge_base_id == base_id
+            )
+            if document_id is not None:
+                docs_query = docs_query.where(KnowledgeDocument.id == document_id)
+            documents = tuple(
+                (await session.scalars(docs_query.order_by(KnowledgeDocument.id))).all()
+            )
+            if document_id is not None and (
+                not documents or documents[0].state == DocumentState.DELETED
+            ):
+                raise KnowledgeDocumentNotFound()
+            if expected_revision is not None and documents[0].revision != expected_revision:
+                raise KnowledgeRevisionConflict()
+            targets = tuple(d.id for d in documents)
+            now = datetime.now(UTC)
+            await self._cancel_content(session, base_id, targets, now)
+            documents = tuple(
+                (
+                    await session.scalars(
+                        docs_query.order_by(KnowledgeDocument.id)
+                        .with_for_update()
+                        .execution_options(populate_existing=True)
+                    )
+                ).all()
+            )
+            for document in documents:
+                # A base delete may encounter an already gated document. Its earlier
+                # receipt remains valid; no second document revision is invented.
+                if document.state not in {"deleting", "delete_failed", "deleted"}:
+                    document.revision += 1
+                if document.state != "deleted":
+                    document.state = DocumentState.DELETING
+            catalog.high_water_mark += 1
+            if document_id is None:
+                base.state = KnowledgeBaseState.DELETING
+            job = KnowledgeDeletionJob(
+                id=uuid4(),
+                knowledge_base_id=base_id,
+                document_id=document_id,
+                target_kind=DeletionTargetKind.DOCUMENT
+                if document_id
+                else DeletionTargetKind.KNOWLEDGE_BASE,
+                state=DeletionState.DELETING,
+                attempt=1,
+                writes_blocked=True,
+                target_version_ids_json=[],
+                artifact_roots_json=[],
+                checkpoint_json={
+                    "schemaVersion": 2,
+                    "targetDocumentIds": [str(d) for d in targets],
+                    "highWaterMark": catalog.high_water_mark,
+                },
+                qdrant_deleted=False,
+                artifacts_deleted=False,
+                metadata_finalized=False,
+            )
+            session.add(job)
+            has_heads = (
+                bool(targets)
+                and await session.scalar(
+                    select(GenerationCanonicalRevision.document_id)
+                    .where(
+                        GenerationCanonicalRevision.generation_id == catalog.current_generation_id,
+                        GenerationCanonicalRevision.document_id.in_(targets),
+                    )
+                    .limit(1)
+                )
+                is not None
+            )
+            if has_heads:
+                intent = CatalogRemovalIntent(deletion_job_id=job.id, document_ids=targets)
+                command = intent.model_dump(mode="json")
+                mutation_id = uuid5(job.id, "catalog_remove")
+                session.add(
+                    KnowledgeMutation(
+                        id=mutation_id,
+                        knowledge_base_id=base_id,
+                        document_id=targets[0],
+                        idempotency_key=job.id,
+                        command_json=command,
+                        command_sha256=command_hash(command),
+                        candidate_canonical_id=None,
+                        expected_revisions_json={},
+                        state="queued",
+                        result_json={
+                            "membership": MembershipAdmission(
+                                ready=True,
+                                high_water_mark=catalog.high_water_mark,
+                                document_revisions={str(d.id): d.revision for d in documents},
+                            ).model_dump(mode="json"),
+                            "items": [{"target_id": str(d), "state": "applied"} for d in targets],
+                        },
+                    )
+                )
+                job.checkpoint_json = {**job.checkpoint_json, "catalogMutationId": str(mutation_id)}
+            else:
+                job.checkpoint_json = {
+                    **job.checkpoint_json,
+                    "pruneComplete": True,
+                    "pruneNotRequired": True,
+                }
+            await session.flush()
+            return job.id
+
+    @staticmethod
+    async def _cancel_content(
+        session: AsyncSession, base_id: UUID, targets: tuple[UUID, ...], now: datetime
+    ) -> None:
+        jobs = (
+            await session.scalars(
+                select(KnowledgeIngestionJob)
+                .where(
+                    KnowledgeIngestionJob.knowledge_base_id == base_id,
+                    KnowledgeIngestionJob.document_id.in_(targets),
+                )
+                .order_by(KnowledgeIngestionJob.id)
+                .with_for_update()
+            )
+        ).all()
+        for item in jobs:
+            if item.stage not in _TERMINAL_INGESTION:
+                loaded = await load_operation_checkpoint(session, item.id)
+                item.stage = IngestionStage.TERMINAL_FAILED
+                item.cancel_requested_at = now
+                item.safe_error_category = KnowledgeErrorCategory.DELETE_INCOMPLETE
+                item.terminal_at = now
+                item.full_source_url_private = None
+                write_operation_checkpoint(
+                    item, loaded.checkpoint.model_copy(update={"stage": item.stage})
+                )
+        mutations = (
+            await session.scalars(
+                select(KnowledgeMutation)
+                .where(
+                    KnowledgeMutation.knowledge_base_id == base_id,
+                    KnowledgeMutation.document_id.in_(targets),
+                    KnowledgeMutation.command_json["scope"].as_string() == "chunk_revision",
+                    KnowledgeMutation.state.in_(("queued", "running")),
+                )
+                .order_by(KnowledgeMutation.id)
+                .with_for_update()
+            )
+        ).all()
+        for mutation in mutations:
+            mutation.state = "failed"
+            mutation.error_category = KnowledgeErrorCategory.DELETE_INCOMPLETE
+            result = dict(mutation.result_json or {})
+            result["items"] = [
+                {**item, "state": "failed", "reason": "delete_incomplete"}
+                if item.get("state") == "applied"
+                else item
+                for item in result.get("items", [])
+            ]
+            mutation.result_json = result
+
+    async def resume(self, job_id: UUID) -> DeletionView:
+        job = await self._load(job_id)
+        # Completed historical audit receipts never decode or reopen retired roots.
+        if job.state == DeletionState.DELETED:
+            return self._view(job)
+        try:
+            self._require_current_journal(job)
+            if job.state == DeletionState.DELETE_FAILED:
+                await self._retry(job_id)
+            await self._prune(job_id)
+            deadline = asyncio.get_running_loop().time() + self.claim_wait_seconds
+            while True:
+                before = await self._enumerate(job_id)
+                await self._drain(self._uuid_list(before.checkpoint_json, "operationIds"), deadline)
+                job = await self._enumerate(job_id)
+                if before.checkpoint_json["operationIds"] == job.checkpoint_json["operationIds"]:
+                    break
+            await self._invalidate_generations(job)
+            if not job.qdrant_deleted:
+                generations = self._uuid_list(job.checkpoint_json, "generationIds")
+                if job.target_kind == DeletionTargetKind.DOCUMENT and job.document_id is not None:
+                    await self.vector_store.delete_document(
+                        job.knowledge_base_id, job.document_id, generation_ids=generations
+                    )
+                else:
+                    await self.vector_store.delete_base(
+                        job.knowledge_base_id, generation_ids=generations
+                    )
+                await self._mark(job_id, qdrant_deleted=True)
+            if not job.artifacts_deleted:
+                await self._cleanup(job, deadline)
+                await self._mark(job_id, artifacts_deleted=True)
+            return await self._finalize(job_id)
+        except Exception:  # noqa: BLE001 -- external/private details never enter the receipt.
+            return await self._fail(job_id)
+
+    async def _prune(self, job_id: UUID) -> None:
+        job = await self._load(job_id)
+        if job.checkpoint_json.get("pruneComplete") is True:
+            return
+        operation_id = UUID(job.checkpoint_json["catalogMutationId"])
+        deadline = asyncio.get_running_loop().time() + self.claim_wait_seconds
+        while True:
+            async with operation_claim(self.session_factory, operation_id) as acquired:
+                if acquired:
+                    job = await self._load(job_id)
+                    if job.checkpoint_json.get("pruneComplete") is True:
+                        return
+                    for attempt in range(3):
+                        try:
+                            pending = await self.coordinator.prepare_membership(
+                                operation_id=operation_id, profile=self.profile
+                            )
+                            coverage = await self.coordinator.index(
+                                operation_id=operation_id, manifest=pending
+                            )
+                            ready = await self.coordinator.mark_ready(
+                                operation_id=operation_id, manifest=pending, coverage=coverage
+                            )
+                            async with self.session_factory.begin() as session:
+                                loaded = await load_operation_checkpoint(session, operation_id)
+                                reservation = loaded.checkpoint.generation_reservation
+                                if reservation is None:
+                                    raise ArtifactStoreError("prune reservation unavailable")
+                                await self.publication.publish_generation_in_transaction(
+                                    session,
+                                    ready,
+                                    expected_catalog_revision=reservation.expected_catalog_revision,
+                                    operation_id=operation_id,
+                                )
+                                operation = await session.get(
+                                    KnowledgeMutation, operation_id, with_for_update=True
+                                )
+                                deletion = await session.get(
+                                    KnowledgeDeletionJob, job_id, with_for_update=True
+                                )
+                                assert operation is not None and deletion is not None
+                                operation.state = "applied"
+                                deletion.checkpoint_json = {
+                                    **deletion.checkpoint_json,
+                                    "pruneComplete": True,
+                                }
+                            return
+                        except (GenerationConflict, CatalogConflict):
+                            if attempt == 2:
+                                raise
+                    raise AssertionError("unreachable prune retry")
+            await self._pause(deadline)
+
+    async def _enumerate(self, job_id: UUID) -> KnowledgeDeletionJob:
+        job = await self._load(job_id)
+        targets = set(self._uuid_list(job.checkpoint_json, "targetDocumentIds"))
+        roots: set[ArtifactIds] = set()
+        operations: set[UUID] = set()
+        staging: set[UUID] = set()
+        generations: set[UUID] = set()
+        batches: dict[str, dict[str, Any]] = {}
+        batch_owners: dict[tuple[UUID, str], UUID] = {}
+
+        def add_root(ids: ArtifactIds) -> None:
+            if ids.knowledge_base_id != job.knowledge_base_id or ids.document_id not in targets:
+                raise ArtifactStoreError("deletion root ownership mismatch")
+            roots.add(ids)
+
+        def reservation_evidence(owner: UUID, reservation: GenerationReservation) -> None:
+            owned = {
+                x.canonical_revision_id: x
+                for x in reservation.canonical_map
+                if x.knowledge_base_id == job.knowledge_base_id and x.document_id in targets
+            }
+            if not owned:
+                return
+            generations.add(reservation.generation_id)
+            operations.add(owner)
+            for entry in owned.values():
+                add_root(
+                    ArtifactIds(
+                        entry.knowledge_base_id, entry.document_id, entry.canonical_revision_id
+                    )
+                )
+            record = batches.setdefault(str(owner), {"names": [], "records": []})
+            for partition in reservation.partitions:
+                for attempt in partition.attempts:
+                    key = (owner, attempt.batch_name)
+                    previous = batch_owners.setdefault(key, partition.canonical_revision_id)
+                    if previous != partition.canonical_revision_id:
+                        raise ArtifactStoreError("reserved cache has ambiguous document ownership")
+                if partition.canonical_revision_id not in owned:
+                    continue
+                for attempt in partition.attempts:
+                    record["names"].append(attempt.batch_name)
+                    if attempt.cache_record is not None:
+                        if (
+                            attempt.cache_record.operation_id != owner
+                            or attempt.cache_record.batch_name != attempt.batch_name
+                        ):
+                            raise ArtifactStoreError("cache receipt ownership mismatch")
+                        record["records"].append(attempt.cache_record.model_dump(mode="json"))
+
+        async with self.session_factory() as session:
+            actual_targets = set(
+                (
+                    await session.scalars(
+                        select(KnowledgeDocument.id).where(
+                            KnowledgeDocument.knowledge_base_id == job.knowledge_base_id,
+                            KnowledgeDocument.id.in_(targets),
                         )
                     )
                 ).all()
-                versions = (*versions, *intake_rows)
-                job_id = uuid4()
-                cancelled_ids: list[UUID] = []
-                for document in documents:
-                    cancelled_ids.extend(
-                        await self._cancel_ingestions(session, knowledge_base_id, document.id)
+            )
+            if actual_targets != targets or (
+                job.document_id is not None and targets != {job.document_id}
+            ):
+                raise ArtifactStoreError("deletion target ownership mismatch")
+            if "catalogMutationId" in job.checkpoint_json:
+                prune_id = UUID(job.checkpoint_json["catalogMutationId"])
+                prune = await session.get(KnowledgeMutation, prune_id)
+                if (
+                    prune is None
+                    or prune.state != "applied"
+                    or command_hash(prune.command_json) != prune.command_sha256
+                ):
+                    raise ArtifactStoreError("deletion prune receipt unavailable")
+                intent = CatalogRemovalIntent.model_validate(prune.command_json)
+                if intent.deletion_job_id != job.id or set(intent.document_ids) != targets:
+                    raise ArtifactStoreError("deletion prune ownership mismatch")
+                # This is the deletion's own completed build, not an independent
+                # B writer. Its complete staging namespace can now be removed.
+                operations.add(prune_id)
+                staging.add(prune_id)
+            canonicals = (
+                await session.scalars(
+                    select(CanonicalRevision).where(CanonicalRevision.document_id.in_(targets))
+                )
+            ).all()
+            for canonical in canonicals:
+                source = await session.get(SourceRevision, canonical.source_revision_id)
+                if source is None or source.knowledge_base_id != job.knowledge_base_id:
+                    raise ArtifactStoreError("canonical deletion ownership mismatch")
+                add_root(ArtifactIds(source.knowledge_base_id, canonical.document_id, canonical.id))
+            generations.update(
+                (
+                    await session.scalars(
+                        select(GenerationCanonicalRevision.generation_id).where(
+                            GenerationCanonicalRevision.document_id.in_(targets)
+                        )
                     )
-                session.add(
-                    KnowledgeDeletionJob(
-                        id=job_id,
-                        knowledge_base_id=knowledge_base_id,
-                        document_id=None,
-                        target_kind=DeletionTargetKind.KNOWLEDGE_BASE,
-                        state=DeletionState.DELETING,
-                        attempt=1,
-                        target_version_ids_json=[str(row.id) for row in versions],
-                        artifact_roots_json=[
-                            f"artifacts/{knowledge_base_id}/{row.document_id}/{row.id}"
-                            for row in versions
-                        ]
-                        + [f"staging/{value}" for value in cancelled_ids],
-                        checkpoint_json={
-                            "schemaVersion": 1,
-                            "ingestionJobIds": [str(value) for value in cancelled_ids],
-                        },
-                        writes_blocked=True,
-                        qdrant_deleted=False,
-                        artifacts_deleted=False,
-                        metadata_finalized=False,
+                ).all()
+            )
+            jobs = (
+                await session.scalars(
+                    select(KnowledgeIngestionJob).where(
+                        KnowledgeIngestionJob.knowledge_base_id == job.knowledge_base_id,
+                        KnowledgeIngestionJob.document_id.in_(targets),
                     )
                 )
-                base.state = KnowledgeBaseState.DELETING
-                for document in documents:
-                    document.current_version_id = None
-                    document.state = DocumentState.DELETING
-        return await self.resume(job_id)
+            ).all()
+            mutations = (
+                await session.scalars(
+                    select(KnowledgeMutation).where(
+                        KnowledgeMutation.knowledge_base_id == job.knowledge_base_id,
+                        KnowledgeMutation.document_id.in_(targets),
+                        KnowledgeMutation.command_json["scope"]
+                        .as_string()
+                        .in_(("chunk_revision", "image_intake")),
+                    )
+                )
+            ).all()
+            content_operations: list[KnowledgeIngestionJob | KnowledgeMutation] = list(jobs)
+            content_operations.extend(mutations)
+            for operation in content_operations:
+                operations.add(operation.id)
+                staging.add(operation.id)
+                assert operation.document_id is not None
+                if (
+                    isinstance(operation, KnowledgeMutation)
+                    and operation.command_json.get("scope") == "image_intake"
+                ):
+                    add_root(
+                        ArtifactIds(job.knowledge_base_id, operation.document_id, operation.id)
+                    )
+                    continue
+                if operation.candidate_canonical_id is None:
+                    continue  # retired terminal audit identities have no active physical reservation
+                loaded = await load_operation_checkpoint(session, operation.id)
+                operation_checkpoint = loaded.checkpoint
+                for candidate in (
+                    operation.candidate_canonical_id,
+                    operation_checkpoint.candidate_canonical_id,
+                    *operation_checkpoint.candidate_history,
+                ):
+                    if candidate is not None:
+                        add_root(
+                            ArtifactIds(job.knowledge_base_id, operation.document_id, candidate)
+                        )
+                if isinstance(operation, KnowledgeMutation):
+                    add_root(mutation_command_reference(operation).ids)
+                if operation_checkpoint.command_reference is not None:
+                    ref = operation_checkpoint.command_reference
+                    add_root(ArtifactIds(ref.knowledge_base_id, ref.document_id, ref.version_id))
+            for owner, reservation in await relevant_generation_reservations(
+                session,
+                job.knowledge_base_id,
+                document_id=job.document_id,
+            ):
+                reservation_evidence(owner, reservation)
+        async with self.session_factory.begin() as session:
+            current = await session.get(KnowledgeDeletionJob, job_id, with_for_update=True)
+            assert current is not None
+            if current.state == DeletionState.DELETED:
+                return current
+            checkpoint = dict(current.checkpoint_json)
+            for name, values in (
+                ("generationIds", generations),
+                ("operationIds", operations),
+                ("operationStagingIds", staging),
+            ):
+                checkpoint[name] = sorted({*checkpoint.get(name, []), *(str(x) for x in values)})
+            saved_batches = dict(checkpoint.get("cacheBatches", {}))
+            for raw_owner, value in batches.items():
+                old = saved_batches.get(raw_owner, {"names": [], "records": []})
+                records = {
+                    (r["operation_id"], r["batch_name"], r["content_sha256"]): r
+                    for r in (*old["records"], *value["records"])
+                }
+                saved_batches[raw_owner] = {
+                    "names": sorted(set(old["names"]) | set(value["names"])),
+                    "records": list(records.values()),
+                }
+            checkpoint["cacheBatches"] = saved_batches
+            checkpoint["enumerationComplete"] = True
+            current.checkpoint_json = checkpoint
+            current.artifact_roots_json = sorted(
+                {
+                    *current.artifact_roots_json,
+                    *(
+                        f"artifacts/{x.knowledge_base_id}/{x.document_id}/{x.version_id}"
+                        for x in roots
+                    ),
+                }
+            )
+            current.target_version_ids_json = sorted(
+                {*current.target_version_ids_json, *(str(x.version_id) for x in roots)}
+            )
+            await session.flush()
+            return current
 
-    async def resume(self, job_id: UUID) -> DeletionView:
-        initial = await self._load(job_id)
-        lock_key = _deletion_lock_key(initial.knowledge_base_id, job_id)
-        async with self.session_factory() as lock_session:
-            await lock_session.scalar(select(func.pg_advisory_lock(lock_key)))
-            try:
-                return await self._resume_unlocked(job_id)
-            finally:
-                await lock_session.scalar(select(func.pg_advisory_unlock(lock_key)))
+    async def _drain(self, operations: tuple[UUID, ...], deadline: float) -> None:
+        for operation_id in operations:
+            while True:
+                async with operation_claim(self.session_factory, operation_id) as acquired:
+                    if acquired:
+                        break
+                await self._pause(deadline)
 
-    async def _resume_unlocked(self, job_id: UUID) -> DeletionView:
-        job = await self._load(job_id)
-        if job.state == DeletionState.DELETED:
+    async def _pause(self, deadline: float) -> None:
+        remaining = deadline - asyncio.get_running_loop().time()
+        if remaining <= 0:
+            raise TimeoutError("deletion owner remains active")
+        await asyncio.sleep(min(remaining, self.claim_poll_interval_seconds))
+
+    async def _invalidate_generations(self, job: KnowledgeDeletionJob) -> None:
+        ids = self._uuid_list(job.checkpoint_json, "generationIds")
+        async with self.session_factory.begin() as session:
+            catalog = await session.get(KnowledgeGenerationCatalog, 1, with_for_update=True)
+            if catalog is None or catalog.current_generation_id in ids:
+                raise ArtifactStoreError("prune boundary is incomplete")
+            rows = (
+                await session.scalars(
+                    select(IndexGeneration)
+                    .where(IndexGeneration.id.in_(ids))
+                    .order_by(IndexGeneration.id)
+                    .with_for_update()
+                )
+            ).all()
+            for row in rows:
+                row.state = "failed"
+            current = await session.get(KnowledgeDeletionJob, job.id, with_for_update=True)
+            assert current is not None
+            current.checkpoint_json = {
+                **current.checkpoint_json,
+                "claimsDrained": True,
+                "generationsInvalidated": True,
+            }
+
+    async def _cleanup(self, job: KnowledgeDeletionJob, deadline: float) -> None:
+        batches = job.checkpoint_json.get("cacheBatches", {})
+        whole_staging = set(self._uuid_list(job.checkpoint_json, "operationStagingIds"))
+        owners = {*(str(x) for x in whole_staging), *batches}
+        for raw_owner in sorted(owners):
+            owner = UUID(raw_owner)
+            value = batches.get(raw_owner, {"records": [], "names": []})
+            while True:
+                async with operation_claim(self.session_factory, owner) as acquired:
+                    if acquired:
+                        # Erasure is authorized by durable partition ownership.
+                        # Recorded cache bytes need not remain valid for reuse.
+                        await asyncio.to_thread(
+                            self.store.delete_reserved_embedding_batches,
+                            owner,
+                            tuple(value["names"]),
+                        )
+                        if owner in whole_staging:
+                            await asyncio.to_thread(self.store.discard_job_staging, owner)
+                            await asyncio.to_thread(self.store.require_job_staging_absent, owner)
+                        break
+                await self._pause(deadline)
+        # Serialize only the filesystem slice of duplicate resumptions. Never
+        # hold this claim while waiting for another owner or issuing SQL writes.
+        while True:
+            async with operation_claim(self.session_factory, job.id) as acquired:
+                if acquired:
+                    for ids in self._artifact_roots(job):
+                        await asyncio.to_thread(self.store.delete_version_tree, ids)
+                        await asyncio.to_thread(self.store.require_version_tree_absent, ids)
+                    return
+            await self._pause(deadline)
+
+    @staticmethod
+    def _uuid_list(checkpoint: dict[str, Any], name: str) -> tuple[UUID, ...]:
+        values = checkpoint[name]
+        if not isinstance(values, list) or any(not isinstance(x, str) for x in values):
+            raise ArtifactStoreError("deletion scope snapshot is invalid")
+        result = tuple(UUID(x) for x in values)
+        if len(set(result)) != len(result):
+            raise ArtifactStoreError("deletion scope snapshot is duplicated")
+        return result
+
+    @classmethod
+    def _artifact_roots(cls, job: KnowledgeDeletionJob) -> tuple[ArtifactIds, ...]:
+        targets = set(cls._uuid_list(job.checkpoint_json, "targetDocumentIds"))
+        roots = []
+        for value in job.artifact_roots_json:
+            parts = PurePosixPath(value).parts
+            if len(parts) != 4 or parts[0] != "artifacts":
+                raise ArtifactStoreError("invalid journaled artifact root")
+            ids = ArtifactIds(UUID(parts[1]), UUID(parts[2]), UUID(parts[3]))
+            if (
+                ids.knowledge_base_id != job.knowledge_base_id
+                or ids.document_id not in targets
+                or str(ids.version_id) not in job.target_version_ids_json
+            ):
+                raise ArtifactStoreError("journaled artifact root escaped deletion scope")
+            roots.append(ids)
+        if {str(x.version_id) for x in roots} != set(job.target_version_ids_json):
+            raise ArtifactStoreError("journaled artifact root snapshot is incomplete")
+        return tuple(roots)
+
+    @staticmethod
+    def _require_current_journal(job: KnowledgeDeletionJob) -> None:
+        if job.checkpoint_json.get("schemaVersion") != 2 or not job.writes_blocked:
+            raise ArtifactStoreError("active deletion journal is unavailable")
+
+    async def _load(self, job_id: UUID) -> KnowledgeDeletionJob:
+        async with self.session_factory() as session:
+            job = await session.get(KnowledgeDeletionJob, job_id)
+            if job is None:
+                raise KnowledgeDocumentNotFound()
+            return job
+
+    async def _mark(self, job_id: UUID, **values: bool) -> None:
+        async with self.session_factory.begin() as session:
+            job = await session.get(KnowledgeDeletionJob, job_id, with_for_update=True)
+            assert job is not None
+            if job.state == DeletionState.DELETED:
+                return
+            for name, value in values.items():
+                setattr(job, name, value)
+
+    async def _retry(self, job_id: UUID) -> None:
+        async with self.session_factory.begin() as session:
+            job = await session.get(KnowledgeDeletionJob, job_id, with_for_update=True)
+            assert job is not None
+            if job.state == DeletionState.DELETE_FAILED:
+                job.state = DeletionState.DELETING
+                job.attempt += 1
+                job.safe_error_category = None
+
+    async def _finalize(self, job_id: UUID) -> DeletionView:
+        async with self.session_factory.begin() as session:
+            catalog = await session.get(KnowledgeGenerationCatalog, 1, with_for_update=True)
+            job = await session.get(KnowledgeDeletionJob, job_id, with_for_update=True)
+            assert job is not None and catalog is not None
+            if job.state == DeletionState.DELETED:
+                return self._view(job)
+            if not (
+                job.qdrant_deleted
+                and job.artifacts_deleted
+                and all(
+                    job.checkpoint_json.get(x) is True
+                    for x in (
+                        "pruneComplete",
+                        "enumerationComplete",
+                        "claimsDrained",
+                        "generationsInvalidated",
+                    )
+                )
+            ):
+                raise ArtifactStoreError("deletion journal is incomplete")
+            base = await session.get(KnowledgeBase, job.knowledge_base_id, with_for_update=True)
+            for target in self._uuid_list(job.checkpoint_json, "targetDocumentIds"):
+                document = await session.get(KnowledgeDocument, target, with_for_update=True)
+                assert document is not None
+                document.state = DocumentState.DELETED
+            if job.document_id is None:
+                assert base is not None
+                base.state = KnowledgeBaseState.DELETED
+            job.metadata_finalized, job.state, job.safe_error_category = (
+                True,
+                DeletionState.DELETED,
+                None,
+            )
+            job.terminal_at = datetime.now(UTC)
+            await session.flush()
+            await session.refresh(job)
             return self._view(job)
-        if job.state == DeletionState.DELETE_FAILED:
-            job = await self._prepare_retry(job_id)
-        try:
-            await self._await_ingestion_quiescence(job)
-            if not job.qdrant_deleted:
-                if job.target_kind == DeletionTargetKind.DOCUMENT and job.document_id is not None:
-                    await self.vector_store.delete_document(job.knowledge_base_id, job.document_id)
-                else:
-                    await self.vector_store.delete_base(job.knowledge_base_id)
-                job = await self._mark(job_id, qdrant_deleted=True)
-            if not job.artifacts_deleted:
-                version_roots, staging_roots = self._validated_artifact_roots(job)
-                for ids in version_roots:
-                    self.store.delete_version_tree(ids)
-                for ingestion_id in staging_roots:
-                    self.store.discard_job_staging(ingestion_id)
-                job = await self._mark(job_id, artifacts_deleted=True)
-            return await self._finalize(job_id)
-        except Exception:  # noqa: BLE001 -- external errors are reduced to one safe category.
-            return await self._fail(job_id)
+
+    async def _fail(self, job_id: UUID) -> DeletionView:
+        async with self.session_factory.begin() as session:
+            await session.get(KnowledgeGenerationCatalog, 1, with_for_update=True)
+            job = await session.get(KnowledgeDeletionJob, job_id, with_for_update=True)
+            assert job is not None
+            if job.state == DeletionState.DELETED:
+                return self._view(job)
+            job.state, job.safe_error_category = (
+                DeletionState.DELETE_FAILED,
+                KnowledgeErrorCategory.DELETE_INCOMPLETE,
+            )
+            if job.document_id is None:
+                base = await session.get(KnowledgeBase, job.knowledge_base_id, with_for_update=True)
+                if base is not None:
+                    base.state = KnowledgeBaseState.DELETE_FAILED
+            documents = select(KnowledgeDocument).where(
+                KnowledgeDocument.knowledge_base_id == job.knowledge_base_id,
+                KnowledgeDocument.state.in_(("deleting", "delete_failed")),
+            )
+            if job.document_id is not None:
+                documents = documents.where(KnowledgeDocument.id == job.document_id)
+            for document in (
+                await session.scalars(documents.order_by(KnowledgeDocument.id).with_for_update())
+            ).all():
+                document.state = DocumentState.DELETE_FAILED
+            await session.flush()
+            await session.refresh(job)
+            return self._view(job)
 
     async def resume_pending(self) -> int:
         async with self.session_factory() as session:
@@ -309,241 +799,6 @@ class KnowledgeDeletionCoordinator:
             await self.resume(job_id)
         return len(ids)
 
-    async def _load(self, job_id: UUID) -> KnowledgeDeletionJob:
-        async with self.session_factory() as session:
-            job = await session.get(KnowledgeDeletionJob, job_id)
-            if job is None:
-                raise KnowledgeDocumentNotFound()
-            return job
-
-    async def _mark(self, job_id: UUID, **values: bool) -> KnowledgeDeletionJob:
-        async with self.session_factory.begin() as session:
-            job = await session.get(KnowledgeDeletionJob, job_id, with_for_update=True)
-            if job is None:
-                raise KnowledgeDocumentNotFound()
-            for name, value in values.items():
-                setattr(job, name, value)
-            job.state = DeletionState.DELETING
-            job.safe_error_category = None
-            await session.flush()
-            await session.refresh(job)
-            return job
-
-    async def _finalize(self, job_id: UUID) -> DeletionView:
-        async with self.session_factory.begin() as session:
-            job = await session.get(KnowledgeDeletionJob, job_id, with_for_update=True)
-            if job is None or not job.qdrant_deleted or not job.artifacts_deleted:
-                raise ArtifactStoreError("deletion journal is incomplete")
-            now = await session.scalar(select(func.now()))
-            if now is None:
-                now = datetime.now(UTC)
-            if job.target_kind == DeletionTargetKind.DOCUMENT and job.document_id is not None:
-                document = await session.get(
-                    KnowledgeDocument, job.document_id, with_for_update=True
-                )
-                if document is None:
-                    raise KnowledgeDocumentNotFound()
-                document.current_version_id = None
-                document.state = DocumentState.DELETED
-            else:
-                base = await session.get(KnowledgeBase, job.knowledge_base_id, with_for_update=True)
-                if base is None:
-                    raise KnowledgeBaseNotFound()
-                documents = (
-                    await session.scalars(
-                        select(KnowledgeDocument)
-                        .where(KnowledgeDocument.knowledge_base_id == job.knowledge_base_id)
-                        .with_for_update()
-                    )
-                ).all()
-                for document in documents:
-                    document.current_version_id = None
-                    document.state = DocumentState.DELETED
-                base.state = KnowledgeBaseState.DELETED
-            job.metadata_finalized = True
-            job.state = DeletionState.DELETED
-            job.safe_error_category = None
-            job.terminal_at = now
-            await session.flush()
-            await session.refresh(job)
-            return self._view(job)
-
-    async def _fail(self, job_id: UUID) -> DeletionView:
-        async with self.session_factory.begin() as session:
-            job = await session.get(KnowledgeDeletionJob, job_id, with_for_update=True)
-            if job is None:
-                raise KnowledgeDocumentNotFound()
-            job.state = DeletionState.DELETE_FAILED
-            job.safe_error_category = KnowledgeErrorCategory.DELETE_INCOMPLETE
-            if job.document_id is not None:
-                document = await session.get(
-                    KnowledgeDocument, job.document_id, with_for_update=True
-                )
-                if document is not None:
-                    document.state = DocumentState.DELETE_FAILED
-            else:
-                base = await session.get(KnowledgeBase, job.knowledge_base_id, with_for_update=True)
-                if base is not None:
-                    base.state = KnowledgeBaseState.DELETE_FAILED
-            await session.flush()
-            await session.refresh(job)
-            return self._view(job)
-
-    async def _prepare_retry(self, job_id: UUID) -> KnowledgeDeletionJob:
-        async with self.session_factory.begin() as session:
-            job = await session.get(KnowledgeDeletionJob, job_id, with_for_update=True)
-            if job is None:
-                raise KnowledgeDocumentNotFound()
-            job.state = DeletionState.DELETING
-            job.attempt += 1
-            job.safe_error_category = None
-            if job.document_id is not None:
-                document = await session.get(
-                    KnowledgeDocument, job.document_id, with_for_update=True
-                )
-                if document is not None:
-                    document.state = DocumentState.DELETING
-            else:
-                base = await session.get(KnowledgeBase, job.knowledge_base_id, with_for_update=True)
-                if base is not None:
-                    base.state = KnowledgeBaseState.DELETING
-            await session.flush()
-            await session.refresh(job)
-            return job
-
-    @staticmethod
-    async def _cancel_ingestions(
-        session: AsyncSession, knowledge_base_id: UUID, document_id: UUID
-    ) -> tuple[UUID, ...]:
-        rows = (
-            await session.scalars(
-                select(KnowledgeIngestionJob)
-                .where(
-                    KnowledgeIngestionJob.knowledge_base_id == knowledge_base_id,
-                    KnowledgeIngestionJob.document_id == document_id,
-                )
-                .order_by(KnowledgeIngestionJob.id)
-                .with_for_update()
-            )
-        ).all()
-        now = datetime.now(UTC)
-        for item in rows:
-            if item.stage not in {
-                IngestionStage.PUBLISHED,
-                IngestionStage.DUPLICATE,
-                IngestionStage.TERMINAL_FAILED,
-            }:
-                item.stage = IngestionStage.TERMINAL_FAILED
-                item.safe_error_category = KnowledgeErrorCategory.DELETE_INCOMPLETE
-                item.full_source_url_private = None
-                item.terminal_at = now
-        return tuple(item.id for item in rows)
-
-    async def _await_ingestion_quiescence(self, job: KnowledgeDeletionJob) -> None:
-        raw_ids = job.checkpoint_json.get("ingestionJobIds", [])
-        if not isinstance(raw_ids, list):
-            raise ArtifactStoreError("deletion checkpoint is invalid")
-        try:
-            job_ids = tuple(UUID(value) for value in raw_ids if isinstance(value, str))
-        except ValueError:
-            raise ArtifactStoreError("deletion checkpoint is invalid") from None
-        if len(job_ids) != len(raw_ids):
-            raise ArtifactStoreError("deletion checkpoint is invalid")
-        # Admission is sealed by the document/base row before waiting for owners.
-        async with self.session_factory() as session:
-            mutations = select(KnowledgeMutation.id).where(
-                KnowledgeMutation.knowledge_base_id == job.knowledge_base_id,
-                KnowledgeMutation.command_json["scope"].as_string().is_(None),
-            )
-            if job.document_id is not None:
-                mutations = mutations.where(KnowledgeMutation.document_id == job.document_id)
-            mutation_ids = tuple((await session.scalars(mutations)).all())
-        for ingestion_id in (*job_ids, *mutation_ids):
-            lock_key = int.from_bytes(ingestion_id.bytes[:8], byteorder="big", signed=True)
-            while True:
-                async with self.session_factory() as session:
-                    acquired = await session.scalar(select(func.pg_try_advisory_lock(lock_key)))
-                    if acquired:
-                        # Unlock on the same physical connection. Never reserve a
-                        # pooled connection while waiting: the owner needs a spare
-                        # connection to persist its terminal state and release its claim.
-                        await session.scalar(select(func.pg_advisory_unlock(lock_key)))
-                        break
-                await asyncio.sleep(0.05)
-
-    @staticmethod
-    def _snapshot(
-        knowledge_base_id: UUID, document_id: UUID, version_ids: tuple[UUID, ...]
-    ) -> DeletionJournalSnapshot:
-        return DeletionJournalSnapshot(
-            target_version_ids=version_ids,
-            artifact_roots=tuple(
-                f"artifacts/{knowledge_base_id}/{document_id}/{version_id}"
-                for version_id in version_ids
-            ),
-        )
-
-    @staticmethod
-    def _ids_from_root(job: KnowledgeDeletionJob, value: str) -> ArtifactIds:
-        path = PurePosixPath(value)
-        if len(path.parts) != 4 or path.parts[0] != "artifacts":
-            raise ArtifactStoreError("invalid journaled artifact root")
-        try:
-            ids = ArtifactIds(UUID(path.parts[1]), UUID(path.parts[2]), UUID(path.parts[3]))
-        except ValueError:
-            raise ArtifactStoreError("invalid journaled artifact root") from None
-        if (
-            ids.knowledge_base_id != job.knowledge_base_id
-            or (job.document_id is not None and ids.document_id != job.document_id)
-            or str(ids.version_id) not in job.target_version_ids_json
-        ):
-            raise ArtifactStoreError("journaled artifact root escaped deletion scope")
-        return ids
-
-    @classmethod
-    def _validated_artifact_roots(
-        cls, job: KnowledgeDeletionJob
-    ) -> tuple[tuple[ArtifactIds, ...], tuple[UUID, ...]]:
-        try:
-            target_ids = tuple(UUID(value) for value in job.target_version_ids_json)
-        except (TypeError, ValueError):
-            raise ArtifactStoreError("deletion version snapshot is invalid") from None
-        version_values = tuple(
-            value
-            for value in job.artifact_roots_json
-            if PurePosixPath(value).parts[:1] == ("artifacts",)
-        )
-        staging_values = tuple(
-            value
-            for value in job.artifact_roots_json
-            if PurePosixPath(value).parts[:1] == ("staging",)
-        )
-        if len(version_values) + len(staging_values) != len(job.artifact_roots_json):
-            raise ArtifactStoreError("deletion artifact snapshot is invalid")
-        roots = tuple(cls._ids_from_root(job, value) for value in version_values)
-        raw_ingestion_ids = job.checkpoint_json.get("ingestionJobIds", [])
-        if not isinstance(raw_ingestion_ids, list):
-            raise ArtifactStoreError("deletion staging snapshot is invalid")
-        try:
-            staging_ids = tuple(
-                UUID(PurePosixPath(value).parts[1])
-                for value in staging_values
-                if len(PurePosixPath(value).parts) == 2
-            )
-            expected_staging = tuple(UUID(value) for value in raw_ingestion_ids)
-        except (TypeError, ValueError):
-            raise ArtifactStoreError("deletion staging snapshot is invalid") from None
-        if (
-            len(target_ids) != len(set(target_ids))
-            or len(roots) != len(target_ids)
-            or {item.version_id for item in roots} != set(target_ids)
-            or len(staging_ids) != len(staging_values)
-            or len(staging_ids) != len(set(staging_ids))
-            or set(staging_ids) != set(expected_staging)
-        ):
-            raise ArtifactStoreError("deletion artifact snapshot is incomplete")
-        return roots, staging_ids
-
     @staticmethod
     def _view(job: KnowledgeDeletionJob) -> DeletionView:
         return DeletionView(
@@ -551,18 +806,9 @@ class KnowledgeDeletionCoordinator:
             knowledge_base_id=job.knowledge_base_id,
             document_id=job.document_id,
             state=DeletionState(job.state),
-            error_category=(
-                KnowledgeErrorCategory(job.safe_error_category)
-                if job.safe_error_category is not None
-                else None
-            ),
             created_at=job.created_at,
             updated_at=job.updated_at,
+            error_category=KnowledgeErrorCategory(job.safe_error_category)
+            if job.safe_error_category
+            else None,
         )
-
-
-def _deletion_lock_key(knowledge_base_id: UUID, document_id: UUID | None = None) -> int:
-    value = knowledge_base_id.int
-    if document_id is not None:
-        value ^= document_id.int
-    return int.from_bytes(value.to_bytes(16, "big")[:8], byteorder="big", signed=True)

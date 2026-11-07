@@ -1,20 +1,18 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import cast
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from src.modules.knowledge.artifacts.store import ArtifactStore
 from src.modules.knowledge.provider_policy import MINERU_POLICY
 from src.modules.knowledge.service import KnowledgeService
 
 
-def test_ingestion_policy_is_derived_from_qualified_policy() -> None:
+def test_ingestion_policy_is_derived_from_qualified_policy(tmp_path) -> None:
     service = KnowledgeService(
         cast(async_sessionmaker[AsyncSession], object()),
-        Path("knowledge"),
-        None,
-        max_source_bytes=2_147_483_648,
+        ArtifactStore(tmp_path / "knowledge", max_source_bytes=2_147_483_648),
     )
     view = service.get_ingestion_policy()
     assert view.accepted_extensions == tuple(sorted(MINERU_POLICY.accepted_extensions))

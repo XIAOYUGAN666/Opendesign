@@ -1,22 +1,66 @@
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, BinaryIO, Literal
+from typing import TYPE_CHECKING, Any, BinaryIO, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from src.modules.knowledge.retrieval.profile import RepresentationProfile
+from src.modules.knowledge.retrieval.contracts import SourceLocation
+from src.modules.knowledge.retrieval.profile import RepresentationProfile, canonical_json_bytes
 
 if TYPE_CHECKING:
-    from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactStore
+    from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactReference, ArtifactStore
 
 from src.modules.knowledge.artifacts.path_policy import validate_relative_path
+from src.modules.knowledge.enums import DocumentState, KnowledgeBaseState
 
 _CHUNK_BYTES = 1024 * 1024
+
+
+class PrivateArtifactModel(BaseModel):
+    """Bounded private contents; defensive copies keep frozen snapshots immutable."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+    def model_copy(self, *, update: Mapping[str, Any] | None = None, deep: bool = False) -> Self:
+        return type(self).model_validate(self.model_dump() | dict(update or {}))
+
+    def model_post_init(self, __context: Any, /) -> None:
+        for name, value in self.__dict__.items():
+            object.__setattr__(self, name, copy.deepcopy(value))
+
+    def __getattribute__(self, name: str) -> Any:
+        value = super().__getattribute__(name)
+        if not name.startswith("_") and name in type(self).model_fields:
+            return copy.deepcopy(value)
+        return value
+
+    def __repr_args__(self) -> list[tuple[str | None, Any]]:
+        return [("private", "redacted")]
+
+    @model_validator(mode="after")
+    def private_byte_budget(self) -> PrivateArtifactModel:
+        if len(canonical_json_bytes(self.model_dump(mode="json"))) > 8_000_000:
+            raise ValueError("private artifact exceeds byte budget")
+        return self
+
+    def to_bytes(self) -> bytes:
+        # Revalidation also prevents model_copy(update=...) bypassing invariants.
+        value = type(self).model_validate(self.model_dump(mode="json"))
+        data = canonical_json_bytes(value.model_dump(mode="json"))
+        if len(data) > 8_000_000:
+            raise ValueError("private artifact exceeds byte budget")
+        return data
+
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(self.to_bytes()).hexdigest()
 
 
 class GenerationSource(BaseModel):
@@ -30,9 +74,157 @@ class GenerationArtifact(BaseModel):
     knowledge_base_id: UUID
     document_id: UUID
     version_id: UUID
-    relative_path: str
+    relative_path: str = Field(max_length=2048, repr=False)
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    size_bytes: int = Field(ge=0)
+    size_bytes: int = Field(ge=0, le=2_147_483_648)
+
+    @field_validator("relative_path")
+    @classmethod
+    def valid_path(cls, value: str) -> str:
+        validate_relative_path(value)
+        return value
+
+
+def generation_artifact(reference: ArtifactReference) -> GenerationArtifact:
+    """The single conversion from a measured runtime reference to a scoped record."""
+    return GenerationArtifact(
+        knowledge_base_id=reference.ids.knowledge_base_id,
+        document_id=reference.ids.document_id,
+        version_id=reference.ids.version_id,
+        relative_path=str(reference.relative_path),
+        sha256=reference.sha256,
+        size_bytes=reference.size_bytes,
+    )
+
+
+class SourceObject(PrivateArtifactModel):
+    object_key: str = Field(min_length=1, max_length=512)
+    location: SourceLocation
+
+
+class SourceInventory(PrivateArtifactModel):
+    objects: tuple[SourceObject, ...] = Field(max_length=100_000)
+    status: Literal["verified", "partial", "unknown"]
+    gaps: tuple[str, ...] = Field(max_length=10_000)
+
+    @model_validator(mode="after")
+    def validate_inventory(self) -> SourceInventory:
+        if len({item.object_key for item in self.objects}) != len(self.objects):
+            raise ValueError("duplicate inventory object")
+        if self.status == "verified" and not self.objects:
+            raise ValueError("verified inventory must identify source objects")
+        if (self.status == "verified" and self.gaps) or (
+            self.status != "verified" and not self.gaps
+        ):
+            raise ValueError("inventory status must describe gaps")
+        if any(not gap or len(gap) > 512 for gap in self.gaps):
+            raise ValueError("invalid inventory gap")
+        return self
+
+
+class CanonicalBlockRecord(PrivateArtifactModel):
+    block_id: UUID
+    location: SourceLocation
+    body: GenerationArtifact
+
+
+class CanonicalManifest(PrivateArtifactModel):
+    schema_version: Literal[1] = 1
+    canonical_revision_id: UUID
+    source_revision_id: UUID
+    parser_version: str = Field(min_length=1, max_length=255)
+    normalizer_version: str = Field(min_length=1, max_length=255)
+    parent_canonical_revision_id: UUID | None = None
+    mutation_id: UUID | None = None
+    source: GenerationArtifact
+    inventory: SourceInventory
+    blocks: tuple[CanonicalBlockRecord, ...] = Field(max_length=100_000)
+    artifacts: tuple[GenerationArtifact, ...] = Field(max_length=200_000)
+
+    @model_validator(mode="after")
+    def validate_closure(self) -> CanonicalManifest:
+        if self.parent_canonical_revision_id == self.canonical_revision_id:
+            raise ValueError("canonical parent cycle")
+        if len({item.block_id for item in self.blocks}) != len(self.blocks):
+            raise ValueError("duplicate canonical block")
+        artifacts = self.artifacts
+        by_path = {item.relative_path: item for item in artifacts}
+        seen: set[str] = set()
+        for ref in artifacts:
+            validate_relative_path(ref.relative_path, seen=seen)
+            if (ref.knowledge_base_id, ref.document_id, ref.version_id) != (
+                self.source.knowledge_base_id,
+                self.source.document_id,
+                self.canonical_revision_id,
+            ):
+                raise ValueError("canonical artifact scope mismatch")
+            if ref.relative_path == "manifests/canonical.json":
+                raise ValueError("canonical manifest cannot reference itself")
+        if not self.source.relative_path.startswith("source/"):
+            raise ValueError("canonical source role mismatch")
+        if by_path.get(self.source.relative_path) != self.source:
+            raise ValueError("canonical source is unlisted")
+        for block in self.blocks:
+            if by_path.get(block.body.relative_path) != block.body:
+                raise ValueError("canonical body is unlisted")
+            if block.body.relative_path != f"canonical/blocks/{block.block_id}.json":
+                raise ValueError("canonical body address mismatch")
+        declared_bodies = {block.body.relative_path for block in self.blocks}
+        if {path for path in by_path if path.startswith("canonical/")} != declared_bodies:
+            raise ValueError("canonical body closure mismatch")
+        return self
+
+
+class GenerationMemberVisibility(PrivateArtifactModel):
+    canonical_revision_id: UUID
+    knowledge_base_id: UUID
+    document_id: UUID
+    base_state: KnowledgeBaseState
+    document_state: DocumentState
+    enabled: bool
+    document_revision: int = Field(ge=1)
+    visibility_operation_id: UUID | None = None
+    deletion_job_id: UUID | None = None
+
+    @property
+    def index_eligible(self) -> bool:
+        return (
+            self.base_state == "active"
+            and self.enabled
+            and self.document_state in {"active", "processing", "failed"}
+        )
+
+    @property
+    def visibility_key(self) -> tuple[str, bool, str]:
+        # Attempt transitions do not revoke an already accepted valid head.
+        state = (
+            "available"
+            if self.document_state in {"active", "processing", "failed"}
+            else self.document_state
+        )
+        return str(self.base_state), self.enabled, str(state)
+
+
+def validate_generation_members(
+    canonical_ids: tuple[UUID, ...],
+    members: tuple[GenerationMemberVisibility, ...],
+    indexed: tuple[UUID, ...],
+) -> None:
+    if (
+        len({m.canonical_revision_id for m in members}) != len(members)
+        or {m.canonical_revision_id for m in members} != set(canonical_ids)
+        or len({m.document_id for m in members}) != len(members)
+    ):
+        raise ValueError("generation visibility must cover each full member exactly")
+    if len(set(indexed)) != len(indexed) or set(indexed) != {
+        m.canonical_revision_id for m in members if m.index_eligible
+    }:
+        raise ValueError("generation indexed subset must equal eligible members")
+    if any(
+        not m.index_eligible and m.visibility_operation_id is None and m.deletion_job_id is None
+        for m in members
+    ):
+        raise ValueError("ineligible generation member requires a lifecycle journal proof")
 
 
 class GenerationManifest(BaseModel):
@@ -41,12 +233,22 @@ class GenerationManifest(BaseModel):
     profile: RepresentationProfile
     high_water_mark: int = Field(ge=0)
     canonical_revisions: tuple[GenerationSource, ...]
+    member_visibility: tuple[GenerationMemberVisibility, ...]
+    indexed_canonical_revision_ids: tuple[UUID, ...]
+    membership_operation_id: UUID | None = None
     coverage: Literal["complete", "partial"]
     coverage_gaps: tuple[str, ...] = ()
     asset_refs: tuple[GenerationArtifact, ...]
 
     @model_validator(mode="after")
     def validate_manifest(self) -> GenerationManifest:
+        if not self.canonical_revisions and self.membership_operation_id is None:
+            raise ValueError("empty catalog requires an explicit membership operation")
+        validate_generation_members(
+            tuple(x.canonical_revision_id for x in self.canonical_revisions),
+            self.member_visibility,
+            self.indexed_canonical_revision_ids,
+        )
         if len({x.canonical_revision_id for x in self.canonical_revisions}) != len(
             self.canonical_revisions
         ):
@@ -61,6 +263,12 @@ class GenerationManifest(BaseModel):
             raise ValueError("complete coverage cannot contain gaps")
         for ref in self.asset_refs:
             validate_relative_path(PurePosixPath(ref.relative_path))
+            if not any(
+                (m.knowledge_base_id, m.document_id, m.canonical_revision_id)
+                == (ref.knowledge_base_id, ref.document_id, ref.version_id)
+                for m in self.member_visibility
+            ):
+                raise ValueError("generation asset escaped member ownership")
         if len(set(self.asset_refs)) != len(self.asset_refs):
             raise ValueError("duplicate asset reference")
         return self

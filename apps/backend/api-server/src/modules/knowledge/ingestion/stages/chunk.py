@@ -23,6 +23,7 @@ from src.modules.knowledge.ingestion.stages.normalize import (
     TextFormat,
     is_empty_source_text,
 )
+from src.modules.knowledge.retrieval.profile import TEXT_PAYLOAD_BYTE_CAP, text_payload_nfd_bytes
 
 _MARKDOWN_HEADERS = [("#" * level, f"Header {level}") for level in range(1, 7)]
 _ATOMIC_TYPES = {
@@ -84,15 +85,19 @@ class KnowledgeChunker:
         chunk_size: int = 800,
         chunk_overlap: int = 120,
         encoding_name: str = "cl100k_base",
+        text_payload_byte_budget: int = TEXT_PAYLOAD_BYTE_CAP,
     ) -> None:
         if chunk_size < 1 or chunk_overlap < 0 or chunk_overlap >= chunk_size:
             raise ValueError("chunk token budget is invalid")
         self.version_id = version_id
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
+        if not 1 <= text_payload_byte_budget <= TEXT_PAYLOAD_BYTE_CAP:
+            raise ValueError("chunk byte budget is invalid")
+        self.text_payload_byte_budget = text_payload_byte_budget
         self.encoder = tiktoken.get_encoding(encoding_name)
-        self.recursive_splitter = RecursiveCharacterTextSplitter.from_tiktoken_encoder(
-            encoding_name=encoding_name,
+        self.recursive_splitter = RecursiveCharacterTextSplitter(
+            length_function=self._split_length,
             strip_whitespace=False,
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap,
@@ -101,6 +106,7 @@ class KnowledgeChunker:
         self.markdown_splitter = MarkdownHeaderTextSplitter(
             headers_to_split_on=_MARKDOWN_HEADERS,
             strip_headers=False,
+            return_each_line=True,
         )
 
     def chunk(self, blocks: tuple[NormalizedBlock, ...]) -> tuple[KnowledgeChunk, ...]:
@@ -125,17 +131,29 @@ class KnowledgeChunker:
                     block.type not in allowed_types
                     or parent is None
                     or parent.type not in allowed_types
-                    or not parent.text
-                    or block.text
-                    or block.asset_refs
-                    or block.captions
-                    or block.footnotes
                     or block.page_index is None
                     or parent.page_index is None
                     or block.page_index <= parent.page_index
                 ):
                     raise ChunkingError("invalid cross-page continuation")
+                if block.fragment_semantics == "local" and not (
+                    parent.fragment_semantics == "aggregate" and parent.text
+                ):
+                    block = block.model_copy(
+                        update={
+                            "captions": tuple(dict.fromkeys((*parent.captions, *block.captions))),
+                            "footnotes": tuple(
+                                dict.fromkeys((*parent.footnotes, *block.footnotes))
+                            ),
+                        }
+                    )
+                    pieces.extend(self._block_pieces(block))
+                    continue
+                if parent.fragment_semantics != "aggregate" or not parent.text:
+                    continue
                 continuations.setdefault(parent_id, []).append(block)
+                continue
+            if block.fragment_semantics == "aggregate" and block.text is None:
                 continue
             pieces.extend(self._block_pieces(block))
         packed = self._pack_pieces(tuple(pieces))
@@ -192,13 +210,12 @@ class KnowledgeChunker:
                 block.text, block, block.section_path, text_format, atomic=True
             )
 
-        documents = self.markdown_splitter.split_text(block.text)
         pieces: list[_Piece] = []
-        for document in documents:
-            section_path = _extend_section_path(block.section_path, document.metadata)
+        for content, metadata in self._markdown_source_spans(block.text):
+            section_path = _extend_section_path(block.section_path, metadata)
             pieces.extend(
                 self._split_piece(
-                    document.page_content,
+                    content,
                     block,
                     section_path,
                     text_format,
@@ -206,6 +223,43 @@ class KnowledgeChunker:
                 )
             )
         return tuple(pieces)
+
+    def _markdown_source_spans(self, text: str) -> tuple[tuple[str, dict[str, object]], ...]:
+        # The official splitter owns header/fence interpretation. Its normalized
+        # output only locates monotone raw spans; it never supplies evidence bytes.
+        # Match the official splitter's literal newline boundary. Form feeds,
+        # CR and Unicode line separators are source characters inside a line.
+        segments = text.split("\n")
+        lines = [part + "\n" for part in segments[:-1]] + [segments[-1]]
+        offsets: list[int] = []
+        offset = 0
+        for line in lines:
+            offsets.append(offset)
+            offset += len(line)
+        normalized = ["".join(filter(str.isprintable, line.strip())) for line in lines]
+        starts: list[tuple[int, dict[str, object]]] = []
+        cursor = 0
+        for document in self.markdown_splitter.split_text(text):
+            targets = [line.strip() for line in document.page_content.splitlines() if line.strip()]
+            first: int | None = None
+            for target in targets:
+                while cursor < len(lines) and not normalized[cursor]:
+                    cursor += 1
+                if cursor >= len(lines) or normalized[cursor] != target:
+                    raise ChunkingError("Markdown metadata cannot be bound to source spans")
+                if first is None:
+                    first = cursor
+                cursor += 1
+            if first is not None and (not starts or starts[-1][1] != document.metadata):
+                starts.append((offsets[first] if starts else 0, dict(document.metadata)))
+        if any(normalized[cursor:]):
+            raise ChunkingError("Markdown metadata omitted source content")
+        if not starts:
+            return ((text, {}),)
+        return tuple(
+            (text[start : starts[i + 1][0] if i + 1 < len(starts) else len(text)], metadata)
+            for i, (start, metadata) in enumerate(starts)
+        )
 
     def _split_piece(
         self,
@@ -216,51 +270,60 @@ class KnowledgeChunker:
         *,
         atomic: bool,
     ) -> tuple[_Piece, ...]:
-        content = content.strip()
-        if not content:
+        if not content.strip():
             return ()
-        if self._count(content) <= self.chunk_size:
+        if block.type in {"formula", "equation"}:
+            return (_Piece(content, (block,), section_path, text_format, sealed=True),)
+        if self._fits(content):
             return (_Piece(content, (block,), section_path, text_format, sealed=atomic),)
-        splits = tuple(self.recursive_splitter.split_text(content))
-        if not splits or any(self._count(value) > self.chunk_size for value in splits):
-            raise ChunkingError("splitter failed to enforce the token ceiling")
+        splits = self.split_text(content)
         return tuple(
             _Piece(value, (block,), section_path, text_format, sealed=True) for value in splits
         )
 
     def _table_pieces(self, block: NormalizedBlock) -> tuple[_Piece, ...]:
         assert block.text is not None
-        caption = "\n".join(value.strip() for value in block.captions if value.strip())
-        lines = [line.strip() for line in block.text.splitlines() if line.strip()]
-        header_count = 2 if len(lines) > 1 and _is_markdown_separator(lines[1]) else 1
+        caption = "\n".join(value for value in block.captions if value.strip())
+        conditions = "\n".join(value for value in block.footnotes if value.strip())
+        lines = block.text.splitlines()
+        nonempty = [i for i, line in enumerate(lines) if line.strip()]
+        header_count = (
+            nonempty[1] + 1
+            if len(nonempty) > 1 and _is_markdown_separator(lines[nonempty[1]])
+            else nonempty[0] + 1
+            if nonempty
+            else len(lines)
+        )
         header = lines[:header_count]
         rows = lines[header_count:]
-        prefix = "\n\n".join(value for value in (caption, "\n".join(header)) if value)
-        complete = "\n".join(lines)
-        full_content = "\n\n".join(value for value in (caption, complete) if value)
-        if self._count(full_content) <= self.chunk_size or not rows:
-            return self._split_piece(
-                full_content,
-                block,
-                block.section_path,
-                TextFormat.MARKDOWN,
-                atomic=True,
+        prefix = "\n\n".join(value for value in (caption, conditions, "\n".join(header)) if value)
+        complete = block.text
+        full_content = "\n\n".join(value for value in (caption, conditions, complete) if value)
+        if self._fits(full_content) or not rows:
+            return (
+                _Piece(
+                    full_content, (block,), block.section_path, TextFormat.MARKDOWN, sealed=True
+                ),
             )
-        if self._count(prefix) >= self.chunk_size:
-            raise ChunkingError("table caption and header exceed the token ceiling")
 
         groups: list[tuple[str, ...]] = []
         current: list[str] = []
         for row in rows:
             candidate = "\n".join((*current, row))
             rendered = prefix + "\n" + candidate
-            if current and self._count(rendered) > self.chunk_size:
+            if current and not self._fits(rendered):
                 groups.append(tuple(current))
                 current = self._overlap_rows(current, prefix)
                 candidate = "\n".join((*current, row))
                 rendered = prefix + "\n" + candidate
-            if self._count(rendered) > self.chunk_size:
-                raise ChunkingError("a table row exceeds the token ceiling")
+            while current and not self._fits(prefix + "\n" + "\n".join((*current, row))):
+                current.pop(0)
+            if not self._fits(prefix + "\n" + row):
+                # A row and its complete header are one indivisible evidence unit.
+                # Provider/index owners report actual hard-limit gaps without truncation.
+                groups.append((row,))
+                current = []
+                continue
             current.append(row)
         if current:
             groups.append(tuple(current))
@@ -281,7 +344,7 @@ class KnowledgeChunker:
             candidate = [row, *overlap]
             if self._count("\n".join(candidate)) > self.chunk_overlap:
                 break
-            if self._count(prefix + "\n" + "\n".join(candidate)) >= self.chunk_size:
+            if not self._fits(prefix + "\n" + "\n".join(candidate)):
                 break
             overlap = candidate
         return overlap
@@ -303,7 +366,7 @@ class KnowledgeChunker:
             if current and not _compatible(current[-1], piece):
                 flush()
             candidate = _combine([*current, piece])
-            if current and self._count(candidate.content) > self.chunk_size:
+            if current and not self._fits(candidate.content):
                 previous = list(current)
                 flush()
                 for overlap_piece in reversed(previous):
@@ -313,9 +376,11 @@ class KnowledgeChunker:
                     current.insert(0, overlap_piece)
                 if current and not _compatible(current[-1], piece):
                     flush()
+                while current and not self._fits(_combine([*current, piece]).content):
+                    current.pop(0)
             current.append(piece)
-            if self._count(_combine(current).content) > self.chunk_size:
-                raise ChunkingError("packed chunk exceeds the token ceiling")
+            if not self._fits(_combine(current).content):
+                raise ChunkingError("packed chunk exceeds the text input ceiling")
         flush()
         return tuple(output)
 
@@ -350,7 +415,31 @@ class KnowledgeChunker:
         )
 
     def _count(self, content: str) -> int:
-        return len(self.encoder.encode(content))
+        return len(self.encoder.encode_ordinary(content))
+
+    def _fits(self, content: str) -> bool:
+        return (
+            self._count(content) <= self.chunk_size
+            and text_payload_nfd_bytes(content) <= self.text_payload_byte_budget
+        )
+
+    def _split_length(self, content: str) -> int:
+        # Dimensionless splitting measure; _count remains an actual token count.
+        byte_measure = (
+            text_payload_nfd_bytes(content) * self.chunk_size + self.text_payload_byte_budget - 1
+        ) // self.text_payload_byte_budget
+        return max(self._count(content), byte_measure)
+
+    def split_text(self, content: str) -> tuple[str, ...]:
+        """Split ordinary source text under both exact input ceilings."""
+        if not content:
+            return ()
+        if self._fits(content):
+            return (content,)
+        parts = tuple(self.recursive_splitter.split_text(content))
+        if not parts or any(not self._fits(part) for part in parts):
+            raise ChunkingError("splitter failed to enforce the text input ceiling")
+        return parts
 
 
 def _compatible(left: _Piece, right: _Piece) -> bool:

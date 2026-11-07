@@ -10,12 +10,12 @@ from src.infrastructure.auth.principals import (
     require_agent_principal,
     require_tauri_principal,
 )
-from src.interfaces.api.dependencies import get_knowledge_retrieval, get_knowledge_service
+from src.interfaces.api.dependencies import get_knowledge_service
+from src.modules.knowledge.exceptions import KnowledgeSearchFailure
 from src.modules.knowledge.retrieval.contracts import (
     KnowledgeSearchRequest,
     KnowledgeSearchResponse,
 )
-from src.modules.knowledge.retrieval.coordinator import KnowledgeRetrievalCoordinator
 from src.modules.knowledge.schemas import (
     KnowledgeImageIntakeRequest,
     KnowledgeImageIntakeView,
@@ -49,10 +49,9 @@ async def accept_chunk_image(
 async def search_knowledge(
     request: KnowledgeSearchRequest,
     principal: Annotated[Principal, Depends(require_agent_principal)],
-    service: Annotated[KnowledgeRetrievalCoordinator, Depends(get_knowledge_retrieval)],
 ) -> KnowledgeSearchResponse:
-    del principal
-    return await service.search(request)
+    del principal, request
+    raise KnowledgeSearchFailure("retrieval_unavailable")
 
 
 @router.post(

@@ -13,9 +13,11 @@ def test_native_image_intake_is_private_scoped_and_publishes_actual_pixels(
 
     from PIL import Image
 
-    from src.modules.knowledge.composition import DenseEmbedding
     from src.modules.knowledge.revisions import KnowledgeRevisionPublisher
-    from tests.integration.knowledge.test_default_ingestion_pipeline import _integrations
+    from tests.integration.knowledge.test_default_ingestion_pipeline import (
+        _Embeddings,
+        _integrations,
+    )
 
     errors = []
     original_fail = KnowledgeRevisionPublisher._fail
@@ -31,21 +33,12 @@ def test_native_image_intake_is_private_scoped_and_publishes_actual_pixels(
     image = tmp_path / "real.png"
     Image.new("RGB", (17, 23), "red").save(image)
 
-    class Visual:
-        async def embed_assets(self, inputs):
-            assert all(item.text is None and item.media_type == "image/png" for item in inputs)
-            return tuple(
-                DenseEmbedding(
-                    attribution_id=item.attribution_id,
-                    model="google/gemini-embedding-2",
-                    dimensions=768,
-                    input_sha256=item.input_sha256,
-                    values=(1.0,) + (0.0,) * 767,
-                )
-                for item in inputs
-            )
+    class Visual(_Embeddings):
+        async def embed_visual(self, inputs, *, query, guard=None):
+            assert all(item.text is None and item.mime_type == "image/png" for item in inputs)
+            return await super().embed_visual(inputs, query=query, guard=guard)
 
-    bundle = replace(_integrations(), multimodal_embeddings=Visual())
+    bundle = replace(_integrations(), embeddings=Visual())
     with published_client(postgres_url, tmp_path, bundle) as (client, base, document, _):
         path = f"/api/v1/knowledge-bases/{base}/documents/{document}"
         intake_path = f"/api/internal/v1/knowledge-bases/{base}/documents/{document}/image-intakes"
@@ -149,42 +142,46 @@ def test_preview_covers_unselected_pages(postgres_url, tmp_path):
 
 
 def test_large_page_uses_scoped_content_assets(postgres_url, tmp_path):
-    """Metadata fixture only; this does not claim provider/index publication proof."""
     import json
+    import zipfile
+    from dataclasses import replace
 
-    from sqlalchemy import create_engine, text
+    from src.modules.knowledge.integrations.mineru import MinerUArtifactSet
+    from tests.integration.knowledge.test_default_ingestion_pipeline import (
+        _integrations,
+        _SuccessfulMinerU,
+    )
 
-    with published_client(postgres_url, tmp_path) as (client, base, document, _):
+    body = "<table><tr><td>" + "content " * 10000 + "</td></tr></table>"
+
+    class LargeTables(_SuccessfulMinerU):
+        async def save_all(self, submission, destination):
+            self.saves += 1
+            destination.mkdir(parents=True)
+            archive = destination / "tables.zip"
+            with zipfile.ZipFile(archive, "w") as target:
+                target.writestr("document.md", "# Tables")
+                target.writestr(
+                    "document_content_list.json",
+                    json.dumps(
+                        [{"type": "table", "page_idx": 0, "table_body": body} for _ in range(100)]
+                    ),
+                )
+            return MinerUArtifactSet(archive)
+
+    bundle = replace(_integrations(), mineru=LargeTables())
+    with published_client(postgres_url, tmp_path, bundle, timeout_seconds=90) as (
+        client,
+        base,
+        document,
+        _,
+    ):
         path = f"/api/v1/knowledge-bases/{base}/documents/{document}"
-        version = client.get(path + "/chunks", headers=HEADERS).json()["versionId"]
-        body = "<table><tr><td>" + "content " * 10000 + "</td></tr></table>"
-        engine = create_engine(postgres_url)
-        with engine.begin() as connection:
-            for ordinal in range(100):
-                chunk = str(uuid4())
-                connection.execute(
-                    text(
-                        "INSERT INTO knowledge_chunk_identities(id,document_id) VALUES (:id,:document)"
-                    ),
-                    {"id": chunk, "document": document},
-                )
-                connection.execute(
-                    text(
-                        "INSERT INTO knowledge_chunk_versions(version_id,chunk_id,document_id,revision,ordinal,point_kind,content_json,source_links_json,asset_ids_json,origin,input_sha256) VALUES (:version,:id,:document,1,:ordinal,'table',CAST(:content AS jsonb),'[]','[]','manual',:sha)"
-                    ),
-                    {
-                        "version": version,
-                        "id": chunk,
-                        "document": document,
-                        "ordinal": ordinal,
-                        "content": json.dumps({"kind": "table", "html": body}),
-                        "sha": "a" * 64,
-                    },
-                )
         page = client.get(
             path + "/chunks", headers=HEADERS, params={"pageSize": 100, "pointKinds": "table"}
         )
         assert page.status_code == 200 and len(page.content) < 1024 * 1024
+        version = page.json()["versionId"]
         items = page.json()["items"]
         assert len(items) == 100 and all(
             item["content"] is None and item["contentAssetId"] for item in items
@@ -193,4 +190,3 @@ def test_large_page_uses_scoped_content_assets(postgres_url, tmp_path):
             path + f"/versions/{version}/assets/{items[0]['contentAssetId']}", headers=HEADERS
         )
         assert asset.status_code == 200 and asset.json()["html"] == body
-        engine.dispose()

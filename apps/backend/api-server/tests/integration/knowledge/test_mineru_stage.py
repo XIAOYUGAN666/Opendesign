@@ -16,6 +16,7 @@ from src.infrastructure.app_factory import create_app
 from src.infrastructure.database.session import create_session_factory
 from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactStore
 from src.modules.knowledge.enums import KnowledgeErrorCategory
+from src.modules.knowledge.ingestion.pipeline import _pipeline_job
 from src.modules.knowledge.ingestion.sources.url import PublicWebPageSource
 from src.modules.knowledge.ingestion.stages.parse import MinerUParseStage, MinerUStageError
 from src.modules.knowledge.integrations.mineru import (
@@ -25,9 +26,10 @@ from src.modules.knowledge.integrations.mineru import (
     MinerUSubmission,
     SourceSegmentInput,
 )
+from src.modules.knowledge.models import KnowledgeIngestionJob
+from src.modules.knowledge.representation.mineru import MinerUSourceLoader
 from tests.integration.knowledge.test_knowledge_catalog_api import (
     HEADERS,
-    _clear,
     _config,
     _settings,
 )
@@ -83,7 +85,6 @@ def test_parse_stage_persists_resume_and_every_archive_member(
     postgres_url: str, tmp_path: Path
 ) -> None:
     command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
     source = _pdf(tmp_path / "source.pdf")
     app = create_app(_settings(postgres_url, tmp_path))
     with TestClient(app) as client:
@@ -99,42 +100,44 @@ def test_parse_stage_persists_resume_and_every_archive_member(
             },
         ).json()[0]
 
-    engine = create_engine(postgres_url)
-    with engine.connect() as connection:
-        version_id = connection.execute(
-            text("SELECT version_id FROM knowledge_ingestion_jobs WHERE id=:id"),
-            {"id": job["id"]},
-        ).scalar_one()
-    engine.dispose()
-    ids = ArtifactIds(UUID(base["id"]), UUID(job["documentId"]), version_id)
-    segment_path = next((tmp_path / "knowledge" / "artifacts").rglob("derived/segments/*.pdf"))
     mineru = FakeMinerU()
 
     async def run_stage_twice():
         session_factory = create_session_factory(_settings(postgres_url, tmp_path))
+        store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=2_147_483_648)
         stage = MinerUParseStage(
             session_factory,
-            ArtifactStore(tmp_path / "knowledge", max_source_bytes=2_147_483_648),
+            store,
             mineru,
             max_polls=3,
             poll_interval_seconds=0,
         )
         try:
+            async with session_factory() as session:
+                row = await session.get(KnowledgeIngestionJob, UUID(job["id"]))
+                assert row is not None
+                prepared = _pipeline_job(row)
+            segments = MinerUSourceLoader(store).load_files(prepared)
             result = await stage.run_files(
-                UUID(job["id"]),
-                ids,
-                (SourceSegmentInput(segment_path, "segment-safe"),),
+                prepared.id, prepared.ids, segments, generation=prepared.generation
             )
-            restored = await stage.resume(UUID(job["id"]), ids)
-            return result, restored
+            restored = await stage.resume(
+                prepared.id, prepared.ids, segments=segments, generation=prepared.generation
+            )
+            retained = next(
+                record
+                for record in restored.records
+                if record.relative_path.name == "future-provider-file.bin"
+            )
+            with store.open_verified(store.reference(prepared.ids, retained)) as stream:
+                assert stream.read() == b"unknown but retained"
+            return result, restored, segments[0].data_id
         finally:
             await session_factory.kw["bind"].dispose()
 
-    result, restored = asyncio.run(run_stage_twice())
+    result, restored, data_id = asyncio.run(run_stage_twice())
     assert len(result.manifest_sha256) == 64
     assert mineru.submit_count == 1 and mineru.poll_count == 2 and mineru.save_count == 1
-    assert list((tmp_path / "knowledge" / "artifacts").rglob("future-provider-file.bin"))
-
     assert restored.manifest_sha256 == result.manifest_sha256
     assert mineru.submit_count == 1 and mineru.save_count == 1
 
@@ -149,9 +152,9 @@ def test_parse_stage_persists_resume_and_every_archive_member(
         ).one()
     engine.dispose()
     assert row.stage == "artifacts_saved" and row.progress == 60
-    assert row.provider_request_ids_json["mineru"]["segment-safe"] == {
+    assert row.provider_request_ids_json["mineru"][data_id] == {
         "batchId": "batch-safe",
-        "dataId": "segment-safe",
+        "dataId": data_id,
         "kind": "batch",
     }
     assert row.checkpoint_json["mineruArtifactManifestSha256"] == result.manifest_sha256
@@ -159,7 +162,6 @@ def test_parse_stage_persists_resume_and_every_archive_member(
 
 def test_parse_stage_does_not_submit_canceled_job(postgres_url: str, tmp_path: Path) -> None:
     command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
     create_app(_settings(postgres_url, tmp_path))
     mineru = FakeMinerU()
     job_id = uuid4()
@@ -205,7 +207,6 @@ def test_retryable_mineru_failure_persists_the_exact_resume_stage(
     postgres_url: str, tmp_path: Path
 ) -> None:
     command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
     job_id = uuid4()
     with create_engine(postgres_url).begin() as connection:
         base_id = connection.execute(

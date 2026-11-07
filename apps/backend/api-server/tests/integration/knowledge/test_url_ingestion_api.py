@@ -17,7 +17,6 @@ from src.modules.knowledge.artifacts.store import ArtifactStore
 from src.modules.knowledge.ingestion.sources.url import HttpHop, UrlSourceRouter
 from tests.integration.knowledge.test_knowledge_catalog_api import (
     HEADERS,
-    _clear,
     _config,
     _settings,
 )
@@ -66,7 +65,6 @@ def _pdf_bytes() -> bytes:
 
 def test_public_url_ingestion_is_safe_and_idempotent(postgres_url: str, tmp_path: Path) -> None:
     command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
     transport = FakeTransport(
         [FakeResponse(HttpHop(200, {"content-type": "application/pdf"}), (_pdf_bytes(),))]
     )
@@ -126,11 +124,10 @@ def test_public_url_ingestion_is_safe_and_idempotent(postgres_url: str, tmp_path
     assert len(url_hash) == 64
 
 
-def test_web_page_records_external_fetch_intent_without_proxying_body(
+def test_web_page_reports_unavailable_without_proxying_body(
     postgres_url: str, tmp_path: Path
 ) -> None:
     command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
     response = FakeResponse(HttpHop(200, {"content-type": "text/html"}), (b"private body",))
 
     def router_factory(store: ArtifactStore) -> UrlSourceRouter:
@@ -153,7 +150,8 @@ def test_web_page_records_external_fetch_intent_without_proxying_body(
         )
         assert accepted.status_code == 201
         assert accepted.json()["sourceKind"] == "web_page"
-        assert accepted.json()["stage"] == "source_prepared"
+        assert accepted.json()["stage"] == "terminal_failed"
+        assert accepted.json()["errorCategory"] == "webpage_output_incomplete"
         assert "private" not in accepted.text
         assert response.chunks == (b"private body",)
 
@@ -168,7 +166,6 @@ def test_non_public_url_fails_without_echo_or_network_call(
     postgres_url: str, tmp_path: Path
 ) -> None:
     command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
     transport = FakeTransport([])
 
     def router_factory(store: ArtifactStore) -> UrlSourceRouter:

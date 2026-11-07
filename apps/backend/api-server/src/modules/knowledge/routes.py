@@ -120,7 +120,7 @@ async def get_asset(
 
     asset = await service.get_asset(knowledge_base_id, document_id, version_id, asset_id)
     return await stream_asset(
-        service.artifact_store(),
+        service.store,
         asset,
         request.headers.get("range"),
         request.headers.get("if-range"),

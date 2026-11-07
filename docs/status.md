@@ -110,9 +110,9 @@ Agent 广泛定向运行有 547 passed、1 个 Windows 子进程超时；full py
 | Windows production packaging | 部分实现 | RFEM frozen private CPython 双构建/独立验证、SBOM、publisher-v1 签名、公开 fixed-HTTPS GitHub Release；Rhino v0.1.2 双构建/独立验证、`rhino-publisher-v1` 签名、[公开固定 HTTPS Release](https://github.com/XIAOYUGAN666/rhino-mcp-releases/releases/tag/plugin-rhino-v0.1.2)、匿名下载摘要复验及 bundled catalog 信任测试 | 发布与匿名复验已通过；Rhino v0.1.2 本机工具操作、更新与完整生命周期证据仍开放；RFEM 的生产与 live 证据不外推到 Rhino |
 | Business API | 已实现并接通 | `apps/backend/api-server/`、Alembic `0006` head、PostgreSQL integration、API/Tauri smoke | 已覆盖 Workspace 与 Phase 3 Workspace sync；user/account/RBAC、Approval Card 仍缺失，permission profile 由 Agent Server 所有 |
 | Knowledge Desktop UI | 已实现并接通 | 静态 `/knowledge`、typed client/hooks、catalog/detail/intake/progress/delete UI、Jest/Playwright/real Tauri | native picker、公开 URL、恢复、发布、分段确认与删除已实测 |
-| Knowledge ingestion pipeline | 已实现并接通 | catalog/local+URL intake、MinerU、normalize/chunk、三 embedding、coverage publication、recovery/deletion | fake-provider + 真实 PostgreSQL 全管线与 live provider suite 已通过；本机 fake-IP DNS 仍需 test-only CDN resolver |
-| Knowledge Qdrant index | 已实现并接通 | 单一 `knowledge` schema、三 named vectors、tenant indexes/IDF、bounded upsert、verification/scoped delete、native filtered RRF | Qdrant 1.19.1 隔离双 PDF 发布→27/27 scoped search 通过，25 个标注页出处中 22 个页级命中；不等于 point 级/答案质量验收 |
-| Agent Knowledge retrieval | 部分实现 | API internal search route、普通/Workspace parent 单一 `knowledge-researcher`、grounding/citation UI、隔离双 PDF API 评测及原生 Tauri Workspace 传输路径 | 新原生手册单题已验证 [E3]→PDF 第 24 页与正确答案；开发态审批状态读取超时/会话回放不稳定，point/视觉答案 gold、provider 成本与生产运行仍缺失 |
+| Knowledge ingestion pipeline | 部分实现 | source/canonical/generation、云 MinerU/百炼、结构与视觉表示、原子发布/恢复/删除 | 新组合与临时 PostgreSQL focused 验证通过；全格式、单书及原生验收待完成 |
+| Knowledge Qdrant index | 部分实现 | 全局 generation collection、2048/2560 dense、native multilingual BM25/exact、bounded write/readback/delete | 旧三向量 schema 已退役；当前物理 generation primitive 与产品发布分开验收 |
+| Agent Knowledge retrieval | 缺失 | 旧查询 owner 已移除；hidden Agent-only API 明确返回 retrieval_unavailable | research context、精确读取、多阶段召回/重排及父子视觉交付仍待实施 |
 | Phase 3 offline Workspace execution | 部分实现 | Thread task/overlay API、Agent lazy backend/reconciler、Desktop selected-Thread readiness；API/Agent/Desktop deterministic tests | 缺少本轮真实 PostgreSQL、完整离线 Workspace 执行与 Tauri WebView 验收；有效测量 policy 未配置；无 host fallback |
 | Phase 5 Full Access online generation | 部分实现 | Agent transition/recovery tests、live offline+online E2B（先前 lifecycle）、permission E2E、Phase 5 real Tauri checklist；2026-09-24 当前 Thread task 真实 E2B 完成清理与网络姿态验收 | Full Access 仅是在线 E2B 与已注册工具范围；新 Thread-scoped 在线完成清理已过真实 E2B；完整 profile transition 与真实 Tauri 未复验；approval presentation 由 Phase 6 提供 |
 
@@ -122,35 +122,15 @@ Agent 广泛定向运行有 547 passed、1 个 Windows 子进程超时；full py
 
 2026-10-27 提交前检查：Desktop 的 `pnpm run format:check` 在 15 个文件报告格式差异，Tauri 的 `cargo fmt --check` 也报告多处格式差异；未为提交批量格式化既有工作。两项结果不应表述为通过。
 
-## Knowledge ingestion Phase 1 当前边界（部分验收）
+## Knowledge 结构与视觉重建当前边界（部分实现）
 
-api-server 已拥有 global knowledge catalog、Tauri-only 本机文件 intake、公开 HTTPS URL
-intake、可恢复 MinerU/normalize/chunk/三 embedding/Qdrant/coverage publication pipeline
-及 journaled verified deletion。Desktop 已提供静态 `/knowledge` 中文目录、详情、披露、
-确认、进度、重试与删除 UI；本机来源只通过窄 `pick_knowledge_files` Rust command 进入，
-raw path、完整 URL、token、artifact key 与 provider body 不进入 WebView contract。拖放仍按
-Task 2 NO-GO 保持禁用；Agent-facing hybrid retrieval route 与 `knowledge-researcher` 已在开发工作树中接通普通和 Workspace parent。先前同 SHA 手册的隔离 MinerU 产物以 `coverage_incomplete` 安全终止，另一个哈希不同的桌面任务显示九条跨页续表和四条跨页续段；代码现在只根据 `layout.json`/`middle.json` 的严格 owner 标记合并，不伪造空表正文，跨页 `page_range` 已传到子代理文字、父 AI 引用消息与 Frontend 卡片。2026-09-16 在一次性 PostgreSQL/Qdrant 1.19.1 和云 MinerU/OpenAI/OpenRouter 上重跑两份原始 SHA 不变的 PDF，均完成发布；27/27 个限定知识库查询可用，25 个已核对出处页中 22 个在融合检索返回结果命中，双文档选定范围结果含两个知识库。五种检索组合各做三次本地 Qdrant 页级代理对比；单独 text dense 的页命中 0.96，当前三路 RRF 为 0.88，但这不证明 point/视觉答案质量或可选定 release profile，三次 Qdrant 测量复用 embedding 且没有 provider 成本。该证据和 [评测基线](../apps/backend/api-server/tests/evaluation/knowledge_retrieval/baseline-v1.json) 分开记录。另一次隔离原生 Tauri Workspace 运行使用这两份 PDF：`knowledge-researcher` 卡片在父 AI 消息内显示已完成，`search_knowledge` 返回证据，父代理回答普通房屋和构筑物为 50 年并引用 GB 55001-2021 PDF 第 13 页表 2.2.2-1，关联 Workspace lease 已完成。这验证了一个真实前后端闭环，不替代多题真实 Luna 答案、视觉单元格 gold、版本 churn、生产部署或持久会话验收。旧 Neo4j 子代理、专用测试、直接依赖与示例凭据已从开发工作树删除；上一轮 Agent/API/Desktop deterministic 结果见其各自测试记录，Agent 全量存在未改动 Phase 0 grant 重启测试的间歇失败，Desktop 全量 Prettier 存在未改动文件的失败，不将其说成通过。
+API Server 已实现 source/canonical/global-generation 写入主线、完整原始产物保留、结构正文与页面/区域视觉表示、北京云 embedding、Qdrant 1.20+ native multilingual BM25 与 exact fields、原子发布和 journaled deletion。当前源码移除了旧 snapshot 表、固定三向量 provider 和旧查询 owner；没有本机模型、旧 schema decoder 或备用旧检索路径。职责和实际代码、测试入口见 [API 架构](../apps/backend/api-server/docs/architecture.md)。
 
-旧原生单题的引用正确性未通过：正文把 PDF 第 54 页写作 `[E2]`，但末尾 `[E2]` 卡片实际对应第 3–4 页，`[E3]` 才是第 54 页。旧“闭环”仅指真实传输与展示路径。child 与 parent 后来加入真实 ledger 驱动的邻近显式 PDF 页及 0-based `page_index` fail-closed 校验；以下新运行另行核对，不能倒推旧回答正确。
+representation manifest 通过 scoped artifact 引用绑定完整正文，避免整本文字重复内嵌突破 metadata 上限；使用前检查完整文件 SHA 和 input digest。当前 profile 同时限制 token、UTF-8 envelope 和请求批次，完整公式/表格行不截断。dense 或索引项不可用时记录明确 coverage gap，不能把 partial 表述为 complete。修改、禁用、删除后的来源像素也必须经过有效内容检查。
 
-2026-09-16 后续隔离实测：已发布手册的 PDF 第 24 页对应原文点在 Qdrant 中存在，五种排序分支对短问句的默认前八条都漏掉该页；将未知答案以外的构件、受力和计算术语加入检索问句后，默认三路 RRF 前八条即命中该页及正确点。单独 text dense 放宽到前 30 条亦能命中原短问句，但三路放宽结果仍漏掉；故没有凭单题切换全局融合或发布检索 profile。子代理提示现按用户原意检索，不相关时在既有预算内改写已知术语，禁止把未知规范编号预填进 query。同一点跨改写查询的 `retrieval_branches` 与按需水合 MIME 不再误判为原文冲突，其文档、版本、摘录与页码仍严格校验。使用现有隔离库和测试专用 API 的真实 Luna 子代理测试返回 GB/T 50708-2012 与手册 PDF 第 24 页证据。随后原生 Tauri Workspace 手册单题从用户消息经父代理委派、子代理/API/Qdrant，到父 AI 消息内的完成卡片和最终答案均已观察到：[E3] 指向手册 PDF 第 24 页正确原文，[E5] 是该页另一段，[E4] 属于 GB 55001-2021 PDF 第 61 页且明确不作为此题依据；Workspace lease 为 completed。旧错页场景的回归测试通过，新的这一题出处核对通过，尚不是多题引用准确率或 production readiness。开发态 `langgraph_runtime_inmem` 首次审批状态自读偶发超时、重启后历史消息回放缺失，另有一次已完成 lease 的 UI 只留用户消息；不能把本次成功概括为持久会话稳定。前端在权威活动完成边界缺失时停止无期限计时并标注“状态未确认”，不伪称运行已结束。
+组合、真实临时 PostgreSQL 和合成 provider 测试已覆盖恢复、claim 竞争、跨文档发布、完整性拒绝和删除回执；这不代表整套计划已验收。旧 `search_knowledge` 所依赖的 hidden API 当前安全返回 `retrieval_unavailable`。research context、一致性读取、多阶段召回/重排、Luna 固定子图和父子视觉交付尚未接通，不得把旧原生单题闭环或历史页命中率描述为新链路能力。
 
-2026-09-16 审批读取补充：前述开发态偶发超时是在改动前观察到的。首次扩展只覆盖 `ReadTimeout`，原生复测虽再次得到手册 PDF 第 24 页正确答案与子代理卡片，但仍记录一次非读取类 `transport_timeout`；因此当前对幂等官方 Thread state GET 的任一 `httpx.TimeoutException` 最多做一次有界的新鲜重读，两次超时仍闭锁，非超时错误不重试。读取、连接超时和非超时错误的确定性注入测试已通过。扩展后的单次原生冷启动实测有 `connect_timeout`→同一请求新鲜官方 state GET 200→真实子代理成功→父代理再次回答 GB/T 50708-2012 并引用手册原始 PDF 第 24 页；只证明该样本恢复，不因此提升持久会话状态。
-
-2026-09-13 fresh evidence：api-server full suite 为 `407 passed, 8 skipped`，Ruff、mypy
-与 lock 通过；Desktop Jest 为 71 suites / 273 tests，TypeScript、全量 lint、受影响文件
-Prettier、static build 及 knowledge Playwright 通过；Rust format/test/Clippy 通过。fake-provider
-
-- disposable PostgreSQL 全管线 E2E 与真实 provider/store matrix 均通过，后者为
-  `70 passed, 1 skipped`，唯一 skip 是产品 20 文件上限以外的 200-file vendor
-  characterization。本机 DNS 对 MinerU CDN 返回 fake-IP；API Server 可显式使用无凭据 loopback
-  HTTP proxy，或使用刚经权威 DNS 核验的公网 CDN 地址，同时继续校验 official hostname/SNI/TLS。
-  真实 Tauri 已验证 native picker 取消/选择、冷启动恢复、38 block/19 chunk/21 point 发布、1001 页
-  PDF 的 6-segment 确认门、文档/待确认文档/知识库删除与 Qdrant 清零。公开 URL 使用只针对合成
-  验收域名的 Mihomo fake-IP 例外通过，SSRF gate 未放宽；该链发布 2 block/3 chunk/3 point，并在
-  删除后核对 live point count 为零。全量 Desktop Prettier 还只因未改动的
-  `apps/desktop/AGENTS.md` 与 `src/hooks/__tests__/use-api-server-lifecycle.test.tsx`
-  失败，未改写这些文件。
+Desktop 保留原有知识库目录、管理和原生 picker 边界。API 合同经现有生成器进入 TypeScript/Rust，版本展示采用 canonical/source 校验信息，未知 point count 保持 null。新的真实 Tauri owned-child、MinerU 所有支持格式、单份胶合木手册及质量 gold 的验收仍需另行完成；其他七份原始资料不在测试入库范围。旧评测历史保留于 [基线](../apps/backend/api-server/tests/evaluation/knowledge_retrieval/baseline-v1.json)，release profile 仍未选定。
 
 ## 统一插件当前边界（实现已进入源码；制品更新与实机验收未完成）
 

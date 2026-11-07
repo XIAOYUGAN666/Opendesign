@@ -1,72 +1,21 @@
 # Knowledge compatibility gates
 
-Status (2026-09-16): **ingestion/publication/deletion and authenticated scoped retrieval are implemented; release retrieval profile remains unselected**.
-The independent lock and qualified policy feed source acceptance and the durable
-MinerU parse stage. The FastAPI lifespan now owns one composed worker for MinerU,
-lossless normalization, token-counted chunks, three embedding paths, Qdrant verification,
-coverage-gated atomic publication, restart recovery and verified deletion. Tauri native
-picker and the static Desktop knowledge workspace are implemented, while real unlocked
-Windows picker/WebView acceptance remains open.
+The current stack uses cloud MinerU, Beijing Bailian text/visual embedding and reranking, and Qdrant 1.20+ native multilingual BM25 with exact fields. API Server owns providers, artifacts and generation publication. Retrieval quality and native context delivery have separate later acceptance gates; historical results below do not verify the replacement.
 
 ## Offline checks
 
-Run from `apps/backend/api-server`:
+Run from `apps/backend/api-server` with its own frozen environment. Default tests never download or deploy a local model. PostgreSQL tests require process-only `API_SERVER_TEST_ADMIN_URL` targeting the maintenance database and create unique disposable databases; they never migrate `opendesign`.
 
 ```powershell
-uv run --frozen pytest tests/unit/modules/knowledge tests/compatibility/knowledge -q -ra
+uv run --frozen pytest -q
 uv lock --check
 ```
 
-Opt-in live modules skip before making provider or Qdrant calls when their flags are absent.
-The remaining tests check this isolation, installed SDK interfaces and synthetic PDF
-generation. They do not call providers, download models or write to Qdrant. Existing
-default `testpaths` is unchanged.
-
 ## Opt-in checks
 
-Set `MINERU_TOKEN`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY` in the api-server test process.
-The historical provider probes use the Git-ignored api-server
-`.env.knowledge-compatibility`; current typed Settings also supports the api-server's
-own private `.env`. Do not copy credential values into this README, `.env.example`, or
-another deployable runtime. Explicitly load the historical private test file with
-`uv run --env-file .env.knowledge-compatibility` when reproducing those probes.
-Set `RUN_KNOWLEDGE_PROVIDER_LIVE=1` for cloud calls and FastEmbed downloads, and
-`RUN_KNOWLEDGE_QDRANT_LIVE=1` for an operator-managed loopback Qdrant **1.19.1**.
-`QDRANT_URL` defaults to `http://127.0.0.1:6333`; `QDRANT_API_KEY` is optional.
+Configure `MINERU_TOKEN` and `DASHSCOPE_API_KEY` only in the API runtime's private environment. Bailian uses the Beijing endpoint and configured business workspace. `RUN_KNOWLEDGE_LIVE=1` enables the four-model synthetic Bailian probe. `RUN_KNOWLEDGE_PROVIDER_LIVE=1` enables MinerU source/precision probes. `RUN_KNOWLEDGE_QDRANT_LIVE=1` enables `test_generation_qdrant_live.py`, which creates unique generation collections on operator-managed loopback Qdrant and removes only those owned collections. The public product collection is never a live fixture.
 
-```powershell
-uv run --env-file .env.knowledge-compatibility --frozen pytest tests/compatibility/knowledge -q -ra --junitxml=knowledge-compatibility.xml -o junit_family=legacy
-```
-
-An enabled test with missing credentials fails explicitly. Review the upload/model
-cost before enabling: the source suite submits a 200-page document, 201/600/601-page probes,
-and two files exceeding 200 MiB. Each poll has a 600-second deadline; OpenRouter has
-a 600-second response timeout. A timeout is inconclusive, never acceptance. Remote
-jobs may continue after a timeout; the probes do not claim to cancel remote work.
-
-Qdrant creates a unique `knowledge_test_<uuid>` collection and removes only that
-collection in fixture cleanup. It refuses remote origins and other server versions.
-Do not use a product collection or credentials from another runtime. No provisioning
-or migration of the operator's stores is performed by these tests.
-
-The separate `test_existing_corpus_retrieval_live.py` is an explicit
-`RUN_KNOWLEDGE_EXISTING_DIAGNOSTIC=1` read-only diagnostic of an already published
-disposable corpus. It requires an `api_server_test_` PostgreSQL database, exact marked
-OS-temp data directory, loopback Qdrant at `127.0.0.1:6333`, the existing BM25 cache
-and `HF_HUB_OFFLINE=1`. It compares non-answer query variants and bounded Qdrant
-branches, records page/point hits in JUnit, and neither calls MinerU nor writes the
-index. Query embeddings still incur cloud cost. Do not point it at a formal database
-or use its one-case result to select a release retrieval profile.
-
-Vendor exceptions and response bodies are suppressed at the reporting boundary.
-Marked live-test captured stdout/stderr/log sections are removed from terminal and
-JUnit reports; a subprocess regression checks this using a synthetic failure.
-Do not use `-s`, live logging, `--showlocals`, or third-party report plugins: those
-can bypass the tested reporting boundary. Warnings inside a probe are suppressed.
-JUnit properties contain numeric measurements, status codes and cosine scores only;
-never capture locals, debug HTTP bodies, tokens, vectors or presigned ZIP URLs.
-Synthetic input and extracted files belong to pytest temporary directories. Do not
-commit private test output or proprietary documents.
+Provider responses, tokens, vectors, signed download URLs and source bodies must stay out of terminal/JUnit output. Live probes use the safe reporting boundary; do not enable `-s`, live logging or `--showlocals`. The offline subprocess regression checks output suppression. Synthetic fixtures belong to pytest's isolated roots. A contract probe does not establish recall quality, a selected release profile, native Tauri interaction or the user's handbook ingestion.
 
 ## Evidence and release boundaries
 

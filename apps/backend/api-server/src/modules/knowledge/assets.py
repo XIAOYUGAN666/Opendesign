@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import hashlib
+import mimetypes
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from io import BytesIO
 from typing import BinaryIO
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
@@ -19,7 +20,6 @@ from starlette.concurrency import run_in_threadpool
 from src.modules.common.exceptions import ApiError
 from src.modules.knowledge.artifacts.manifest import (
     _read_manifest,
-    read_publication_manifest,
 )
 from src.modules.knowledge.artifacts.store import (
     ArtifactIds,
@@ -27,14 +27,14 @@ from src.modules.knowledge.artifacts.store import (
     ArtifactStore,
     ArtifactStoreError,
 )
-from src.modules.knowledge.enums import DocumentState, KnowledgeBaseState, VersionPublishState
-from src.modules.knowledge.management import CONTENT, asset_uuid
+from src.modules.knowledge.enums import DocumentState, KnowledgeBaseState
+from src.modules.knowledge.management import asset_uuid, body_view
 from src.modules.knowledge.models import (
+    CanonicalRevision,
     KnowledgeBase,
-    KnowledgeChunkVersion,
     KnowledgeDocument,
-    KnowledgeDocumentVersion,
     KnowledgeMutation,
+    SourceRevision,
 )
 
 
@@ -69,11 +69,11 @@ async def resolve_asset(
     asset_id: UUID,
 ) -> ResolvedKnowledgeAsset:
     version = await session.scalar(
-        select(KnowledgeDocumentVersion)
-        .join(KnowledgeDocument, KnowledgeDocument.id == KnowledgeDocumentVersion.document_id)
+        select(CanonicalRevision)
+        .join(KnowledgeDocument, KnowledgeDocument.id == CanonicalRevision.document_id)
         .join(KnowledgeBase, KnowledgeBase.id == KnowledgeDocument.knowledge_base_id)
         .where(
-            KnowledgeDocumentVersion.id == version_id,
+            CanonicalRevision.id == version_id,
             KnowledgeDocument.id == document_id,
             KnowledgeBase.id == base_id,
             KnowledgeDocument.state != DocumentState.DELETED,
@@ -116,56 +116,61 @@ async def resolve_asset(
             )
         except (KeyError, ValueError, StopIteration, OSError, ArtifactStoreError):
             raise KnowledgeAssetNotFound() from None
-    published = version.publish_state in {
-        VersionPublishState.PUBLISHED,
-        VersionPublishState.SUPERSEDED,
-    }
-    if published:
-        chunk = await session.scalar(
-            select(KnowledgeChunkVersion).where(
-                KnowledgeChunkVersion.document_id == document_id,
-                KnowledgeChunkVersion.version_id == version_id,
-                KnowledgeChunkVersion.content_asset_id == asset_id,
-                KnowledgeChunkVersion.deleted.is_(False),
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from src.modules.knowledge.representation.canonical import CanonicalReader, _reference
+
+    reader = CanonicalReader(async_sessionmaker(session.bind, expire_on_commit=False), store)
+    try:
+        manifest = await reader.load_manifest(version)
+        source = await session.get(SourceRevision, version.source_revision_id)
+        if source is None or source.knowledge_base_id != base_id:
+            raise KnowledgeAssetNotFound()
+        for ordinal, block_record in enumerate(manifest.blocks):
+            if uuid5(version_id, f"chunk-content:{block_record.block_id}") != asset_id:
+                continue
+            body = reader.read_body(block_record)
+            if body.deleted:
+                raise KnowledgeAssetNotFound()
+            data = (
+                body_view(body, document_id=document_id, ordinal=ordinal)
+                .content.model_dump_json()
+                .encode()
             )
-        )
-        if chunk is not None:
-            data = CONTENT.validate_python(chunk.content_json).model_dump_json().encode()
             return ResolvedKnowledgeAsset(
                 "application/json", len(data), hashlib.sha256(data).hexdigest(), data=data
             )
-    ids = ArtifactIds(base_id, document_id, version_id)
-    try:
-        records = (
-            read_publication_manifest(store, ids, version.artifact_manifest_sha256)
-            if published
-            else _read_manifest(store, ids, "artifacts.json", version.artifact_manifest_sha256)
-        )
-        for record in records:
-            if asset_uuid(document_id, str(record.relative_path)) != asset_id:
+        for asset_record in manifest.artifacts:
+            if asset_uuid(document_id, asset_record.relative_path) != asset_id:
                 continue
-            original = str(record.relative_path).startswith("source/original.")
-            preview = str(record.relative_path) == "derived/source-preview.html"
-            webpage = record.relative_path.name == "main.html"
-            if not published and not original:
-                raise KnowledgeAssetNotFound()
-            if original and record.sha256 != version.source_sha256:
+            original = asset_record == manifest.source
+            preview = asset_record.relative_path == "derived/source-preview.html"
+            media_type = (
+                source.source_mime_type
+                if original
+                else mimetypes.guess_type(asset_record.relative_path)[0]
+                or "application/octet-stream"
+            )
+            if original and (
+                asset_record.sha256 != source.sha256 or asset_record.size_bytes != source.size_bytes
+            ):
                 raise KnowledgeAssetUnavailable()
-            if not (
-                original
-                or preview
-                or webpage
-                or record.media_type.startswith("image/")
-                or record.media_type == "application/pdf"
+            # Raw provider HTML, JSON and arbitrary canonical files never become public assets.
+            if (
+                not (
+                    original
+                    or preview
+                    or media_type.startswith("image/")
+                    or media_type == "application/pdf"
+                )
+                or media_type == "image/svg+xml"
             ):
                 raise KnowledgeAssetNotFound()
-            if record.media_type == "image/svg+xml":
-                raise KnowledgeAssetNotFound()
             return ResolvedKnowledgeAsset(
-                record.media_type,
-                record.size_bytes,
-                record.sha256,
-                reference=store.reference(ids, record),
+                media_type,
+                asset_record.size_bytes,
+                asset_record.sha256,
+                reference=_reference(asset_record),
             )
     except (OSError, ValueError, TypeError, ArtifactStoreError):
         raise KnowledgeAssetUnavailable() from None

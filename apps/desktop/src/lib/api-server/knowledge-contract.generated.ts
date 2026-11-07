@@ -710,7 +710,7 @@ export interface components {
        * Origin
        * @enum {string}
        */
-      origin: "parsed" | "manual";
+      origin: "parsed" | "edited" | "manual";
       /**
        * Pointkind
        * @enum {string}
@@ -840,6 +840,8 @@ export interface components {
     KnowledgeDocumentVersionView: {
       /** Blockcount */
       blockCount: number;
+      /** Canonicalmanifestsha256 */
+      canonicalManifestSha256: string;
       /** Chunkcount */
       chunkCount: number;
       /**
@@ -852,17 +854,32 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      /** Normalizerversion */
+      normalizerVersion: string;
+      /** Parserversion */
+      parserVersion: string;
       /** Pointcount */
-      pointCount: number;
-      publishState: components["schemas"]["VersionPublishState"];
+      pointCount: number | null;
+      /**
+       * Publishstate
+       * @enum {string}
+       */
+      publishState: "pending" | "published" | "superseded" | "failed";
       /** Publishedat */
       publishedAt: string | null;
       /** Segmentcount */
-      segmentCount: number;
+      segmentCount: number | null;
       /** Segmented */
-      segmented: boolean;
+      segmented: boolean | null;
       /** Sourcemimetype */
       sourceMimeType: string;
+      /**
+       * Sourcerevisionid
+       * Format: uuid
+       */
+      sourceRevisionId: string;
+      /** Sourcesha256 */
+      sourceSha256: string;
       /** Sourcesizebytes */
       sourceSizeBytes: number;
       /** Versionnumber */
@@ -1195,11 +1212,6 @@ export interface components {
        */
       url: string;
     };
-    /**
-     * VersionPublishState
-     * @enum {string}
-     */
-    VersionPublishState: "pending" | "published" | "superseded" | "failed";
     /** KnowledgeImageIntakeView */
     KnowledgeImageIntakeView: {
       /**

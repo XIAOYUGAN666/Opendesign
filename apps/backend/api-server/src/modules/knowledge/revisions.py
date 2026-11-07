@@ -1,670 +1,637 @@
-"""Prepare immutable candidates outside locks, then publish by compare-and-swap."""
+"""Claimed canonical edits and metadata reconciliation using the shared generation owner."""
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
-from io import BytesIO
-from pathlib import Path, PurePosixPath
-from typing import Any, Literal, cast
-from uuid import UUID, uuid4, uuid5
+from pathlib import PurePosixPath
+from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from src.modules.knowledge import crud
 from src.modules.knowledge.artifacts.manifest import (
-    ArtifactManifest,
-    read_publication_manifest,
+    CanonicalManifest,
+    GenerationArtifact,
+    GenerationManifest,
+    _read_manifest,
 )
-from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactReference, ArtifactStore
-from src.modules.knowledge.composition import (
-    KnowledgeIntegrations,
-    MultimodalEmbeddingInput,
-    TextEmbeddingInput,
+from src.modules.knowledge.artifacts.store import (
+    ArtifactIds,
+    ArtifactReference,
+    ArtifactStore,
+    ArtifactStoreError,
 )
-from src.modules.knowledge.enums import (
-    DocumentState,
-    KnowledgeBaseState,
-    KnowledgeErrorCategory,
-    PointKind,
-    VersionPublishState,
-)
+from src.modules.knowledge.enums import IngestionStage, KnowledgeErrorCategory
 from src.modules.knowledge.exceptions import KnowledgeRevisionConflict
-from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunker
-from src.modules.knowledge.ingestion.stages.indexing import _safe_raw_projection
-from src.modules.knowledge.ingestion.stages.normalize import TextFormat
-from src.modules.knowledge.integrations.qdrant import (
-    KnowledgePayload,
-    KnowledgePoint,
-    SparseVectorValues,
+from src.modules.knowledge.generation import GenerationConflict, GenerationCoordinator
+from src.modules.knowledge.ingestion.checkpoints import (
+    CheckpointArtifact,
+    OperationCheckpointConflict,
+    load_operation_checkpoint,
+    require_processable_operation,
+    write_operation_checkpoint,
 )
+from src.modules.knowledge.ingestion.stages.embed import EmbeddingRecoveryCache
+from src.modules.knowledge.ingestion.stages.normalize import AssetReference
+from src.modules.knowledge.integrations.qdrant import QdrantIntegrationError
 from src.modules.knowledge.management import (
-    PROFILE,
     RevisionChunk,
     apply_chunk_command,
     asset_uuid,
-    command_hash,
-    load_revision,
-    save_revision,
+    body_view,
+    read_mutation_command,
+    validate_source_links,
 )
 from src.modules.knowledge.models import (
+    CanonicalRevision,
+    IndexGeneration,
     KnowledgeBase,
     KnowledgeDocument,
-    KnowledgeDocumentVersion,
+    KnowledgeGenerationCatalog,
     KnowledgeMutation,
 )
-from src.modules.knowledge.schemas import KnowledgeChunkMutationCommand
+from src.modules.knowledge.publication import (
+    CatalogConflict,
+    GenerationNotReady,
+    GenerationRollbackIntent,
+    PublicationService,
+)
+from src.modules.knowledge.representation.canonical import (
+    CanonicalReader,
+    CanonicalWriter,
+    canonical_from_content,
+)
+from src.modules.knowledge.representation.types import CanonicalBody
+from src.modules.knowledge.retrieval.contracts import SourceLocation
+from src.modules.knowledge.retrieval.profile import RepresentationProfile
+from src.modules.knowledge.schemas import KnowledgeOperationItem
 
 
 @dataclass(frozen=True)
 class PreparedRevision:
     operation_id: UUID
-    base_id: UUID
-    document_id: UUID
-    base_version_id: UUID
     candidate_id: UUID
-    source_version: KnowledgeDocumentVersion
-    document: KnowledgeDocument
-    rows: tuple[RevisionChunk, ...]
-    cache_version: KnowledgeDocumentVersion | None = None
+    parent: CanonicalRevision
+    manifest: CanonicalManifest
 
 
-async def try_publish_revision(
-    session: AsyncSession,
-    *,
-    operation_id: UUID,
-    expected_current_version_id: UUID | None,
-    candidate_version_id: UUID,
-) -> bool:
-    operation = await session.get(KnowledgeMutation, operation_id, with_for_update=True)
-    if (
-        operation is None
-        or operation.state != "running"
-        or operation.candidate_version_id != candidate_version_id
-    ):
-        raise KnowledgeRevisionConflict()
-    document = await session.get(KnowledgeDocument, operation.document_id, with_for_update=True)
-    if document is None or document.state != DocumentState.ACTIVE:
-        raise KnowledgeRevisionConflict()
-    base = await session.get(KnowledgeBase, document.knowledge_base_id)
-    if base is None or base.state != KnowledgeBaseState.ACTIVE:
-        raise KnowledgeRevisionConflict()
-    if document.current_version_id != expected_current_version_id:
-        return False
-    candidate = await session.get(
-        KnowledgeDocumentVersion, candidate_version_id, with_for_update=True
+def _terminal_state(items: tuple[KnowledgeOperationItem, ...]) -> str:
+    successful = sum(item.state in {"applied", "skipped"} for item in items)
+    return (
+        "applied"
+        if successful == len(items)
+        else "partial"
+        if successful
+        else "conflict"
+        if all(item.state == "conflict" for item in items)
+        else "failed"
     )
-    if (
-        candidate is None
-        or candidate.document_id != document.id
-        or candidate.publish_state != VersionPublishState.PENDING
-        or (operation.result_json or {}).get("verifiedCandidateId") != str(candidate_version_id)
-    ):
-        raise KnowledgeRevisionConflict()
-    previous = (
-        await session.get(KnowledgeDocumentVersion, expected_current_version_id)
-        if expected_current_version_id
-        else None
-    )
-    if previous is not None:
-        previous.publish_state = VersionPublishState.SUPERSEDED
-    candidate.publish_state = VersionPublishState.PUBLISHED
-    candidate.published_at = await session.scalar(select(func.now()))
-    document.current_version_id = candidate.id
-    operation.state = (
-        "partial"
-        if any(
-            item.get("state") in {"conflict", "failed"}
-            for item in (operation.result_json or {}).get("items", [])
-        )
-        else "applied"
-    )
-    operation.result_json = {
-        **(operation.result_json or {}),
-        "publishedVersionId": str(candidate.id),
-    }
-    return True
 
 
 class KnowledgeRevisionPublisher:
     def __init__(
         self,
         session_factory: async_sessionmaker[AsyncSession],
-        artifact_root: Path,
-        integrations: KnowledgeIntegrations,
+        store: ArtifactStore,
+        writer: CanonicalWriter,
+        reader: CanonicalReader,
+        coordinator: GenerationCoordinator,
+        publication: PublicationService,
+        *,
+        profile: RepresentationProfile,
+        cache: EmbeddingRecoveryCache,
     ) -> None:
-        self.session_factory = session_factory
-        self.store = ArtifactStore(artifact_root, max_source_bytes=2_147_483_648)
-        self.integrations = integrations
+        self.sessions, self.store, self.writer, self.reader = session_factory, store, writer, reader
+        self.coordinator, self.publication, self.profile, self.cache = (
+            coordinator,
+            publication,
+            profile,
+            cache,
+        )
 
     async def run_revision(self, operation_id: UUID) -> None:
-        key = int.from_bytes(operation_id.bytes[:8], "big", signed=True)
-        async with self.session_factory() as claim:
-            if not await claim.scalar(select(func.pg_try_advisory_lock(key))):
+        await self._run(operation_id, metadata=False)
+
+    async def run_metadata(self, operation_id: UUID) -> None:
+        await self._run(operation_id, metadata=True)
+
+    async def _run(self, operation_id: UUID, *, metadata: bool) -> None:
+        async with crud.operation_claim(self.sessions, operation_id) as acquired:
+            if not acquired:
                 return
-            # Session advisory locks belong to the physical connection. Keep this
-            # claim transaction (which holds no catalog rows) bound until unlock.
-            try:
-                for _ in range(8):
-                    prepared = await self._prepare(operation_id)
-                    if prepared is None:
-                        await self._cleanup(operation_id)
+            for _ in range(8):
+                async with self.sessions() as session:
+                    operation = await session.get(KnowledgeMutation, operation_id)
+                    if operation is None:
                         return
-                    await self._materialize(prepared)
-                    async with self.session_factory.begin() as session:
-                        published = await try_publish_revision(
-                            session,
-                            operation_id=operation_id,
-                            expected_current_version_id=prepared.base_version_id,
-                            candidate_version_id=prepared.candidate_id,
+                    terminal = operation.state not in {"queued", "running"}
+                    scope = operation.command_json.get("scope")
+                if scope not in (
+                    {"document_patch", "document_batch"} if metadata else {"chunk_revision"}
+                ):
+                    return
+                if terminal:
+                    await self._cleanup(operation_id)
+                    return
+                attempt_id = operation.candidate_canonical_id
+                try:
+                    if metadata:
+                        pending = await self.coordinator.prepare_membership(
+                            operation_id=operation_id, profile=self.profile
                         )
-                    if published:
-                        await self._cleanup(operation_id)
-                        return
-                    # Retain this verified cache durably until a rebased candidate publishes.
-                raise KnowledgeRevisionConflict()
-            except Exception as error:  # noqa: BLE001 - durable safe error boundary, no provider details.
-                await self._fail(operation_id, error)
-            finally:
-                await claim.scalar(select(func.pg_advisory_unlock(key)))
+                    else:
+                        prepared = await self._prepare(operation_id)
+                        if prepared is None:
+                            return
+                        attempt_id = prepared.candidate_id
+                        await self._persist(prepared)
+                        pending = await self.coordinator.prepare(
+                            operation_id=operation_id,
+                            source_revision_id=prepared.manifest.source_revision_id,
+                            canonical_revision_id=prepared.candidate_id,
+                            profile=self.profile,
+                        )
+                    coverage = await self.coordinator.index(
+                        operation_id=operation_id, manifest=pending
+                    )
+                    final = await self.coordinator.mark_ready(
+                        operation_id=operation_id, manifest=pending, coverage=coverage
+                    )
+                    await self._publish(operation_id, final)
+                    await self._cleanup(operation_id)
+                    return
+                except (GenerationConflict, CatalogConflict):
+                    async with self.sessions() as session:
+                        current = await session.get(KnowledgeMutation, operation_id)
+                        if (
+                            current is None
+                            or current.state not in {"queued", "running"}
+                            or current.candidate_canonical_id != attempt_id
+                        ):
+                            return
+                    # G refreezes the full map; _prepare also rebases changed parents.
+                    continue
+                except OperationCheckpointConflict:
+                    return
+                except KnowledgeRevisionConflict:
+                    await self._fail(operation_id, "conflict", None)
+                    return
+                except QdrantIntegrationError as error:
+                    await self._fail(operation_id, "failed", error.category)
+                    return
+                except (
+                    ArtifactStoreError,
+                    OSError,
+                    ValueError,
+                    KeyError,
+                    TypeError,
+                    GenerationNotReady,
+                ):
+                    await self._fail(
+                        operation_id, "failed", KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED
+                    )
+                    return
+                except Exception:  # noqa: BLE001 - persist a safe terminal boundary without external details.
+                    await self._fail(
+                        operation_id, "failed", KnowledgeErrorCategory.COVERAGE_INCOMPLETE
+                    )
+                    return
+            await self._fail(operation_id, "conflict", None)
 
     async def _prepare(self, operation_id: UUID) -> PreparedRevision | None:
-        async with self.session_factory.begin() as session:
-            operation = await session.get(KnowledgeMutation, operation_id, with_for_update=True)
-            if operation is None or operation.state not in {"queued", "running"}:
-                return None
+        # The one physical claim excludes admission/recovery across reserve and write.
+        async with self.sessions() as session:
+            snapshot = await session.get(KnowledgeMutation, operation_id)
+            if snapshot is None or snapshot.command_json.get("scope") != "chunk_revision":
+                raise OperationCheckpointConflict("not a content operation")
+        command = read_mutation_command(self.store, snapshot, allow_pending=True)
+        async with self.sessions.begin() as session:
+            await session.get(KnowledgeGenerationCatalog, 1, with_for_update=True)
+            loaded = await load_operation_checkpoint(session, operation_id, for_update=True)
+            operation = loaded.operation
+            if (
+                not isinstance(operation, KnowledgeMutation)
+                or operation.command_json.get("scope") != "chunk_revision"
+                or operation.command_json != snapshot.command_json
+                or operation.command_sha256 != snapshot.command_sha256
+            ):
+                raise OperationCheckpointConflict("not a content operation")
+            if operation.command_json.get("ready") is not True:
+                operation.command_json = {**operation.command_json, "ready": True}
+            require_processable_operation(loaded)
+            base = await session.get(
+                KnowledgeBase, operation.knowledge_base_id, with_for_update=True
+            )
             document = await session.get(
                 KnowledgeDocument, operation.document_id, with_for_update=True
             )
-            base = await session.get(KnowledgeBase, operation.knowledge_base_id)
             if (
-                document is None
-                or document.state != DocumentState.ACTIVE
-                or document.current_version_id is None
-                or base is None
-                or base.state != KnowledgeBaseState.ACTIVE
+                base is None
+                or base.state != "active"
+                or document is None
+                or document.state not in {"active", "processing", "failed"}
             ):
                 raise KnowledgeRevisionConflict()
-            source = await session.get(KnowledgeDocumentVersion, document.current_version_id)
-            if source is None or source.publish_state != VersionPublishState.PUBLISHED:
+            parent = await crud.current_canonical(session, document.id)
+            if parent is None:
                 raise KnowledgeRevisionConflict()
-            command = KnowledgeChunkMutationCommand.model_validate(operation.command_json)
-            rows, outcomes = apply_chunk_command(
-                await load_revision(session, document.id, source.id),
-                command,
-                allow_partial=len(command.targets) > 1,
-            )
-            if not any(item.state == "applied" for item in outcomes):
-                conflict = any(item.state == "conflict" for item in outcomes)
-                skipped = any(item.state == "skipped" for item in outcomes)
-                operation.state = (
-                    "partial" if conflict and skipped else "conflict" if conflict else "applied"
+            previous_parent = (operation.result_json or {}).get("baseCanonicalId")
+            candidate_id = operation.candidate_canonical_id
+            if candidate_id is None:
+                raise OperationCheckpointConflict("candidate reservation unavailable")
+            if previous_parent is not None and previous_parent != str(parent.id):
+                checkpoint = loaded.checkpoint
+                history = tuple(dict.fromkeys((*checkpoint.candidate_history, candidate_id)))
+                candidate_id = uuid4()
+                operation.candidate_canonical_id = candidate_id
+                write_operation_checkpoint(
+                    operation,
+                    checkpoint.model_copy(
+                        update={
+                            "candidate_canonical_id": candidate_id,
+                            "candidate_history": history,
+                            "artifacts": (),
+                        }
+                    ),
                 )
-                operation.result_json = {
-                    **(operation.result_json or {}),
-                    "items": [item.model_dump(mode="json") for item in outcomes],
-                    "publishedVersionId": str(source.id),
+            operation.state = "running"
+            operation.result_json = {
+                **(operation.result_json or {}),
+                "baseCanonicalId": str(parent.id),
+            }
+            candidate = await session.get(CanonicalRevision, candidate_id)
+        # Full canonical/body reads and materialization hold no SQL row locks.
+        if candidate is not None:
+            manifest = await self.reader.load_manifest(candidate)
+            if (
+                manifest.parent_canonical_revision_id != parent.id
+                or manifest.mutation_id != operation_id
+            ):
+                raise KnowledgeRevisionConflict()
+            return PreparedRevision(operation_id, candidate_id, parent, manifest)
+        parent_manifest = await self.reader.load_manifest(parent)
+        bodies = tuple(self.reader.read_body(record) for record in parent_manifest.blocks)
+        rows = tuple(
+            body_view(body, document_id=operation.document_id, ordinal=i)
+            for i, body in enumerate(bodies)
+        )
+        try:
+            revised, outcomes = apply_chunk_command(
+                rows, command, allow_partial=len(command.targets) > 1
+            )
+        except KnowledgeRevisionConflict:
+            targets = (
+                (command.patch.chunk_id,)
+                if command.patch
+                else (command.create.chunk_id,)
+                if command.create
+                else tuple(t.chunk_id for t in command.targets)
+            )
+            outcomes = tuple(
+                KnowledgeOperationItem(target_id=t, state="conflict", reason="revision_conflict")
+                for t in targets
+            )
+            revised = rows
+        async with self.sessions.begin() as session:
+            loaded = await load_operation_checkpoint(session, operation_id, for_update=True)
+            require_processable_operation(loaded)
+            current_operation = loaded.operation
+            if (
+                not isinstance(current_operation, KnowledgeMutation)
+                or current_operation.candidate_canonical_id != candidate_id
+            ):
+                raise OperationCheckpointConflict("candidate changed")
+            current_operation.result_json = {
+                **(current_operation.result_json or {}),
+                "items": [i.model_dump(mode="json") for i in outcomes],
+            }
+            if not any(item.state == "applied" for item in outcomes):
+                current_operation.state = _terminal_state(outcomes)
+                current_operation.result_json = {
+                    **current_operation.result_json,
+                    "publishedVersionId": str(parent.id),
                 }
                 return None
-            prior_result = operation.result_json or {}
-            cache_id = prior_result.get("verifiedCandidateId", prior_result.get("cacheCandidateId"))
-            cache_version = (
-                await session.get(KnowledgeDocumentVersion, UUID(cache_id)) if cache_id else None
-            )
-            if cache_version is not None and cache_version.document_id != document.id:
-                raise KnowledgeRevisionConflict()
-            garbage = list(prior_result.get("garbageCandidateIds", []))
-            if operation.candidate_version_id is not None:
-                garbage.append(str(operation.candidate_version_id))
-            candidate = KnowledgeDocumentVersion(
-                id=uuid4(),
-                document_id=document.id,
-                version_number=int(
-                    await session.scalar(
-                        select(func.max(KnowledgeDocumentVersion.version_number)).where(
-                            KnowledgeDocumentVersion.document_id == document.id
-                        )
-                    )
-                    or 0
-                )
-                + 1,
-                source_sha256=source.source_sha256,
-                content_fingerprint_sha256=command_hash(
-                    [row.model_dump(mode="json") for row in rows]
-                ),
-                source_mime_type=source.source_mime_type,
-                source_size_bytes=source.source_size_bytes,
-                mineru_model=source.mineru_model,
-                mineru_output_version=source.mineru_output_version,
-                artifact_manifest_sha256="0" * 64,
-                publish_state=VersionPublishState.PENDING,
-                segmented=source.segmented,
-                segment_count=source.segment_count,
-            )
-            session.add(candidate)
-            await session.flush()
-            await save_revision(session, document.id, candidate.id, rows)
-            operation.state = "running"
-            operation.candidate_version_id = candidate.id
-            operation.result_json = {
-                "baseVersionId": str(source.id),
-                "items": [item.model_dump(mode="json") for item in outcomes],
-                "garbageCandidateIds": list(dict.fromkeys(garbage)),
-                "cacheCandidateId": str(cache_version.id) if cache_version else None,
-            }
-            await session.flush()
-            return PreparedRevision(
-                operation.id,
-                operation.knowledge_base_id,
-                document.id,
-                source.id,
-                candidate.id,
-                source,
-                document,
-                rows,
-                cache_version,
-            )
-
-    async def _materialize(self, prepared: PreparedRevision) -> None:
-        source_ids = ArtifactIds(prepared.base_id, prepared.document_id, prepared.base_version_id)
-        ids = ArtifactIds(prepared.base_id, prepared.document_id, prepared.candidate_id)
-        records = read_publication_manifest(
-            self.store, source_ids, prepared.source_version.artifact_manifest_sha256
+        previous = {body.block.block_id: body for body in bodies}
+        previous_rows = {row.chunk_id: row for row in rows}
+        assets = tuple(
+            _reference(a)
+            for a in parent_manifest.artifacts
+            if a.relative_path.split("/", 1)[0] in {"source", "mineru", "derived"}
         )
-        management = next(
-            record for record in records if str(record.relative_path) == "manifests/management.json"
-        )
-        with self.store.open_verified(self.store.reference(source_ids, management)) as source:
-            previous = json.load(source)
-        if previous.get("profile") != PROFILE:
-            raise ValueError("representation profile was not qualified")
-        prior_cache = {}
-        prior_assets = {}
-        prior_records = {}
-        prior_ids = None
-        if prepared.cache_version is not None:
-            prior_ids = ArtifactIds(
-                prepared.base_id, prepared.document_id, prepared.cache_version.id
-            )
-            prior_records = {
-                str(record.relative_path): record
-                for record in read_publication_manifest(
-                    self.store, prior_ids, prepared.cache_version.artifact_manifest_sha256
+        manual_assets = await self._manual_assets(operation, revised, previous, assets)
+        assets = tuple(dict.fromkeys((*assets, *manual_assets.values())))
+        manual_visuals = {
+            row.chunk_id: tuple(
+                AssetReference(
+                    relative_path=str(manual_assets[asset].relative_path),
+                    size_bytes=manual_assets[asset].size_bytes,
+                    sha256=manual_assets[asset].sha256,
                 )
-            }
-            record = prior_records["manifests/management.json"]
-            with self.store.open_verified(self.store.reference(prior_ids, record)) as source:
-                cached = json.load(source)
-            if cached.get("profile") != PROFILE:
-                raise ValueError("candidate cache profile mismatch")
-            prior_cache = cached["representations"]
-            prior_assets = cached["assets"]
-        copied = []
-        for record in records:
-            if str(record.relative_path) in {
-                "manifests/management.json",
-                "manifests/publication.json",
-            }:
-                continue
-            with self.store.open_verified(self.store.reference(source_ids, record)) as source:
-                copied.append(self.store.write_immutable(ids, record.relative_path, source))
-        assets = {**prior_assets, **previous["assets"]}
-        copied_paths = {str(record.relative_path) for record in copied}
-        needed = {
-            str(asset_id)
-            for row in prepared.rows
-            for asset_id in getattr(row.content, "asset_ids", ())
+                for asset in getattr(row.content, "asset_ids", ())
+            )
+            for row in revised
+            if row.chunk_id not in previous
         }
-        missing = needed - assets.keys()
-        if missing:
-            from src.modules.knowledge.artifacts.manifest import _read_manifest
+        declared: tuple[SourceLocation, ...] = ()
+        if command.create and command.create.source_links:
+            async with self.sessions() as session:
+                declared = await validate_source_links(
+                    session,
+                    parent_manifest,
+                    command.create.source_links,
+                    store=self.store,
+                )
+        revised_bodies = tuple(
+            previous[row.chunk_id]
+            if previous_rows.get(row.chunk_id) == row
+            else canonical_from_content(
+                block_id=row.chunk_id,
+                content=row.content.model_copy(update={"asset_ids": ()})
+                if row.chunk_id not in previous and hasattr(row.content, "asset_ids")
+                else row.content,
+                prior=previous.get(row.chunk_id),
+                enabled=row.enabled,
+                deleted=row.deleted,
+                revision=row.revision,
+                mutation_id=operation_id,
+                prior_canonical_revision_id=parent.id if row.chunk_id in previous else None,
+                verified_asset_refs=manual_visuals.get(row.chunk_id),
+                replacement_visual=manual_visuals[row.chunk_id][0]
+                if manual_visuals.get(row.chunk_id)
+                else None,
+                declared_locations=declared if row.chunk_id not in previous else None,
+            )
+            for row in revised
+        )
+        revised_bodies = tuple(
+            body.model_copy(
+                update={
+                    "block": body.block.model_copy(
+                        update={
+                            "reading_order": row.ordinal,
+                        }
+                    )
+                }
+            )
+            if row.chunk_id not in previous
+            else body
+            for row, body in zip(revised, revised_bodies, strict=True)
+        )
+        # The final observation includes every owner in one SQL snapshot. Start
+        # the synchronous effect before awaiting this read session's cleanup.
+        async with self.sessions() as session:
+            await self._require_current_candidate(session, operation_id, candidate_id)
+            manifest = self.writer.materialize(
+                operation_id=operation_id,
+                canonical_revision_id=candidate_id,
+                source_revision_id=parent.source_revision_id,
+                source_reference=_reference(parent_manifest.source),
+                parser_version=parent.parser_version,
+                normalizer_version=parent.normalizer_version,
+                inventory=parent_manifest.inventory,
+                blocks=revised_bodies,
+                assets=assets,
+                parent_canonical_revision_id=parent.id,
+                current_mutation_id=operation_id,
+            )
+        return PreparedRevision(operation_id, candidate_id, parent, manifest)
 
-            async with self.session_factory() as session:
+    async def _manual_assets(
+        self,
+        operation: KnowledgeMutation,
+        rows: tuple[RevisionChunk, ...],
+        previous: dict[UUID, CanonicalBody],
+        assets: tuple[ArtifactReference, ...],
+    ) -> dict[UUID, ArtifactReference]:
+        needed = {
+            asset
+            for row in rows
+            if row.chunk_id not in previous
+            for asset in getattr(row.content, "asset_ids", ())
+        }
+        available = {
+            asset_uuid(operation.document_id, str(ref.relative_path)): ref for ref in assets
+        }
+        if needed - available.keys():
+            async with self.sessions() as session:
                 intakes = (
                     await session.scalars(
                         select(KnowledgeMutation).where(
-                            KnowledgeMutation.knowledge_base_id == prepared.base_id,
-                            KnowledgeMutation.document_id == prepared.document_id,
+                            KnowledgeMutation.knowledge_base_id == operation.knowledge_base_id,
+                            KnowledgeMutation.document_id == operation.document_id,
                             KnowledgeMutation.command_json["scope"].as_string() == "image_intake",
                             KnowledgeMutation.state == "applied",
                         )
                     )
                 ).all()
-                for intake in intakes:
-                    result = intake.result_json or {}
-                    image = result.get("asset", {})
-                    asset_id = image.get("assetId")
-                    if asset_id not in missing:
-                        continue
-                    intake_ids = ArtifactIds(prepared.base_id, prepared.document_id, intake.id)
-                    intake_records = _read_manifest(
-                        self.store, intake_ids, "artifacts.json", result["manifestSha256"]
-                    )
-                    record = next(
-                        record
-                        for record in intake_records
-                        if asset_uuid(prepared.document_id, str(record.relative_path))
-                        == UUID(asset_id)
-                    )
-                    with self.store.open_verified(
-                        self.store.reference(intake_ids, record)
-                    ) as source:
-                        copied.append(self.store.write_immutable(ids, record.relative_path, source))
-                    assets[asset_id] = record.as_json()
-                    copied_paths.add(str(record.relative_path))
-        for asset_id in needed:
-            asset = assets[asset_id]
-            path = asset["relativePath"]
-            if path not in copied_paths:
-                if prior_ids is None:
-                    raise ValueError("candidate asset is not owned")
-                record = prior_records[path]
-                with self.store.open_verified(self.store.reference(prior_ids, record)) as source:
-                    copied.append(self.store.write_immutable(ids, record.relative_path, source))
-                copied_paths.add(path)
-        points = []
-        representations = {}
-        for row in prepared.rows:
-            # Disabled/tombstoned evidence remains immutable but is excluded from this index.
-            cached = previous["representations"].get(str(row.chunk_id))
-            alternative = prior_cache.get(str(row.chunk_id))
-            if alternative is not None and alternative["input_sha256"] == row.input_sha256:
-                cached = alternative
-            if row.deleted or not row.enabled:
-                if cached is not None:
-                    representations[str(row.chunk_id)] = cached
-                continue
-            if cached is not None and cached["input_sha256"] == row.input_sha256:
-                pieces = cached["points"]
-            else:
-                pieces = await self._embed(row, ids, assets)
-            representations[str(row.chunk_id)] = {
-                "input_sha256": row.input_sha256,
-                "points": pieces,
-            }
-            for ordinal, piece in enumerate(pieces):
-                vectors = {
-                    name: SparseVectorValues.model_validate(value)
-                    if name == "text_sparse"
-                    else tuple(value)
-                    for name, value in piece["vectors"].items()
-                }
-                points.append(
-                    self._point(prepared, row, ordinal, piece.get("content"), vectors, assets)
+            for intake in intakes:
+                result = intake.result_json or {}
+                value = result.get("asset", {}).get("assetId")
+                if value is None or UUID(value) not in needed:
+                    continue
+                ids = ArtifactIds(operation.knowledge_base_id, operation.document_id, intake.id)
+                records = _read_manifest(
+                    self.store, ids, "artifacts.json", result["manifestSha256"]
                 )
-        vector_store = self.integrations.vector_store
-        await vector_store.ensure_schema()
-        if points:
-            await vector_store.upsert_points(prepared.base_id, tuple(points))
-            verification = await vector_store.verify_points(
-                prepared.base_id, tuple(point.point_id for point in points)
+                for record in records:
+                    asset = asset_uuid(operation.document_id, str(record.relative_path))
+                    if asset in needed:
+                        if record.media_type != "image/png" or (
+                            record.sha256,
+                            record.size_bytes,
+                        ) != (result["asset"]["sha256"], result["asset"]["sizeBytes"]):
+                            raise ValueError("manual asset receipt mismatch")
+                        ref = self.store.reference(ids, record)
+                        with self.store.open_verified(ref) as stream:
+                            stream.read(1)
+                        available[asset] = ref
+        if needed - available.keys():
+            raise ValueError("manual asset binding unavailable")
+        return {asset: available[asset] for asset in needed}
+
+    async def _persist(self, prepared: PreparedRevision) -> None:
+        async with self.sessions.begin() as session:
+            await self._require_current_candidate(
+                session, prepared.operation_id, prepared.candidate_id
             )
-            if set(verification.verified_ids) != {point.point_id for point in points} or any(
-                verification.version_ids[point.point_id] != prepared.candidate_id
-                or verification.vector_names[point.point_id] != frozenset(point.vectors)
-                for point in points
-            ):
-                raise ValueError("candidate point verification failed")
-        if await vector_store.count_version(
-            prepared.base_id, prepared.document_id, prepared.candidate_id
-        ) != len(points):
-            raise ValueError("candidate point count mismatch")
-        snapshot = {
-            "profile": PROFILE,
-            "chunks": [row.model_dump(mode="json") for row in prepared.rows],
-            "representations": representations,
-            "assets": assets,
-            "exclusions": [
-                {
-                    "chunkId": str(row.chunk_id),
-                    "reason": "deleted-by-user" if row.deleted else "disabled-by-user",
-                }
-                for row in prepared.rows
-                if row.deleted or not row.enabled
-            ],
-        }
-        copied.append(
-            self.store.write_immutable(
-                ids,
-                PurePosixPath("manifests/management.json"),
-                BytesIO(
-                    json.dumps(
-                        snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":")
-                    ).encode()
+            await self.writer.persist(session, manifest=prepared.manifest)
+            loaded = await load_operation_checkpoint(
+                session, prepared.operation_id, for_update=True
+            )
+            require_processable_operation(loaded)
+            if loaded.operation.candidate_canonical_id != prepared.candidate_id:
+                raise OperationCheckpointConflict("candidate changed")
+            write_operation_checkpoint(
+                loaded.operation,
+                loaded.checkpoint.model_copy(
+                    update={
+                        "source_revision_id": prepared.manifest.source_revision_id,
+                        "artifacts": (
+                            CheckpointArtifact(
+                                relative_path="manifests/canonical.json",
+                                size_bytes=len(prepared.manifest.to_bytes()),
+                                sha256=prepared.manifest.sha256,
+                            ),
+                        ),
+                    }
                 ),
             )
-        )
-        publication = self.store.write_immutable(
-            ids,
-            PurePosixPath("manifests/publication.json"),
-            BytesIO(ArtifactManifest(tuple(copied)).to_bytes()),
-        )
-        async with self.session_factory.begin() as session:
-            operation = await session.get(
-                KnowledgeMutation, prepared.operation_id, with_for_update=True
-            )
-            version = await session.get(KnowledgeDocumentVersion, prepared.candidate_id)
-            if (
-                operation is None
-                or version is None
-                or operation.candidate_version_id != prepared.candidate_id
-            ):
-                raise KnowledgeRevisionConflict()
-            version.artifact_manifest_sha256 = publication.sha256
-            version.block_count = len(prepared.rows)
-            version.chunk_count = sum(not row.deleted for row in prepared.rows)
-            version.point_count = len(points)
-            operation.result_json = {
-                **(operation.result_json or {}),
-                "verifiedCandidateId": str(prepared.candidate_id),
-            }
 
-    async def _embed(
-        self, row: RevisionChunk, ids: ArtifactIds, assets: dict[str, Any]
-    ) -> list[dict[str, Any]]:
-        content = row.content.model_dump(exclude_none=True)
-        text = "\n\n".join(
-            str(content[key])
-            for key in ("text", "html", "latex", "recognized_text", "caption", "footnotes")
-            if content.get(key)
-        )
-        lexical = KnowledgeChunker(row.chunk_id).recursive_splitter.split_text(text) if text else []
-        pieces: list[dict[str, Any]] = []
-        for value in lexical:
-            item = TextEmbeddingInput.from_content(value, attribution_id=row.chunk_id)
-            dense = await self.integrations.text_embeddings.embed_documents((item,))
-            sparse = await self.integrations.sparse_embeddings.embed_documents((item.content,))
-            if (
-                len(dense) != 1
-                or len(sparse) != 1
-                or dense[0].model != "text-embedding-3-small"
-                or dense[0].dimensions != 1536
-                or sparse[0].model != "Qdrant/bm25"
-            ):
-                raise ValueError("candidate text representation failed")
-            pieces.append(
-                {
-                    "content": value,
-                    "vectors": {
-                        "text_dense": dense[0].values,
-                        "text_sparse": {"indices": sparse[0].indices, "values": sparse[0].values},
-                    },
-                }
-            )
-        asset_ids = getattr(row.content, "asset_ids", ())
-        if asset_ids:
-            if len(asset_ids) != 1 or row.content.kind not in {
-                "image",
-                "chart",
-                "table",
-                "formula",
-            }:
-                raise ValueError("visual source was not qualified")
-            asset = assets[str(asset_ids[0])]
-            with self.store.open_verified(
-                ArtifactReference(
-                    ids, PurePosixPath(asset["relativePath"]), asset["sizeBytes"], asset["sha256"]
+    async def _require_current_candidate(
+        self, session: AsyncSession, operation_id: UUID, candidate_id: UUID
+    ) -> None:
+        row = (
+            await session.execute(
+                select(KnowledgeMutation, KnowledgeBase.state, KnowledgeDocument.state)
+                .join(KnowledgeBase, KnowledgeBase.id == KnowledgeMutation.knowledge_base_id)
+                .join(KnowledgeDocument, KnowledgeDocument.id == KnowledgeMutation.document_id)
+                .where(
+                    KnowledgeMutation.id == operation_id,
+                    KnowledgeDocument.knowledge_base_id == KnowledgeBase.id,
                 )
-            ) as source:
-                data = source.read()
-            media = asset["mediaType"]
-            if media not in {"image/png", "image/jpeg", "image/webp"}:
-                raise ValueError("visual media was not qualified")
-            visual_input = MultimodalEmbeddingInput.from_asset(
-                row.chunk_id,
-                row.content.kind,
-                data,
-                cast(Literal["image/png", "image/jpeg", "image/webp"], media),
-                text=text or None,
+                .execution_options(populate_existing=True)
             )
-            visual = await self.integrations.multimodal_embeddings.embed_assets((visual_input,))
-            if (
-                len(visual) != 1
-                or visual[0].model != "google/gemini-embedding-2"
-                or visual[0].dimensions != 768
-            ):
-                raise ValueError("candidate visual representation failed")
-            if not pieces:
-                pieces.append({"content": None, "vectors": {}})
-            pieces[0]["vectors"]["multimodal_dense"] = visual[0].values
-        if not pieces:
-            raise ValueError("enabled content has no qualified representation")
-        return pieces
+        ).one_or_none()
+        if row is None:
+            raise OperationCheckpointConflict("operation scope unavailable before effect")
+        operation, base_state, document_state = row
+        if (
+            operation.state not in {"queued", "running"}
+            or operation.command_json.get("ready") is not True
+            or operation.command_json.get("scope") != "chunk_revision"
+            or operation.candidate_canonical_id != candidate_id
+        ):
+            raise OperationCheckpointConflict("candidate changed before effect")
+        if base_state != "active" or document_state not in {"active", "processing", "failed"}:
+            raise KnowledgeRevisionConflict()
 
-    @staticmethod
-    def _point(
-        prepared: PreparedRevision,
-        row: RevisionChunk,
-        ordinal: int,
-        text: str | None,
-        vectors: dict[str, tuple[float, ...] | SparseVectorValues],
-        assets: dict[str, Any],
-    ) -> KnowledgePoint:
-        asset_ids = getattr(row.content, "asset_ids", ())
-        refs = tuple(assets[str(asset_id)]["relativePath"] for asset_id in asset_ids)
-        hashes = tuple(assets[str(asset_id)]["sha256"] for asset_id in asset_ids)
-        raw = row.content.model_dump(mode="json", exclude_none=True)
-        projected, redactions = _safe_raw_projection(raw, covered_text=text or "")
-        pages = tuple(link.page_index for link in row.source_links if link.page_index is not None)
-        payload = KnowledgePayload(
-            knowledge_base_id=prepared.base_id,
-            document_id=prepared.document_id,
-            version_id=prepared.candidate_id,
-            source_kind=prepared.document.source_kind,
-            point_kind=PointKind(row.content.kind),
-            block_id=row.chunk_id,
-            block_ids=(row.chunk_id,),
-            chunk_id=row.chunk_id,
-            chunk_ordinal=row.ordinal,
-            reading_order=row.ordinal,
-            page_index=pages[0] if pages else None,
-            page_range=(min(pages), max(pages)) if pages else None,
-            content=text,
-            text_format={
-                "code": TextFormat.CODE,
-                "formula": TextFormat.LATEX,
-                "table": TextFormat.HTML,
-                "chart": TextFormat.HTML,
-            }.get(row.content.kind, TextFormat.PLAIN),
-            caption=(str(raw["caption"]),) if raw.get("caption") else (),
-            footnote=(str(raw["footnotes"]),) if raw.get("footnotes") else (),
-            source_filename=prepared.document.display_name,
-            source_mime_type=prepared.source_version.source_mime_type,
-            source_sha256=prepared.source_version.source_sha256,
-            asset_refs=refs,
-            asset_sha256=hashes,
-            mineru_model=prepared.source_version.mineru_model,
-            mineru_output_version=prepared.source_version.mineru_output_version,
-            raw_block=projected,
-            raw_block_sha256=command_hash(raw),
-            raw_redactions=redactions,
-            created_at=prepared.source_version.created_at,
-        )
-        return KnowledgePoint(
-            uuid5(prepared.candidate_id, f"management:{row.chunk_id}:{ordinal}"), vectors, payload
-        )
-
-    async def _fail(self, operation_id: UUID, error: Exception) -> None:
-        async with self.session_factory.begin() as session:
-            operation = await session.get(KnowledgeMutation, operation_id, with_for_update=True)
-            if operation is None or operation.state not in {"queued", "running"}:
-                return
-            operation.state = (
-                "conflict" if isinstance(error, KnowledgeRevisionConflict) else "failed"
+    async def _publish(self, operation_id: UUID, manifest: GenerationManifest) -> None:
+        async with self.sessions.begin() as session:
+            loaded = await load_operation_checkpoint(session, operation_id)
+            reservation = loaded.checkpoint.generation_reservation
+            if reservation is None:
+                raise OperationCheckpointConflict("generation reservation unavailable")
+            # Publication owns lock order. Terminal state and receipt commit with switch.
+            await self.publication.publish_generation_in_transaction(
+                session,
+                manifest,
+                expected_catalog_revision=reservation.expected_catalog_revision,
+                operation_id=operation_id,
             )
-            category = getattr(error, "category", KnowledgeErrorCategory.COVERAGE_INCOMPLETE)
-            operation.error_category = (
-                category.value
-                if isinstance(category, KnowledgeErrorCategory)
-                else KnowledgeErrorCategory.COVERAGE_INCOMPLETE.value
+            loaded = await load_operation_checkpoint(session, operation_id, for_update=True)
+            operation = loaded.operation
+            if not isinstance(operation, KnowledgeMutation):
+                raise OperationCheckpointConflict("mutation unavailable")
+            items = tuple(
+                KnowledgeOperationItem.model_validate(item)
+                for item in (operation.result_json or {}).get("items", [])
             )
-            if operation.state == "conflict":
-                operation.error_category = None
-            command = KnowledgeChunkMutationCommand.model_validate(operation.command_json)
-            ids = (
-                (command.create.chunk_id,)
-                if command.create
-                else (command.patch.chunk_id,)
-                if command.patch
-                else tuple(item.chunk_id for item in command.targets)
-            )
-            garbage = list((operation.result_json or {}).get("garbageCandidateIds", []))
-            if operation.candidate_version_id is not None:
-                garbage.append(str(operation.candidate_version_id))
+            operation.state, operation.error_category = _terminal_state(items), None
             operation.result_json = {
                 **(operation.result_json or {}),
-                "items": [
-                    {
-                        "target_id": str(item),
-                        "state": "conflict" if operation.state == "conflict" else "failed",
-                        "reason": "revision_conflict"
-                        if operation.state == "conflict"
-                        else operation.error_category,
-                    }
-                    for item in ids
-                ],
-                "garbageCandidateIds": list(dict.fromkeys(garbage)),
+                "publishedVersionId": str(operation.candidate_canonical_id)
+                if operation.candidate_canonical_id
+                else None,
             }
-        await self._cleanup(operation_id)
+            write_operation_checkpoint(
+                operation, loaded.checkpoint.model_copy(update={"stage": IngestionStage.PUBLISHED})
+            )
 
-    async def _cleanup(self, operation_id: UUID) -> None:
-        async with self.session_factory() as session:
-            operation = await session.get(KnowledgeMutation, operation_id)
-            if operation is None or operation.state not in {
-                "applied",
-                "partial",
-                "failed",
-                "conflict",
-            }:
+    async def run_rollback(self, operation_id: UUID) -> None:
+        async with crud.operation_claim(self.sessions, operation_id) as acquired:
+            if not acquired:
                 return
-            targets = tuple((operation.result_json or {}).get("garbageCandidateIds", ()))
-            base_id, document_id = operation.knowledge_base_id, operation.document_id
-        for value in targets:
-            version_id = UUID(value)
-            async with self.session_factory() as session:
-                version = await session.get(KnowledgeDocumentVersion, version_id)
-                document = await session.get(KnowledgeDocument, document_id)
-                if (
-                    version is None
-                    or version.document_id != document_id
-                    or document is None
-                    or document.current_version_id == version_id
-                    or version.publish_state
-                    in {VersionPublishState.PUBLISHED, VersionPublishState.SUPERSEDED}
-                ):
-                    raise KnowledgeRevisionConflict()
-            await self.integrations.vector_store.delete_version(base_id, document_id, version_id)
-            self.store.delete_version_tree(ArtifactIds(base_id, document_id, version_id))
-            async with self.session_factory.begin() as session:
-                operation = await session.get(KnowledgeMutation, operation_id, with_for_update=True)
-                version = await session.get(KnowledgeDocumentVersion, version_id)
-                if operation is not None and version is not None:
-                    version.publish_state = VersionPublishState.FAILED
+            try:
+                async with self.sessions() as session:
+                    operation = await session.get(KnowledgeMutation, operation_id)
+                    if (
+                        operation is None
+                        or operation.command_json.get("scope") != "generation_rollback"
+                        or operation.state not in {"queued", "running"}
+                    ):
+                        return
+                    intent = GenerationRollbackIntent.model_validate(operation.command_json)
+                    generation = await session.get(IndexGeneration, intent.generation_id)
+                    if generation is None:
+                        raise GenerationNotReady("rollback generation unavailable")
+                    manifest = GenerationManifest.model_validate(generation.manifest_json)
+                await self.publication.rollback_generation(
+                    manifest,
+                    expected_catalog_revision=intent.expected_catalog_revision,
+                    operation_id=operation_id,
+                )
+            except (CatalogConflict, GenerationConflict, GenerationNotReady):
+                await self._fail(operation_id, "conflict", None)
+            except (ArtifactStoreError, OSError, ValueError):
+                await self._fail(
+                    operation_id, "failed", KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED
+                )
+
+    async def _fail(
+        self, operation_id: UUID, state: str, category: KnowledgeErrorCategory | None
+    ) -> None:
+        async with self.sessions.begin() as session:
+            operation = await session.get(
+                KnowledgeMutation, operation_id, with_for_update=True, populate_existing=True
+            )
+            if operation is not None and operation.state in {"queued", "running"}:
+                operation.state, operation.error_category = state, category
+                if operation.command_json.get("scope") == "chunk_revision":
                     operation.result_json = {
                         **(operation.result_json or {}),
-                        "garbageCandidateIds": [
-                            item
-                            for item in (operation.result_json or {}).get("garbageCandidateIds", [])
-                            if item != value
+                        "items": [
+                            {
+                                **item,
+                                "state": state,
+                                "reason": category.value if category else "revision_conflict",
+                            }
+                            if item.get("state") == "applied"
+                            else item
+                            for item in (operation.result_json or {}).get("items", [])
                         ],
                     }
+
+    async def _cleanup(self, operation_id: UUID) -> None:
+        async with self.sessions() as session:
+            loaded = await load_operation_checkpoint(session, operation_id)
+        if loaded.checkpoint.publication_receipt is None:
+            return
+        reservations = (
+            *loaded.checkpoint.generation_history,
+            *(
+                (loaded.checkpoint.generation_reservation,)
+                if loaded.checkpoint.generation_reservation
+                else ()
+            ),
+        )
+        complete = True
+        for reservation in reservations:
+            for partition in reservation.partitions:
+                for attempt in partition.attempts:
+                    if (
+                        attempt.cache_record is not None
+                        and attempt.cache_record.operation_id == operation_id
+                    ):
+                        try:
+                            self.cache.clear(attempt.cache_record)
+                        except (ArtifactStoreError, OSError, ValueError):
+                            complete = False
+        if complete:
+            async with self.sessions.begin() as session:
+                operation = await session.get(KnowledgeMutation, operation_id, with_for_update=True)
+                if operation is not None and operation.state in {"applied", "partial"}:
+                    operation.result_json = {
+                        **(operation.result_json or {}),
+                        "cacheCleanupComplete": True,
+                    }
+
+
+def _reference(record: GenerationArtifact) -> ArtifactReference:
+    return ArtifactReference(
+        ArtifactIds(record.knowledge_base_id, record.document_id, record.version_id),
+        PurePosixPath(record.relative_path),
+        record.size_bytes,
+        record.sha256,
+    )

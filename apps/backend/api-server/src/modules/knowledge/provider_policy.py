@@ -8,6 +8,8 @@ documented 200-file maximum. Archive budgets follow the plan's bounded formulas.
 from dataclasses import dataclass
 from pathlib import PurePath
 
+from src.modules.knowledge.retrieval.profile import RepresentationProfile
+
 
 @dataclass(frozen=True, slots=True)
 class MinerUProviderPolicy:
@@ -100,10 +102,10 @@ QDRANT_WRITE_POLICY = QdrantWritePolicy(
 @dataclass(frozen=True, slots=True)
 class BeijingProfile:
     region: str = "cn-beijing"
-    text_dimensions: int = 2048
-    visual_dimensions: int = 2560
-    text_model: str = "text-embedding-v4"
-    visual_model: str = "qwen3-vl-embedding"
+    text_dimensions: int = RepresentationProfile.model_fields["text_dimensions"].default
+    visual_dimensions: int = RepresentationProfile.model_fields["visual_dimensions"].default
+    text_model: str = RepresentationProfile.model_fields["text_embedding_model"].default
+    visual_model: str = RepresentationProfile.model_fields["visual_embedding_model"].default
     rerank_model: str = "qwen3-rerank"
     visual_rerank_model: str = "qwen3-vl-rerank"
     text_token_limit: int = 8192

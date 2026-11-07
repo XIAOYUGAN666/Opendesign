@@ -137,6 +137,8 @@
 - [ ] 重跑 GREEN，补损坏/密码/超限、HTML 外部资源不自动请求、宏/公式不执行测试。整页渲染不引入本地推理模型。
 - [ ] 步骤 P；commit `feat(knowledge): unify structured and visual representations`。
 
+Task 3 和 Task 4 共用一次发布。canonical、表示清单、索引、修订和删除恢复经过同一生产组合验证后一起切换。PDF 页图、区域与文本可由同一 builder 重新生成。其他格式的源定位和视觉覆盖继续由 Task 3A 验收。
+
 ## Task 3A：MinerU 全格式适配与原生来源语义
 
 **Files:** 新建 `API/src/modules/knowledge/representation/formats.py`、`office.py`、`html.py`、`images.py`；修改 `provider_policy.py`、`ingestion/sources/local_file.py`、`ingestion/sources/url.py`、`integrations/mineru.py`、`ingestion/stages/parse.py`、`normalize.py`、`previews.py`、`scripts/export_knowledge_openapi.py`；新建 `API/tests/unit/modules/knowledge/test_format_capabilities.py`、`test_format_normalization.py`、`API/tests/compatibility/knowledge/test_mineru_format_matrix.py`。
@@ -162,6 +164,10 @@
 - [ ] 接通新 builder/provider/index/publish 和 production composition/lifespan close；替换 `knowledge_ingestion_configured` 的旧 Key 条件，移除 FastEmbed cache 初始化、旧 sparse/query embedding 依赖与无消费者并发设置。DI 对尚未完成的新版 retrieval 显示 unavailable，不实例化旧查询栈；后续 T7 接通正式新栈，不留旧 encoder/fallback 查询新槽。更新旧 tests/fixtures 为当前契约，禁止仅删除失败断言。所有已替换文件/依赖在本任务删除而非等 T14。
 - [ ] 删除 Settings 字段时按字段名同步处理实际私有 dotenv：仅移除已核对无其他消费者的旧知识专用条目，保留其他凭据和 Agent OpenAI Key；不输出值、不把文件 stage。测试 `test_retired_keys_absent_and_strict_settings_start`，确保 `.env` 与 `.env.bailian.local` 在新字段集合下可正常加载；不要用 extra=ignore 或保留废弃字段来兼容残留配置。
 - [ ] GREEN + 步骤 P；commit `feat(knowledge): publish new cloud indexed generations`。
+
+本地 Qdrant 1.20.0 已通过真实临时 collection 的中文 BM25、2048/2560 命名向量、精确 scope 和删除验证。临时 collection 已回收。Tauri MCP 已在隔离 PostgreSQL 中确认 API 与 Agent 就绪并创建测试知识库。真实开发库重建及手册问答归 Task 12。
+
+API 按 53 批执行回归。修订过的 fixture 独立重跑，覆盖当前 checkpoint、删除回执、原子发布和历史迁移区间。已退役的手写快照 fixture 由当前生产者、发布拒绝和回滚测试接替。Desktop 知识库浏览器专项 22 项通过。全量浏览器回归剩附件选择器事件和工具详情链接两项失败。全量 Jest 有四项会话与合成器断言失败。知识库契约专项、静态检查、调试构建和隔离原生 smoke 已通过。
 
 ## Task 5：research_context、一致性与删除恢复
 

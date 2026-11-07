@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import html
-import json
 import posixpath
 from html.parser import HTMLParser
 from io import BytesIO
@@ -17,8 +16,8 @@ from pypdf.errors import PdfReadError
 
 from src.modules.knowledge.artifacts.manifest import (
     ArtifactRecord,
+    CanonicalManifest,
     _read_manifest,
-    read_publication_manifest,
 )
 from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactStore
 from src.modules.knowledge.management import asset_uuid
@@ -240,16 +239,31 @@ def prepare_preview_artifacts(
 
 
 def prepare_preview(
-    store: ArtifactStore, ids: ArtifactIds, manifest_sha256: str
+    store: ArtifactStore, manifest: CanonicalManifest, source_mime_type: str
 ) -> KnowledgePreviewView:
-    records = read_publication_manifest(store, ids, manifest_sha256)
-    metadata = next(
-        (record for record in records if str(record.relative_path) == "manifests/preview.json"),
-        None,
-    )
-    if metadata is None:
+    """Read only a verified canonical closure; never mutate a sealed snapshot."""
+    from src.modules.knowledge.representation.canonical import _reference
+
+    original = manifest.source
+    if source_mime_type == "application/pdf":
+        try:
+            with store.open_verified(_reference(original)) as source:
+                pages = len(PdfReader(source).pages)
+            return KnowledgePreviewView(
+                status="ready",
+                kind="pdf",
+                asset_id=asset_uuid(original.document_id, original.relative_path),
+                page_count=pages,
+            )
+        except (PdfReadError, ValueError):
+            pass
+    elif source_mime_type in {"image/png", "image/jpeg", "image/gif", "image/bmp", "image/webp"}:
         return KnowledgePreviewView(
-            status="unavailable", kind="none", reason="complete_preview_unavailable"
+            status="ready",
+            kind="image",
+            asset_id=asset_uuid(original.document_id, original.relative_path),
+            page_count=1,
         )
-    with store.open_verified(store.reference(ids, metadata)) as source:
-        return KnowledgePreviewView.model_validate(json.load(source))
+    return KnowledgePreviewView(
+        status="unavailable", kind="none", reason="complete_preview_unavailable"
+    )

@@ -32,6 +32,7 @@ class Settings(BaseSettings):
             Path(__file__).resolve().parents[3] / ".env.bailian.local",
         ),
         extra="forbid",
+        hide_input_in_errors=True,
         enable_decoding=False,
     )
 
@@ -79,16 +80,11 @@ class Settings(BaseSettings):
     mineru_token: SecretStr | None = None
     knowledge_mineru_proxy_url: SecretStr | None = None
     knowledge_mineru_cdn_addresses: tuple[str, ...] = ()
-    openai_api_key: SecretStr | None = None
-    openrouter_api_key: SecretStr | None = None
     qdrant_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:6333")
     qdrant_api_key: SecretStr | None = None
     knowledge_max_source_bytes: int = Field(default=2_147_483_648, ge=1)
     knowledge_worker_concurrency: int = Field(default=2, ge=1, le=8)
     knowledge_mineru_concurrency: int = Field(default=2, ge=1, le=8)
-    knowledge_openai_concurrency: int = Field(default=4, ge=1, le=16)
-    knowledge_openrouter_concurrency: int = Field(default=1, ge=1, le=8)
-    knowledge_qdrant_write_concurrency: int = Field(default=2, ge=1, le=8)
 
     @field_validator("database_url")
     @classmethod
@@ -134,8 +130,6 @@ class Settings(BaseSettings):
     @field_validator(
         "dashscope_api_key",
         "mineru_token",
-        "openai_api_key",
-        "openrouter_api_key",
         "qdrant_api_key",
         "knowledge_mineru_proxy_url",
         mode="before",
@@ -205,7 +199,7 @@ class Settings(BaseSettings):
 
     @property
     def knowledge_ingestion_configured(self) -> bool:
-        return all((self.mineru_token, self.openai_api_key, self.openrouter_api_key))
+        return all((self.mineru_token, self.dashscope_api_key))
 
     @property
     def allowed_origins(self) -> tuple[str, ...]:

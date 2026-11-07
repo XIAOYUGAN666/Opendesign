@@ -68,6 +68,7 @@ class KnowledgeSearchFailure(ApiError):
     category = "KNOWLEDGE_SEARCH_FAILED"
 
     _HTTP: ClassVar[dict[KnowledgeSearchErrorCode, tuple[int, bool]]] = {
+        KnowledgeSearchErrorCode.RETRIEVAL_UNAVAILABLE: (503, True),
         KnowledgeSearchErrorCode.KNOWLEDGE_SCOPE_INVALID: (422, False),
         KnowledgeSearchErrorCode.KNOWLEDGE_SCOPE_EMPTY: (422, False),
         KnowledgeSearchErrorCode.SNAPSHOT_UNSTABLE: (409, False),

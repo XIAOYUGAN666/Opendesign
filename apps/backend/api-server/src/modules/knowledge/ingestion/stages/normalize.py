@@ -8,7 +8,7 @@ from enum import StrEnum
 from typing import Literal, overload
 from uuid import UUID, uuid5
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from src.modules.knowledge.enums import KnowledgeErrorCategory
 
@@ -74,6 +74,31 @@ class AssetReference(BaseModel):
     sha256: str = Field(min_length=64, max_length=64)
 
 
+class SemanticContent(BaseModel):
+    """Typed source aggregate provenance, captured once before effective assembly."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+    text: str | None = Field(default=None, max_length=1_000_000, repr=False)
+    text_format: TextFormat | None = None
+    language: str | None = None
+    math_type: str | None = None
+    structure: tuple[JsonValue, ...] = Field(default=(), max_length=10_000, repr=False)
+    captions: tuple[str, ...] = Field(default=(), repr=False)
+    footnotes: tuple[str, ...] = Field(default=(), repr=False)
+    asset_refs: tuple[AssetReference, ...] = ()
+
+    @property
+    def sha256(self) -> str:
+        value = self.model_dump(mode="json", exclude={"text_format"})
+        value["captions"] = "\n".join(self.captions)
+        value["footnotes"] = "\n".join(self.footnotes)
+        return hashlib.sha256(
+            json.dumps(
+                value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+            ).encode()
+        ).hexdigest()
+
+
 class NormalizedBlock(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -93,11 +118,30 @@ class NormalizedBlock(BaseModel):
     reading_order: int = Field(ge=0)
     text: str | None = None
     text_format: TextFormat | None = None
+    language: str | None = Field(default=None, max_length=128)
+    math_type: str | None = Field(default=None, max_length=128)
+    structure: tuple[JsonValue, ...] = Field(default=(), max_length=10_000)
     captions: tuple[str, ...] = ()
     footnotes: tuple[str, ...] = ()
     asset_refs: tuple[AssetReference, ...] = ()
     raw_block: dict[str, object]
     raw_block_sha256: str = Field(min_length=64, max_length=64)
+    fragment_semantics: Literal["local", "aggregate", "unresolved"] = "local"
+    source_aggregate: SemanticContent | None = Field(default=None, repr=False)
+    aggregate_member_ids: tuple[UUID, ...] = Field(default=(), max_length=100_000)
+    aggregate_unresolved_member_ids: tuple[UUID, ...] = Field(default=(), max_length=100_000)
+
+    def semantic_content(self) -> SemanticContent:
+        return SemanticContent.model_validate(
+            {k: getattr(self, k) for k in SemanticContent.model_fields}
+        )
+
+    @field_validator("structure")
+    @classmethod
+    def bounded_structure(cls, value: tuple[JsonValue, ...]) -> tuple[JsonValue, ...]:
+        if len(json.dumps(value, ensure_ascii=False).encode()) > 1_000_000:
+            raise ValueError("normalized structure exceeds byte budget")
+        return value
 
 
 def is_empty_source_text(block: NormalizedBlock) -> bool:
@@ -232,10 +276,6 @@ class MinerUNormalizer:
                     if (
                         current.type not in allowed_types
                         or parent.type not in allowed_types
-                        or current.text is not None
-                        or current.asset_refs
-                        or current.captions
-                        or current.footnotes
                         or current.sub_type is not None
                         or not parent.text
                         or current.page_index is None
@@ -246,8 +286,46 @@ class MinerUNormalizer:
                             KnowledgeErrorCategory.MINERU_OUTPUT_UNSUPPORTED
                         )
                     drafts[continuation_index] = current.model_copy(
-                        update={"sub_type": role, "parent_block_id": parent.block_id}
+                        update={
+                            "sub_type": role,
+                            "parent_block_id": parent.block_id,
+                            "fragment_semantics": "local"
+                            if current.text or current.asset_refs
+                            else "unresolved",
+                        }
                     )
+                    if not current.text and not current.asset_refs:
+                        drafts[owner_index] = parent.model_copy(
+                            update={
+                                "fragment_semantics": "aggregate",
+                                "source_aggregate": parent.source_aggregate
+                                or parent.semantic_content(),
+                            }
+                        )
+        drafts = [
+            item.model_copy(
+                update={
+                    "aggregate_member_ids": tuple(
+                        child.block_id
+                        for child in drafts
+                        if child.parent_block_id == item.block_id
+                        and child.sub_type
+                        in {"cross_page_table_continuation", "cross_page_text_continuation"}
+                    ),
+                    "aggregate_unresolved_member_ids": tuple(
+                        child.block_id
+                        for child in drafts
+                        if child.parent_block_id == item.block_id
+                        and child.fragment_semantics == "unresolved"
+                        and child.sub_type
+                        in {"cross_page_table_continuation", "cross_page_text_continuation"}
+                    ),
+                }
+            )
+            if item.source_aggregate is not None
+            else item
+            for item in drafts
+        ]
         linked = tuple(
             item.model_copy(
                 update={
@@ -364,7 +442,10 @@ class MinerUNormalizer:
             ),
         )
         footnotes = _strings(
-            normalized_source.get("footnote", normalized_source.get("footnotes"))
+            normalized_source.get(
+                "footnote",
+                normalized_source.get("footnotes", normalized_source.get(f"{raw_type}_footnote")),
+            )
         ) or _structured_named_strings(
             structured,
             (
@@ -403,6 +484,9 @@ class MinerUNormalizer:
             section_path=section_path,
             reading_order=reading_order,
             text=text,
+            language=_semantic_label(normalized_source, "code_language"),
+            math_type=_semantic_label(normalized_source, "math_type"),
+            structure=_semantic_structure(normalized_source),
             text_format=text_format,
             captions=captions,
             footnotes=footnotes,
@@ -423,6 +507,24 @@ class MinerUNormalizer:
             if isinstance(value, str) and value in self.assets:
                 references.append(self.assets[value])
         return tuple(dict.fromkeys(references))
+
+
+def _semantic_label(raw: dict[str, object], key: str) -> str | None:
+    structured = raw.get("content")
+    value = structured.get(key) if isinstance(structured, dict) else raw.get(key)
+    return value if isinstance(value, str) else None
+
+
+def _semantic_structure(raw: dict[str, object]) -> tuple[JsonValue, ...]:
+    """Capture observed text structure once; downstream uses the typed field."""
+    from pydantic import TypeAdapter
+
+    content = raw.get("content")
+    if raw.get("type") not in {"paragraph", "title", "list", "index"} or not isinstance(
+        content, dict
+    ):
+        return ()
+    return (TypeAdapter(JsonValue).validate_python({"type": raw["type"], "content": content}),)
 
 
 def _canonical_sha(value: dict[str, object]) -> str:

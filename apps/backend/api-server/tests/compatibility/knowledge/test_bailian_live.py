@@ -38,13 +38,12 @@ async def test_four_beijing_models(record_property) -> None:
         assert "a" in rerank.scores, rerank.failures
         vl_rerank = await provider.rerank(query, (picture,), visual=True)
         assert "i" in vl_rerank.scores, vl_rerank.failures
-        for name, batch in (
-            ("text", text),
-            ("visual", visual),
-            ("rerank", rerank),
-            ("visual_rerank", vl_rerank),
+        for name, observation in (
+            ("text", text.observations[0]),
+            ("visual", visual.observations[0]),
+            ("rerank", rerank.observation),
+            ("visual_rerank", vl_rerank.observation),
         ):
-            observation = batch.observation
             assert observation is not None and observation.request_count == 1
             record_property(name + "_retries", observation.retry_count)
             for field in ("input_tokens", "image_tokens", "total_tokens"):

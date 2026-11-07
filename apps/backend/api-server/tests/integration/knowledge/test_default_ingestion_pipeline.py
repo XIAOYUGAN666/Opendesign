@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import time
 import zipfile
 from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from alembic import command
@@ -12,33 +13,37 @@ from fastapi.testclient import TestClient
 from pypdf import PdfWriter
 from sqlalchemy import create_engine, text
 
-from src.infrastructure.app_factory import create_app, uvicorn_selector_event_loop_factory
-from src.infrastructure.database.session import create_session_factory
-from src.modules.knowledge.artifacts.store import ArtifactStore
+from src.infrastructure.app_factory import create_app
 from src.modules.knowledge.composition import (
-    DenseEmbedding,
+    EmbeddingBatch,
     KnowledgeIntegrations,
-    SparseEmbedding,
+    ProviderObservation,
 )
 from src.modules.knowledge.enums import IngestionStage
-from src.modules.knowledge.ingestion.pipeline import KnowledgePipeline, compose_knowledge_worker
+from src.modules.knowledge.generation import GenerationCoordinator
+from src.modules.knowledge.ingestion.pipeline import DefaultPipelineStageRunner
 from src.modules.knowledge.integrations.mineru import (
     MinerUArtifactSet,
     MinerUState,
     MinerUStatus,
     MinerUSubmission,
 )
-from src.modules.knowledge.integrations.qdrant import PointVerification
-from src.modules.knowledge.schemas import LocalFileIngestionRequest, LocalFileSelection
-from src.modules.knowledge.service import KnowledgeService
-from tests.integration.knowledge.test_knowledge_catalog_api import _clear, _config, _settings
+from src.modules.knowledge.models import KnowledgeIngestionJob
+from src.modules.knowledge.representation.types import IndexCoverage
+from tests.integration.knowledge.test_knowledge_catalog_api import _config, _settings
 
 PUBLIC_HEADERS = {"authorization": "Bearer public-token-for-integration-tests"}
 TAURI_HEADERS = {"authorization": "Bearer tauri-token-for-integration-tests"}
 
 
 class _SuccessfulMinerU:
+    def __init__(self):
+        self.submissions = 0
+        self.saves = 0
+
     async def submit_file(self, segment):
+        assert segment.model == "vlm"
+        self.submissions += 1
         return MinerUSubmission("batch", segment.data_id, batch_id="batch")
 
     async def submit_webpage(self, source):
@@ -48,6 +53,7 @@ class _SuccessfulMinerU:
         return MinerUStatus(MinerUState.SUCCEEDED, 100)
 
     async def save_all(self, submission, destination):
+        self.saves += 1
         destination.mkdir(parents=True)
         archive = destination / "result.zip"
         with zipfile.ZipFile(archive, "w") as target:
@@ -59,119 +65,125 @@ class _SuccessfulMinerU:
         return MinerUArtifactSet(archive)
 
 
-class _TextEmbeddings:
-    async def embed_documents(self, inputs):
-        return tuple(
-            DenseEmbedding(
-                attribution_id=item.attribution_id,
-                model="text-embedding-3-small",
-                dimensions=1536,
-                input_sha256=item.input_sha256,
-                values=(1.0,) + (0.0,) * 1535,
-            )
-            for item in inputs
+class _Embeddings:
+    def __init__(self):
+        self.text_calls = 0
+        self.visual_calls = 0
+
+    async def embed_text(self, items, *, query, guard=None):
+        assert not query
+        if guard is not None:
+            await guard()
+        self.text_calls += 1
+        return EmbeddingBatch(
+            {item.id: (0.1,) * 2048 for item in items},
+            {},
+            (ProviderObservation("text-embedding-v4", 1),),
         )
 
-
-class _SparseEmbeddings:
-    async def embed_documents(self, inputs):
-        return tuple(
-            SparseEmbedding(
-                model="Qdrant/bm25",
-                tokenizer_version="test",
-                input_sha256="0" * 64,
-                indices=(1,),
-                values=(1.0,),
-            )
-            for _ in inputs
+    async def embed_visual(self, items, *, query, guard=None):
+        assert not query
+        if guard is not None:
+            await guard()
+        self.visual_calls += 1
+        return EmbeddingBatch(
+            {item.id: (0.1,) * 2560 for item in items},
+            {},
+            (ProviderObservation("qwen3-vl-embedding", 1),),
         )
-
-
-class _MultimodalEmbeddings:
-    async def embed_assets(self, inputs):
-        assert inputs == ()
-        return ()
 
 
 class _VerifiedVectorStore:
-    def __init__(self) -> None:
-        self.points = ()
+    def __init__(self):
+        self.points = {}
 
-    async def ensure_schema(self):
-        return None
+    async def ensure_generation(self, *, generation_id, profile):
+        self.points.setdefault(generation_id, {})
 
-    async def upsert_points(self, knowledge_base_id, points):
-        assert all(point.payload.knowledge_base_id == knowledge_base_id for point in points)
-        by_id = {point.point_id: point for point in self.points}
-        by_id.update({point.point_id: point for point in points})
-        self.points = tuple(by_id.values())
+    async def upsert_representations(self, manifest, embeddings, *, generation_id):
+        self.points[generation_id].update(
+            {
+                u.representation_id: u
+                for u in manifest.units
+                if str(u.representation_id) in embeddings.vectors or u.searchable_text is not None
+            }
+        )
+        return await self.verify_representations(manifest, embeddings, generation_id=generation_id)
 
-    async def count_version(self, base_id, document_id, version_id):
-        return sum(
-            point.payload.knowledge_base_id == base_id
-            and point.payload.document_id == document_id
-            and point.payload.version_id == version_id
-            for point in self.points
+    async def verify_representations(self, manifest, embeddings, *, generation_id):
+        failures = dict(embeddings.failures)
+        indexed = []
+        for unit in manifest.units:
+            key = str(unit.representation_id)
+            if unit.representation_id not in self.points[generation_id]:
+                failures[key] = "point_missing"
+            elif key in embeddings.vectors:
+                indexed.append(unit.representation_id)
+        return IndexCoverage(
+            generation_id=generation_id,
+            canonical_revision_id=manifest.canonical_revision_id,
+            expected_representation_ids=tuple(u.representation_id for u in manifest.units),
+            indexed_representation_ids=tuple(indexed),
+            failures=failures,
         )
 
-    async def delete_version(self, base_id, document_id, version_id):
-        self.points = tuple(
-            point
-            for point in self.points
-            if not (
-                point.payload.knowledge_base_id == base_id
-                and point.payload.document_id == document_id
-                and point.payload.version_id == version_id
-            )
-        )
+    async def delete_document(self, base_id, document_id, *, generation_ids):
+        for generation in generation_ids:
+            self.points[generation] = {
+                key: unit
+                for key, unit in self.points.get(generation, {}).items()
+                if (unit.content_reference.knowledge_base_id, unit.content_reference.document_id)
+                != (base_id, document_id)
+            }
 
-    async def verify_points(self, knowledge_base_id, point_ids):
-        selected = tuple(point for point in self.points if point.point_id in point_ids)
-        return PointVerification(
-            verified_ids=tuple(point.point_id for point in selected),
-            vector_names={point.point_id: frozenset(point.vectors) for point in selected},
-            version_ids={point.point_id: point.payload.version_id for point in selected},
-        )
-
-    async def delete_document(self, knowledge_base_id, document_id):
-        raise AssertionError("deletion is outside this test")
-
-    async def delete_base(self, knowledge_base_id):
-        raise AssertionError("deletion is outside this test")
+    async def delete_base(self, base_id, *, generation_ids):
+        for generation in generation_ids:
+            self.points[generation] = {
+                key: unit
+                for key, unit in self.points.get(generation, {}).items()
+                if unit.content_reference.knowledge_base_id != base_id
+            }
 
 
-def _integrations() -> KnowledgeIntegrations:
-    return KnowledgeIntegrations(
-        _SuccessfulMinerU(),
-        _TextEmbeddings(),
-        _SparseEmbeddings(),
-        _MultimodalEmbeddings(),
-        _VerifiedVectorStore(),
-    )
+def _integrations():
+    return KnowledgeIntegrations(_SuccessfulMinerU(), _Embeddings(), _VerifiedVectorStore())
 
 
 def _pdf(path: Path) -> Path:
     writer = PdfWriter()
-    writer.add_blank_page(width=10, height=10)
+    writer.add_blank_page(width=100, height=100)
     with path.open("wb") as target:
         writer.write(target)
     return path
 
 
-class _CrashAfterCommittedStage(KnowledgePipeline):
-    def __init__(self, source: KnowledgePipeline, target: IngestionStage) -> None:
-        super().__init__(source.session_factory, source.runner, source.checkpoint_verifier)
-        self.target = target
+def _await_stage(client, job_id, expected, timeout=20):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        response = client.get(f"/api/v1/knowledge-ingestions/{job_id}", headers=PUBLIC_HEADERS)
+        assert response.status_code == 200
+        status = response.json()
+        if status["stage"] == expected:
+            return status
+        assert status["stage"] != "terminal_failed", status
+        time.sleep(0.01)
+    raise AssertionError(f"durable job did not reach {expected}")
 
-    async def _persist_advance(self, current, advance):
-        persisted = await super()._persist_advance(current, advance)
-        if persisted.stage == self.target:
-            raise asyncio.CancelledError
-        return persisted
 
-
-async def _resume_twice(pipeline: KnowledgePipeline, job_id: UUID) -> None:
-    await asyncio.gather(pipeline.run(job_id), pipeline.run(job_id))
+def _accept(client, source):
+    response = client.post("/api/v1/knowledge-bases", headers=PUBLIC_HEADERS, json={"name": "Base"})
+    assert response.status_code == 201
+    base_id = response.json()["id"]
+    response = client.post(
+        f"/api/internal/v1/knowledge-bases/{base_id}/ingestions",
+        headers=TAURI_HEADERS,
+        json={
+            "idempotencyKey": str(uuid4()),
+            "files": [{"ordinal": 0, "selectedPath": str(source)}],
+        },
+    )
+    assert response.status_code == 200, response.json()
+    return base_id, response.json()[0]
 
 
 @pytest.mark.parametrize(
@@ -180,121 +192,124 @@ async def _resume_twice(pipeline: KnowledgePipeline, job_id: UUID) -> None:
         IngestionStage.ARTIFACTS_SAVED,
         IngestionStage.NORMALIZED,
         IngestionStage.CHUNKED,
-        IngestionStage.EMBEDDED,
+        "embedding_cached",
         IngestionStage.QDRANT_STAGED,
-        IngestionStage.COVERAGE_VERIFIED,
+        "generation_ready",
     ],
 )
 def test_composed_pipeline_publishes_from_verified_source_with_real_postgresql(
-    postgres_url: str, tmp_path: Path, crash_stage: IngestionStage
-) -> None:
+    postgres_url, tmp_path, monkeypatch, crash_stage
+):
     command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
-    data_dir = tmp_path / "data"
-    data_dir.mkdir()
-    settings = _settings(postgres_url, data_dir)
+    data = tmp_path / "data"
+    data.mkdir()
+    settings = _settings(postgres_url, data)
     source = _pdf(tmp_path / "beam.pdf")
-    engine = create_engine(postgres_url)
-    base_id = uuid4()
-    with engine.begin() as connection:
-        connection.execute(
-            text("INSERT INTO knowledge_bases (id,name,state) VALUES (:id,'Base','active')"),
-            {"id": base_id},
-        )
-
-    session_factory = create_session_factory(settings)
-    service = KnowledgeService(
-        session_factory,
-        data_dir / "knowledge",
-        None,
-        max_source_bytes=2_147_483_648,
+    source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    bundle = _integrations()
+    crashed = False
+    expected_stage = {"embedding_cached": "chunked", "generation_ready": "qdrant_staged"}.get(
+        crash_stage, str(crash_stage)
     )
-    with asyncio.Runner(loop_factory=uvicorn_selector_event_loop_factory) as runner:
-        result = runner.run(
-            service.accept_local_files(
-                base_id,
-                LocalFileIngestionRequest(
-                    idempotency_key=uuid4(),
-                    files=(LocalFileSelection(ordinal=0, selected_path=str(source)),),
-                ),
-            )
-        )[0]
-        worker = compose_knowledge_worker(
-            session_factory,
-            ArtifactStore(data_dir / "knowledge", max_source_bytes=2_147_483_648),
-            _integrations(),
-            concurrency=1,
-        )
-        crashing = _CrashAfterCommittedStage(worker.pipeline, crash_stage)
-        with pytest.raises(asyncio.CancelledError):
-            runner.run(crashing.run(UUID(str(result.id))))
-        runner.run(_resume_twice(worker.pipeline, UUID(str(result.id))))
+    if crash_stage == "embedding_cached":
+        original_upsert = _VerifiedVectorStore.upsert_representations
 
-    with engine.connect() as connection:
-        assert (
-            connection.execute(text("SELECT count(*) FROM knowledge_chunk_versions")).scalar_one()
-            > 0
-        )
-        row = connection.execute(
-            text(
-                "SELECT j.stage,v.publish_state,d.current_version_id,v.id AS version_id,"
-                "v.mineru_model,v.mineru_output_version "
-                "FROM knowledge_ingestion_jobs j "
-                "JOIN knowledge_document_versions v ON v.id=j.version_id "
-                "JOIN knowledge_documents d ON d.id=j.document_id "
-                "WHERE j.id=:id"
-            ),
-            {"id": result.id},
-        ).one()
-    engine.dispose()
-    assert row.stage == "published"
-    assert row.publish_state == "published"
-    assert row.current_version_id == row.version_id
-    assert (row.mineru_model, row.mineru_output_version) == ("vlm", "api-v4")
-    cache_dir = data_dir / "knowledge" / "staging" / str(result.id) / "embedding-batches"
-    assert not list(cache_dir.glob("*.json"))
+        async def crash_after_cached(self, *args, **kwargs):
+            nonlocal crashed
+            if not crashed:
+                crashed = True
+                raise asyncio.CancelledError
+            return await original_upsert(self, *args, **kwargs)
 
+        monkeypatch.setattr(_VerifiedVectorStore, "upsert_representations", crash_after_cached)
+    elif crash_stage == "generation_ready":
+        original_ready = GenerationCoordinator.mark_ready
 
-def test_server_owned_lifespan_worker_processes_new_intake(
-    postgres_url: str, tmp_path: Path
-) -> None:
-    command.upgrade(_config(postgres_url), "head")
-    _clear(postgres_url)
-    data_dir = tmp_path / "data"
-    data_dir.mkdir()
-    settings = _settings(postgres_url, data_dir).model_copy(
-        update={
-            "mineru_token": "configured",
-            "openai_api_key": "configured",
-            "openrouter_api_key": "configured",
-        }
-    )
-    app = create_app(
-        settings,
-        knowledge_integration_factory=lambda _settings, _store: _integrations(),
-    )
-    source = _pdf(tmp_path / "beam.pdf")
+        async def crash_after_ready(self, *args, **kwargs):
+            nonlocal crashed
+            result = await original_ready(self, *args, **kwargs)
+            if not crashed:
+                crashed = True
+                raise asyncio.CancelledError
+            return result
 
-    with TestClient(app) as client:
-        base = client.post(
-            "/api/v1/knowledge-bases", headers=PUBLIC_HEADERS, json={"name": "Base"}
-        ).json()
-        accepted = client.post(
-            f"/api/internal/v1/knowledge-bases/{base['id']}/ingestions",
-            headers=TAURI_HEADERS,
-            json={
-                "idempotencyKey": str(uuid4()),
-                "files": [{"ordinal": 0, "selectedPath": str(source)}],
-            },
-        ).json()[0]
-        deadline = time.monotonic() + 5
-        while time.monotonic() < deadline:
+        monkeypatch.setattr(GenerationCoordinator, "mark_ready", crash_after_ready)
+    else:
+        original_advance = DefaultPipelineStageRunner.advance
+
+        async def crash_after_stage(self, job):
+            nonlocal crashed
+            await original_advance(self, job)
+            async with self.sessions() as session:
+                row = await session.get(KnowledgeIngestionJob, job.id)
+                reached = row.stage == expected_stage
+            if reached and not crashed:
+                crashed = True
+                raise asyncio.CancelledError
+
+        monkeypatch.setattr(DefaultPipelineStageRunner, "advance", crash_after_stage)
+    with TestClient(create_app(settings, knowledge_integrations=bundle)) as client:
+        base, accepted = _accept(client, source)
+        deadline = time.monotonic() + 20
+        while not crashed and time.monotonic() < deadline:
             status = client.get(
-                f"/api/v1/knowledge-ingestions/{accepted['id']}",
-                headers=PUBLIC_HEADERS,
+                f"/api/v1/knowledge-ingestions/{accepted['id']}", headers=PUBLIC_HEADERS
             ).json()
-            if status["stage"] == "published":
-                break
-            time.sleep(0.02)
+            assert status["stage"] not in {"terminal_failed", "retryable_failed"}, status
+            time.sleep(0.01)
+        assert crashed
+        _await_stage(client, accepted["id"], expected_stage)
+    assert crashed
+    with TestClient(create_app(settings, knowledge_integrations=bundle)) as client:
+        _await_stage(client, accepted["id"], "published")
+        response = client.get(
+            f"/api/v1/knowledge-bases/{base}/documents/{accepted['documentId']}",
+            headers=PUBLIC_HEADERS,
+        )
+        assert response.status_code == 200
+        assert response.json()["currentVersionId"] is not None
+    engine = create_engine(postgres_url)
+    try:
+        with engine.connect() as connection:
+            row = connection.execute(
+                text(
+                    "SELECT j.stage,j.provider_models_json,c.id,c.parser_version,s.sha256 "
+                    "FROM knowledge_ingestion_jobs j JOIN knowledge_canonical_revisions c ON c.id=j.candidate_canonical_id "
+                    "JOIN knowledge_source_revisions s ON s.id=c.source_revision_id WHERE j.id=:id"
+                ),
+                {"id": accepted["id"]},
+            ).one()
+            assert (
+                connection.execute(
+                    text("SELECT count(*) FROM knowledge_canonical_blocks")
+                ).scalar_one()
+                > 0
+            )
+            assert row.stage == "published"
+            assert row.sha256 == source_hash
+            assert row.parser_version == "mineru-cloud-v1"
+            assert row.provider_models_json["mineru"] == "official-precision-api-v4"
+    finally:
+        engine.dispose()
+    assert bundle.mineru.submissions == bundle.mineru.saves == 1
+    assert bundle.embeddings.text_calls == bundle.embeddings.visual_calls == 1
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == source_hash
+    cache = data / "knowledge" / "staging" / accepted["id"] / "embedding-batches"
+    assert not list(cache.glob("*.json"))
 
-    assert status["stage"] == "published"
+
+def test_server_owned_lifespan_worker_processes_new_intake(postgres_url, tmp_path):
+    command.upgrade(_config(postgres_url), "head")
+    (tmp_path / "data").mkdir()
+    settings = _settings(postgres_url, tmp_path / "data").model_copy(
+        update={"mineru_token": "configured", "dashscope_api_key": "configured"}
+    )
+    bundle = _integrations()
+    app = create_app(settings, knowledge_integration_factory=lambda _settings, _store: bundle)
+    source = _pdf(tmp_path / "beam.pdf")
+    with TestClient(app) as client:
+        _, accepted = _accept(client, source)
+        _await_stage(client, accepted["id"], "published")
+        assert client.get("/ok").json()["capabilities"]["knowledgeIngestion"] == "ready"
+    assert bundle.embeddings.text_calls > 0
+    assert bundle.embeddings.visual_calls > 0

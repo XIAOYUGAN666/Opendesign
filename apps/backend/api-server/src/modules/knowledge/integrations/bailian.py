@@ -8,7 +8,6 @@ import io
 import json
 import math
 import re
-import unicodedata
 from typing import Any, cast
 
 import httpx
@@ -19,9 +18,11 @@ from src.modules.knowledge.composition import (
     EmbeddingBatch,
     EmbeddingInput,
     ProviderObservation,
+    RequestGuard,
     RerankBatch,
 )
 from src.modules.knowledge.provider_policy import BEIJING_PROFILE as PROFILE
+from src.modules.knowledge.retrieval.profile import text_embedding_token_bound
 
 
 class BailianProvider:
@@ -44,13 +45,17 @@ class BailianProvider:
         await self._client.aclose()
 
     async def _post(
-        self, path: str, payload: dict[str, Any]
+        self, path: str, payload: dict[str, Any], *, guard: RequestGuard | None = None
     ) -> tuple[dict[str, Any] | None, str | None, ProviderObservation]:
         model = payload["model"]
         encoded = self._serialize(payload)
         if len(encoded) > PROFILE.max_request_bytes:
             return None, "provider_input_too_large", ProviderObservation(model)
         for attempt in range(3):
+            # Operation invalidation must propagate unchanged, outside provider
+            # error handling, before every actual HTTP batch/retry effect.
+            if guard is not None:
+                await guard()
             try:
                 response = await self._client.post(
                     self._base + path,
@@ -164,11 +169,7 @@ class BailianProvider:
         # NFD is a conservative bound on the UTF-8 bytes after the tokenizer's NFC
         # normalization. Byte-level BPE can only merge those bytes. The reserve is
         # an application guard for framing, not a measurement of the cloud template.
-        return (
-            len(unicodedata.normalize("NFD", item.text).encode("utf-8")) + 128
-            if item.text is not None
-            else 8000
-        )
+        return text_embedding_token_bound(item.text) if item.text is not None else 8000
 
     @staticmethod
     def _invalid(item: EmbeddingInput, *, visual: bool, token_limit: int) -> str | None:
@@ -251,7 +252,12 @@ class BailianProvider:
         return values, failures
 
     async def _embed(
-        self, items: tuple[EmbeddingInput, ...], *, query: bool, visual: bool
+        self,
+        items: tuple[EmbeddingInput, ...],
+        *,
+        query: bool,
+        visual: bool,
+        guard: RequestGuard | None,
     ) -> EmbeddingBatch:
         self._unique(items)
         vectors: dict[str, tuple[float, ...]] = {}
@@ -300,7 +306,7 @@ class BailianProvider:
                     },
                 }
                 path = "/services/embeddings/text-embedding/text-embedding"
-            data, error, observed = await self._post(path, payload)
+            data, error, observed = await self._post(path, payload, guard=guard)
             observation = self._merge(observation, observed)
             result, failed = self._collect(
                 batch,
@@ -312,15 +318,17 @@ class BailianProvider:
             )
             vectors.update(result)
             failures.update(failed)
-        return EmbeddingBatch(vectors, failures, observation)
+        return EmbeddingBatch(vectors, failures, (observation,))
 
-    async def embed_text(self, items: tuple[EmbeddingInput, ...], *, query: bool) -> EmbeddingBatch:
-        return await self._embed(items, query=query, visual=False)
+    async def embed_text(
+        self, items: tuple[EmbeddingInput, ...], *, query: bool, guard: RequestGuard | None = None
+    ) -> EmbeddingBatch:
+        return await self._embed(items, query=query, visual=False, guard=guard)
 
     async def embed_visual(
-        self, items: tuple[EmbeddingInput, ...], *, query: bool
+        self, items: tuple[EmbeddingInput, ...], *, query: bool, guard: RequestGuard | None = None
     ) -> EmbeddingBatch:
-        return await self._embed(items, query=query, visual=True)
+        return await self._embed(items, query=query, visual=True, guard=guard)
 
     async def rerank(
         self, query: EmbeddingInput, items: tuple[EmbeddingInput, ...], *, visual: bool

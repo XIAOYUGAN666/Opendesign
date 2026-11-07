@@ -8,10 +8,40 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 
 from src.modules.knowledge.artifacts.manifest import ArtifactRecord
 from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactStore
 from src.modules.knowledge.ingestion.stages.normalize import NormalizedBlock, OverlapObservation
+
+
+def inventory_pdf_pages(
+    data: bytes, *, max_bytes: int = 200_000_000, max_pages: int = 10_000
+) -> tuple[int, ...]:
+    """Inventory physical source pages independently of parser output, one-based."""
+    if not data or len(data) > max_bytes:
+        raise ValueError("source exceeds inventory budget")
+    try:
+        reader = PdfReader(BytesIO(data), strict=True)
+        if reader.is_encrypted:
+            raise ValueError("encrypted source is unavailable")
+        count = len(reader.pages)
+        if not 0 < count <= max_pages:
+            raise ValueError("source exceeds page budget")
+        return tuple(range(1, count + 1))
+    except (PdfReadError, OSError, EOFError) as error:
+        raise ValueError("invalid PDF source") from error
+
+
+def source_page_gaps(
+    inventory: tuple[int, ...], blocks: tuple[NormalizedBlock, ...]
+) -> tuple[int, ...]:
+    """Report pages absent from parsed blocks; normalized indices are zero-based."""
+    parsed = {block.page_index + 1 for block in blocks if block.page_index is not None}
+    if not parsed <= set(inventory):
+        raise ValueError("parsed page outside source inventory")
+    return tuple(page for page in inventory if page not in parsed)
 
 
 class CoverageEntry(BaseModel):

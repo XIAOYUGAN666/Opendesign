@@ -7,21 +7,21 @@ OpenDesign 的 application-global 知识库需要同时保存可审计的业务�
 ## Decision
 
 - api-server 是唯一可以调用 Qdrant 的应用 owner；未来 Agent 检索必须通过 api-server 的窄、只读 contract，Agent Server 不持有 Qdrant credential 或 client。
-- 使用一个 application-global Qdrant collection `knowledge`，并以必需的 `knowledge_base_id` tenant payload index 和 mandatory tenant filter 隔离知识库。
-- collection 使用 `text_dense`、`text_sparse` 与 `multimodal_dense` 三个 named vector space。`text_dense` 为 OpenAI `text-embedding-3-small` 的 1536 维 Cosine vector，`text_sparse` 为 FastEmbed `Qdrant/bm25` 且启用 IDF modifier，`multimodal_dense` 为 OpenRouter `google/gemini-embedding-2` 的 768 维 Cosine vector。
-- PostgreSQL 拥有 knowledge catalog、document/version、ingestion job、current-version switch 与 deletion journal；`API_SERVER_DATA_DIR/knowledge` artifact store 拥有 byte-for-byte source 和完整 MinerU ZIP、解包与派生产物。
+- 使用 application-global generation，每个物理 generation collection 承载该代可见全局 canonical 集合；不按知识库建 collection。读取和删除必须同时限制 `knowledge_base_id` tenant 与 generation，当前发布代由 PostgreSQL catalog 决定。
+- 2026-11-06 amendment（用户批准的结构/视觉双通道重建）：使用北京云 `text-embedding-v4` 2048 维和 `qwen3-vl-embedding` 2560 维 Cosine named spaces，Qdrant 1.20+ server native multilingual BM25 与 exact fields；删除 FastEmbed、本机模型和旧 provider 兼容路径。模型、编码或 schema 变化创建新 generation，不能混写。
+- PostgreSQL 拥有 knowledge catalog、source/canonical/global-generation、ingestion job、catalog publication 与 deletion journal；`API_SERVER_DATA_DIR/knowledge` artifact store 拥有 byte-for-byte source 和完整 MinerU ZIP、解包与派生产物。
 - Qdrant point 是可重建的 derived retrieval index，不保存 source/ZIP bytes，也不是 catalog 或 publication 的事实源。collection schema 不匹配时 fail closed；provider、model、dimension 或 normalization 改变时必须明确 re-embed，不能在同一 named vector 下混写不兼容向量。
 - 跨 PostgreSQL、artifact store 与 Qdrant 的 publish/delete 使用持久 checkpoint 或 journal 分步验证，不声称跨 store ACID transaction。
 
 ## Consequences
 
-2026-09-12 model amendment：用户批准将原先的 `google/gemini-embedding-2:batch` 改为普通版 `google/gemini-embedding-2`。真实 embeddings endpoint 对 batch 返回 HTTP 404，对普通版 text/image/mixed 返回 768 维。三 store、named vector、维度和 owner 不变；不增加自动 fallback，不沿用 batch 计费假设。当前尚无已发布 knowledge index；未来已有索引的模型变更仍须按上述 re-embed 规则处理。
+2026-09-12 model amendment（历史，已由上述 2026-11-06 amendment 取代）：用户批准将原先的 `google/gemini-embedding-2:batch` 改为普通版 `google/gemini-embedding-2`。真实 embeddings endpoint 对 batch 返回 HTTP 404，对普通版 text/image/mixed 返回 768 维。三 store、named vector、维度和 owner 不变；不增加自动 fallback，不沿用 batch 计费假设。当前尚无已发布 knowledge index；未来已有索引的模型变更仍须按上述 re-embed 规则处理。
 
 - 不在 PostgreSQL 增加 document body、chunk body 或 vector columns。
 - 不为每个 knowledge base 建立独立 collection。
 - 不允许 Agent Server 直接访问 Qdrant，未来 Hybrid RAG 与 current-version filter 仍由 api-server knowledge module 拥有。
 - artifact store 必须保留完整事实源，使 Qdrant point 可验证、可重建；Qdrant payload 只保留安全 projection 和相对 artifact reference。
-- publication 只有在 artifact、coverage 和 Qdrant point 都验证后，才能由 PostgreSQL transaction 原子切换 current version；删除必须记录精确 target 并分别验证外部 store cleanup。
+- publication 只有在 artifact、coverage 和 Qdrant point 都验证后，才能由 PostgreSQL transaction 原子切换 global generation 与同事务 operation receipt；删除必须记录精确 target 并分别验证外部 store cleanup。
 
 ## Rejected alternatives
 

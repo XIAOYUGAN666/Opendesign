@@ -855,6 +855,7 @@
           "origin": {
             "enum": [
               "parsed",
+              "edited",
               "manual"
             ],
             "title": "Origin",
@@ -1135,6 +1136,7 @@
             "items": {
               "$ref": "#/components/schemas/KnowledgeProcessingLog"
             },
+            "maxItems": 1000,
             "title": "Logs",
             "type": "array"
           },
@@ -1225,6 +1227,11 @@
             "title": "Blockcount",
             "type": "integer"
           },
+          "canonicalManifestSha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Canonicalmanifestsha256",
+            "type": "string"
+          },
           "chunkCount": {
             "minimum": 0.0,
             "title": "Chunkcount",
@@ -1240,13 +1247,35 @@
             "title": "Id",
             "type": "string"
           },
+          "normalizerVersion": {
+            "title": "Normalizerversion",
+            "type": "string"
+          },
+          "parserVersion": {
+            "title": "Parserversion",
+            "type": "string"
+          },
           "pointCount": {
-            "minimum": 0.0,
-            "title": "Pointcount",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pointcount"
           },
           "publishState": {
-            "$ref": "#/components/schemas/VersionPublishState"
+            "enum": [
+              "pending",
+              "published",
+              "superseded",
+              "failed"
+            ],
+            "title": "Publishstate",
+            "type": "string"
           },
           "publishedAt": {
             "anyOf": [
@@ -1261,16 +1290,40 @@
             "title": "Publishedat"
           },
           "segmentCount": {
-            "minimum": 0.0,
-            "title": "Segmentcount",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segmentcount"
           },
           "segmented": {
-            "title": "Segmented",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segmented"
           },
           "sourceMimeType": {
             "title": "Sourcemimetype",
+            "type": "string"
+          },
+          "sourceRevisionId": {
+            "format": "uuid",
+            "title": "Sourcerevisionid",
+            "type": "string"
+          },
+          "sourceSha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sourcesha256",
             "type": "string"
           },
           "sourceSizeBytes": {
@@ -1287,6 +1340,11 @@
         "required": [
           "id",
           "versionNumber",
+          "sourceRevisionId",
+          "sourceSha256",
+          "canonicalManifestSha256",
+          "parserVersion",
+          "normalizerVersion",
           "sourceMimeType",
           "sourceSizeBytes",
           "segmented",
@@ -1588,7 +1646,6 @@
               "format": "uuid",
               "type": "string"
             },
-            "minItems": 1,
             "title": "Assetids",
             "type": "array"
           },
@@ -2145,16 +2202,6 @@
         ],
         "title": "UrlIngestionRequest",
         "type": "object"
-      },
-      "VersionPublishState": {
-        "enum": [
-          "pending",
-          "published",
-          "superseded",
-          "failed"
-        ],
-        "title": "VersionPublishState",
-        "type": "string"
       }
     },
     "securitySchemes": {

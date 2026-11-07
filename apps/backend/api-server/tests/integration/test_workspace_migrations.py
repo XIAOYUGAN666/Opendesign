@@ -122,7 +122,7 @@ def test_workspace_sync_downgrade_removes_only_phase_three_records(
     postgres_url: str,
 ) -> None:
     config = migration_config(postgres_url)
-    command.upgrade(config, "head")
+    command.upgrade(config, "0003_workspace_sync_records")
     command.downgrade(config, "0002_project_unavailable")
 
     engine = create_engine(postgres_url)
@@ -135,7 +135,7 @@ def test_workspace_sync_downgrade_removes_only_phase_three_records(
     finally:
         engine.dispose()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, "0003_workspace_sync_records")
     engine = create_engine(postgres_url)
     try:
         inspector = inspect(engine)

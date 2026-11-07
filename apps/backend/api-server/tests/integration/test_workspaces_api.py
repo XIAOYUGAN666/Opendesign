@@ -20,6 +20,22 @@ from src.infrastructure.config.settings import Settings
 WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 
 
+def _migration_app(postgres_url: str, tmp_path: Path, revision: str):
+    app = create_app(_settings(postgres_url, tmp_path))
+    if revision != "head":
+        # These tests exercise a historical Workspace migration interval.
+        # Check the real fixture database at that boundary on startup.
+        async def check_fixture_revision() -> None:
+            async with app.state.session_factory() as session:
+                assert (
+                    await session.scalar(text("SELECT version_num FROM alembic_version"))
+                    == revision
+                )
+
+        app.state.database_health_check = check_fixture_revision
+    return app
+
+
 def _task_expiry(database_url: str, task_id: str):
     engine = create_engine(database_url)
     try:
@@ -150,8 +166,9 @@ def test_abandon_draft_is_exact_terminal_and_preserves_engineering_files(
     postgres_url: str,
     tmp_path: Path,
 ) -> None:
-    command.upgrade(_migration_config(postgres_url), "head")
-    app = create_app(_settings(postgres_url, tmp_path))
+    revision = "0011_task_overlay_stage_lease"
+    command.upgrade(_migration_config(postgres_url), revision)
+    app = _migration_app(postgres_url, tmp_path, revision)
     with TestClient(app) as client:
         draft = _draft_fixture(client, tmp_path)
         other = _draft_fixture(client, tmp_path, draft["workspace_id"])
@@ -634,8 +651,9 @@ def test_stage_requires_exact_active_lease_owner(
 def test_abandon_refuses_stage_without_persisted_lease_anchor(
     postgres_url: str, tmp_path: Path, missing_anchor: str
 ) -> None:
-    command.upgrade(_migration_config(postgres_url), "head")
-    with TestClient(create_app(_settings(postgres_url, tmp_path))) as client:
+    migration_target = "0011_task_overlay_stage_lease" if missing_anchor == "exact" else "head"
+    command.upgrade(_migration_config(postgres_url), migration_target)
+    with TestClient(_migration_app(postgres_url, tmp_path, migration_target)) as client:
         draft = _draft_fixture(client, tmp_path)
         auth = draft["agent"]
         assert client.post(draft["stage_url"] + "/seal", headers=auth).status_code == 200
@@ -672,7 +690,7 @@ def test_abandon_refuses_stage_without_persisted_lease_anchor(
             if missing_anchor == "exact":
                 # Recreate a pre-0011 row, then verify forward migration never guesses its lease.
                 command.downgrade(_migration_config(postgres_url), "0010_knowledge_revision_model")
-                command.upgrade(_migration_config(postgres_url), "head")
+                command.upgrade(_migration_config(postgres_url), migration_target)
                 with engine.connect() as connection:
                     assert (
                         connection.execute(

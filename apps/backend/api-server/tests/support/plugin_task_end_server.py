@@ -204,8 +204,7 @@ def main() -> int:
                 api_server_data_dir=str(data_root),
                 api_server_allowed_origins="http://localhost:3000",
                 mineru_token=None,
-                openai_api_key=None,
-                openrouter_api_key=None,
+                dashscope_api_key=None,
                 qdrant_api_key=None,
             )
             app = create_app(settings)

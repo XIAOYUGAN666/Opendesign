@@ -55,7 +55,7 @@ def test_rich_pdf_contains_real_assets_and_all_synthetic_sections(tmp_path):
     assert sum(len(page.images) for page in reader.pages) == 2
 
 
-@pytest.mark.parametrize("module", ["mineru", "embedding_contracts", "qdrant", "source_limits"])
+@pytest.mark.parametrize("module", ["mineru", "generation_qdrant_live", "source_limits"])
 def test_live_modules_skip_before_importing_any_provider(monkeypatch, module):
     monkeypatch.delenv("RUN_KNOWLEDGE_PROVIDER_LIVE", raising=False)
     monkeypatch.delenv("RUN_KNOWLEDGE_QDRANT_LIVE", raising=False)
@@ -84,10 +84,7 @@ def test_live_modules_skip_before_importing_any_provider(monkeypatch, module):
 def test_pinned_provider_interfaces_and_tenant_idf_are_available():
     import inspect
 
-    from fastembed import SparseTextEmbedding
     from langchain_core.documents import Document
-    from langchain_openai import OpenAIEmbeddings
-    from langchain_qdrant import QdrantVectorStore
     from langchain_text_splitters import RecursiveCharacterTextSplitter
     from mineru import MinerU
     from mineru.exceptions import MinerUError
@@ -95,9 +92,8 @@ def test_pinned_provider_interfaces_and_tenant_idf_are_available():
 
     assert {"source", "model", "pages"} <= set(inspect.signature(MinerU.submit).parameters)
     assert callable(MinerU.get_batch) and issubclass(MinerUError, Exception)
-    assert callable(SparseTextEmbedding.embed)
-    assert callable(OpenAIEmbeddings.embed_documents)
-    assert callable(QdrantVectorStore.add_documents)
+    assert models.TextQuery(text="胶合木").text == "胶合木"
+    assert models.TextScoringType.BM25.value == "bm25"
     chunks = RecursiveCharacterTextSplitter(chunk_size=10, chunk_overlap=0).split_documents(
         [Document(page_content="steel beam load", metadata={"block": 1})]
     )

@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from statistics import mean
 from uuid import UUID
 
-from src.modules.knowledge.integrations.qdrant import KnowledgeCandidate
 from src.modules.knowledge.retrieval.contracts import KnowledgeSearchResponse
 
 ABLATION_GRID = {
@@ -152,8 +151,19 @@ class PageAnchorScores:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class PageAnchorObservation:
+    """Metric input projected by a live runner; independent of retrieval transport."""
+
+    point_id: UUID
+    knowledge_base_id: UUID
+    version_id: UUID
+    page_index: int | None = None
+    page_range: tuple[int, int] | None = None
+
+
 def score_page_anchor(
-    candidates: tuple[KnowledgeCandidate, ...],
+    candidates: tuple[PageAnchorObservation, ...],
     *,
     pdf_page: int,
     allowed_base_id: UUID,

@@ -5,8 +5,6 @@ import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
-from urllib.parse import urlsplit
-from uuid import uuid4
 
 import pytest
 
@@ -60,64 +58,3 @@ def mineru_client(require_secret: Callable[[str], str]) -> Iterator[Any]:
             yield client
         finally:
             client.close()
-
-
-@pytest.fixture
-def qdrant_collection() -> Iterator[tuple[Any, str]]:
-    __tracebackhide__ = True
-    url = os.environ.get("QDRANT_URL", "http://127.0.0.1:6333")
-    parsed = urlsplit(url)
-    if (
-        parsed.scheme != "http"
-        or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
-        or parsed.username is not None
-        or parsed.password is not None
-        or parsed.path not in {"", "/"}
-        or parsed.query
-        or parsed.fragment
-    ):
-        pytest.fail("Qdrant compatibility probes require a loopback HTTP origin", pytrace=False)
-    collection = f"knowledge_test_{uuid4().hex}"
-    with safe_probe("Qdrant collection lifecycle"):
-        from qdrant_client import QdrantClient, models
-
-        client = QdrantClient(
-            url=url,
-            api_key=os.environ.get("QDRANT_API_KEY") or None,
-            timeout=20,
-            check_compatibility=True,
-        )
-        created = False
-        try:
-            assert client.info().version == "1.19.1", "operator version must match the plan"
-            assert not client.collection_exists(collection)
-            created = client.create_collection(
-                collection_name=collection,
-                vectors_config={
-                    "text_dense": models.VectorParams(size=1536, distance=models.Distance.COSINE),
-                    "multimodal_dense": models.VectorParams(
-                        size=768, distance=models.Distance.COSINE
-                    ),
-                },
-                sparse_vectors_config={
-                    "text_sparse": models.SparseVectorParams(modifier=models.Modifier.IDF)
-                },
-                shard_number=1,
-            )
-            assert created
-            for field, schema in {
-                "knowledge_base_id": models.KeywordIndexParams(type="keyword", is_tenant=True),
-                "document_id": models.PayloadSchemaType.UUID,
-                "version_id": models.PayloadSchemaType.UUID,
-                "point_kind": models.PayloadSchemaType.KEYWORD,
-                "page_index": models.PayloadSchemaType.INTEGER,
-            }.items():
-                client.create_payload_index(collection, field, field_schema=schema, wait=True)
-            yield client, collection
-        finally:
-            try:
-                if created:
-                    assert client.delete_collection(collection)
-                    assert not client.collection_exists(collection)
-            finally:
-                client.close()

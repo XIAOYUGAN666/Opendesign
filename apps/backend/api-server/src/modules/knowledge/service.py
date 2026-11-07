@@ -1,5 +1,7 @@
 """Transactional owner for the global knowledge catalog and source acceptance."""
 
+from __future__ import annotations
+
 import hashlib
 import json
 from collections.abc import Callable
@@ -7,28 +9,39 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path, PurePosixPath
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.concurrency import run_in_threadpool
 
-from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactStore, StagedSource
+from src.modules.knowledge.artifacts.store import (
+    ArtifactIds,
+    ArtifactStore,
+    ArtifactStoreError,
+    StagedSource,
+)
 from src.modules.knowledge.assets import (
     KnowledgeAssetNotFound,
     ResolvedKnowledgeAsset,
     resolve_asset,
 )
-from src.modules.knowledge.composition import KnowledgeIntegrations
-from src.modules.knowledge.deletion import KnowledgeDeletionCoordinator
+
+if TYPE_CHECKING:
+    from src.modules.knowledge.deletion import KnowledgeDeletionCoordinator
+
+from src.modules.knowledge.crud import (
+    canonical_publication_state,
+    current_canonical,
+    operation_claim,
+)
 from src.modules.knowledge.enums import (
     DocumentState,
     IngestionStage,
     KnowledgeBaseState,
     KnowledgeErrorCategory,
     SourceKind,
-    VersionPublishState,
 )
 from src.modules.knowledge.exceptions import (
     KnowledgeBaseNotFound,
@@ -40,6 +53,11 @@ from src.modules.knowledge.exceptions import (
     KnowledgeIngestionStateMismatch,
     KnowledgeOperationNotFound,
     KnowledgeRevisionConflict,
+)
+from src.modules.knowledge.generation import MembershipAdmission
+from src.modules.knowledge.ingestion.checkpoints import (
+    load_operation_checkpoint,
+    write_operation_checkpoint,
 )
 from src.modules.knowledge.ingestion.sources.local_file import LocalFileSource, LocalFileSourceError
 from src.modules.knowledge.ingestion.sources.pdf_segments import (
@@ -54,17 +72,27 @@ from src.modules.knowledge.ingestion.sources.url import (
     UrlSourceError,
     UrlSourceRouter,
 )
-from src.modules.knowledge.management import admit_chunk_mutation, command_hash, editable_fields
+from src.modules.knowledge.management import (
+    AdmissionChanged,
+    admit_chunk_mutation,
+    command_hash,
+    editable_fields,
+    materialize_mutation_command,
+    mutation_operation_id,
+    prepare_chunk_mutation,
+)
 from src.modules.knowledge.models import (
+    CanonicalRevision,
     KnowledgeBase,
-    KnowledgeChunkVersion,
     KnowledgeDocument,
-    KnowledgeDocumentVersion,
+    KnowledgeGenerationCatalog,
     KnowledgeIngestionJob,
     KnowledgeMutation,
+    SourceRevision,
 )
 from src.modules.knowledge.previews import prepare_preview
 from src.modules.knowledge.provider_policy import MINERU_POLICY
+from src.modules.knowledge.representation.canonical import CanonicalReader, CanonicalWriter
 from src.modules.knowledge.schemas import (
     DeletionView,
     KnowledgeBaseCreate,
@@ -103,11 +131,10 @@ class KnowledgeEnqueuer(Protocol):
 @dataclass(frozen=True, slots=True)
 class KnowledgeService:
     session_factory: async_sessionmaker[AsyncSession]
-    artifact_root: Path
-    integrations: KnowledgeIntegrations | None
-    max_source_bytes: int
+    store: ArtifactStore
     url_source_router_factory: Callable[[ArtifactStore], UrlSourceRouter] | None = None
     worker: KnowledgeEnqueuer | None = None
+    deletion_coordinator: KnowledgeDeletionCoordinator | None = None
 
     async def _metadata_receipt(
         self,
@@ -143,7 +170,10 @@ class KnowledgeService:
             DocumentState.DELETED,
         }:
             raise KnowledgeRevisionConflict()
-        if command.get("scope") == "image_intake" and document.current_version_id is None:
+        if (
+            command.get("scope") == "image_intake"
+            and await current_canonical(session, document.id) is None
+        ):
             raise KnowledgeRevisionConflict()
         operation = KnowledgeMutation(
             id=uuid4(),
@@ -166,55 +196,140 @@ class KnowledgeService:
         command: KnowledgeDocumentPatch,
         idempotency_key: UUID,
     ) -> KnowledgeDocumentDetailView:
-        async with self.session_factory.begin() as session:
-            operation, replay = await self._metadata_receipt(
-                session,
-                base_id,
-                document_id,
-                idempotency_key,
-                {"scope": "document_patch", **command.model_dump(mode="json")},
+        intent = {"scope": "document_patch", **command.model_dump(mode="json")}
+        for _ in range(3):
+            operation = await self._find_mutation_receipt(
+                base_id, document_id, idempotency_key, command_hash(intent)
             )
-            if replay:
-                return KnowledgeDocumentDetailView.model_validate(
-                    (operation.result_json or {})["document"]
+            if operation is not None:
+                receipt = (operation.result_json or {})["document"]
+                pending, operation_id = operation.state in {"queued", "running"}, operation.id
+                break
+            # Full closure/history verification and response serialization have
+            # no admission transaction or owner/catalog row locks.
+            try:
+                prepared = await self.get_document(base_id, document_id)
+                if prepared.revision != command.expected_revision:
+                    raise KnowledgeRevisionConflict()
+            except (
+                KnowledgeBaseNotFound,
+                KnowledgeDocumentNotFound,
+                KnowledgeRevisionConflict,
+                ArtifactStoreError,
+                OSError,
+                ValueError,
+            ):
+                # Another same-key admission may have committed while this
+                # reader was verifying. Its exact receipt wins over fresh reads.
+                operation = await self._find_mutation_receipt(
+                    base_id, document_id, idempotency_key, command_hash(intent)
                 )
-            document = await session.get(
-                KnowledgeDocument, document_id, with_for_update=True, populate_existing=True
+                if operation is None:
+                    raise
+                receipt = (operation.result_json or {})["document"]
+                pending, operation_id = operation.state in {"queued", "running"}, operation.id
+                break
+            response = prepared.model_dump(mode="json")
+            try:
+                async with self.session_factory.begin() as session:
+                    catalog = await session.get(KnowledgeGenerationCatalog, 1, with_for_update=True)
+                    operation, replay = await self._metadata_receipt(
+                        session, base_id, document_id, idempotency_key, intent
+                    )
+                    if replay:
+                        receipt = (operation.result_json or {})["document"]
+                    else:
+                        document = await session.get(
+                            KnowledgeDocument,
+                            document_id,
+                            with_for_update=True,
+                            populate_existing=True,
+                        )
+                        if (
+                            document is None
+                            or document.state
+                            in {
+                                DocumentState.DELETING,
+                                DocumentState.DELETE_FAILED,
+                                DocumentState.DELETED,
+                            }
+                            or document.revision != command.expected_revision
+                        ):
+                            raise KnowledgeRevisionConflict()
+                        canonical = await current_canonical(session, document.id)
+                        if (canonical.id if canonical else None) != prepared.current_version_id:
+                            raise AdmissionChanged()
+                        if command.enabled is True and canonical is None:
+                            raise KnowledgeRevisionConflict()
+                        visibility_changed = (
+                            command.enabled is not None and command.enabled != document.enabled
+                        )
+                        if visibility_changed and self.worker is None:
+                            raise KnowledgeIngestionConfigurationRequired()
+                        changed = False
+                        for field in ("display_name", "enabled"):
+                            value = getattr(command, field)
+                            if value is not None and value != getattr(document, field):
+                                setattr(document, field, value)
+                                changed = True
+                        if changed:
+                            document.revision += 1
+                        await session.flush()
+                        await session.refresh(document)
+                        # Only admitted scalar metadata changes under locks;
+                        # the complete verified response was already prepared.
+                        receipt = {
+                            **response,
+                            "display_name": document.display_name,
+                            "enabled": document.enabled,
+                            "revision": document.revision,
+                            "state": document.state,
+                            "updated_at": document.updated_at.isoformat(),
+                        }
+                        operation.state = "queued" if visibility_changed else "applied"
+                        operation.result_json = {
+                            "document": receipt,
+                            "items": [
+                                {
+                                    "target_id": str(document_id),
+                                    "state": "applied" if changed else "skipped",
+                                }
+                            ],
+                        }
+                        if visibility_changed:
+                            if catalog is None:
+                                raise KnowledgeRevisionConflict()
+                            catalog.high_water_mark += 1
+                            operation.result_json["membership"] = MembershipAdmission(
+                                ready=True,
+                                high_water_mark=catalog.high_water_mark,
+                                document_revisions={str(document_id): document.revision},
+                            ).model_dump(mode="json")
+                    pending, operation_id = operation.state in {"queued", "running"}, operation.id
+            except AdmissionChanged:
+                continue
+            break
+        else:
+            raise KnowledgeRevisionConflict()
+        if pending:
+            await self._enqueue(operation_id)
+        return KnowledgeDocumentDetailView.model_validate(receipt)
+
+    async def _find_mutation_receipt(
+        self, base_id: UUID, document_id: UUID, key: UUID, digest: str
+    ) -> KnowledgeMutation | None:
+        async with self.session_factory() as session:
+            prior = await session.scalar(
+                select(KnowledgeMutation).where(
+                    KnowledgeMutation.knowledge_base_id == base_id,
+                    KnowledgeMutation.idempotency_key == key,
+                )
             )
-            if (
-                document is None
-                or document.state
-                in {DocumentState.DELETING, DocumentState.DELETE_FAILED, DocumentState.DELETED}
-                or document.revision != command.expected_revision
+            if prior is not None and (
+                prior.document_id != document_id or prior.command_sha256 != digest
             ):
                 raise KnowledgeRevisionConflict()
-            if command.enabled is True and document.current_version_id is None:
-                raise KnowledgeRevisionConflict()
-            changed = False
-            for field in ("display_name", "enabled"):
-                value = getattr(command, field)
-                if value is not None and value != getattr(document, field):
-                    setattr(document, field, value)
-                    changed = True
-            if changed:
-                document.revision += 1
-            await session.flush()
-            await session.refresh(document)
-            view = KnowledgeDocumentDetailView(
-                **(await self._document_view(session, document)).model_dump(),
-                versions=tuple(
-                    self._version_view(row)
-                    for row in await self._list_version_rows(session, document_id)
-                ),
-            )
-            operation.state = "applied"
-            operation.result_json = {
-                "document": view.model_dump(mode="json"),
-                "items": [
-                    {"target_id": str(document_id), "state": "applied" if changed else "skipped"}
-                ],
-            }
-            return view
+            return prior
 
     async def get_document_info(self, base_id: UUID, document_id: UUID) -> KnowledgeDocumentInfo:
         document = await self.get_document(base_id, document_id)
@@ -232,7 +347,7 @@ class KnowledgeService:
                 document=document,
                 started_at=job.started_at if job else None,
                 finished_at=job.finished_at if job else None,
-                logs=tuple((job.checkpoint_json.get("processingLogs") or []) if job else []),
+                logs=tuple(job.checkpoint_json.get("processing_logs", ())) if job else (),
             )
 
     async def submit_document_batch(
@@ -241,6 +356,7 @@ class KnowledgeService:
         if self.worker is None:
             raise KnowledgeIngestionConfigurationRequired()
         async with self.session_factory.begin() as session:
+            catalog = await session.get(KnowledgeGenerationCatalog, 1, with_for_update=True)
             prior = await session.scalar(
                 select(KnowledgeMutation).where(
                     KnowledgeMutation.knowledge_base_id == base_id,
@@ -271,17 +387,92 @@ class KnowledgeService:
             )
             if anchor is None:
                 raise KnowledgeDocumentNotFound()
-            operation, _ = await self._metadata_receipt(
+            operation, replay = await self._metadata_receipt(
                 session,
                 base_id,
                 anchor,
                 key,
                 {"scope": "document_batch", **command.model_dump(mode="json")},
             )
+            if not replay and command.action in {"enable", "disable"}:
+                if catalog is None:
+                    raise KnowledgeRevisionConflict()
+                await self._admit_visibility_batch(session, operation, command, catalog)
             view = self._operation_view(operation)
         if view.state in {"queued", "running"}:
             await self._enqueue(view.operation_id)
         return view
+
+    async def _admit_visibility_batch(
+        self,
+        session: AsyncSession,
+        operation: KnowledgeMutation,
+        command: KnowledgeDocumentBatchCommand,
+        catalog: KnowledgeGenerationCatalog,
+    ) -> None:
+        # One catalog admission transaction owns every flag/revision and one HWM.
+        documents = {
+            row.id: row
+            for row in (
+                await session.scalars(
+                    select(KnowledgeDocument)
+                    .where(
+                        KnowledgeDocument.knowledge_base_id == operation.knowledge_base_id,
+                        KnowledgeDocument.id.in_(
+                            [target.document_id for target in command.targets]
+                        ),
+                    )
+                    .order_by(KnowledgeDocument.id)
+                    .with_for_update()
+                )
+            ).all()
+        }
+        outcomes: list[dict[str, Any]] = []
+        revisions: dict[str, int] = {}
+        changed = False
+        desired = command.action == "enable"
+        for target in command.targets:
+            document = documents.get(target.document_id)
+            if (
+                document is None
+                or document.state
+                in {DocumentState.DELETING, DocumentState.DELETE_FAILED, DocumentState.DELETED}
+                or document.revision != target.expected_revision
+                or (desired and await current_canonical(session, target.document_id) is None)
+            ):
+                outcomes.append(
+                    {
+                        "target_id": str(target.document_id),
+                        "state": "conflict",
+                        "reason": "revision_conflict",
+                    }
+                )
+                continue
+            applied = document.enabled != desired
+            if applied:
+                document.enabled = desired
+                document.revision += 1
+                changed = True
+            revisions[str(document.id)] = document.revision
+            outcomes.append(
+                {"target_id": str(document.id), "state": "applied" if applied else "skipped"}
+            )
+        operation.result_json = {"items": outcomes}
+        if changed:
+            catalog.high_water_mark += 1
+            operation.result_json["membership"] = MembershipAdmission(
+                ready=True,
+                high_water_mark=catalog.high_water_mark,
+                document_revisions=revisions,
+            ).model_dump(mode="json")
+        else:
+            operation.state = (
+                "applied"
+                if len(revisions) == len(outcomes)
+                else "partial"
+                if revisions
+                else "conflict"
+            )
 
     async def run_document_batch(self, operation_id: UUID) -> None:
         # The same worker dispatches this durable command; no second task runtime.
@@ -380,49 +571,27 @@ class KnowledgeService:
             finally:
                 await claim.scalar(select(func.pg_advisory_unlock(key)))
 
-    def artifact_store(self) -> ArtifactStore:
-        return ArtifactStore(self.artifact_root, max_source_bytes=self.max_source_bytes)
-
     async def get_download(
         self, base_id: UUID, document_id: UUID, version_id: UUID
     ) -> KnowledgeDownloadView:
-        from src.modules.knowledge.artifacts.manifest import (
-            _read_manifest,
-            read_publication_manifest,
-        )
         from src.modules.knowledge.management import asset_uuid
 
         async with self.session_factory() as session:
             document = await self._get_document_row(session, base_id, document_id)
-            version = await session.get(KnowledgeDocumentVersion, version_id)
-            if version is None or version.document_id != document_id:
+            await self._get_base_row(session, base_id)
+            canonical = await session.get(CanonicalRevision, version_id)
+            if canonical is None or canonical.document_id != document_id:
                 raise KnowledgeAssetNotFound()
-            store = self.artifact_store()
-            ids = ArtifactIds(base_id, document_id, version_id)
-            records = (
-                await run_in_threadpool(
-                    read_publication_manifest, store, ids, version.artifact_manifest_sha256
-                )
-                if version.publish_state
-                in {VersionPublishState.PUBLISHED, VersionPublishState.SUPERSEDED}
-                else await run_in_threadpool(
-                    _read_manifest, store, ids, "artifacts.json", version.artifact_manifest_sha256
-                )
+            manifest = await CanonicalReader(self.session_factory, self.store).load_manifest(
+                canonical
             )
-            source = next(
-                (
-                    record
-                    for record in records
-                    if str(record.relative_path).startswith("source/original.")
-                ),
-                None,
-            )
-            if source is None or source.sha256 != version.source_sha256:
+            source = await session.get(SourceRevision, canonical.source_revision_id)
+            if source is None:
                 raise KnowledgeAssetNotFound()
-            asset_id = asset_uuid(document_id, str(source.relative_path))
+            asset_id = asset_uuid(document_id, manifest.source.relative_path)
             await resolve_asset(
                 session,
-                store=store,
+                store=self.store,
                 base_id=base_id,
                 document_id=document_id,
                 version_id=version_id,
@@ -432,7 +601,7 @@ class KnowledgeService:
                 asset_id=asset_id,
                 version_id=version_id,
                 filename=document.display_name,
-                media_type=source.media_type,
+                media_type=source.source_mime_type,
                 size_bytes=source.size_bytes,
                 sha256=source.sha256,
             )
@@ -460,7 +629,7 @@ class KnowledgeService:
                 return KnowledgeImageIntakeView.model_validate(
                     (operation.result_json or {})["asset"]
                 )
-            store = self.artifact_store()
+            store = self.store
             ids = ArtifactIds(base_id, document_id, operation.id)
 
             def capture() -> tuple[ArtifactRecord, ArtifactRecord]:
@@ -520,21 +689,17 @@ class KnowledgeService:
     ) -> KnowledgePreviewView:
         async with self.session_factory() as session:
             await self._get_document_row(session, base_id, document_id)
-            version = await session.get(KnowledgeDocumentVersion, version_id)
-            if version is None or version.document_id != document_id:
+            await self._get_base_row(session, base_id)
+            canonical = await session.get(CanonicalRevision, version_id)
+            if canonical is None or canonical.document_id != document_id:
                 raise KnowledgeAssetNotFound()
-            if version.publish_state not in {
-                VersionPublishState.PUBLISHED,
-                VersionPublishState.SUPERSEDED,
-            }:
-                return KnowledgePreviewView(
-                    status="unavailable", kind="none", reason="complete_preview_unavailable"
-                )
+            manifest = await CanonicalReader(self.session_factory, self.store).load_manifest(
+                canonical
+            )
+            source = await session.get(SourceRevision, canonical.source_revision_id)
+            assert source is not None
             return await run_in_threadpool(
-                prepare_preview,
-                self.artifact_store(),
-                ArtifactIds(base_id, document_id, version_id),
-                version.artifact_manifest_sha256,
+                prepare_preview, self.store, manifest, source.source_mime_type
             )
 
     async def get_asset(
@@ -543,7 +708,7 @@ class KnowledgeService:
         async with self.session_factory() as session:
             return await resolve_asset(
                 session,
-                store=self.artifact_store(),
+                store=self.store,
                 base_id=base_id,
                 document_id=document_id,
                 version_id=version_id,
@@ -553,106 +718,80 @@ class KnowledgeService:
     async def list_chunks(
         self, base_id: UUID, document_id: UUID, query: KnowledgeChunkQuery
     ) -> KnowledgeChunkPage:
-        from sqlalchemy import Text
+        from collections import Counter
+
+        from src.modules.knowledge.management import load_revision
 
         async with self.session_factory() as session:
-            document = await self._get_document_row(session, base_id, document_id)
+            await self._get_document_row(session, base_id, document_id)
             await self._get_base_row(session, base_id)
-            if document.current_version_id is None:
+            canonical = await current_canonical(session, document_id)
+            if canonical is None:
                 raise KnowledgeIngestionStateMismatch()
-            version = document.current_version_id
-            conditions = [
-                KnowledgeChunkVersion.document_id == document_id,
-                KnowledgeChunkVersion.version_id == version,
-                KnowledgeChunkVersion.deleted.is_(False),
+            rows = await load_revision(
+                session,
+                document_id,
+                canonical.id,
+                reader=CanonicalReader(self.session_factory, self.store),
+            )
+            effective = [row for row in rows if not row.deleted]
+            searched = [
+                row
+                for row in effective
+                if not query.search
+                or query.search.casefold() in row.content.model_dump_json().casefold()
             ]
-            total = int(
-                await session.scalar(
-                    select(func.count()).select_from(KnowledgeChunkVersion).where(*conditions)
-                )
-                or 0
+            kinds = Counter(
+                row.content.kind
+                for row in searched
+                if not query.enabled or row.enabled in query.enabled
             )
-            if query.search:
-                conditions.append(
-                    KnowledgeChunkVersion.content_json.cast(Text).icontains(
-                        query.search, autoescape=True
-                    )
-                )
-            kind_conditions = (
-                [KnowledgeChunkVersion.point_kind.in_(query.point_kinds)]
-                if query.point_kinds
-                else []
+            states = Counter(
+                row.enabled
+                for row in searched
+                if not query.point_kinds or row.content.kind in query.point_kinds
             )
-            status_conditions = (
-                [KnowledgeChunkVersion.enabled.in_(query.enabled)] if query.enabled else []
-            )
-            kinds = (
-                await session.execute(
-                    select(KnowledgeChunkVersion.point_kind, func.count())
-                    .where(*conditions, *status_conditions)
-                    .group_by(KnowledgeChunkVersion.point_kind)
-                )
-            ).all()
-            states = (
-                await session.execute(
-                    select(KnowledgeChunkVersion.enabled, func.count())
-                    .where(*conditions, *kind_conditions)
-                    .group_by(KnowledgeChunkVersion.enabled)
-                )
-            ).all()
-            conditions.extend(kind_conditions)
-            conditions.extend(status_conditions)
-            filtered = int(
-                await session.scalar(
-                    select(func.count()).select_from(KnowledgeChunkVersion).where(*conditions)
-                )
-                or 0
-            )
-            rows = (
-                await session.scalars(
-                    select(KnowledgeChunkVersion)
-                    .where(*conditions)
-                    .order_by(KnowledgeChunkVersion.ordinal, KnowledgeChunkVersion.chunk_id)
-                    .offset((query.page - 1) * query.page_size)
-                    .limit(query.page_size)
-                )
-            ).all()
+            filtered = [
+                row
+                for row in searched
+                if (not query.point_kinds or row.content.kind in query.point_kinds)
+                and (not query.enabled or row.enabled in query.enabled)
+            ]
             items = []
-            from src.modules.knowledge.management import CONTENT
-
-            for row in rows:
-                content = CONTENT.validate_python(row.content_json)
-                inline = len(content.model_dump_json().encode()) <= 4096
+            for row in filtered[(query.page - 1) * query.page_size : query.page * query.page_size]:
+                inline = len(row.content.model_dump_json().encode()) <= 4096
                 items.append(
-                    KnowledgeChunkView.model_validate(
-                        {
-                            "chunk_id": row.chunk_id,
-                            "version_id": version,
-                            "revision": row.revision,
-                            "point_kind": row.point_kind,
-                            "enabled": row.enabled,
-                            "content": content if inline else None,
-                            "content_asset_id": None if inline else row.content_asset_id,
-                            "source_links": row.source_links_json,
-                            "editable_fields": editable_fields(content),
-                            "origin": row.origin,
-                        }
+                    KnowledgeChunkView(
+                        chunk_id=row.chunk_id,
+                        version_id=canonical.id,
+                        revision=row.revision,
+                        point_kind=row.content.kind,
+                        enabled=row.enabled,
+                        content=row.content if inline else None,
+                        content_asset_id=None
+                        if inline
+                        else uuid5(canonical.id, f"chunk-content:{row.chunk_id}"),
+                        source_links=row.source_links,
+                        editable_fields=editable_fields(row.content),
+                        origin=row.origin,
                     )
                 )
             return KnowledgeChunkPage(
                 knowledge_base_id=base_id,
                 document_id=document_id,
-                version_id=version,
+                version_id=canonical.id,
                 items=tuple(items),
-                total=total,
-                filtered_total=filtered,
+                total=len(effective),
+                filtered_total=len(filtered),
                 page=query.page,
                 page_size=query.page_size,
                 facets={
-                    "type": tuple(KnowledgeFacet(value=kind, count=count) for kind, count in kinds),
+                    "type": tuple(
+                        KnowledgeFacet(value=k, count=v) for k, v in sorted(kinds.items())
+                    ),
                     "status": tuple(
-                        KnowledgeFacet(value="enabled" if enabled else "disabled", count=count)
-                        for enabled, count in states
+                        KnowledgeFacet(value="enabled" if k else "disabled", count=v)
+                        for k, v in sorted(states.items())
                     ),
                 },
             )
@@ -664,20 +803,51 @@ class KnowledgeService:
         command: KnowledgeChunkMutationCommand,
         idempotency_key: UUID,
     ) -> KnowledgeOperationView:
-        if (
-            self.integrations is None
-            or self.worker is None
-            or getattr(self.worker, "revision_publisher", None) is None
-        ):
+        if self.worker is None:
             raise KnowledgeIngestionConfigurationRequired()
-        async with self.session_factory.begin() as session:
-            operation = await admit_chunk_mutation(
-                session,
-                base_id=base_id,
-                document_id=document_id,
-                command=command,
-                idempotency_key=idempotency_key,
+        async with operation_claim(
+            self.session_factory, mutation_operation_id(base_id, idempotency_key), wait=True
+        ):
+            store = self.store
+            operation = await self._find_mutation_receipt(
+                base_id, document_id, idempotency_key, command_hash(command.model_dump(mode="json"))
             )
+            if operation is None:
+                for _ in range(3):
+                    prepared = await prepare_chunk_mutation(
+                        self.session_factory,
+                        base_id=base_id,
+                        document_id=document_id,
+                        command=command,
+                        reader=CanonicalReader(self.session_factory, store),
+                        store=store,
+                    )
+                    try:
+                        async with self.session_factory.begin() as session:
+                            operation = await admit_chunk_mutation(
+                                session,
+                                base_id=base_id,
+                                document_id=document_id,
+                                command=command,
+                                idempotency_key=idempotency_key,
+                                prepared=prepared,
+                            )
+                    except AdmissionChanged:
+                        continue
+                    break
+                else:
+                    raise KnowledgeRevisionConflict()
+            if operation.state == "queued" and operation.command_json.get("ready") is not True:
+                materialize_mutation_command(self.store, operation, command)
+                async with self.session_factory.begin() as session:
+                    refreshed = await session.get(
+                        KnowledgeMutation, operation.id, with_for_update=True
+                    )
+                    assert refreshed is not None
+                    operation = refreshed
+                    operation.command_json = {**operation.command_json, "ready": True}
+                    await session.flush()
+                    await session.refresh(operation)
             view = self._operation_view(operation)
         if view.state in {"queued", "running"}:
             await self._enqueue(view.operation_id)
@@ -706,13 +876,9 @@ class KnowledgeService:
         )
 
     def _deletion_coordinator(self) -> KnowledgeDeletionCoordinator:
-        if self.integrations is None:
+        if self.deletion_coordinator is None:
             raise KnowledgeIngestionConfigurationRequired()
-        return KnowledgeDeletionCoordinator(
-            self.session_factory,
-            ArtifactStore(self.artifact_root, max_source_bytes=self.max_source_bytes),
-            self.integrations.vector_store,
-        )
+        return self.deletion_coordinator
 
     async def delete_document(self, knowledge_base_id: UUID, document_id: UUID) -> DeletionView:
         return await self._deletion_coordinator().request_document_delete(
@@ -726,14 +892,14 @@ class KnowledgeService:
         return KnowledgeIngestionPolicyView(
             accepted_extensions=tuple(sorted(MINERU_POLICY.accepted_extensions)),
             max_files_per_selection=20,
-            max_local_source_bytes=self.max_source_bytes,
+            max_local_source_bytes=self.store.max_source_bytes,
             provider_submission_bytes=MINERU_POLICY.max_submission_bytes,
             provider_submission_pages=MINERU_POLICY.max_submission_pages,
             pdf_auto_segmentation=True,
         )
 
     async def recover_stale_local_staging(self) -> int:
-        store = ArtifactStore(self.artifact_root, max_source_bytes=self.max_source_bytes)
+        store = self.store
         candidates = store.stale_staging_job_ids(datetime.now(UTC) - timedelta(hours=24))
         if not candidates:
             return 0
@@ -890,11 +1056,15 @@ class KnowledgeService:
         self, knowledge_base_id: UUID, document_id: UUID
     ) -> KnowledgeDocumentDetailView:
         async with self.session_factory() as session:
+            # Head, version rows and scalar metadata belong to one observation.
+            # This read snapshot acquires no owner/catalog row locks; patch
+            # admission later rechecks its exact head and expected revision.
+            await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
             document = await self._get_document_row(session, knowledge_base_id, document_id)
             versions = await self._list_version_rows(session, document_id)
             return KnowledgeDocumentDetailView(
                 **(await self._document_view(session, document)).model_dump(),
-                versions=tuple(self._version_view(row) for row in versions),
+                versions=tuple([await self._version_view(session, row) for row in versions]),
             )
 
     async def list_versions(
@@ -903,7 +1073,7 @@ class KnowledgeService:
         async with self.session_factory() as session:
             await self._get_document_row(session, knowledge_base_id, document_id)
             return [
-                self._version_view(row)
+                await self._version_view(session, row)
                 for row in await self._list_version_rows(session, document_id)
             ]
 
@@ -915,7 +1085,7 @@ class KnowledgeService:
             if base.state != KnowledgeBaseState.ACTIVE:
                 raise KnowledgeBaseNotWritable(knowledge_base_id)
 
-        store = ArtifactStore(self.artifact_root, max_source_bytes=self.max_source_bytes)
+        store = self.store
         source_adapter = LocalFileSource(store)
         outcomes: list[KnowledgeIngestionView] = []
         for selection in request.files:
@@ -965,7 +1135,7 @@ class KnowledgeService:
                 await self._enqueue(existing.id)
             return existing
         job_id = uuid4()
-        store = ArtifactStore(self.artifact_root, max_source_bytes=self.max_source_bytes)
+        store = self.store
         router = (
             self.url_source_router_factory(store)
             if self.url_source_router_factory is not None
@@ -1030,6 +1200,16 @@ class KnowledgeService:
             now = datetime.now(UTC)
             item.cancel_requested_at = now
             item.checkpoint_json = {**item.checkpoint_json, "resumeStage": str(item.stage)}
+            try:
+                loaded = await load_operation_checkpoint(session, item.id)
+            except ValueError:
+                # Cancellation still applies to malformed/retired private state;
+                # never translate it into a new processable checkpoint.
+                pass
+            else:
+                write_operation_checkpoint(
+                    item, loaded.checkpoint.model_copy(update={"stage": IngestionStage.CANCELED})
+                )
             item.stage = IngestionStage.CANCELED
             item.safe_error_category = None
             item.finished_at = now
@@ -1074,6 +1254,11 @@ class KnowledgeService:
                 raise KnowledgeIngestionStateMismatch() from None
             if resume not in resumable:
                 raise KnowledgeIngestionStateMismatch()
+            try:
+                loaded = await load_operation_checkpoint(session, item.id)
+            except ValueError:
+                raise KnowledgeIngestionStateMismatch() from None
+            write_operation_checkpoint(item, loaded.checkpoint.model_copy(update={"stage": resume}))
             item.stage = resume
             item.attempt += 1
             item.generation = uuid4()
@@ -1103,7 +1288,14 @@ class KnowledgeService:
                     KnowledgeIngestionJob.idempotency_key == job_key,
                 )
             )
-            return None if item is None else self._ingestion_view(item)
+            if item is None:
+                return None
+            view = self._ingestion_view(item)
+        if item.stage == IngestionStage.ACCEPTED:
+            async with operation_claim(self.session_factory, item.id) as acquired:
+                if acquired:
+                    return await self._finish_source_intake(item.id, self.store)
+        return view
 
     async def _record_rejected_local_file(
         self,
@@ -1119,7 +1311,6 @@ class KnowledgeService:
                 id=job_id,
                 knowledge_base_id=knowledge_base_id,
                 document_id=None,
-                version_id=None,
                 source_kind=SourceKind.LOCAL_FILE,
                 idempotency_key=job_key,
                 display_name=display_name,
@@ -1146,7 +1337,6 @@ class KnowledgeService:
                 id=job_id,
                 knowledge_base_id=knowledge_base_id,
                 document_id=None,
-                version_id=None,
                 source_kind=SourceKind.WEB_PAGE,
                 idempotency_key=job_key,
                 display_name="URL source",
@@ -1191,6 +1381,30 @@ class KnowledgeService:
         display_url: str | None,
         full_source_url_private: str | None,
     ) -> KnowledgeIngestionView:
+        async with operation_claim(self.session_factory, job_id, wait=True):
+            return await self._reserve_staged_source(
+                knowledge_base_id,
+                job_id,
+                job_key,
+                staged,
+                store,
+                source_kind=source_kind,
+                display_url=display_url,
+                full_source_url_private=full_source_url_private,
+            )
+
+    async def _reserve_staged_source(
+        self,
+        knowledge_base_id: UUID,
+        job_id: UUID,
+        job_key: UUID,
+        staged: StagedSource,
+        store: ArtifactStore,
+        *,
+        source_kind: SourceKind,
+        display_url: str | None,
+        full_source_url_private: str | None,
+    ) -> KnowledgeIngestionView:
         async with self.session_factory.begin() as session:
             base = await session.scalar(
                 select(KnowledgeBase).where(KnowledgeBase.id == knowledge_base_id).with_for_update()
@@ -1211,70 +1425,59 @@ class KnowledgeService:
                 )
                 .with_for_update()
             )
-            duplicate_document = identity_document
-            duplicate_version = None
-            if identity_document is not None:
-                duplicate_version = await session.scalar(
-                    select(KnowledgeDocumentVersion)
-                    .where(
-                        KnowledgeDocumentVersion.document_id == identity_document.id,
-                        KnowledgeDocumentVersion.source_sha256 == staged.sha256,
-                    )
-                    .order_by(KnowledgeDocumentVersion.version_number.desc())
+            # Same-key retries are checked again under the base admission lock.
+            prior = await session.scalar(
+                select(KnowledgeIngestionJob).where(
+                    KnowledgeIngestionJob.knowledge_base_id == knowledge_base_id,
+                    KnowledgeIngestionJob.idempotency_key == job_key,
                 )
-            else:
-                matched = (
-                    await session.execute(
-                        select(KnowledgeDocumentVersion, KnowledgeDocument)
-                        .join(
-                            KnowledgeDocument,
-                            KnowledgeDocument.id == KnowledgeDocumentVersion.document_id,
-                        )
-                        .where(
-                            KnowledgeDocument.knowledge_base_id == knowledge_base_id,
-                            KnowledgeDocument.source_kind == source_kind,
-                            KnowledgeDocument.state != DocumentState.DELETED,
-                            KnowledgeDocumentVersion.source_sha256 == staged.sha256,
-                            KnowledgeDocumentVersion.publish_state == VersionPublishState.PUBLISHED,
-                        )
-                        .order_by(KnowledgeDocumentVersion.version_number.desc())
-                        .limit(1)
-                    )
-                ).first()
-                if matched is not None:
-                    duplicate_version, duplicate_document = matched
-                    duplicate_document.display_name = staged.display_name
-                    duplicate_document.source_identity_sha256 = staged.source_identity_sha256
-                    duplicate_document.display_url = display_url
-
-            if duplicate_document is not None and duplicate_version is not None:
+            )
+            if prior is not None:
                 store.discard_staged(staged)
-                now = datetime.now(UTC)
+                return self._ingestion_view(prior)
+            duplicate_source = await session.scalar(
+                select(SourceRevision)
+                .join(KnowledgeDocument, KnowledgeDocument.id == SourceRevision.document_id)
+                .where(
+                    SourceRevision.knowledge_base_id == knowledge_base_id,
+                    SourceRevision.sha256 == staged.sha256,
+                    KnowledgeDocument.source_kind == source_kind,
+                    KnowledgeDocument.state != DocumentState.DELETED,
+                )
+                .order_by(SourceRevision.created_at, SourceRevision.id)
+                .limit(1)
+            )
+            if duplicate_source is not None:
+                store.discard_staged(staged)
+                prior_root = await session.scalar(
+                    select(KnowledgeIngestionJob.candidate_canonical_id)
+                    .where(
+                        KnowledgeIngestionJob.source_revision_id == duplicate_source.id,
+                        KnowledgeIngestionJob.candidate_canonical_id.is_not(None),
+                    )
+                    .order_by(KnowledgeIngestionJob.created_at)
+                    .limit(1)
+                )
                 job = KnowledgeIngestionJob(
                     id=job_id,
                     knowledge_base_id=knowledge_base_id,
-                    document_id=duplicate_document.id,
-                    version_id=duplicate_version.id,
+                    document_id=duplicate_source.document_id,
+                    source_revision_id=duplicate_source.id,
+                    candidate_canonical_id=prior_root,
                     source_kind=source_kind,
                     idempotency_key=job_key,
                     display_name=staged.display_name,
                     stage=IngestionStage.DUPLICATE,
                     progress=100,
-                    attempt=1,
                     safe_error_category=KnowledgeErrorCategory.DUPLICATE_CONTENT,
-                    terminal_at=now,
+                    terminal_at=datetime.now(UTC),
                     checkpoint_json={"sourceSha256": staged.sha256},
-                    source_url_sha256=(
-                        staged.source_identity_sha256
-                        if source_kind != SourceKind.LOCAL_FILE
-                        else None
-                    ),
                 )
                 session.add(job)
                 await session.flush()
                 return self._ingestion_view(job)
-
-            if identity_document is None:
+            document = identity_document
+            if document is None:
                 document = KnowledgeDocument(
                     id=uuid4(),
                     knowledge_base_id=knowledge_base_id,
@@ -1282,150 +1485,44 @@ class KnowledgeService:
                     source_identity_sha256=staged.source_identity_sha256,
                     display_name=staged.display_name,
                     display_url=display_url,
-                    current_version_id=None,
                     state=DocumentState.PROCESSING,
                 )
                 session.add(document)
-                version_number = 1
+                await session.flush()
             else:
-                document = identity_document
                 document.display_name = staged.display_name
                 document.display_url = display_url
-                highest = await session.scalar(
-                    select(func.max(KnowledgeDocumentVersion.version_number)).where(
-                        KnowledgeDocumentVersion.document_id == document.id
-                    )
-                )
-                version_number = int(highest or 0) + 1
-
-            version = KnowledgeDocumentVersion(
-                id=uuid4(),
-                document_id=document.id,
-                version_number=version_number,
-                source_sha256=staged.sha256,
-                content_fingerprint_sha256=staged.sha256,
-                source_mime_type=staged.source_mime_type,
-                source_size_bytes=staged.size_bytes,
-                segmented=False,
-                segment_count=0,
-                mineru_model=("MinerU-HTML" if staged.source_mime_type == "text/html" else "vlm"),
-                mineru_output_version="api-v4",
-                artifact_manifest_sha256="0" * 64,
-                block_count=0,
-                chunk_count=0,
-                point_count=0,
-                publish_state=VersionPublishState.PENDING,
-                published_at=None,
-            )
-            session.add(version)
-            await session.flush()
-            ids = ArtifactIds(knowledge_base_id, document.id, version.id)
-            source_record = store.commit_source(ids, staged)
-            source_metadata = (
-                json.dumps(
-                    {
-                        "displayName": staged.display_name,
-                        "mediaType": staged.source_mime_type,
-                        "sha256": staged.sha256,
-                        "sizeBytes": staged.size_bytes,
-                    },
-                    ensure_ascii=False,
-                    separators=(",", ":"),
-                    sort_keys=True,
-                )
-                + "\n"
-            ).encode()
-            metadata_record = store.write_immutable(
-                ids, PurePosixPath("source/source.json"), BytesIO(source_metadata)
-            )
-            records = [source_record, metadata_record]
-            stage = IngestionStage.SOURCE_PREPARED
-            progress = 20
-            error_category = non_pdf_oversize_category(staged.suffix, staged.size_bytes)
-            segment_count = 0
-            if staged.suffix == ".pdf":
-                try:
-                    segmenter = PdfSegmenter(max_source_bytes=self.max_source_bytes)
-                    committed_source = store.version_root(ids).joinpath(
-                        *source_record.relative_path.parts
-                    )
-                    plan = segmenter.plan(committed_source)
-                    segments = segmenter.materialize(
-                        committed_source,
-                        plan,
-                        store.root / "staging" / str(job_id) / "segments",
-                    )
-                    for segment in segments:
-                        with segment.path.open("rb") as stream:
-                            records.append(
-                                store.write_immutable(
-                                    ids,
-                                    PurePosixPath(f"derived/segments/{segment.id}.pdf"),
-                                    stream,
-                                )
-                            )
-                    segment_metadata = self._segment_metadata(plan.page_count, segments)
-                    records.append(
-                        store.write_immutable(
-                            ids,
-                            PurePosixPath("derived/source-segments.json"),
-                            BytesIO(segment_metadata),
-                        )
-                    )
-                    segment_count = len(segments)
-                    version.segmented = segment_count > 1
-                    version.segment_count = segment_count
-                except PdfSegmentError as error:
-                    error_category = error.category
-                finally:
-                    store.discard_job_staging(job_id)
-
-            terminal_at = None
-            if error_category is not None:
-                stage = (
-                    IngestionStage.ACTION_REQUIRED
-                    if error_category
-                    in {
-                        KnowledgeErrorCategory.OVERSIZE_REQUIRES_PDF,
-                        KnowledgeErrorCategory.PDF_SINGLE_PAGE_TOO_LARGE,
-                    }
-                    else IngestionStage.TERMINAL_FAILED
-                )
-                progress = 100
-                terminal_at = datetime.now(UTC)
-                version.publish_state = VersionPublishState.FAILED
-                document.state = DocumentState.FAILED
-
-            manifest_record = store.write_manifest(ids, tuple(records))
-            version.artifact_manifest_sha256 = manifest_record.sha256
+            candidate_id = uuid4()
+            # Persist discoverable root reservation before touching immutable files.
             job = KnowledgeIngestionJob(
                 id=job_id,
                 knowledge_base_id=knowledge_base_id,
                 document_id=document.id,
-                version_id=version.id,
+                candidate_canonical_id=candidate_id,
                 source_kind=source_kind,
                 idempotency_key=job_key,
                 display_name=staged.display_name,
-                stage=stage,
-                progress=progress,
-                attempt=1,
+                stage=IngestionStage.ACCEPTED,
+                progress=0,
+                full_source_url_private=full_source_url_private,
                 checkpoint_json={
-                    "artifactManifestSha256": manifest_record.sha256,
-                    "segmentCount": segment_count,
-                    "sourceSha256": staged.sha256,
-                    "sourceSizeBytes": staged.size_bytes,
+                    "intake": {
+                        "sha256": staged.sha256,
+                        "sizeBytes": staged.size_bytes,
+                        "mediaType": staged.source_mime_type,
+                        "suffix": staged.suffix,
+                        "sourceIdentitySha256": staged.source_identity_sha256,
+                    }
                 },
-                expected_counts_json={"segmentCount": segment_count},
-                full_source_url_private=(full_source_url_private if terminal_at is None else None),
-                source_url_sha256=(
-                    staged.source_identity_sha256 if source_kind != SourceKind.LOCAL_FILE else None
-                ),
-                safe_error_category=error_category,
-                terminal_at=terminal_at,
             )
             session.add(job)
             await session.flush()
-            return self._ingestion_view(job)
+        return await self._finish_source_intake(job_id, store, staged=staged)
+
+    async def _finish_source_intake(
+        self, job_id: UUID, store: ArtifactStore, *, staged: StagedSource | None = None
+    ) -> KnowledgeIngestionView:
+        return await _finish_source_intake(self.session_factory, store, job_id, staged=staged)
 
     async def _commit_web_page(
         self,
@@ -1435,107 +1532,10 @@ class KnowledgeService:
         prepared: PublicWebPageSource,
         store: ArtifactStore,
     ) -> KnowledgeIngestionView:
-        display_name = self._web_display_name(prepared.display_url)
-        async with self.session_factory.begin() as session:
-            base = await session.scalar(
-                select(KnowledgeBase).where(KnowledgeBase.id == knowledge_base_id).with_for_update()
-            )
-            if base is None:
-                raise KnowledgeBaseNotFound()
-            if base.state != KnowledgeBaseState.ACTIVE:
-                raise KnowledgeBaseNotWritable(knowledge_base_id)
-            document = await session.scalar(
-                select(KnowledgeDocument)
-                .where(
-                    KnowledgeDocument.knowledge_base_id == knowledge_base_id,
-                    KnowledgeDocument.source_kind == SourceKind.WEB_PAGE,
-                    KnowledgeDocument.source_identity_sha256 == prepared.identity_sha256,
-                    KnowledgeDocument.state != DocumentState.DELETED,
-                )
-                .with_for_update()
-            )
-            if document is None:
-                document = KnowledgeDocument(
-                    id=uuid4(),
-                    knowledge_base_id=knowledge_base_id,
-                    source_kind=SourceKind.WEB_PAGE,
-                    source_identity_sha256=prepared.identity_sha256,
-                    display_name=display_name,
-                    display_url=prepared.display_url,
-                    current_version_id=None,
-                    state=DocumentState.PROCESSING,
-                )
-                session.add(document)
-                version_number = 1
-            else:
-                document.display_name = display_name
-                document.display_url = prepared.display_url
-                highest = await session.scalar(
-                    select(func.max(KnowledgeDocumentVersion.version_number)).where(
-                        KnowledgeDocumentVersion.document_id == document.id
-                    )
-                )
-                version_number = int(highest or 0) + 1
-            version = KnowledgeDocumentVersion(
-                id=uuid4(),
-                document_id=document.id,
-                version_number=version_number,
-                source_sha256=prepared.identity_sha256,
-                content_fingerprint_sha256=prepared.identity_sha256,
-                source_mime_type="text/html",
-                source_size_bytes=0,
-                segmented=False,
-                segment_count=0,
-                mineru_model="MinerU-HTML",
-                mineru_output_version="api-v4",
-                artifact_manifest_sha256="0" * 64,
-                block_count=0,
-                chunk_count=0,
-                point_count=0,
-                publish_state=VersionPublishState.PENDING,
-                published_at=None,
-            )
-            session.add(version)
-            await session.flush()
-            ids = ArtifactIds(knowledge_base_id, document.id, version.id)
-            metadata = (
-                json.dumps(
-                    {
-                        "displayName": display_name,
-                        "displayUrl": prepared.display_url,
-                        "externalFetchBoundary": "mineru",
-                        "mediaType": "text/html",
-                    },
-                    ensure_ascii=False,
-                    separators=(",", ":"),
-                    sort_keys=True,
-                )
-                + "\n"
-            ).encode()
-            metadata_record = store.write_immutable(
-                ids, PurePosixPath("source/source.json"), BytesIO(metadata)
-            )
-            manifest_record = store.write_manifest(ids, (metadata_record,))
-            version.artifact_manifest_sha256 = manifest_record.sha256
-            job = KnowledgeIngestionJob(
-                id=job_id,
-                knowledge_base_id=knowledge_base_id,
-                document_id=document.id,
-                version_id=version.id,
-                source_kind=SourceKind.WEB_PAGE,
-                idempotency_key=job_key,
-                display_name=display_name,
-                stage=IngestionStage.SOURCE_PREPARED,
-                progress=20,
-                attempt=1,
-                checkpoint_json={"artifactManifestSha256": manifest_record.sha256},
-                full_source_url_private=prepared.canonical_url.get_secret_value(),
-                source_url_sha256=prepared.identity_sha256,
-                expected_counts_json={"segmentCount": 0},
-            )
-            session.add(job)
-            await session.flush()
-            return self._ingestion_view(job)
+        # T3A must establish trusted HTML bytes; a URL hash is not a source revision.
+        return await self._record_rejected_url(
+            knowledge_base_id, job_id, job_key, KnowledgeErrorCategory.WEBPAGE_OUTPUT_INCOMPLETE
+        )
 
     @staticmethod
     def _web_display_name(display_url: str) -> str:
@@ -1621,13 +1621,13 @@ class KnowledgeService:
 
     async def _list_version_rows(
         self, session: AsyncSession, document_id: UUID
-    ) -> list[KnowledgeDocumentVersion]:
+    ) -> list[CanonicalRevision]:
         return list(
             (
                 await session.scalars(
-                    select(KnowledgeDocumentVersion)
-                    .where(KnowledgeDocumentVersion.document_id == document_id)
-                    .order_by(KnowledgeDocumentVersion.version_number.desc())
+                    select(CanonicalRevision)
+                    .where(CanonicalRevision.document_id == document_id)
+                    .order_by(CanonicalRevision.revision_number.desc())
                 )
             ).all()
         )
@@ -1678,16 +1678,29 @@ class KnowledgeService:
     async def _document_view(
         self, session: AsyncSession, item: KnowledgeDocument
     ) -> KnowledgeDocumentView:
-        version = (
-            await session.get(KnowledgeDocumentVersion, item.current_version_id)
-            if item.current_version_id
+        version = await current_canonical(session, item.id)
+        source = (
+            await session.get(SourceRevision, version.source_revision_id)
+            if version
             else await session.scalar(
-                select(KnowledgeDocumentVersion)
-                .where(KnowledgeDocumentVersion.document_id == item.id)
-                .order_by(KnowledgeDocumentVersion.version_number.desc())
+                select(SourceRevision)
+                .where(SourceRevision.document_id == item.id)
+                .order_by(SourceRevision.created_at.desc())
                 .limit(1)
             )
         )
+        chunk_count = None
+        if version is not None:
+            manifest = await CanonicalReader(self.session_factory, self.store).load_manifest(
+                version
+            )
+            chunk_count = sum(
+                not body.deleted
+                for body in (
+                    CanonicalReader(self.session_factory, self.store).read_body(record)
+                    for record in manifest.blocks
+                )
+            )
         job = await session.scalar(
             select(KnowledgeIngestionJob)
             .where(
@@ -1703,33 +1716,44 @@ class KnowledgeService:
             source_kind=item.source_kind,
             display_name=item.display_name,
             display_url=item.display_url,
-            current_version_id=item.current_version_id,
+            current_version_id=version.id if version else None,
             state=item.state,
             enabled=item.enabled,
             revision=item.revision,
-            chunk_count=version.chunk_count if item.current_version_id and version else None,
-            source_mime_type=version.source_mime_type if version else None,
-            source_size_bytes=version.source_size_bytes if version else None,
+            chunk_count=chunk_count,
+            source_mime_type=source.source_mime_type if source else None,
+            source_size_bytes=source.size_bytes if source else None,
             latest_ingestion=self._ingestion_view(job) if job else None,
             created_at=item.created_at,
             updated_at=item.updated_at,
         )
 
-    @staticmethod
-    def _version_view(item: KnowledgeDocumentVersion) -> KnowledgeDocumentVersionView:
+    async def _version_view(
+        self, session: AsyncSession, item: CanonicalRevision
+    ) -> KnowledgeDocumentVersionView:
+        reader = CanonicalReader(self.session_factory, self.store)
+        manifest = await reader.load_manifest(item)
+        source = await session.get(SourceRevision, item.source_revision_id)
+        assert source is not None
+        bodies = tuple(reader.read_body(record) for record in manifest.blocks)
         return KnowledgeDocumentVersionView(
             id=item.id,
-            version_number=item.version_number,
-            source_mime_type=item.source_mime_type,
-            source_size_bytes=item.source_size_bytes,
-            segmented=item.segmented,
-            segment_count=item.segment_count,
-            block_count=item.block_count,
-            chunk_count=item.chunk_count,
-            point_count=item.point_count,
-            publish_state=item.publish_state,
+            version_number=item.revision_number,
+            source_revision_id=source.id,
+            source_sha256=source.sha256,
+            canonical_manifest_sha256=item.manifest_sha256,
+            parser_version=item.parser_version,
+            normalizer_version=item.normalizer_version,
+            source_mime_type=source.source_mime_type,
+            source_size_bytes=source.size_bytes,
+            segmented=None,
+            segment_count=None,
+            block_count=len(bodies),
+            chunk_count=sum(not body.deleted for body in bodies),
+            point_count=None,
+            publish_state=await canonical_publication_state(session, item),
             created_at=item.created_at,
-            published_at=item.published_at,
+            published_at=None,
         )
 
     @staticmethod
@@ -1749,3 +1773,198 @@ class KnowledgeService:
             created_at=item.created_at,
             updated_at=item.updated_at,
         )
+
+
+async def resume_source_under_claim(
+    session_factory: async_sessionmaker[AsyncSession], store: ArtifactStore, job_id: UUID
+) -> None:
+    """Recover only committed owned bytes; caller already holds operation_claim.
+
+    This stateless entry shares the service's source-intake implementation and
+    never acquires another physical-connection claim or reopens a native path.
+    """
+    await _finish_source_intake(session_factory, store, job_id)
+
+
+async def _finish_source_intake(
+    session_factory: async_sessionmaker[AsyncSession],
+    store: ArtifactStore,
+    job_id: UUID,
+    *,
+    staged: StagedSource | None = None,
+) -> KnowledgeIngestionView:
+    from src.modules.knowledge.artifacts.manifest import ArtifactRecord
+    from src.modules.knowledge.artifacts.store import ArtifactStoreError
+
+    async with session_factory.begin() as session:
+        reserved = await session.get(KnowledgeIngestionJob, job_id)
+        if (
+            reserved is None
+            or reserved.document_id is None
+            or reserved.candidate_canonical_id is None
+        ):
+            raise KnowledgeIngestionNotFound()
+        knowledge_base_id, document_id = reserved.knowledge_base_id, reserved.document_id
+        ids = ArtifactIds(knowledge_base_id, document_id, reserved.candidate_canonical_id)
+        base = await session.get(KnowledgeBase, knowledge_base_id, with_for_update=True)
+        document = await session.get(KnowledgeDocument, document_id, with_for_update=True)
+        job = await session.get(KnowledgeIngestionJob, job_id, with_for_update=True)
+        if (
+            base is None
+            or base.state != KnowledgeBaseState.ACTIVE
+            or document is None
+            or document.state
+            in {DocumentState.DELETING, DocumentState.DELETE_FAILED, DocumentState.DELETED}
+            or job is None
+        ):
+            if staged is not None:
+                store.discard_staged(staged)
+            raise KnowledgeRevisionConflict()
+        # Another owner may have finished between a retry's read and its claim.
+        if job.stage != IngestionStage.ACCEPTED or job.cancel_requested_at is not None:
+            if staged is not None:
+                store.discard_staged(staged)
+            return KnowledgeService._ingestion_view(job)
+        expected = job.checkpoint_json.get("intake", {})
+        try:
+            suffix = expected["suffix"]
+            if suffix not in MINERU_POLICY.accepted_extensions:
+                raise ValueError("invalid source suffix")
+            source_record = ArtifactRecord(
+                PurePosixPath("source/original" + suffix),
+                expected["mediaType"],
+                "source",
+                expected["sizeBytes"],
+                expected["sha256"],
+            )
+            if staged is not None:
+                actual = store.commit_source(ids, staged)
+                if (actual.sha256, actual.size_bytes, actual.relative_path) != (
+                    source_record.sha256,
+                    source_record.size_bytes,
+                    source_record.relative_path,
+                ):
+                    raise ValueError("source measurement mismatch")
+            with store.open_verified(store.reference(ids, source_record)) as stream:
+                stream.read(1)
+        except (KeyError, TypeError, ValueError, OSError, ArtifactStoreError):
+            job.stage = IngestionStage.TERMINAL_FAILED
+            job.safe_error_category = KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED
+            job.terminal_at = datetime.now(UTC)
+            job.full_source_url_private = None
+            await session.flush()
+            await session.refresh(job)
+            return KnowledgeService._ingestion_view(job)
+        staged = StagedSource(
+            job_id=job_id,
+            path=store.version_root(ids) / str(source_record.relative_path),
+            suffix=suffix,
+            size_bytes=source_record.size_bytes,
+            sha256=source_record.sha256,
+            display_name=job.display_name,
+            source_identity_sha256=expected["sourceIdentitySha256"],
+            source_mime_type=source_record.media_type,
+        )
+        source_kind = SourceKind(job.source_kind)
+        full_source_url_private = job.full_source_url_private
+        source = await CanonicalWriter(session_factory, store).register_source(
+            session,
+            source_revision_id=uuid4(),
+            ids=ids,
+            source=source_record,
+            media_type=staged.source_mime_type,
+            source_kind=source_kind,
+        )
+        job.source_revision_id = source.id
+        source_metadata = (
+            json.dumps(
+                {
+                    "displayName": staged.display_name,
+                    "mediaType": staged.source_mime_type,
+                    "sha256": staged.sha256,
+                    "sizeBytes": staged.size_bytes,
+                },
+                ensure_ascii=False,
+                separators=(",", ":"),
+                sort_keys=True,
+            )
+            + "\n"
+        ).encode()
+        metadata_record = store.write_immutable(
+            ids, PurePosixPath("source/source.json"), BytesIO(source_metadata)
+        )
+        records = [source_record, metadata_record]
+        stage = IngestionStage.SOURCE_PREPARED
+        progress = 20
+        error_category = non_pdf_oversize_category(staged.suffix, staged.size_bytes)
+        segment_count = 0
+        if staged.suffix == ".pdf":
+            try:
+                segmenter = PdfSegmenter(max_source_bytes=store.max_source_bytes)
+                committed_source = store.version_root(ids).joinpath(
+                    *source_record.relative_path.parts
+                )
+                plan = segmenter.plan(committed_source)
+                segments = segmenter.materialize(
+                    committed_source,
+                    plan,
+                    store.root / "staging" / str(job_id) / "segments",
+                )
+                for segment in segments:
+                    with segment.path.open("rb") as stream:
+                        records.append(
+                            store.write_immutable(
+                                ids,
+                                PurePosixPath(f"derived/segments/{segment.id}.pdf"),
+                                stream,
+                            )
+                        )
+                segment_metadata = KnowledgeService._segment_metadata(plan.page_count, segments)
+                records.append(
+                    store.write_immutable(
+                        ids,
+                        PurePosixPath("derived/source-segments.json"),
+                        BytesIO(segment_metadata),
+                    )
+                )
+                segment_count = len(segments)
+            except PdfSegmentError as error:
+                error_category = error.category
+            finally:
+                store.discard_job_staging(job_id)
+
+        terminal_at = None
+        if error_category is not None:
+            stage = (
+                IngestionStage.ACTION_REQUIRED
+                if error_category
+                in {
+                    KnowledgeErrorCategory.OVERSIZE_REQUIRES_PDF,
+                    KnowledgeErrorCategory.PDF_SINGLE_PAGE_TOO_LARGE,
+                }
+                else IngestionStage.TERMINAL_FAILED
+            )
+            progress = 100
+            terminal_at = datetime.now(UTC)
+            document.state = DocumentState.FAILED
+
+        manifest_record = store.write_manifest(ids, tuple(records))
+        job.stage = stage
+        job.progress = progress
+        job.checkpoint_json = {
+            **job.checkpoint_json,
+            "artifactManifestSha256": manifest_record.sha256,
+            "segmentCount": segment_count,
+            "sourceSha256": staged.sha256,
+            "sourceSizeBytes": staged.size_bytes,
+        }
+        job.expected_counts_json = {"segmentCount": segment_count}
+        job.full_source_url_private = full_source_url_private if terminal_at is None else None
+        job.source_url_sha256 = (
+            staged.source_identity_sha256 if source_kind != SourceKind.LOCAL_FILE else None
+        )
+        job.safe_error_category = error_category
+        job.terminal_at = terminal_at
+        await session.flush()
+        await session.refresh(job)
+        return KnowledgeService._ingestion_view(job)

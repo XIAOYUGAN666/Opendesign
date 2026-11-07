@@ -17,7 +17,10 @@ WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
 KNOWLEDGE_TABLES = {
     "knowledge_bases",
     "knowledge_documents",
-    "knowledge_document_versions",
+    "knowledge_source_revisions",
+    "knowledge_canonical_revisions",
+    "knowledge_index_generations",
+    "knowledge_mutations",
     "knowledge_ingestion_jobs",
     "knowledge_deletion_jobs",
 }
@@ -37,8 +40,9 @@ def test_metadata_and_migration_have_one_head() -> None:
 
 def test_current_knowledge_metadata_has_revision_owners() -> None:
     expected = {
-        "knowledge_chunk_identities",
-        "knowledge_chunk_versions",
+        "knowledge_canonical_blocks",
+        "knowledge_generation_canonical_revisions",
+        "knowledge_generation_catalog",
         "knowledge_mutations",
     }
     assert expected <= set(Base.metadata.tables)
@@ -51,10 +55,11 @@ def test_current_knowledge_metadata_has_revision_owners() -> None:
     )
 
 
-def test_knowledge_migration_round_trip_preserves_workspace_data(postgres_url: str) -> None:
+def test_knowledge_migration_upgrade_preserves_workspace_and_refuses_retired_downgrade(
+    postgres_url: str,
+) -> None:
     config = _config(postgres_url)
-    command.upgrade(config, "head")
-    command.downgrade(config, "0004_allow_pre_snapshot_abort")
+    command.upgrade(config, "0004_allow_pre_snapshot_abort")
     engine = create_engine(postgres_url)
     workspace_id = "10000000-0000-0000-0000-000000000001"
     binding_id = "20000000-0000-0000-0000-000000000001"
@@ -99,11 +104,11 @@ def test_knowledge_migration_round_trip_preserves_workspace_data(postgres_url: s
     assert KNOWLEDGE_TABLES <= set(inspector.get_table_names())
     for table in KNOWLEDGE_TABLES:
         assert "UUID" in str({c["name"]: c for c in inspector.get_columns(table)}["id"]["type"])
-    assert {"document_id", "version_number"} == set(
+    assert {"document_id", "sha256"} == set(
         next(
             item["column_names"]
-            for item in inspector.get_unique_constraints("knowledge_document_versions")
-            if item["name"] == "knowledge_document_versions_document_version_unique"
+            for item in inspector.get_unique_constraints("knowledge_source_revisions")
+            if item["name"] == "knowledge_source_bytes_unique"
         )
     )
     assert {
@@ -113,23 +118,15 @@ def test_knowledge_migration_round_trip_preserves_workspace_data(postgres_url: s
         "knowledge_deletion_jobs_one_nonterminal_document_unique",
     } <= {index["name"] for table in KNOWLEDGE_TABLES for index in inspector.get_indexes(table)}
 
-    command.downgrade(config, "0004_allow_pre_snapshot_abort")
-    inspector = inspect(engine)
-    assert not KNOWLEDGE_TABLES & set(inspector.get_table_names())
-    with engine.connect() as connection:
-        assert (
-            connection.scalar(
-                text("SELECT name FROM projects WHERE id = :id"), {"id": workspace_id}
-            )
-            == "preserved"
-        )
+    import pytest
 
-    command.upgrade(config, "head")
+    with pytest.raises(RuntimeError, match="irreversible"):
+        command.downgrade(config, "0004_allow_pre_snapshot_abort")
     assert KNOWLEDGE_TABLES <= set(inspect(engine).get_table_names())
     engine.dispose()
 
 
-def test_chunk_revision_and_composite_ownership_constraints(postgres_url: str) -> None:
+def test_canonical_source_and_block_composite_ownership_constraints(postgres_url: str) -> None:
     from uuid import uuid4
 
     import pytest
@@ -137,7 +134,7 @@ def test_chunk_revision_and_composite_ownership_constraints(postgres_url: str) -
 
     command.upgrade(_config(postgres_url), "head")
     engine = create_engine(postgres_url)
-    base, left, right, version, chunk = (uuid4() for _ in range(5))
+    base, left, right, source, canonical, block = (uuid4() for _ in range(6))
     with engine.begin() as connection:
         connection.execute(
             text("INSERT INTO knowledge_bases(id,name) VALUES (:id,'constraints')"), {"id": base}
@@ -151,30 +148,32 @@ def test_chunk_revision_and_composite_ownership_constraints(postgres_url: str) -
             )
         connection.execute(
             text(
-                "INSERT INTO knowledge_document_versions(id,document_id,version_number,source_sha256,content_fingerprint_sha256,source_mime_type,source_size_bytes,artifact_manifest_sha256,mineru_model,mineru_output_version) VALUES (:id,:document,1,:sha,:sha,'application/pdf',1,:sha,'vlm','content_list_v2')"
+                "INSERT INTO knowledge_source_revisions(id,knowledge_base_id,document_id,sha256,size_bytes,artifact_ref,source_mime_type,source_kind) VALUES (:id,:base,:document,:sha,1,'source/original.pdf','application/pdf','local_file')"
             ),
-            {"id": version, "document": left, "sha": "a" * 64},
+            {"id": source, "base": base, "document": left, "sha": "a" * 64},
         )
-        connection.execute(
-            text("INSERT INTO knowledge_chunk_identities(id,document_id) VALUES (:id,:document)"),
-            {"id": chunk, "document": left},
-        )
-    sql = text(
-        "INSERT INTO knowledge_chunk_versions(version_id,chunk_id,document_id,revision,point_kind,content_json,source_links_json,asset_ids_json,origin,input_sha256) VALUES (:version,:chunk,:document,:revision,:kind,'{}','[]','[]','parsed',:sha)"
+    canonical_sql = text(
+        "INSERT INTO knowledge_canonical_revisions(id,document_id,source_revision_id,parser_version,normalizer_version,manifest_sha256) VALUES (:id,:document,:source,'fixture','fixture',:sha)"
     )
-    valid = {
-        "version": version,
-        "chunk": chunk,
-        "document": left,
-        "revision": 1,
-        "kind": "text_chunk",
-        "sha": "a" * 64,
-    }
-    for changes in ({"document": right}, {"revision": 0}, {"kind": "unknown"}):
+    valid = {"id": canonical, "document": left, "source": source, "sha": "b" * 64}
+    for changes in ({"document": right}, {"sha": "short"}):
         with pytest.raises(IntegrityError), engine.begin() as connection:
-            connection.execute(sql, {**valid, **changes})
+            connection.execute(canonical_sql, {**valid, **changes})
     with engine.begin() as connection:
-        connection.execute(sql, valid)
+        connection.execute(canonical_sql, valid)
+    block_sql = text(
+        "INSERT INTO knowledge_canonical_blocks(canonical_revision_id,block_id,artifact_ref,content_sha256,source_location_json) VALUES (:canonical,:block,'canonical/blocks/test.json',:sha,CAST(:location AS jsonb))"
+    )
+    valid_block = {
+        "canonical": canonical,
+        "block": block,
+        "sha": "c" * 64,
+        "location": '{"kind":"page","physical_page":1}',
+    }
     with pytest.raises(IntegrityError), engine.begin() as connection:
-        connection.execute(sql, valid)
+        connection.execute(block_sql, {**valid_block, "canonical": uuid4()})
+    with engine.begin() as connection:
+        connection.execute(block_sql, valid_block)
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        connection.execute(block_sql, valid_block)
     engine.dispose()

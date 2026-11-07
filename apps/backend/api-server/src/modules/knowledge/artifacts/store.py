@@ -4,6 +4,7 @@ import hashlib
 import json
 import mimetypes
 import os
+import re
 import shutil
 import stat
 from collections.abc import AsyncIterable, Callable
@@ -28,7 +29,10 @@ class ArtifactStoreError(RuntimeError):
 def _filesystem_path(path: Path) -> Path:
     if os.name != "nt":
         return path
-    rendered = str(path.resolve())
+    # Preserve the lexical path so lstat can observe a junction before resolution.
+    rendered = os.path.abspath(path)
+    if rendered.startswith("\\\\?\\"):
+        return Path(rendered)
     if rendered.startswith("\\\\"):
         return Path("\\\\?\\UNC\\" + rendered[2:])
     return Path("\\\\?\\" + rendered)
@@ -101,7 +105,7 @@ class ArtifactStore:
                 if segment is not None:
                     current /= segment
                 try:
-                    metadata = current.lstat()
+                    metadata = _filesystem_path(current).lstat()
                 except FileNotFoundError:
                     continue
                 if stat.S_ISLNK(metadata.st_mode) or getattr(
@@ -282,10 +286,18 @@ class ArtifactStore:
             relative = validate_relative_path(relative_name)
         except ArtifactPathError as error:
             raise ArtifactStoreError(str(error)) from error
-        if relative.parts[0] not in {"source", "mineru", "derived", "manifests"}:
+        if relative.parts[0] not in {
+            "source",
+            "mineru",
+            "derived",
+            "manifests",
+            "canonical",
+            "representations",
+        }:
             raise ArtifactStoreError("artifact role is not allowed")
         root = self.version_root(ids)
         destination = root.joinpath(*relative.parts)
+        self._guard_owned_path(destination)
         filesystem_destination = _filesystem_path(destination)
         filesystem_destination.parent.mkdir(parents=True, exist_ok=True)
         partial = filesystem_destination.with_name(f".{destination.name}.{uuid4().hex}.partial")
@@ -330,6 +342,31 @@ class ArtifactStore:
 
     def reference(self, ids: ArtifactIds, record: ArtifactRecord) -> ArtifactReference:
         return ArtifactReference(ids, record.relative_path, record.size_bytes, record.sha256)
+
+    def read_manifest(
+        self, ids: ArtifactIds, relative: PurePosixPath, expected_sha256: str, *, max_bytes: int
+    ) -> tuple[bytes, ArtifactReference]:
+        """Read private manifest bytes through the same scoped file guards."""
+        if max_bytes < 1:
+            raise ArtifactStoreError("invalid manifest byte budget")
+        relative = validate_relative_path(relative)
+        if relative.parts[0] != "manifests" or relative.suffix != ".json":
+            raise ArtifactStoreError("invalid manifest role")
+        path = self.version_root(ids).joinpath(*relative.parts)
+        self._guard_owned_path(path)
+        _require_private_regular_file(self.version_root(ids), path)
+        try:
+            size = _filesystem_path(path).stat().st_size
+            if size > max_bytes:
+                raise ArtifactStoreError("manifest exceeds byte budget")
+            reference = ArtifactReference(ids, relative, size, expected_sha256)
+            with self.open_verified(reference) as source:
+                data = source.read(max_bytes + 1)
+            if len(data) != size or hashlib.sha256(data).hexdigest() != expected_sha256:
+                raise ArtifactStoreError("manifest changed during read")
+            return data, reference
+        except OSError:
+            raise ArtifactStoreError("manifest unavailable") from None
 
     def discard_staged(self, staged: StagedSource) -> None:
         expected_parent = (self.root / "staging" / str(staged.job_id)).resolve()
@@ -421,6 +458,13 @@ class ArtifactStore:
             source.close()
             raise
 
+    def verified_path(self, reference: ArtifactReference) -> Path:
+        """Provide an SDK-compatible path after streaming scoped integrity checks."""
+        relative = validate_relative_path(reference.relative_path)
+        with self.open_verified(reference):
+            pass
+        return _filesystem_path(self.version_root(reference.ids).joinpath(*relative.parts))
+
     def read_visual_asset(
         self,
         ids: ArtifactIds,
@@ -501,7 +545,58 @@ class ArtifactStore:
             raise ArtifactStoreError("invalid version deletion target")
         filesystem_target = _filesystem_path(target)
         if filesystem_target.exists():
-            shutil.rmtree(filesystem_target, onexc=self._remove_read_only)
+            try:
+                shutil.rmtree(filesystem_target, onexc=self._remove_read_only)
+            except FileNotFoundError:
+                # Another authorized document/base deletion may own this root.
+                # Missing children alone do not prove the whole root is absent.
+                pass
+        self.require_version_tree_absent(ids)
+
+    def require_version_tree_absent(self, ids: ArtifactIds) -> None:
+        target = self.version_root(ids)
+        self._guard_owned_path(target)
+        if _filesystem_path(target).exists():
+            raise ArtifactStoreError("artifact deletion is incomplete")
+
+    def require_job_staging_absent(self, operation_id: UUID) -> None:
+        target = self.root / "staging" / str(operation_id)
+        self._guard_owned_path(target)
+        if _filesystem_path(target).exists():
+            raise ArtifactStoreError("staging deletion is incomplete")
+
+    def delete_reserved_embedding_batches(
+        self, operation_id: UUID, batch_names: tuple[str, ...]
+    ) -> None:
+        """Delete only durable owner-selected cache names, never infer orphan trust."""
+        if not isinstance(operation_id, UUID) or any(
+            not isinstance(name, str) or re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", name) is None
+            for name in batch_names
+        ):
+            raise ArtifactStoreError("invalid reserved cache identity")
+        root = self.root / "staging" / str(operation_id) / "embedding-batches"
+        self._guard_owned_path(root)
+        directory = _filesystem_path(root)
+        if not directory.exists():
+            return
+        names = set(batch_names)
+        partials = tuple(
+            re.compile(r"\." + re.escape(name) + r"\.[0-9a-f]{32}\.partial") for name in names
+        )
+
+        def selected(name: str) -> bool:
+            return name in {f"{value}.json" for value in names} or any(
+                p.fullmatch(name) for p in partials
+            )
+
+        for target in directory.iterdir():
+            if selected(target.name):
+                lexical_target = root / target.name
+                self._guard_owned_path(lexical_target)
+                _require_private_regular_file(self.root, lexical_target)
+                _filesystem_path(lexical_target).unlink(missing_ok=True)
+        if any(selected(target.name) for target in directory.iterdir()):
+            raise ArtifactStoreError("reserved cache deletion is incomplete")
 
     @staticmethod
     def _make_read_only(path: Path) -> None:
@@ -526,9 +621,16 @@ class ArtifactStore:
         return size, digest.hexdigest()
 
     @staticmethod
-    def _remove_read_only(function: Callable[..., Any], path: str, _error: BaseException) -> None:
-        Path(path).chmod(stat.S_IWRITE)
-        function(path)
+    def _remove_read_only(function: Callable[..., Any], path: str, error: BaseException) -> None:
+        if isinstance(error, FileNotFoundError):
+            return
+        try:
+            Path(path).chmod(stat.S_IWRITE)
+            function(path)
+        except FileNotFoundError:
+            # A concurrent exact-root removal can win between chmod and retry.
+            # delete_version_tree verifies guarded root absence after rmtree.
+            return
 
 
 def _require_private_regular_file(version_root: Path, target: Path) -> None:
@@ -543,9 +645,9 @@ def _require_private_regular_file(version_root: Path, target: Path) -> None:
                 metadata, "st_file_attributes", 0
             ) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
                 raise ArtifactStoreError("visual asset links are forbidden")
-        if not stat.S_ISREG(metadata.st_mode) or target.resolve(
+        if not stat.S_ISREG(metadata.st_mode) or _filesystem_path(target).resolve(
             strict=True
-        ).parent != target.parent.resolve(strict=True):
+        ).parent != _filesystem_path(target.parent).resolve(strict=True):
             raise ArtifactStoreError("visual asset is not a regular contained file")
     except (OSError, ValueError):
         raise ArtifactStoreError("visual asset unavailable") from None

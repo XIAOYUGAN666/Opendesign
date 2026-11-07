@@ -62,7 +62,7 @@ def test_application_closes_its_database_pool_even_when_lifecycle_fails(
                 async with app.router.lifespan_context(app):
                     assert owned_pool.checkedin() >= 1
             else:
-                with pytest.raises(RuntimeError, match=f"injected {failure} failure"):
+                with pytest.raises(RuntimeError, match=f"^api_server_{failure}_failed$"):
                     async with app.router.lifespan_context(app):
                         assert failure == "cleanup"
             assert owned_pool.checkedin() == 0

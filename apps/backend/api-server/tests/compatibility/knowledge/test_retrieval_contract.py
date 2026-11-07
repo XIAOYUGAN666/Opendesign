@@ -10,18 +10,18 @@ def test_four_request_hybrid_batch_preserves_exact_scope() -> None:
                 key="knowledge_base_id", match=models.MatchValue(value="synthetic-base")
             ),
             models.FieldCondition(
-                key="version_id", match=models.MatchValue(value="synthetic-version")
+                key="generation_id", match=models.MatchValue(value="synthetic-version")
             ),
         ]
     )
-    sparse_params = models.SearchParams(idf=models.IdfCorpusParams(corpus=scope))
+    lexical_params = models.SearchParams(idf=models.IdfCorpusParams(corpus=scope))
     branches = [
         models.Prefetch(query=[0.1, 0.2], using="text_dense", filter=scope, limit=8),
         models.Prefetch(
-            query=models.SparseVector(indices=[1], values=[0.5]),
-            using="text_sparse",
+            query=models.TextQuery(text="胶合木"),
+            using="search_text",
             filter=scope,
-            params=sparse_params,
+            params=lexical_params,
             limit=8,
         ),
         models.Prefetch(query=[0.3, 0.4], using="multimodal_dense", filter=scope, limit=8),

@@ -63,23 +63,25 @@ Knowledge catalog 已实现 public principal 保护的 policy、base create/list
 
 `MinerUClient` 使用官方 SDK 提交本机 segment，并用公开 v4 HTTP contract 保留 batch/data 或 task/data tagged identity。`MinerUParseStage` 在 PostgreSQL 中依次持久化 `mineru_submitted`、无内容的 `mineru_processing` 进度与 `artifacts_saved` checkpoint；取消或过期 generation 拒绝提交/发布，有有效完成 checkpoint 时验证 manifest 后不重提。本机 HTML 使用 SDK `html` 模型并记录官方 `MinerU-HTML` 身份，其他本机格式使用推荐 `vlm`；版本记录 `api-v4` contract，不再保留虚假 `pending` 元数据。每段 raw ZIP 和安全解包后的所有成员（包括未知文件）均进入 immutable artifact tree，content-list asset reference 也须存在且非空。provider 原始错误/URL 不进入公开错误；auth、rate limit、unavailable、parse/output failure 只在边界映射一次。默认 lifespan worker 已驱动各 stage，`/ok.capabilities` 只报告 configuration/composition readiness，而不声称具体 job 成功；Tauri 的 `pick_knowledge_files` 已接入同一 internal intake，真实 Windows picker 的取消、选择与发布已通过独立 smoke。依据 [ADR 0011](../../../../docs/architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md)，不得在 PostgreSQL 存储 document body/vector，不得按知识库创建 collection，也不得把 Qdrant schema、credential 或 unfiltered query/delete 暴露给其他 runtime。
 
-Normalizer 按 `content_list_v2 → content_list → middle → derived` 选择每段权威 raw boundary；loader 同时读取官方云 ZIP 的 `layout.json`（相当于开源版 `middle.json`），只在页、bbox、首尾 block 与合并标记吻合时把空续表/续段关联到前页的非空 owner，不改写所选 `raw_block` 或 canonical hash。文字合并还要求 owner span 明确带 `cross_page=true`；缺失、歧义或不完整的证据 fail closed。segment-local page 经显式 map 回原始页，只有 core owner 生成 canonical block，overlap observation 进入 coverage warning。嵌套 caption/footnote 形成稳定 parent-linked child block；顶层类型按已核定 producer 的完整 16 类，经 `classification.py` 唯一映射为七类应用 payload；caption/footnote 归父内容，不重复成为独立类别。没有 unknown 分类，也不按首个分块推断全文。`derived/normalized-blocks.jsonl`、`manifests/coverage.json` 与 stage manifest 均采用 canonical UTF-8 JSON 和 immutable artifact write；初始 ledger 的 chunk/point/vector 为空且状态为 `pending`，不能据此宣称检索已发布。
+当前知识写入以 `SourceRevision → CanonicalRevision → IndexGeneration` 为唯一数据主线。原件按完整字节 SHA 去重，原始 MinerU ZIP、成员和归一化正文保留在 private artifact store；PostgreSQL 只存归属、引用、校验和、任务和事务元数据，不存正文或向量。`knowledge_generation_catalog` 的映射是唯一发布指针；旧 version/chunk snapshot 表和 `current_version_id` 已由开发态迁移移除，公开 `currentVersionId` 仅表示 canonical revision 的展示 ID。
 
-Chunker 先用官方 `MarkdownHeaderTextSplitter` 保留 section metadata，再用 `RecursiveCharacterTextSplitter.from_tiktoken_encoder()` 和 OpenAI `cl100k_base` 对超长 section 执行 800/120 token baseline；相容的短 block 只在同一 section/format/point kind 内合并。table、formula、code、list、auxiliary 和 visual boundary 不进入普通文本拼接；超长 table 仅按行组拆分并重复 caption/column header，视觉 asset 仍由后续独立 point 负责。经验证的跨页续表/续段不产生空 chunk 或重复正文，而是随 owner chunk 保留续页 block ID、bbox 与 page range，并在 coverage ledger 标记对应合并 warning；无对应 owner chunk 仍失败。chunk UUID、前后链、block IDs、页区间与 bbox 均确定性生成；`derived/chunks.jsonl`、`manifests/coverage.chunked.json` 和 chunking manifest 是 immutable stage snapshot，空视觉文本只能以显式 `visual_point_pending` 保持未完成。真实 MinerU 原始 `text=""` 且无其他内容或资产的文本 item 在 normalizer 中可能表现为 `text=None`；它保留 raw/hash/coverage，标记 `empty_source_text` 并作为非 content-bearing 边界不伪造 chunk/point。额外 raw 字段、隐藏正文或非空边界仍 fail closed。
+Normalizer 按 `content_list_v2 → content_list → middle/layout → derived` 选择权威边界。跨页续表、续段只有在页、bbox、owner/span 标记一致时关联；未解析和歧义记录为缺口。canonical body 保存原始 raw/hash、页或原生位置、父子关系、编辑来源和有效状态。共同的 effective-content 投影供初次入库、编辑、重建、禁用、删除和 rollback 使用；修改后的语义不能继续交付过时的整页或区域像素，未确认的聚合片段不得假装完整正文。
 
-Embedding stage 只把 chunk 正文与最小 section context 交给固定 OpenAI `text-embedding-3-small` 1536 维模型，并用本机 FastEmbed `Qdrant/bm25` 产生排序、有限值的 sparse vector；image/chart/table/formula 各自形成独立的 OpenRouter `google/gemini-embedding-2` 768 维 input，不合并无关 boundary。所有 provider batch 必须保持 input hash/attribution order 并完整返回，partial、维度错误、非有限值、asset hash 不符或 cache hash 不符均 fail closed。向量只存在内存和 `knowledge/staging/{job_id}/embedding-batches` 的 permission-restricted atomic recovery cache，cache 不进入 artifact manifest；若 cache 已原子写入但 checkpoint 尚未提交，重启会以 input hash 验证并复用；Qdrant slots 与 coverage 验证后删除 cache。OpenAI、OpenRouter 和 MinerU 使用由 server Settings 固定的跨 job semaphore，UI 无法改变并发。
+`representation/` 构建结构正文、section/navigation、页面和区域视觉表示，原文通过 measured artifact 引用保存。durable representation manifest 只保存引用和校验信息，不再次内嵌整本文字；共用 loader 在使用前验证所属关系、完整 SHA 和 input digest，再恢复完整正文。清单保持 8 MB metadata 上限，provider/index 分区仍分别限制对象数、输入与请求字节。超长单个公式、表格行和完整标题保留源内容；无法送入 dense 或某个索引点时记录 attributed coverage gap，不截断或伪造向量。
 
-Qdrant integration 仅协调一个 application-global `knowledge` collection：两个 cosine dense named vectors（1536/768）、一个 IDF sparse vector，以及在首批 point 前创建的 knowledge-base tenant、document、version、point-kind 与 page indexes。现有 collection 任一 schema/index 不匹配即 `qdrant_schema_mismatch`，不会自动删除、重建或升级。Indexing stage 从 hash-verified embedding batch 生成确定性 UUID 和显式 payload model；absolute locator、URL、data/base64、credential 与超大 raw leaf 只以 SHA-256/JSON-pointer redaction provenance 投影，超大 searchable text 必须先由完整 chunk content 覆盖，禁止截断。写入使用中央 policy 的 64 points、8 MiB request 与实例级两个并发 writer，等待 acknowledgement 后按 point ID 回读并核对 knowledge base、version 和完整 named-vector slots。只有 coverage gate 与 PostgreSQL 原子 current-version switch 成功后才发布；Qdrant provider 合同本身仍不等于具体产品 job 已发布或可查询。
+文本使用官方 LangChain splitter 与 `cl100k_base`：当前生产 profile 为 1024 token、128 overlap，同时约束 NFD UTF-8 payload 8064 字节和 framing reserve。Markdown header metadata 通过原文跨度对齐，保留原空白、代码、控制字符和字面 special token。完整公式、表头、条件和表格单行不因软预算被拆坏。profile 绑定 parser/normalizer、渲染、splitter/tokenizer、内容投影与 manifest 编码版本。
 
-检索实现沿用同一个 API Server 的 Qdrant owner，通过 agent principal 保护且不进入 public OpenAPI 的 `POST /api/internal/v1/knowledge/search` 提供窄读取接口。服务在 PostgreSQL 冻结 explicit current-version snapshot，生成固定三个 named-vector query，执行同一 tenant/version filter 下的 Qdrant prefetch/RRF，验证并有界 hydrate manifest 证据，再重新校验 current version；变更或跨 snapshot 结果安全失败，不回退为无过滤查询。Qdrant 候选的 `page_range` 经一致性校验后进入安全证据，跨页引用不再被收缩为单页。查询、证据正文、base/document 标识、原始 locator 与图片 bytes 不进入普通日志。2026-09-16 两份原始 SHA 不变的 GB 55001-2021 与 2025 胶合木手册 PDF 在一次性 PostgreSQL/Qdrant 1.19.1 上经云 MinerU→三向量→发布→scoped search 完成：27/27 查询可用，25 个标注 PDF 页级出处中 22 个返回该页，p95 端到端 API 搜索 3448.87 ms，双文档 selected scope 返回两个知识库的证据。此前手册 `coverage_incomplete` 是历史的安全拒绝，严格续页 owner 修正后的新云解析能发布；这不证明所有表格单元格正确。五种 Qdrant 分支组合各三次页级代理对比已记录在评测基线，重复查询复用 embedding、没有 point-key gold/测量 provider 成本、真实版本 churn 或 Luna/原生 Tauri 答案，所以 release profile 仍为 `not_selected`。
+云端固定使用北京百炼 `text-embedding-v4` 2048 维、`qwen3-vl-embedding` 2560 维；没有本机 sparse/model 推理。多语言 BM25 是 Qdrant 1.20+ server 的 native text scoring，加 exact fields。`BailianProvider` 保留每项归属、维度、finite/nonzero 校验和安全错误；单项 dense 失败可保留完整 lexical 正文，其余项目继续。重排 adapter 已具备北京文本/视觉 API contract，新的多阶段检索尚未接入，不据此宣称可查询。
 
-Task 15 orchestration 已提供严格 stage transition/checkpoint schema、PostgreSQL row-lock 加 session advisory-lock 的单 job claim、coverage verifier、原子 current-version switch、去重且有界 shutdown 的进程内 worker，以及公开 status/retry contract。配置完整时 FastAPI lifespan 创建并关闭一次默认 MinerU→normalize→chunk→embed→Qdrant worker；配置缺失时 catalog 保持可用而 ingestion capability 明确要求配置。fake-provider + 真实 PostgreSQL 测试覆盖六个 stage commit 后的进程崩溃、并发恢复 claim、cache 删除边界与最终发布；云 provider live contract 也已独立通过，但真实 MinerU→产品 `knowledge` collection 的 destructive vertical slice 仍是 release gate，不能由两类证据拼接替代。
-其中既有 MinerU stage 会在自己的事务中持久化 submission、processing 与 artifacts-saved 状态；pipeline 只接受其返回的已验证目标 stage，若数据库处于其他 stage 仍 fail closed，避免把合法恢复误判为并发冲突或放宽任意跨阶段推进。
-恢复执行前，pipeline 的必需 checkpoint verifier 会重新验证当前 stage 完整 checkpoint 声明的 immutable artifact 路径、长度和 SHA-256；需要 embedding cache 的 stage 还要求唯一 job-owned hash 匹配文件。coverage 已验证并删除 cache 后，历史 embedding checkpoint 不会反向要求该临时文件复活。验证失败持久化为 `artifact_integrity_failed`，不会继续调用 provider 或 Qdrant。
+每个全局 index generation 使用物理 generation collection，两个 dense named vector 和 native text/exact indexes 由一个 Qdrant owner 管理。创建前后验证 server capability 和完整实际 schema；只有带 PostgreSQL 绑定 preparation marker 的自有中断创建可以恢复，不修补或接管外来 collection。写入采用最多 64 points、8 MiB 请求和跨任务共享的两个 writer，ack 后回读核对 ID、scope、payload 和向量。所有 query/delete 必须固定知识库与 generation scope。
 
-Deletion coordinator 在任何 external mutation 前以 PostgreSQL transaction 冻结 base/document、全部 version roots 与该范围全部 ingestion staging roots，并将写入关闭；同 scope 的 transaction advisory lock 防止重复 journal，job advisory lock 串行恢复。活动 ingestion 先进入安全 terminal state，已终态任务保持原状态，删除流程等待其 pipeline session lock 释放，再执行带 base/document filter 的 Qdrant delete、`wait=true` acknowledgement 与 exact count=0 验证。之后只解析 journal 中严格匹配 owner UUID 的 `artifacts/{base}/{document}/{version}` 和 `staging/{job}`，拒绝 link/path escape，并幂等移除。各外部步骤的完成位单独提交；失败只暴露 `delete_incomplete`，重启先恢复 deletion 再恢复 ingestion，最终 transaction 才墓碑 document/base 和清空 current version。公开重复 DELETE 重放同一安全 journal view。
+`GenerationCoordinator` 冻结全局 canonical map，保留禁用或此前失败但仍有效的头，独立计算可见成员。每个外部批次前重新检查 operation/attempt、scope 和 high-water mark。cache 只有任务 checkpoint 中绑定的 receipt 才可信，孤立文件不能以自带 hash 获得恢复资格；index 与整套 immutable asset closure 验证后，以同一个 PostgreSQL transaction 发布 catalog 和任务/操作 receipt。明确的 retained-generation rollback 同样经过当前范围和完整 closure 验证，不能复活已删除内容。
 
-后续在另一套已发布的隔离原生库上，对手册 PDF 第 24 页的正确 point-key 做了显式只读诊断：点存在于 Qdrant；短问句在默认三路/单路前八条均未命中，单路 text dense 放宽至前 30 条可命中而三路放宽仍漏；不预填答案、仅加“胶合木构件/受力/计算”术语的问句在默认前八条即命中正确点。真实 Luna 经测试专用 API 的同题回答与原生 Tauri 同题回答均匹配该页出处。它证明 query adaptation 在这一题比改全局融合更有效，不构成全部查询的 point-key gold 或 release profile 选择；API 仍固定自己的 scoped snapshot、Qdrant filter 与 RRF，不把 Qdrant 读取权限移入子代理。
+同一个 lifespan 只创建一个 ArtifactStore、Service、provider bundle、generation/revision/deletion owner 和 worker。worker 使用同一有界队列做 deletion 优先、UUID 分页恢复及摄取/修订调度，不在 readiness 阶段同步执行全部外部删除。重复的 operation 通知会合并并在当前执行后核对权威非终态，避免 claim 竞争吞掉唤醒。部分启动失败、重复取消和退出通过 AsyncExitStack 完成关闭，engine 最后释放；注入的 provider 保持调用方所有权。
+
+删除先关闭写入、持久化范围并发布 prune receipt，再等待所有 rowed/unrowed reservation 的物理 operation claim 释放，执行知识库/document/generation 精确删除及 zero-count 验证，清理任务拥有的 canonical/source/cache roots，最后写 tombstone。清理信任 durable ownership whitelist，不要求已损坏 cache 的正文 hash 再次通过，也不跟随链接或扩大文件范围。
+
+验证证据由当前 tests 提供：[实际摄取](../tests/integration/knowledge/test_actual_ingestion.py)、[全局发布](../tests/integration/knowledge/test_generation_coordinator.py)、[组合恢复](../tests/integration/knowledge/test_default_ingestion_pipeline.py)、[多模态组合与删除](../tests/integration/knowledge/test_knowledge_e2e.py)、[native Qdrant gate](../tests/compatibility/knowledge/test_generation_qdrant_live.py)。合成 provider + 真实临时 PostgreSQL、真实 Qdrant primitive、云 provider 和原生 Tauri 是不同证据层级。旧三向量检索 owner 已删除；受 Agent principal 保护的 hidden search route 目前明确返回 `retrieval_unavailable`，不是空命中成功。新的 research context、精确读取、多阶段检索、子图交付和全格式原生验收仍是后续计划，不能由旧 PDF 单题历史测试代替。
 
 ## Private blob storage
 
@@ -87,66 +89,4 @@ Deletion coordinator 在任何 external mutation 前以 PostgreSQL transaction �
 
 ## Database operation
 
-知识库分块管理的 DDL `0010` 增加文档 enabled/revision、attempt generation 与取消时间，
-以及稳定分块身份、按版本分块内容和持久化 mutation 三张表。分块行含稳定阅读顺序和
-版本内唯一内容资产 ID，较大正文由受控 JSON 资产读取。迁移测试在独立空库验证单 head、
-往返升级、复合归属与 revision 约束和 Workspace 保留。
-开发语料删除由同一业务 deletion coordinator 执行并保留 journal；不得使用独立的硬编码表或 collection 清理器。旧测试语料的托管源副本清理前必须先核对保留原件，未知归属应阻止清理。
-
-CanonicalBlock 的 `content_sha256` 是其 `artifact_ref` 指向的完整正文文件字节 SHA-256；发布要求该路径、作用域和摘要与已逐字节校验的 generation asset 一致。Task 3 生产正文时须遵守此契约，完整语义规范化仍属后续工作。
-
-Canonical 和 generation 的 PostgreSQL 数据模型提供 source/canonical 身份、typed location、不可变快照与 generation manifest；发布事务按 catalog revision 和 high-water mark CAS 切换指针，校验 manifest、映射和受控资产，并保留旧代以便回滚。此事务目前仅为内部原语，尚未接入现有摄取、检索、全部 mutation/删除屏障或新的向量发布链；因此不能以该 schema 或事务宣称跨存储一致性和生产 readiness。后续接线必须使所有内容和可见性变更参与 durable journal/high-water mark，并覆盖各代资产删除与保留。
-
-当前分块管理 public routes 已接入同一持久化 worker。候选版本在锁外准备；发布用短事务
-比较 current-version，目标 revision 未变时可重放到新版本。已验证表示由不可变管理清单
-缓存，跨目标竞争不重复生成未变表示；取消或过期 ingestion generation 不可发布。
-session advisory claim 必须在同一物理连接解锁，不能先 commit 将连接交回池；该 claim 不持 catalog/document 行锁。删除屏障用短次 `pg_try_advisory_lock` 探测并在等待间释放连接，避免占满连接池后阻碍原 owner 写入终态。并发测试覆盖两连接池、删除与候选发布竞争及跨目标 CAS/rebase。
-
-独立 PostgreSQL/vector double 测试之外，真实 MinerU、OpenAI/OpenRouter 与 Qdrant 的当前模型摄取→编辑→检索→全部禁用验证已通过；Tauri MCP 验证了实际完整 PDF 和分块页面。Windows 文件对话框仍是未完成的实际操作验收，详情见[测试规范](../../../../docs/development/testing.md#知识库管理与分块修订验证)。
-
-初次摄取保留 intake 的 `manifests/artifacts.json`；发布另封存
-`manifests/publication.json`，版本 hash 绑定该完整清单。真实来源、解析资产、管理内容和
-预览在发布前校验，不能将仅含 intake 的清单当完整资产授权。原件 SHA 不随修订变化。
-完整 PDF / 原始图片 / 已清洗完整 HTML 预览独立于分块筛选；Office 没有合格完整派生
-预览时明确 unavailable，可下载原件。媒体请求按库、文档、版本、资产 UUID 校验，
-支持单段 Range；HTML 不加载外链或执行文档脚本。原始路径和私有向量缓存不进入 public DTO。
-
-依据 [ADR 0008](../../../../docs/architecture/adr/0008-use-operator-managed-postgresql-for-phase-1.md)，开发 migration 使用 operator-managed local PostgreSQL 18 的 `opendesign` database。它的 connection URL 只存在于 ignored local `.env`。integration test 通过 shell-only maintenance URL 在同一 instance 创建和删除 `api_server_test_<UUID>` 临时 database；fixture 拒绝将测试指向应用 database。Phase 3 real Tauri acceptance 使用独立的一次性容器/数据库和 Tauri app-local private data dir，未迁移或写入正式 database，完成后也未留下 `workspace-sync` 测试 blob。api-server、Tauri 和版本控制均不负责 PostgreSQL provisioning、credential、backup 或 restore。
-
-### Beijing provider preparation
-
-The API owns private Beijing Model Studio settings and a direct HTTP adapter for
-`text-embedding-v4` (2048), `qwen3-vl-embedding` (2560), `qwen3-rerank` and
-`qwen3-vl-rerank`. The API-root `.env` and `.env.bailian.local` are resolved
-independently of the process working directory, with process environment taking
-precedence. Image bytes are validated and passed as HTTPS inline data only for
-the duration of a call. This adapter is preparation for the new knowledge stack;
-the existing worker and its readiness remain on their existing integration bundle
-until the later production wiring. An explicit synthetic live probe verifies the
-four provider contracts, not end-to-end knowledge retrieval.
-
-The Beijing adapter applies separate input guards: the published per-item limits
-are 8192 tokens for text embedding, 32000 for visual embedding text, 4000 for
-text rerank, and 8000 for visual rerank. For text it upper-bounds byte-level BPE
-content tokens with the UTF-8 length of its canonical decomposition, reserving
-128 tokens per item for framing; the aggregate text-embedding budget is 8192,
-and local text-rerank budget is 16000. Rerank accounting charges the query for
-each document. Visual rerank reserves the full 8000-token per-item allowance for
-an image and uses the published 120000-token request ceiling. Image tokens and
-provider-side template tokens are not measured locally: the reserve is a guard,
-not proof of the cloud's actual tokenization. An over-limit cloud rejection is
-reported as a safe request error rather than retried or called complete. Exact
-serialized UTF-8 JSON, including the repeated query and inline Base64, must fit
-8,000,000 bytes before sending; oversized items fail without truncation. See the
-[embedding limits](https://help.aliyun.com/zh/model-studio/embedding),
-[rerank limits](https://help.aliyun.com/zh/model-studio/text-rerank-api), and
-[Qwen byte-level tokenizer implementation](https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen2/tokenization_qwen2.py).
-
-The visual embedding API supports an optional `instruct` parameter, but does not
-specify a query/document task type. This adapter uses the same official default
-without instruction for either visual role; the `query` argument denotes the
-caller role and does not claim an optimized or different provider encoding.
-Text embedding continues to send the official `text_type` query/document value.
-Returned batches expose bounded model, request and retry counts, and validated
-usage counters; an absent or invalid provider counter remains unknown. They do
-not contain provider response bodies, endpoints, credentials or input content.
+知识库当前迁移链包含 canonical/source/generation 元数据及旧开发 snapshot retirement。迁移和约束测试在唯一临时 PostgreSQL 数据库执行；真实开发库迁移必须另外核对当前 writer、revision、知识数据归属和非知识业务数据保留。开发语料删除通过业务 deletion coordinator 执行并保留 journal；不得使用独立硬编码表或 collection 清理器。未知来源或未授权数据必须阻止清理，外部原件始终不属于 artifact-store 清理范围。

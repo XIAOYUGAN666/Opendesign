@@ -6,7 +6,8 @@ type Schemas = components["schemas"];
 export type KnowledgeBaseState = Schemas["KnowledgeBaseState"];
 export type KnowledgeDocumentState = Schemas["DocumentState"];
 export type KnowledgeSourceKind = Schemas["SourceKind"];
-export type KnowledgeVersionState = Schemas["VersionPublishState"];
+export type KnowledgeVersionState =
+  Schemas["KnowledgeDocumentVersionView"]["publishState"];
 export type KnowledgeIngestionStage = Schemas["IngestionStage"];
 export type KnowledgeErrorCategory = Schemas["KnowledgeErrorCategory"];
 export type KnowledgeIngestionPolicy = Schemas["KnowledgeIngestionPolicyView"];
@@ -40,7 +41,8 @@ export const KNOWLEDGE_DOCUMENT_STATES = schema.components.schemas.DocumentState
 export const KNOWLEDGE_SOURCE_KINDS = schema.components.schemas.SourceKind
   .enum as readonly KnowledgeSourceKind[];
 export const KNOWLEDGE_VERSION_STATES = schema.components.schemas
-  .VersionPublishState.enum as readonly KnowledgeVersionState[];
+  .KnowledgeDocumentVersionView.properties.publishState
+  .enum as readonly KnowledgeVersionState[];
 export const KNOWLEDGE_INGESTION_STAGES = schema.components.schemas
   .IngestionStage.enum as readonly KnowledgeIngestionStage[];
 export const KNOWLEDGE_ERROR_CATEGORIES = schema.components.schemas
@@ -303,54 +305,15 @@ export function parseKnowledgeDocumentList(
 export function parseKnowledgeVersion(
   value: unknown,
 ): KnowledgeDocumentVersion {
-  parseKnowledgeSchema("KnowledgeDocumentVersionView", value);
-  const item = record(
-    value,
-    [
-      "id",
-      "versionNumber",
-      "sourceMimeType",
-      "sourceSizeBytes",
-      "segmented",
-      "segmentCount",
-      "blockCount",
-      "chunkCount",
-      "pointCount",
-      "publishState",
-      "createdAt",
-      "publishedAt",
-    ],
-    "knowledge version",
-  );
-  const publishState = member(
-    item.publishState,
-    KNOWLEDGE_VERSION_STATES,
-    "publish state",
-  );
-  const publishedAt =
-    item.publishedAt === null ? null : utc(item.publishedAt, "publishedAt");
+  const item = parseKnowledgeSchema("KnowledgeDocumentVersionView", value);
   if (
-    (publishState === "published" || publishState === "superseded") !==
-    (publishedAt !== null)
+    (item.publishState === "published" ||
+      item.publishState === "superseded") !==
+    (item.publishedAt !== null)
   ) {
     throw new Error("Invalid knowledge version publish state");
   }
-  if (typeof item.segmented !== "boolean")
-    throw new Error("Invalid segmented flag");
-  return {
-    id: id(item.id, "version id"),
-    versionNumber: integer(item.versionNumber, 1),
-    sourceMimeType: text(item.sourceMimeType, 1, 255, "source MIME type"),
-    sourceSizeBytes: integer(item.sourceSizeBytes, 0),
-    segmented: item.segmented,
-    segmentCount: integer(item.segmentCount, 0),
-    blockCount: integer(item.blockCount, 0),
-    chunkCount: integer(item.chunkCount, 0),
-    pointCount: integer(item.pointCount, 0),
-    publishState,
-    createdAt: utc(item.createdAt, "createdAt"),
-    publishedAt,
-  };
+  return item;
 }
 
 export function parseKnowledgeVersionList(

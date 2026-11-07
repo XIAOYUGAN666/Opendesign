@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -9,18 +9,22 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    FetchedValue,
     ForeignKeyConstraint,
     Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
+    event,
     func,
+    inspect,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
-from sqlalchemy.orm import Mapped, mapped_column, validates
+from sqlalchemy.engine import Connection
+from sqlalchemy.orm import Mapped, Mapper, mapped_column, validates
 
 from src.infrastructure.database.base import Base
 from src.modules.knowledge.enums import (
@@ -31,8 +35,8 @@ from src.modules.knowledge.enums import (
     KnowledgeBaseState,
     KnowledgeErrorCategory,
     SourceKind,
-    VersionPublishState,
 )
+from src.modules.knowledge.schemas import PROCESSING_LOG_LIMIT, KnowledgeProcessingLog
 
 _KNOWLEDGE_ERROR_SQL = ", ".join(f"'{item.value}'" for item in KnowledgeErrorCategory)
 
@@ -93,15 +97,6 @@ class KnowledgeDocument(Base):
             name="knowledge_documents_base_fk",
             ondelete="RESTRICT",
         ),
-        ForeignKeyConstraint(
-            ["current_version_id", "id"],
-            ["knowledge_document_versions.id", "knowledge_document_versions.document_id"],
-            name="knowledge_documents_current_version_fk",
-            ondelete="RESTRICT",
-            deferrable=True,
-            initially="DEFERRED",
-            use_alter=True,
-        ),
         Index("knowledge_documents_base_state_idx", "knowledge_base_id", "state"),
         Index(
             "knowledge_documents_one_live_identity_unique",
@@ -120,9 +115,6 @@ class KnowledgeDocument(Base):
     display_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
-    current_version_id: Mapped[UUID | None] = mapped_column(
-        PostgresUUID(as_uuid=True), nullable=True
-    )
     state: Mapped[DocumentState] = mapped_column(
         String(20), nullable=False, server_default="processing"
     )
@@ -132,79 +124,6 @@ class KnowledgeDocument(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )
-
-
-class KnowledgeDocumentVersion(Base):
-    __tablename__ = "knowledge_document_versions"
-    __table_args__ = (
-        CheckConstraint("version_number > 0", name="knowledge_document_versions_number_positive"),
-        CheckConstraint(
-            "source_size_bytes >= 0", name="knowledge_document_versions_source_size_nonnegative"
-        ),
-        CheckConstraint(
-            "segment_count >= 0", name="knowledge_document_versions_segment_count_nonnegative"
-        ),
-        CheckConstraint(
-            "block_count >= 0 AND chunk_count >= 0 AND point_count >= 0",
-            name="knowledge_document_versions_counts_nonnegative",
-        ),
-        CheckConstraint(
-            "char_length(source_sha256) = 64", name="knowledge_document_versions_source_sha256"
-        ),
-        CheckConstraint(
-            "char_length(content_fingerprint_sha256) = 64",
-            name="knowledge_document_versions_content_sha256",
-        ),
-        CheckConstraint(
-            "char_length(artifact_manifest_sha256) = 64",
-            name="knowledge_document_versions_manifest_sha256",
-        ),
-        CheckConstraint(
-            "publish_state IN ('pending', 'published', 'superseded', 'failed')",
-            name="knowledge_document_versions_publish_state_check",
-        ),
-        CheckConstraint(
-            "publish_state <> 'published' OR published_at IS NOT NULL",
-            name="knowledge_document_versions_published_at_required",
-        ),
-        ForeignKeyConstraint(
-            ["document_id"],
-            ["knowledge_documents.id"],
-            name="knowledge_document_versions_document_fk",
-            ondelete="RESTRICT",
-        ),
-        UniqueConstraint(
-            "id", "document_id", name="knowledge_document_versions_id_document_unique"
-        ),
-        UniqueConstraint(
-            "document_id",
-            "version_number",
-            name="knowledge_document_versions_document_version_unique",
-        ),
-    )
-
-    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
-    document_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
-    version_number: Mapped[int] = mapped_column(Integer, nullable=False)
-    source_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
-    content_fingerprint_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
-    source_mime_type: Mapped[str] = mapped_column(String(255), nullable=False)
-    source_size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    segmented: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    segment_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    mineru_model: Mapped[str] = mapped_column(String(100), nullable=False)
-    mineru_output_version: Mapped[str] = mapped_column(String(100), nullable=False)
-    artifact_manifest_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
-    block_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    chunk_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    point_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    publish_state: Mapped[VersionPublishState] = mapped_column(
-        String(16), nullable=False, server_default="pending"
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
-    )
-    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class KnowledgeIngestionJob(Base):
@@ -248,15 +167,15 @@ class KnowledgeIngestionJob(Base):
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
-            ["document_id"],
-            ["knowledge_documents.id"],
+            ["document_id", "knowledge_base_id"],
+            ["knowledge_documents.id", "knowledge_documents.knowledge_base_id"],
             name="knowledge_ingestion_jobs_document_fk",
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
-            ["version_id"],
-            ["knowledge_document_versions.id"],
-            name="knowledge_ingestion_jobs_version_fk",
+            ["source_revision_id", "document_id"],
+            ["knowledge_source_revisions.id", "knowledge_source_revisions.document_id"],
+            name="knowledge_ingestion_jobs_source_fk",
             ondelete="RESTRICT",
         ),
         UniqueConstraint(
@@ -277,7 +196,9 @@ class KnowledgeIngestionJob(Base):
     id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
     knowledge_base_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
     document_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True), nullable=True)
-    version_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True), nullable=True)
+    source_revision_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
+    candidate_canonical_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
+    terminal_version_receipt_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
     source_kind: Mapped[SourceKind] = mapped_column(String(20), nullable=False)
     idempotency_key: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
     display_name: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -316,6 +237,41 @@ class KnowledgeIngestionJob(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )
     terminal_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+@event.listens_for(KnowledgeIngestionJob, "before_insert")
+@event.listens_for(KnowledgeIngestionJob, "before_update")
+def _record_processing_transition(
+    _mapper: Mapper[KnowledgeIngestionJob],
+    _connection: Connection,
+    job: KnowledgeIngestionJob,
+) -> None:
+    # Mapper hooks change only this row's local JSON column, in the same flush.
+    # Checkpoint writes without a lifecycle change must not fabricate log events.
+    state = inspect(job)
+    if state.persistent and not any(
+        state.attrs[name].history.has_changes()
+        for name in ("stage", "attempt", "safe_error_category")
+    ):
+        return
+    checkpoint = dict(job.checkpoint_json or {})
+    history = [
+        KnowledgeProcessingLog.model_validate(item)
+        for item in checkpoint.get("processing_logs", [])
+    ]
+    observation = KnowledgeProcessingLog(
+        time=datetime.now(UTC),
+        stage=job.stage or IngestionStage.ACCEPTED,
+        attempt=job.attempt or 1,
+        error_category=job.safe_error_category,
+    )
+    job.checkpoint_json = {
+        **checkpoint,
+        "processing_logs": [
+            item.model_dump(mode="json")
+            for item in (*history[-(PROCESSING_LOG_LIMIT - 1) :], observation)
+        ],
+    }
 
 
 class KnowledgeDeletionJob(Base):
@@ -411,64 +367,6 @@ class KnowledgeDeletionJob(Base):
     terminal_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class KnowledgeChunkIdentity(Base):
-    """Stable identity independent of immutable published document versions."""
-
-    __tablename__ = "knowledge_chunk_identities"
-    __table_args__ = (
-        ForeignKeyConstraint(["document_id"], ["knowledge_documents.id"], ondelete="RESTRICT"),
-        UniqueConstraint("id", "document_id", name="knowledge_chunk_id_document_unique"),
-    )
-    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
-    document_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-
-class KnowledgeChunkVersion(Base):
-    """A chunk's content, source links and eligibility in one immutable version."""
-
-    __tablename__ = "knowledge_chunk_versions"
-    __table_args__ = (
-        ForeignKeyConstraint(
-            ["version_id", "document_id"],
-            ["knowledge_document_versions.id", "knowledge_document_versions.document_id"],
-            ondelete="RESTRICT",
-        ),
-        ForeignKeyConstraint(
-            ["chunk_id", "document_id"],
-            ["knowledge_chunk_identities.id", "knowledge_chunk_identities.document_id"],
-            ondelete="RESTRICT",
-        ),
-        CheckConstraint("revision > 0", name="knowledge_chunk_revision_positive"),
-        UniqueConstraint(
-            "version_id", "content_asset_id", name="knowledge_chunk_versions_version_asset_unique"
-        ),
-        CheckConstraint(
-            "point_kind IN ('text_chunk','image','chart','table','formula','code','auxiliary')",
-            name="knowledge_chunk_kind_check",
-        ),
-        CheckConstraint("origin IN ('parsed','manual')", name="knowledge_chunk_origin_check"),
-        CheckConstraint("char_length(input_sha256) = 64", name="knowledge_chunk_input_sha256"),
-        Index("knowledge_chunk_versions_document_idx", "document_id", "version_id"),
-    )
-    version_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
-    chunk_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
-    document_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
-    revision: Mapped[int] = mapped_column(Integer, nullable=False)
-    ordinal: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    content_asset_id: Mapped[UUID] = mapped_column(
-        PostgresUUID(as_uuid=True), nullable=False, server_default=func.gen_random_uuid()
-    )
-    point_kind: Mapped[str] = mapped_column(String(16), nullable=False)
-    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
-    deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    content_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
-    source_links_json: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
-    asset_ids_json: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
-    origin: Mapped[str] = mapped_column(String(12), nullable=False)
-    input_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
-
-
 class KnowledgeMutation(Base):
     """Durable command identity and per-target outcome; never UI-owned state."""
 
@@ -481,8 +379,8 @@ class KnowledgeMutation(Base):
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
-            ["candidate_version_id", "document_id"],
-            ["knowledge_document_versions.id", "knowledge_document_versions.document_id"],
+            ["expected_canonical_id", "document_id"],
+            ["knowledge_canonical_revisions.id", "knowledge_canonical_revisions.document_id"],
             ondelete="RESTRICT",
         ),
         UniqueConstraint(
@@ -507,7 +405,9 @@ class KnowledgeMutation(Base):
     command_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     expected_revisions_json: Mapped[dict[str, int]] = mapped_column(JSONB, nullable=False)
     state: Mapped[str] = mapped_column(String(16), nullable=False, server_default="queued")
-    candidate_version_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
+    expected_canonical_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
+    candidate_canonical_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
+    terminal_version_receipt_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
     result_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     error_category: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -528,6 +428,12 @@ class SourceRevision(Base):
             "char_length(sha256) = 64 AND size_bytes > 0",
             name="knowledge_source_revision_measurement",
         ),
+        UniqueConstraint("id", "document_id", name="knowledge_source_document_unique"),
+        UniqueConstraint("document_id", "sha256", name="knowledge_source_bytes_unique"),
+        CheckConstraint(
+            "source_kind IN ('local_file','direct_file_url','web_page')",
+            name="knowledge_source_kind_check",
+        ),
     )
     id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
     knowledge_base_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
@@ -535,6 +441,12 @@ class SourceRevision(Base):
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
     artifact_ref: Mapped[str] = mapped_column(Text, nullable=False)
+    source_mime_type: Mapped[str] = mapped_column(
+        String(255), nullable=False, server_default="application/octet-stream"
+    )
+    source_kind: Mapped[str] = mapped_column(
+        String(24), nullable=False, server_default="local_file"
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -544,13 +456,42 @@ class CanonicalRevision(Base):
         ForeignKeyConstraint(
             ["source_revision_id"], ["knowledge_source_revisions.id"], ondelete="RESTRICT"
         ),
+        ForeignKeyConstraint(
+            ["source_revision_id", "document_id"],
+            ["knowledge_source_revisions.id", "knowledge_source_revisions.document_id"],
+            name="knowledge_canonical_source_document_fk",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["parent_canonical_revision_id", "document_id"],
+            ["knowledge_canonical_revisions.id", "knowledge_canonical_revisions.document_id"],
+            name="knowledge_canonical_parent_document_fk",
+            ondelete="RESTRICT",
+        ),
         CheckConstraint(
             "char_length(manifest_sha256) = 64", name="knowledge_canonical_manifest_sha"
         ),
         UniqueConstraint("id", "source_revision_id", name="knowledge_canonical_source_unique"),
+        UniqueConstraint("id", "document_id", name="knowledge_canonical_document_unique"),
+        UniqueConstraint(
+            "document_id", "revision_number", name="knowledge_canonical_ordinal_unique"
+        ),
+        CheckConstraint("revision_number > 0", name="knowledge_canonical_ordinal_positive"),
+        CheckConstraint(
+            "parent_canonical_revision_id IS NULL OR parent_canonical_revision_id <> id",
+            name="knowledge_canonical_no_self_parent",
+        ),
     )
     id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
     source_revision_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    document_id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True), nullable=False, server_default=FetchedValue()
+    )
+    revision_number: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=FetchedValue()
+    )
+    parent_canonical_revision_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
+    mutation_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
     parser_version: Mapped[str] = mapped_column(String(255), nullable=False)
     normalizer_version: Mapped[str] = mapped_column(String(255), nullable=False)
     manifest_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -625,6 +566,18 @@ class KnowledgeGenerationCatalog(Base):
 class GenerationCanonicalRevision(Base):
     __tablename__ = "knowledge_generation_canonical_revisions"
     __table_args__ = (
+        UniqueConstraint(
+            "generation_id", "source_revision_id", name="knowledge_generation_source_unique"
+        ),
+        UniqueConstraint(
+            "generation_id", "document_id", name="knowledge_generation_document_unique"
+        ),
+        ForeignKeyConstraint(
+            ["canonical_revision_id", "document_id"],
+            ["knowledge_canonical_revisions.id", "knowledge_canonical_revisions.document_id"],
+            name="knowledge_generation_document_fk",
+            ondelete="RESTRICT",
+        ),
         ForeignKeyConstraint(
             ["generation_id"], ["knowledge_index_generations.id"], ondelete="RESTRICT"
         ),
@@ -642,3 +595,7 @@ class GenerationCanonicalRevision(Base):
         PostgresUUID(as_uuid=True), primary_key=True
     )
     source_revision_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+
+    document_id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True), nullable=False, server_default=FetchedValue()
+    )
