@@ -44,6 +44,7 @@ from src.modules.knowledge.integrations.concurrency import (
 from src.modules.knowledge.integrations.mineru import MinerUClient
 from src.modules.knowledge.integrations.qdrant import QdrantKnowledgeStore
 from src.modules.knowledge.publication import PublicationService
+from src.modules.knowledge.reading import KnowledgeReader
 from src.modules.knowledge.representation.builder import RepresentationBuilder
 from src.modules.knowledge.representation.canonical import CanonicalReader, CanonicalWriter
 from src.modules.knowledge.research import ResearchService
@@ -307,6 +308,11 @@ def create_app(
                     store,
                     restore_watermark_floor=active_settings.knowledge_restore_watermark_floor,
                 )
+                app.state.knowledge_reader = KnowledgeReader(
+                    app.state.session_factory,
+                    store,
+                    active_settings.api_server_agent_token.get_secret_value().encode(),
+                )
                 app.state.knowledge_integrations = integrations
                 app.state.knowledge_worker = worker
                 await service.recover_stale_local_staging()
@@ -340,6 +346,7 @@ def create_app(
             finally:
                 app.state.knowledge_ready = False
                 app.state.knowledge_research = None
+                app.state.knowledge_reader = None
 
     app = FastAPI(
         docs_url="/docs" if development else None,
@@ -360,6 +367,7 @@ def create_app(
     app.state.knowledge_integrations = knowledge_integrations
     app.state.knowledge_service = None
     app.state.knowledge_research = None
+    app.state.knowledge_reader = None
     app.state.knowledge_ready = False
     app.state.knowledge_max_source_bytes = active_settings.knowledge_max_source_bytes
     app.state.knowledge_url_source_router_factory = knowledge_url_source_router_factory

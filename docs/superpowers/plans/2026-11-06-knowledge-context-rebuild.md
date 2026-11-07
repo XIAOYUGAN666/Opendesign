@@ -185,7 +185,7 @@ API 按 53 批执行回归。修订过的 fixture 独立重跑，覆盖当前 ch
 - [ ] 新 open/validate/read/browse/search routes 复用既有 Agent principal/error boundary，route 不得通过丢弃 principal 后信任客户端 scope/句柄；测试匿名、错误 principal、跨任务/跨范围引用和被撤销对象均不能扩大权限或泄露存在性。
 - [ ] 步骤 P；commit `feat(knowledge): enforce consistent research snapshots`。
 
-Task 5 已接通独立 Agent internal HTTP 和 PostgreSQL research lease。真实临时 PostgreSQL 的研究上下文、generation、删除联合回归 62 项通过，新增晚到发布和校验中删除用例重跑通过。API 全量单测 644 项通过、3 项跳过。串行 API 全量回归已启动，完整结果待记录。原生端到端交互在 Task 12 验收。
+Task 5 已接通独立 Agent internal HTTP 和 PostgreSQL research lease。真实临时 PostgreSQL 的研究上下文、generation、删除联合回归 62 项通过，新增晚到发布和校验中删除用例重跑通过。提交后确认串行 API 全量回归 1033 项通过、27 项跳过。原生端到端交互在 Task 12 验收。
 
 ## Task 6：精确读取、遍历与权威 API contract
 
@@ -200,6 +200,8 @@ Task 5 已接通独立 Agent internal HTTP 和 PostgreSQL research lease。真�
 - [ ] 图像查询引用沿 API 既有 `src/modules/attachments/service.py` scope/asset 校验消费（同一 API 内部调用），contract 携带经验证的 AttachmentScope/引用，不重复创建附件表/原件服务，不接收任意 URL。本任务补 `test_knowledge_image_query_rejects_other_thread_attachment`，正文图片和查询附件各有明确 owner。
 - [ ] GREEN；API `uv run python scripts/export_knowledge_openapi.py --check`，Agent `uv run python scripts/generate_knowledge_contracts.py --check`；schema 变化同步消费者，无旧 DTO 双轨。
 - [ ] 步骤 P；commit `feat(knowledge): add scoped read and browse contracts`。
+
+精确读取、长表游标、跨 Thread 图片拒绝和 scoped PNG 返回由真实临时 PostgreSQL/API 专项验证（13 项通过）。新的 Agent internal OpenAPI 只导出研究句柄接口，生成 client 通过 mock transport 验证（9 项通过）。生产新搜索入口返回正式 unavailable。现有单搜索子图和旧调用随实际消费者切换移除。API 与 Agent 全量回归已启动，原生业务验收由 Task 12 执行。
 
 ## Task 7：多路召回、重排与需求覆盖
 

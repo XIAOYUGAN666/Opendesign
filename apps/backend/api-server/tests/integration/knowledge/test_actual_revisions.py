@@ -57,9 +57,9 @@ def publisher(parts):
     )
 
 
-async def ingested(parts, tmp_path, ordinal=0):
+async def ingested(parts, tmp_path, ordinal=0, *, page_label=None):
     _, factory, _, reader, _, _, _, _, service, _, pipeline = parts
-    job_id = await accept(factory, service, tmp_path, ordinal)
+    job_id = await accept(factory, service, tmp_path, ordinal, page_label=page_label)
     await pipeline.run(job_id)
     async with factory() as session:
         job = await session.get(KnowledgeIngestionJob, job_id)

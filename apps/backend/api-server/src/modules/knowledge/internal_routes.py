@@ -3,15 +3,22 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 
 from src.infrastructure.auth.principals import (
     Principal,
     require_agent_principal,
     require_tauri_principal,
 )
-from src.interfaces.api.dependencies import get_knowledge_research, get_knowledge_service
+from src.interfaces.api.dependencies import (
+    get_attachment_service,
+    get_knowledge_reader,
+    get_knowledge_research,
+    get_knowledge_service,
+)
+from src.modules.attachments.service import AttachmentService
 from src.modules.knowledge.exceptions import KnowledgeSearchFailure
+from src.modules.knowledge.reading import KnowledgeReader, read_query_image
 from src.modules.knowledge.research import ResearchService
 from src.modules.knowledge.retrieval.contracts import (
     EvidenceValidity,
@@ -20,6 +27,15 @@ from src.modules.knowledge.retrieval.contracts import (
     ResearchContextView,
     ResearchOpenRequest,
     ResearchValidateRequest,
+)
+from src.modules.knowledge.retrieval.read_contracts import (
+    BrowseRequest,
+    BrowseResult,
+    ReadRequest,
+    ReadResult,
+    SearchRequest,
+    SearchResult,
+    VisualReadRequest,
 )
 from src.modules.knowledge.schemas import (
     KnowledgeImageIntakeRequest,
@@ -35,10 +51,12 @@ router = APIRouter(
     dependencies=[Depends(require_tauri_principal)],
 )
 
-agent_knowledge_router = APIRouter(prefix="/knowledge", include_in_schema=False)
+agent_knowledge_router = APIRouter(prefix="/knowledge")
 
 AgentPrincipal = Annotated[Principal, Depends(require_agent_principal)]
 ResearchOwner = Annotated[ResearchService, Depends(get_knowledge_research)]
+EvidenceReader = Annotated[KnowledgeReader, Depends(get_knowledge_reader)]
+AttachmentOwner = Annotated[AttachmentService, Depends(get_attachment_service)]
 
 
 @agent_knowledge_router.post(
@@ -65,6 +83,66 @@ async def validate_research_context(
     )
 
 
+@agent_knowledge_router.post("/research-contexts/{context_id}/read", response_model=ReadResult)
+async def read_research_evidence(
+    context_id: UUID,
+    request: ReadRequest,
+    principal: AgentPrincipal,
+    service: ResearchOwner,
+    reader: EvidenceReader,
+) -> ReadResult:
+    context = await service.load(context_id, request.correlation, principal=principal)
+    result = await reader.read(request, context)
+    await service.load(context_id, request.correlation, principal=principal)
+    return result
+
+
+@agent_knowledge_router.post("/research-contexts/{context_id}/browse", response_model=BrowseResult)
+async def browse_research_evidence(
+    context_id: UUID,
+    request: BrowseRequest,
+    principal: AgentPrincipal,
+    service: ResearchOwner,
+    reader: EvidenceReader,
+) -> BrowseResult:
+    context = await service.load(context_id, request.correlation, principal=principal)
+    result = await reader.browse(request, context)
+    await service.load(context_id, request.correlation, principal=principal)
+    return result
+
+
+@agent_knowledge_router.post(
+    "/research-contexts/{context_id}/visual",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {"schema": {"type": "string", "format": "binary"}}}}},
+)
+async def read_research_visual(
+    context_id: UUID,
+    request: VisualReadRequest,
+    principal: AgentPrincipal,
+    service: ResearchOwner,
+    reader: EvidenceReader,
+) -> Response:
+    context = await service.load(context_id, request.correlation, principal=principal)
+    data = await reader.read_visual(request.visual, context)
+    await service.load(context_id, request.correlation, principal=principal)
+    return Response(data, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@agent_knowledge_router.post("/research-contexts/{context_id}/search", response_model=SearchResult)
+async def search_research_evidence(
+    context_id: UUID,
+    request: SearchRequest,
+    principal: AgentPrincipal,
+    service: ResearchOwner,
+    attachments: AttachmentOwner,
+) -> SearchResult:
+    context = await service.load(context_id, request.correlation, principal=principal)
+    if request.image is not None:
+        await read_query_image(attachments, request.image, context)
+    raise KnowledgeSearchFailure("retrieval_unavailable")
+
+
 @router.post(
     "/{base_id}/documents/{document_id}/image-intakes", response_model=KnowledgeImageIntakeView
 )
@@ -77,7 +155,9 @@ async def accept_chunk_image(
     return await service.accept_chunk_image(base_id, document_id, request)
 
 
-@agent_knowledge_router.post("/search", response_model=KnowledgeSearchResponse)
+@agent_knowledge_router.post(
+    "/search", response_model=KnowledgeSearchResponse, include_in_schema=False
+)
 async def search_knowledge(
     request: KnowledgeSearchRequest,
     principal: Annotated[Principal, Depends(require_agent_principal)],

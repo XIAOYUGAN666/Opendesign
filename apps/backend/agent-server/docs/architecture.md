@@ -212,7 +212,7 @@ skills 和 memories 是只读 instruction resources，不是 Python callable too
 
 同名技能的显式引用按来源区分；捕获后源内容变化会使后续快照准入失败，已创建的 Run 快照保持原字节。Host runtime principal 可读取技能状态，以按 generation、revision、技能身份及摘要核对确认。旧资源与应用数据清理及真实 Tauri 验收的状态见 [当前状态](../../../../docs/status.md)。
 
-`knowledge-researcher` 使用官方 `create_agent`、原生 `CompiledSubAgent`、`@tool` 与 `ToolRuntime`。唯一检索工具经已认证 Business API 读取当前范围；snapshot、权限、资产校验和检索策略仍归 API owner。子图不配置结构化 response format，标准 task 返回最后一条非空 AI 文字。工具 content 提供文档名、真实页码、摘录及限制；artifact 仅保存 snapshot 和本次物理尝试数，不回传来源键或来源数组。自定义研究结果校验和父来源发布协议已退役；普通文字不再具备机器核验引用的保证。180 秒私有截止值、四次模型／三次工具上限和标准 task 并发三项保持。
+`knowledge-researcher` 当前使用官方 `create_agent`、原生 `CompiledSubAgent`、`@tool` 与 `ToolRuntime`。现有子图仍按单搜索工具构造，调用当前开发中的 API 会收到检索不可用。新的 [生成契约](../app/agent/params/subagents/knowledge_researcher/contracts_generated.py) 来自 Business API 的 Agent internal OpenAPI。HTTP client 已具备签发句柄、校验、精确读取、分页、读取 PNG 和提交新搜索请求的能力。新研究子图对这些接口的编排、结构化证据交付和模型注图待接通。
 
 检索服务的已知失败使用 `KnowledgeSearchClientError(ToolException)`，由 `search_knowledge.handle_tool_error` 返回安全内容；官方 BaseTool 生成带真实 call ID、`status="error"` 的 ToolMessage 并发出 `on_tool_end`。不在工具已经发出异常事件后再由外层 middleware 补服务失败返回。原物理重试预算保留，日志仅记录允许的业务类别；Deadline middleware 只负责其期限边界。未处理 RuntimeError、interrupt 和取消继续传播。该边界不保证浏览器 scoped transcript 的所有快照均已就绪；联合验收仍检查真实工具参数和返回。
 

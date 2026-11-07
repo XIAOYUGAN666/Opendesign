@@ -169,13 +169,15 @@ async def setup(url, tmp_path):
     )
 
 
-async def accept(factory, service, tmp_path, ordinal=0):
+async def accept(factory, service, tmp_path, ordinal=0, *, page_label=None):
     base = uuid4()
     async with factory.begin() as session:
         session.add(KnowledgeBase(id=base, name="Synthetic"))
     data = BytesIO()
     pdf = PdfWriter()
     pdf.add_blank_page(width=30 + ordinal, height=40)
+    if page_label is not None:
+        pdf.set_page_label(0, 0, prefix=page_label)
     pdf.write(data)
     path = tmp_path / f"source-{ordinal}.pdf"
     path.write_bytes(data.getvalue())

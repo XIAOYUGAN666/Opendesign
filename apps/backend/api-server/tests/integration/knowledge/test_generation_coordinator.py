@@ -117,7 +117,9 @@ async def fixture(url, tmp_path, *, fail=False, embedding=None, vector_store=Non
     return engine, factory, store, provider, vectors, coordinator
 
 
-async def candidate(factory, store, *, base=None, document=None, parent=None, text="first"):
+async def candidate(
+    factory, store, *, base=None, document=None, parent=None, text="first", template=None
+):
     base = base or uuid4()
     document = document or uuid4()
     ids = ArtifactIds(base, document, uuid4())
@@ -149,7 +151,7 @@ async def candidate(factory, store, *, base=None, document=None, parent=None, te
             media_type="application/octet-stream",
             source_kind=SourceKind.LOCAL_FILE,
         )
-    item = body()
+    item = template if template is not None else body()
     item = item.model_copy(update={"block": item.block.model_copy(update={"text": text})})
     canonical = await writer.write(
         operation_id=uuid4(),

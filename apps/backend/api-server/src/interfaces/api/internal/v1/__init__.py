@@ -15,7 +15,7 @@ from src.modules.workspaces.internal_routes import router as workspace_folder_in
 router = APIRouter(prefix="/api/internal/v1")
 router.include_router(attachment_router)
 router.include_router(knowledge_router)
-router.include_router(agent_knowledge_router)
+router.include_router(agent_knowledge_router, include_in_schema=False)
 router.include_router(workspace_folder_intent_router)
 router.include_router(agent_binding_router)
 router.include_router(tauri_workspace_router)

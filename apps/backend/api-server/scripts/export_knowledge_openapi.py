@@ -25,12 +25,14 @@ def main() -> int:
     for name, router, prefix in (
         ("public", routes.router, "/api/v1"),
         ("internal", internal_routes.router, "/api/internal/v1"),
+        ("agent", internal_routes.agent_knowledge_router, "/api/internal/v1"),
     ):
         exported = copy.deepcopy(router)
         exported.include_in_schema = True
-        for route in exported.routes:
-            if isinstance(route, APIRoute):
-                route.include_in_schema = True
+        if name != "agent":
+            for route in exported.routes:
+                if isinstance(route, APIRoute):
+                    route.include_in_schema = True
         app = FastAPI(title=f"Knowledge {name}", version="2.0.0")
         app.include_router(
             exported,
@@ -47,7 +49,7 @@ def main() -> int:
                 return 1
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(content, encoding="utf-8")
+            target.write_text(content, encoding="utf-8", newline="\n")
     return 0
 
 

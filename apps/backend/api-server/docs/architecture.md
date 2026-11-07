@@ -85,7 +85,9 @@ Normalizer 按 `content_list_v2 → content_list → middle/layout → derived` 
 
 API 的 [research context](../src/modules/knowledge/research.py) 通过 Agent internal HTTP 为当前 Thread、Run 和工具调用签发有期限的读取句柄。PostgreSQL 固定目录 revision、知识库范围、文档与 source/canonical revision、index generation 与 profile。每次校验复查当前范围和已有删除/可见性 journal。等价索引换代保留原句柄，内容变更或删除使相关句柄失效。到期后仅在宽限期内且精确复验证据成功时签发新句柄。恢复后的目录高水位必须覆盖配置的最低水位，并有完整的已提交 journal 事实。相关回归见 [research context 集成测试](../tests/integration/knowledge/test_research_context.py)。
 
-验证证据由当前 tests 提供：[实际摄取](../tests/integration/knowledge/test_actual_ingestion.py)、[全局发布](../tests/integration/knowledge/test_generation_coordinator.py)、[组合恢复](../tests/integration/knowledge/test_default_ingestion_pipeline.py)、[多模态组合与删除](../tests/integration/knowledge/test_knowledge_e2e.py)、[native Qdrant gate](../tests/compatibility/knowledge/test_generation_qdrant_live.py)。合成 provider + 真实临时 PostgreSQL、真实 Qdrant primitive、云 provider 和原生 Tauri 是不同证据层级。受 Agent principal 保护的 hidden search route 目前返回 `retrieval_unavailable`。精确读取、多阶段检索、子图交付和全格式原生验收仍待实施。
+Agent internal [精确读接口](../src/modules/knowledge/internal_routes.py) 接受句柄和位置、canonical block 引用或印刷页标签。它从已验证的 canonical 产物读取正文、表格、公式和关联证据。浏览分页绑定句柄与查询条件，聚合以 canonical block 为单位。引用图像时从对应 generation 校验表示身份、哈希和 PNG 字节，通过独立响应返回。授权和可见性在读取前后复查。查询图片沿现有附件 owner 复查 Thread 和绑定范围。精确读取、浏览和取图已接入 API；多阶段检索入口当前返回 `retrieval_unavailable`。
+
+验证证据由当前 tests 提供：[实际摄取](../tests/integration/knowledge/test_actual_ingestion.py)、[全局发布](../tests/integration/knowledge/test_generation_coordinator.py)、[组合恢复](../tests/integration/knowledge/test_default_ingestion_pipeline.py)、[多模态组合与删除](../tests/integration/knowledge/test_knowledge_e2e.py)、[精确读取](../tests/integration/knowledge/test_knowledge_read_auth.py)、[native Qdrant gate](../tests/compatibility/knowledge/test_generation_qdrant_live.py)。合成 provider + 真实临时 PostgreSQL、真实 Qdrant primitive、云 provider 和原生 Tauri 是不同证据层级。子图交付和全格式原生验收仍待实施。
 
 ## Private blob storage
 
