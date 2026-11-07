@@ -40,6 +40,7 @@ jest.mock("@assistant-ui/react", () => {
     React.createElement("button", props, children);
 
   return {
+    useAui: () => ({}),
     AuiIf: ({
       condition,
       children,

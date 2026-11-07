@@ -17,12 +17,17 @@ import {
   ThreadLoadingRuntime,
   useAgentWebAccess,
   useAgentModelSelection,
+  cancelActiveAgentRun,
 } from "@/components/MyAssistant";
 import { ThreadLoadBoundary } from "@/components/chat/thread-load-view";
 import { useThreadLoading } from "@/components/chat/thread-loading-context";
 import { getAgentServerFetch } from "@/lib/agent-server/http-transport";
 import type { AssistantRuntime } from "@assistant-ui/react";
 import { STREAM_CONTROLLER } from "@langchain/react";
+jest.mock(
+  "@/components/assistant-ui/elements/tool-ui/web-read-tool-ui",
+  () => ({ WebReadToolUI: () => null }),
+);
 import { hasSuccessfulThreadRefetch } from "@/hooks/use-thread-refetch";
 
 const connection = {
@@ -30,6 +35,92 @@ const connection = {
   assistantId: "agent" as const,
   uiAccessToken: "agent-ui-access-token",
 };
+
+describe("authoritative cancellation after approval resume", () => {
+  const threadId = "00000000-0000-4000-8000-000000000001";
+  const runId = "00000000-0000-4000-8000-000000000002";
+  const row = {
+    thread_id: threadId,
+    run_id: runId,
+    status: "running" as const,
+    assistant_id: "agent",
+    created_at: "2026-11-07T00:00:00Z",
+    updated_at: "2026-11-07T00:00:00Z",
+    metadata: {},
+    multitask_strategy: "enqueue" as const,
+  };
+  it("cancels the running server Run rather than a stale local pre-interrupt ID", async () => {
+    const list = jest.fn().mockResolvedValue([row]);
+    const cancel = jest.fn().mockResolvedValue(undefined);
+    const signal = new AbortController().signal;
+    await cancelActiveAgentRun({ list, cancel }, threadId, signal);
+    expect(list).toHaveBeenCalledWith(threadId, {
+      status: "running",
+      limit: 2,
+      signal,
+    });
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveBeenCalledWith(threadId, runId, true, "interrupt", {
+      signal,
+    });
+  });
+  it("can cancel one queued run before it begins", async () => {
+    const list = jest
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ ...row, status: "pending" }]);
+    const cancel = jest.fn().mockResolvedValue(undefined);
+    await cancelActiveAgentRun(
+      { list, cancel },
+      threadId,
+      new AbortController().signal,
+    );
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+  it("does not send a cancellation after the caller leaves the thread", async () => {
+    const abort = new AbortController();
+    const list = jest.fn(async () => {
+      abort.abort();
+      return [row];
+    });
+    const cancel = jest.fn();
+    await expect(
+      cancelActiveAgentRun({ list, cancel }, threadId, abort.signal),
+    ).rejects.toBeDefined();
+    expect(cancel).not.toHaveBeenCalled();
+  });
+  it("keeps server rejection visible to the caller", async () => {
+    const list = jest.fn().mockResolvedValue([row]);
+    const cancel = jest.fn().mockRejectedValue(new Error("not confirmed"));
+    await expect(
+      cancelActiveAgentRun(
+        { list, cancel },
+        threadId,
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("not confirmed");
+  });
+  it.each([
+    [row, row],
+    [{ ...row, thread_id: runId }],
+    [{ ...row, run_id: "not-a-run" }],
+    [{ ...row, status: "success" }],
+  ])(
+    "never cancels an ambiguous or mismatched server response %j",
+    async (...rows) => {
+      const list = jest.fn().mockResolvedValue(rows);
+      const cancel = jest.fn();
+      await expect(
+        cancelActiveAgentRun(
+          { list, cancel },
+          threadId,
+          new AbortController().signal,
+        ),
+      ).rejects.toThrow();
+      expect(cancel).not.toHaveBeenCalled();
+    },
+  );
+});
 const retry = jest.fn(async () => undefined);
 const reload = jest.fn(async () => undefined);
 const mockReloadMainThread = jest.fn(async () => undefined);

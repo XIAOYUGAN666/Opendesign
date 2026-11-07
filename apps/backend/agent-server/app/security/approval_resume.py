@@ -854,6 +854,7 @@ class ApprovalResumeMiddleware(BaseHTTPMiddleware):
         if body is None:
             return _error("APPROVAL_RESPONSE_INVALID", 422)
         is_protocol_command = match.group(2) == "commands"
+        resume_raise_error = None
         protocol_params = body.get("params")
         try:
             resume_config = normalize_run_config(
@@ -886,6 +887,7 @@ class ApprovalResumeMiddleware(BaseHTTPMiddleware):
             # responses must cross the same current-state validation as commands.
             if "command" in body:
                 try:
+                    resume_raise_error = body.get("raise_error")
                     body = _official_resume_command(body)
                 except ValueError:
                     return _error("APPROVAL_RESPONSE_INVALID", 422)
@@ -904,7 +906,9 @@ class ApprovalResumeMiddleware(BaseHTTPMiddleware):
         except ValueError:
             return _error("APPROVAL_RESPONSE_INVALID", 422)
         command_id = body["id"] if is_protocol_command else None
-        _rewrite_resume_as_sync_run(request, claim, resume_config)
+        _rewrite_resume_as_sync_run(
+            request, claim, resume_config, raise_error=resume_raise_error
+        )
         response = await call_next(request)
         if response.status_code >= 400:
             await self._coordinator.release_rejected(claim)
@@ -994,7 +998,11 @@ def _one_response(value: Mapping[str, object]) -> dict[str, ApprovalInterruptRes
 
 
 def _rewrite_resume_as_sync_run(
-    request: Request, claim: ApprovalResumeClaim, config: RunnableConfig
+    request: Request,
+    claim: ApprovalResumeClaim,
+    config: RunnableConfig,
+    *,
+    raise_error: bool | None = None,
 ) -> None:
     """Route validated protocol resumes through the durable run-create contract."""
     path = request.url.path
@@ -1012,6 +1020,7 @@ def _rewrite_resume_as_sync_run(
             },
             "durability": "sync",
             "config": normalize_run_config(config),
+            **({"raise_error": raise_error} if raise_error is not None else {}),
         },
         separators=(",", ":"),
     ).encode("utf-8")
@@ -1038,7 +1047,11 @@ def _status_for(category: str) -> int:
 
 
 def _official_resume_command(body: Mapping[str, object]) -> dict[str, object]:
-    if set(body) - {"assistant_id", "command", "durability", "stream_mode", "config"}:
+    if set(body) - {
+        "assistant_id", "command", "durability", "stream_mode", "config", "raise_error"
+    }:
+        raise ValueError("invalid resume")
+    if "raise_error" in body and type(body["raise_error"]) is not bool:
         raise ValueError("invalid resume")
     if body.get("assistant_id") != "agent" or body.get("durability", "sync") != "sync":
         raise ValueError("invalid resume")

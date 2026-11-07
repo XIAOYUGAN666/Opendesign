@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+from types import SimpleNamespace
 from uuid import UUID
 
 import httpx
@@ -37,7 +38,7 @@ def clients(monkeypatch):
         created.append(client)
         return client
 
-    monkeypatch.setattr(http_client.httpx, "AsyncClient", create)
+    monkeypatch.setattr(http_client, "httpx", SimpleNamespace(**{**vars(httpx), "AsyncClient": create}))
     monkeypatch.setenv("AGENT_SERVER_URL", "http://127.0.0.1:8123")
     monkeypatch.setenv("API_SERVER_URL", "http://127.0.0.1:8124")
     return created, requests

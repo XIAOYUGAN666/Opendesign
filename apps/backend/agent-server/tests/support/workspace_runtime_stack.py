@@ -19,7 +19,7 @@ import subprocess
 import tempfile
 import time
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -50,7 +50,10 @@ from app.workspace_runtime.filesystem.sync import (
     WORKSPACE_OWNERSHIP_COMMAND,
     WorkspaceSynchronizer,
 )
-from tests.support.agent_server_process import TestAgentServer, running_agent_server
+from tests.support.agent_server_process import (
+    TestAgentServer, _OwnedProcess, _capture_windows_process_tree,
+    _extend_windows_process_tree, _stop_process_tree, running_agent_server,
+)
 
 
 AGENT_ROOT = Path(__file__).resolve().parents[2]
@@ -205,31 +208,23 @@ class TestApiServer:
     url: str
     log_stream: Any
     data_dir: Path
-    agent_token: str
-    public_token: str
-    tauri_token: str
+    agent_token: str = field(repr=False)
+    public_token: str = field(repr=False)
+    tauri_token: str = field(repr=False)
+    owned_processes: tuple[_OwnedProcess, ...] = ()
     _stopped: bool = False
 
     def stop(self) -> None:
         if self._stopped:
             return
         try:
-            if os.name == "nt":
-                subprocess.run(
-                    ["taskkill", "/PID", str(self.process.pid), "/T", "/F"],
-                    check=False,
-                    capture_output=True,
-                    timeout=10,
-                )
-            else:
-                self.process.terminate()
-            self.process.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            self.process.wait(timeout=10)
+            _stop_process_tree(
+                self.process, port=urlsplit(self.url).port,
+                owned_processes=self.owned_processes,
+            )
         finally:
             self.log_stream.close()
-            self._stopped = True
+        self._stopped = True
 
 
 def _start_api_server(
@@ -276,43 +271,37 @@ def _start_api_server(
         start_new_session=os.name != "nt",
     )
     url = f"http://127.0.0.1:{port}"
-    deadline = time.monotonic() + STARTUP_TIMEOUT_SECONDS
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            log_stream.close()
-            # Report exception classes only: never echo URLs, tokens or paths.
-            classes = re.findall(
-                r"(?m)^([\w.]+(?:Error|Exception)):",
-                log_path.read_text(encoding="utf-8", errors="replace"),
-            )
-            raise RuntimeError(
-                "test-owned API Server exited before readiness; classes="
-                + ",".join(classes[-3:])
-            )
-        try:
-            if httpx.get(f"{url}/ok", timeout=0.25).status_code == 200:
-                return TestApiServer(
-                    process=process,
-                    url=url,
-                    log_stream=log_stream,
-                    data_dir=data_dir,
-                    agent_token=agent_token,
-                    public_token=public_token,
-                    tauri_token=tauri_token,
+    server = TestApiServer(
+        process=process, url=url, log_stream=log_stream, data_dir=data_dir,
+        agent_token=agent_token, public_token=public_token, tauri_token=tauri_token,
+    )
+    try:
+        if os.name == "nt":
+            server.owned_processes = _capture_windows_process_tree(process)
+        deadline = time.monotonic() + STARTUP_TIMEOUT_SECONDS
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                # Report exception classes only: never echo URLs, tokens or paths.
+                classes = re.findall(
+                    r"(?m)^([\w.]+(?:Error|Exception)):",
+                    log_path.read_text(encoding="utf-8", errors="replace"),
                 )
-        except httpx.HTTPError:
-            pass
-        time.sleep(0.05)
-    TestApiServer(
-        process=process,
-        url=url,
-        log_stream=log_stream,
-        data_dir=data_dir,
-        agent_token=agent_token,
-        public_token=public_token,
-        tauri_token=tauri_token,
-    ).stop()
-    raise TimeoutError("test-owned API Server did not become ready")
+                raise RuntimeError(
+                    "test-owned API Server exited before readiness; classes="
+                    + ",".join(classes[-3:])
+                )
+            try:
+                if httpx.get(f"{url}/ok", timeout=0.25).status_code == 200:
+                    if os.name == "nt":
+                        server.owned_processes = _extend_windows_process_tree(server.owned_processes)
+                    return server
+            except httpx.HTTPError:
+                pass
+            time.sleep(0.05)
+        raise TimeoutError("test-owned API Server did not become ready")
+    except BaseException:
+        server.stop()
+        raise
 
 
 class FakeSandboxFiles:
@@ -735,7 +724,7 @@ def running_workspace_runtime_stack(
             data_dir=api_data_dir,
             log_path=owner_root / "api-server.log",
             agent_token=secrets.token_urlsafe(32),
-            public_token=secrets.token_urlsafe(32),
+            public_token=secrets.token_hex(32),
             tauri_token=secrets.token_urlsafe(32),
             inject_apply_crash=inject_apply_crash,
         )

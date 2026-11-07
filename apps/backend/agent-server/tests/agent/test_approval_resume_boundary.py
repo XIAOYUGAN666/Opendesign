@@ -711,6 +711,58 @@ def test_official_runs_cannot_bypass_pending_validation(monkeypatch, suffix) -> 
     ]
 
 
+@pytest.mark.parametrize("options, expected", [({}, True), ({"raise_error": False}, False)])
+def test_installed_sdk_resume_preserves_strict_raise_error(monkeypatch, options, expected):
+    from langgraph_sdk.client import SyncLangGraphClient
+
+    thread = uuid4()
+    state = FakeStateClient(PendingApprovalSnapshot(
+        thread, effective(thread), (PendingApprovalInterrupt("real-interrupt", payload()),),
+    ))
+    forwarded = []
+
+    async def endpoint(request):
+        forwarded.append(await request.json())
+        return JSONResponse({"ok": True})
+
+    app = Starlette(routes=[Route("/threads/{thread_id}/runs/wait", endpoint, methods=["POST"])])
+    app.add_middleware(ApprovalResumeMiddleware, coordinator=ApprovalResumeCoordinator(state))
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "ui-token")
+    with TestClient(app, headers={"Authorization": "Bearer ui-token"}) as http:
+        sdk = SyncLangGraphClient(http)
+        assert sdk.runs.wait(
+            str(thread), "agent", command={"resume": {"real-interrupt": response().official_response()}},
+            durability="sync", **options,
+        ) == {"ok": True}
+    assert len(forwarded) == 1
+    assert forwarded[0]["raise_error"] is expected
+    assert forwarded[0]["durability"] == "sync"
+    assert forwarded[0]["command"]["update"] == {"thread_approval_grants": []}
+
+
+@pytest.mark.parametrize("invalid", [0, 1, "true", None, {}, []])
+def test_resume_rejects_non_boolean_raise_error_before_claim(monkeypatch, invalid):
+    thread = uuid4()
+    state = FakeStateClient(PendingApprovalSnapshot(
+        thread, effective(thread), (PendingApprovalInterrupt("real-interrupt", payload()),),
+    ))
+
+    async def endpoint(request):
+        raise AssertionError("invalid SDK option reached the graph")
+
+    app = Starlette(routes=[Route("/threads/{thread_id}/runs/wait", endpoint, methods=["POST"])])
+    app.add_middleware(ApprovalResumeMiddleware, coordinator=ApprovalResumeCoordinator(state))
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "ui-token")
+    with TestClient(app, headers={"Authorization": "Bearer ui-token"}) as http:
+        rejected = http.post(f"/threads/{thread}/runs/wait", json={
+            "assistant_id": "agent", "durability": "sync", "raise_error": invalid,
+            "command": {"resume": {"real-interrupt": response().official_response()}},
+        })
+    assert rejected.status_code == 422
+    assert rejected.json() == {"error": {"category": "APPROVAL_RESPONSE_INVALID"}}
+    assert state.calls == 0
+
+
 @pytest.mark.asyncio
 async def test_unauthenticated_body_is_not_read(monkeypatch) -> None:
     monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "ui-token")

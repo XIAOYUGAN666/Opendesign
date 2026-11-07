@@ -11,6 +11,299 @@ import pytest
 from tests.support.agent_server_process import run_owned_test_command
 
 
+def test_api_fixture_stops_only_recorded_tree_before_closing_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.support import workspace_runtime_stack as stack
+
+    process = object()
+    owned = (object(),)
+    log = (tmp_path / "api.log").open("wb")
+    calls = []
+
+    def stop_tree(target, *, port, owned_processes):
+        assert not log.closed
+        calls.append((target, port, owned_processes))
+
+    monkeypatch.setattr(stack, "_stop_process_tree", stop_tree)
+    server = stack.TestApiServer(
+        process=process, url="http://127.0.0.1:12345", log_stream=log,
+        data_dir=tmp_path, agent_token="synthetic-agent-token",
+        public_token="synthetic-public-token", tauri_token="synthetic-tauri-token",
+        owned_processes=owned,
+    )
+    assert "synthetic-agent-token" not in repr(server)
+    server.stop()
+    server.stop()
+    assert calls == [(process, 12345, owned)]
+    assert log.closed
+
+
+def test_api_fixture_reports_incomplete_cleanup_and_closes_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.support import workspace_runtime_stack as stack
+
+    log = (tmp_path / "api.log").open("wb")
+    def fail(*args, **kwargs):
+        raise RuntimeError("capture incomplete")
+
+    monkeypatch.setattr(stack, "_stop_process_tree", fail)
+    server = stack.TestApiServer(
+        process=object(), url="http://127.0.0.1:12345", log_stream=log,
+        data_dir=tmp_path, agent_token="synthetic-agent-token",
+        public_token="synthetic-public-token", tauri_token="synthetic-tauri-token",
+    )
+    with pytest.raises(RuntimeError, match="capture incomplete"):
+        server.stop()
+    assert log.closed
+    assert not server._stopped
+
+
+def test_direct_web_fixture_skips_before_importing_runtime(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[2]
+    target = root / "tests/integration/test_web_tools_roundtrip.py"
+    code = (
+        "import runpy, sys, pytest\n"
+        "try: runpy.run_path(sys.argv[1])\n"
+        "except pytest.skip.Exception as exc:\n"
+        "    assert 'run_web_tools_hermetic' in str(exc)\n"
+        "else: raise AssertionError('direct invocation was not skipped')\n"
+        "assert 'tests.support.workspace_runtime_stack' not in sys.modules\n"
+        "assert 'tests.fixtures.web_tool_probe' not in sys.modules\n"
+    )
+    names = ("PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA")
+    environment = {name: os.environ[name] for name in names if name in os.environ}
+    result = subprocess.run(
+        [sys.executable, "-c", code, str(target)], cwd=tmp_path, env=environment,
+        capture_output=True, text=True, errors="replace", timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_hermetic_readiness_timeout_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.support import run_web_tools_hermetic as runner
+
+    moments = iter((0.0, 0.0, 0.4, 0.8, 1.1))
+    timeouts = []
+    monkeypatch.setattr(runner, "_monotonic", lambda: next(moments))
+    monkeypatch.setattr(runner, "_sleep", lambda _duration: None)
+    def stalled(args, *, timeout, **kwargs):
+        timeouts.append(timeout)
+        raise subprocess.TimeoutExpired(args, timeout)
+
+    monkeypatch.setattr(runner.subprocess, "run", stalled)
+    with pytest.raises(TimeoutError):
+        runner._wait_database_ready("owned-cid", env={}, budget=1.0, per_attempt=0.2)
+    assert timeouts and all(0 < timeout <= 0.2 for timeout in timeouts)
+
+
+def test_hermetic_readiness_failure_removes_only_owned_container(monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+    from tests.support import run_web_tools_hermetic as runner
+
+    calls = []
+    metadata = {"Image": "test-image", "Mounts": [],
+        "HostConfig": {"Tmpfs": {"/var/lib/postgresql": ""}},
+        "Config": {"Labels": {"codex.task": "web-tool-acceptance"}},
+        "NetworkSettings": {"Ports": {"5432/tcp": [{"HostIp": "127.0.0.1", "HostPort": "23456"}]}}}
+    def docker(args, **kwargs):
+        calls.append(args)
+        if args[:2] == ["image", "inspect"]: return "test-image"
+        if args[0] == "run": return "owned-cid"
+        if args[:2] == ["inspect", "owned-cid"]:
+            return "web-tool-acceptance" if "Labels" in args[-1] else json.dumps(metadata)
+        return ""
+
+    monkeypatch.setattr(runner, "_run_docker", docker)
+    monkeypatch.setattr(runner, "_container_ids", lambda env: {"other"})
+    monkeypatch.setattr(runner, "_wait_database_ready", lambda *a, **k: (_ for _ in ()).throw(TimeoutError()))
+    with pytest.raises(TimeoutError):
+        with runner._owned_postgres({}):
+            pytest.fail("not ready")
+    assert [args for args in calls if args[0] == "rm"] == [["rm", "--force", "owned-cid"]]
+
+
+def test_api_role_launch_uses_direct_interpreter_and_owned_cwd(tmp_path: Path) -> None:
+    from tests.support.web_tools_hermetic_guard import _adapt_api_launch
+
+    api_root = tmp_path / "api"
+    guard = tmp_path / "guard"
+    role_cwd = tmp_path / "role"
+    args = ["uv", "run", "--project", str(api_root), "python", "-c", 'config = Config("alembic.ini")']
+    kwargs = {"cwd": api_root, "env": {"PYTHONPATH": str(guard), "PHASE3_TEST_DATABASE_URL": "fixture"}}
+    argv, adapted = _adapt_api_launch(args, kwargs, api_root=api_root, role_cwd=role_cwd)
+    assert Path(argv[0]) == api_root / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    assert argv[1] == "-c" and repr(str(api_root / "alembic.ini")) in argv[2]
+    assert adapted["cwd"] == role_cwd
+    assert adapted["env"]["PYTHONPATH"].split(os.pathsep) == [str(guard), str(api_root)]
+    with pytest.raises(ValueError, match="unexpected test API command"):
+        _adapt_api_launch(["other", *args[1:]], kwargs, api_root=api_root, role_cwd=role_cwd)
+
+
+def test_hermetic_job_ambiguity_retains_owned_temp_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.support import run_web_tools_hermetic as runner
+
+    monkeypatch.setattr(runner.tempfile, "gettempdir", lambda: str(tmp_path))
+    captured = []
+    def fail(phase, directory, env, **kwargs):
+        captured.append((directory, Path(env["TEMP"]), Path(env["TMP"])))
+        raise RuntimeError("job cleanup unconfirmed")
+    monkeypatch.setattr(runner, "_pytest_in_job", fail)
+    with pytest.raises(RuntimeError, match="unconfirmed"):
+        runner._run_in_owned_root("startup", {}, port=1, secret="synthetic")
+    root, temp, tmp = captured[0]
+    assert temp == tmp and temp.is_relative_to(root) and root.is_dir()
+    assert (root / ".web-tool-owner").is_file()
+
+
+def test_hermetic_confirmed_job_contains_and_cleans_temp_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.support import run_web_tools_hermetic as runner
+
+    monkeypatch.setattr(runner.tempfile, "gettempdir", lambda: str(tmp_path))
+    captured = []
+    def complete(phase, directory, env, **kwargs):
+        captured.append((directory, Path(env["TEMP"]), Path(env["TMP"])))
+        assert (directory / ".web-tool-owner").is_file()
+        return 0
+    monkeypatch.setattr(runner, "_pytest_in_job", complete)
+    monkeypatch.setattr(runner, "_publish_owned_diagnostics", lambda *args, **kwargs: None)
+    assert runner._run_in_owned_root("startup", {}, port=1, secret="synthetic") == 0
+    root, temp, tmp = captured[0]
+    assert temp == tmp and temp.is_relative_to(root)
+    assert not root.exists()
+
+
+def test_hermetic_diagnostics_keep_types_and_frames_without_secret_text(tmp_path: Path) -> None:
+    import json
+    from tests.support.web_tools_hermetic_guard import _exception_metadata, _log_metadata, _redact_owned_output
+
+    secret = "synthetic-secret-NEVER-PRINT"
+    url = "https://private.example/secret"
+    dsn = "postgresql://user:password@127.0.0.1:1234/db"
+    private = str(tmp_path / "private-location")
+    try:
+        try:
+            raise ValueError(f"{secret} {url} {dsn} {private}")
+        except ValueError as inner:
+            raise RuntimeError(f"unknown failure {secret}") from inner
+    except RuntimeError as error:
+        metadata = _exception_metadata(error)
+    assert [item["type"] for item in metadata] == ["RuntimeError", "ValueError"]
+    assert all(item["category"] == "unknown" for item in metadata)
+    assert any(frame["function"] == "test_hermetic_diagnostics_keep_types_and_frames_without_secret_text"
+               for item in metadata for frame in item["frames"])
+    fake_log = tmp_path / "owned.log"
+    fake_log.write_text(f'  File "{private}", line 42, in secret_function\nRuntimeError: {secret} {url} {dsn}\n', encoding="utf-8")
+    logs = _log_metadata(fake_log)
+    assert logs and logs[0]["type"] == "RuntimeError"
+    rendered = json.dumps({"exceptions": metadata, "logs": logs})
+    assert all(value not in rendered for value in (secret, url, dsn, private))
+    tail = _redact_owned_output(
+        f"RuntimeError: dependency failed {secret} {url} {dsn} {private}",
+        secrets={secret}, private_prefixes=(private,),
+    )
+    assert "RuntimeError: dependency failed" in tail
+    assert all(value not in tail for value in (secret, url, dsn, private))
+    long_tail = _redact_owned_output("x" * 70000 + secret + " safe end", secrets={secret}, private_prefixes=())
+    assert len(long_tail) <= 65536 and secret not in long_tail and long_tail.endswith(" safe end")
+
+
+def test_hermetic_diagnostic_publish_failure_retains_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.support import run_web_tools_hermetic as runner
+
+    monkeypatch.setattr(runner.tempfile, "gettempdir", lambda: str(tmp_path))
+    captured = []
+    def fail_result(phase, directory, env, **kwargs):
+        captured.append(directory)
+        (directory / "pytest-output.txt").write_text("safe diagnostic", encoding="utf-8")
+        return 1
+    def fail_publish(*args, **kwargs):
+        raise OSError("synthetic diagnostic failure")
+    monkeypatch.setattr(runner, "_pytest_in_job", fail_result)
+    monkeypatch.setattr(runner, "_publish_owned_diagnostics", fail_publish)
+    with pytest.raises(OSError):
+        runner._run_in_owned_root("startup", {}, port=1, secret="synthetic")
+    assert captured[0].is_dir()
+    assert (captured[0] / ".web-tool-owner").is_file()
+
+
+def test_hermetic_published_diagnostics_redact_canaries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.support import run_web_tools_hermetic as runner
+
+    repo = tmp_path / "repo"
+    fake_agent = repo / "apps" / "backend" / "agent-server"
+    fake_agent.mkdir(parents=True)
+    scratch = repo / ".superpowers" / "sdd" / "2026-11-07-deepseek-web-search"
+    scratch.mkdir(parents=True)
+    monkeypatch.setattr(runner, "ROOT", fake_agent)
+    root = tmp_path / "owned"
+    root.mkdir()
+    secret = "synthetic-canary-secret"
+    raw = f"RuntimeError: dependency failed {secret} postgresql://u:p@127.0.0.1:55/db {root}"
+    (root / "pytest-output.txt").write_text(raw, encoding="utf-8")
+    (root / "owned-api-startup.log").write_text(raw, encoding="utf-8")
+    result = runner._publish_owned_diagnostics(root, secret).read_text(encoding="utf-8")
+    assert "RuntimeError: dependency failed" in result
+    assert secret not in result and "postgresql://" not in result and str(root) not in result
+
+
+def test_hermetic_diagnostics_preserve_each_source_against_later_long_tail(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.support import run_web_tools_hermetic as runner
+
+    repo = tmp_path / "repo"
+    fake_agent = repo / "apps" / "backend" / "agent-server"
+    fake_agent.mkdir(parents=True)
+    scratch = repo / ".superpowers" / "sdd" / "2026-11-07-deepseek-web-search"
+    scratch.mkdir(parents=True)
+    monkeypatch.setattr(runner, "ROOT", fake_agent)
+    owned = tmp_path / "owned"
+    owned.mkdir()
+    secret = "synthetic-source-token-CANARY"
+    (owned / "pytest-output.txt").write_text(f"pytest early cause {secret}", encoding="utf-8")
+    (owned / "owned-agent-startup.log").write_text(f"Agent early cause {secret}", encoding="utf-8")
+    (owned / "owned-api-startup.log").write_text("x" * 70000 + f" API later tail {secret}", encoding="utf-8")
+    result = runner._publish_owned_diagnostics(owned, secret).read_text(encoding="utf-8")
+    assert "pytest early cause" in result and "Agent early cause" in result and "API later tail" in result
+    assert secret not in result
+
+
+def test_hermetic_diagnostics_reject_incomplete_capture(tmp_path: Path) -> None:
+    from tests.support import run_web_tools_hermetic as runner
+
+    (tmp_path / "pytest-output.txt").write_text("WEB_CAPTURE_FAILED", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="capture incomplete"):
+        runner._publish_owned_diagnostics(tmp_path, "synthetic")
+
+
+def test_hermetic_pytest_failure_retains_sanitized_traceback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.support import run_web_tools_hermetic as runner
+    from tests.support.web_tools_hermetic_guard import _EGRESS_GUARD, _minimal_environment
+
+    secret = "synthetic-trace-token-CANARY"
+    url = "https://private.example/trace"
+    dsn = "postgresql://user:password@127.0.0.1:1234/db"
+    target = tmp_path / "test_owned_canary.py"
+    target.write_text(
+        "from tests.support.web_tools_hermetic_guard import _remember_owned_secrets\n"
+        f"def test_canary():\n    _remember_owned_secrets({{'API_SERVER_AGENT_TOKEN': {secret!r}}})\n"
+        f"    raise RuntimeError({('dependency failed ' + secret + ' ' + url + ' ' + dsn + ' ' + str(tmp_path))!r})\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "sitecustomize.py").write_text(_EGRESS_GUARD, encoding="utf-8")
+    (tmp_path / "tmp").mkdir()
+    monkeypatch.setattr(runner, "WEB_TEST", target)
+    monkeypatch.setitem(runner.PHASE_FILTERS, "startup", "test_canary")
+    environment = {**_minimal_environment(),
+        "PYTHONPATH": os.pathsep.join((str(tmp_path), str(runner.ROOT))),
+        "TEMP": str(tmp_path / "tmp"), "TMP": str(tmp_path / "tmp"),
+        "WEB_TEST_ALLOWED_PORTS": "", "WEB_TEST_HERMETIC": "1"}
+    assert runner._pytest_in_job("startup", tmp_path, environment) != 0
+    text = (tmp_path / "pytest-output.txt").read_text(encoding="utf-8")
+    assert "WEB_DIAGNOSTIC" in text and "RuntimeError: dependency failed" in text
+    assert all(value not in text for value in (secret, url, dsn, str(tmp_path)))
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Windows process query encoding")
 def test_windows_process_query_preserves_unicode_identity() -> None:
     from tests.support import agent_server_process as helper
@@ -540,3 +833,13 @@ def test_owned_command_interrupt_cleans_descendants(
         )
 
     _wait_until_pid_is_gone(int(pid_path.read_text(encoding="utf-8")))
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows CIM ownership")
+def test_cim_snapshot_ignores_rows_without_creation_identity(monkeypatch):
+    from tests.support import agent_server_process as helper
+    original = subprocess.run
+    def query(args, **kwargs):
+        fixture = "function Get-CimInstance { param($ClassName,$Filter) @([pscustomobject]@{ProcessId=1;ParentProcessId=0;Name='unknown';CommandLine='';CreationDate=$null}, [pscustomobject]@{ProcessId=2;ParentProcessId=0;Name='owned-test';CommandLine='owned-test';CreationDate=[datetime]'2026-01-01'}) }; "
+        return original([*args[:-1], fixture + args[-1]], **kwargs)
+    monkeypatch.setattr(helper.subprocess, "run", query)
+    assert [row.pid for row in helper._all_windows_process_rows()] == [2]

@@ -1,7 +1,11 @@
 """Public synthetic tool-call cases; no production renderer recognizes these markers."""
 
 import json
+from datetime import UTC, datetime
 from langchain_core.messages import ToolMessage
+from app.agent.params.tools.schemas import (
+    WebReadArtifactV1, WebSearchResult, WebSearchResultItem,
+)
 from app.agent.params.middleware.file_change import (
     AvailableFileChange,
     FileChangeIdentity,
@@ -105,15 +109,15 @@ def tool_ui_results(run):
                 {"path": "/workspace/model.py", "line": 1, "text": "def calculate():"}
             ]
         },
-        {
-            "results": [
-                {
-                    "title": "Tool UI · assistant-ui",
-                    "url": "https://www.assistant-ui.com/docs/tools/tool-ui",
-                    "snippet": "Render backend tool calls with a toolkit renderer.",
-                }
-            ]
-        },
+        WebSearchResult(
+            query="assistant-ui tool UI",
+            results=[WebSearchResultItem(
+                title="Tool UI · assistant-ui",
+                url="https://www.assistant-ui.com/docs/tools/tool-ui",
+                snippet="Render backend tool calls with a toolkit renderer.",
+            )],
+            fetched_at=datetime(2026, 11, 7, tzinfo=UTC),
+        ),
         "木结构设计笔记 · 第 18 页\n连接刚度应与连接构造及分析假定一致。",
         "# RFEM timber\n确认模型单位与材料等级。",
         "# 建模约定\n长度单位 m，荷载单位 kN。",
@@ -129,12 +133,15 @@ def tool_ui_results(run):
     ]
     messages = []
     for i, (call, value) in enumerate(zip(tool_ui_calls(), values, strict=True)):
+        # This file is a presentation boundary double, not execution evidence.
+        # Use the current authority's artifact, never a legacy provider parser.
+        web = WebReadArtifactV1(result=value) if isinstance(value, WebSearchResult) else None
         message = ToolMessage(
-            content=value
+            content=value.model_dump_json() if web else value
             if isinstance(value, str)
             else json.dumps(value, ensure_ascii=False),
             tool_call_id=call["id"],
-            artifact={"exit_code": 0} if i == 0 else None,
+            artifact=web.model_dump(mode="json") if web else {"exit_code": 0} if i == 0 else None,
         )
         if i == 3 and run:
             identity = FileChangeIdentity(

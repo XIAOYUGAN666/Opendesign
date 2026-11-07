@@ -30,7 +30,7 @@ def test_agent_server_security_critical_stack_is_exactly_pinned() -> None:
 
     assert "langchain-openai==1.7.3" in deps
     assert "langsmith>=0.14.9,<1.0.0" in deps
-    assert not any(dependency.startswith("langchain-deepseek") for dependency in deps)
+    assert "langchain-deepseek==1.1.0" in deps
     assert all("neo4j" not in dependency.lower() for dependency in deps)
     assert "llm-graph-builder" not in joined.lower()
     assert "dlubal" not in joined.lower()

@@ -148,6 +148,7 @@ jest.mock("lucide-react", () => ({
 }));
 
 jest.mock("@assistant-ui/react", () => ({
+  useAui: () => ({}),
   ActionBarMorePrimitive: {
     Content: mockNull,
     Root: mockNull,

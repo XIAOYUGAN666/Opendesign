@@ -135,7 +135,9 @@ for (const theme of ["浅色", "深色"]) {
     await expect(send).toBeVisible();
     await expect(send).toBeEnabled();
     await expect(input).toHaveText("停止后保留的草稿");
-    await input.fill("");
+    await input.press("ControlOrMeta+A");
+    await input.press("Backspace");
+    await expect(input).toHaveText("");
     await expect(send).toBeDisabled();
     await expect.poll(() => buttonStyle(send)).toEqual(muted);
     expect(errors).toEqual([]);

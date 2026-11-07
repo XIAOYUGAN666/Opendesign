@@ -3,7 +3,6 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Mapping
-from contextvars import ContextVar
 from dataclasses import replace
 from secrets import compare_digest
 from typing import Any
@@ -17,6 +16,7 @@ from app.agent.run_config import (
     normalize_run_config,
     require_graph_schema_version,
 )
+from app.security.run_requests import RUN_CANCEL_CONTEXT
 from app.permission_profile.types import PROFILE_KEY, PROFILE_NAMESPACE
 from app.workspace_runtime.sandbox.repository import SANDBOX_MAPPING_NAMESPACE
 from app.workspaces.api_client import (
@@ -36,9 +36,6 @@ from app.workspaces.thread_binding import (
 VERIFIED_SOURCES_ARTIFACT_KEY = "verified_sources"
 
 auth = Auth()
-RUN_CANCEL_CONTEXT: ContextVar[tuple[UUID, UUID] | None] = ContextVar(
-    "run_cancel_request", default=None
-)
 
 
 async def _capture_permission_profile():
@@ -63,7 +60,7 @@ async def _capture_permission_profile():
         )
 
 
-def _validated_runtime_context(kwargs):
+def _validated_runtime_context(kwargs, thread_id=None):
     from pydantic import ValidationError
     from app.agent.params.context_schema import AgentRuntimeContext
     from app.agent.params.middleware.runtime.context import coerce_runtime_context
@@ -72,6 +69,33 @@ def _validated_runtime_context(kwargs):
     # before adding server-reserved keys. Never validate internal config as Context.
     if "context" in kwargs:
         value = kwargs["context"]
+        # The official protocol server copies this transport marker into
+        # context before Auth; it is not part of the application's Context.
+        if isinstance(value, dict):
+            # Recognize the emitted wire envelope without importing the
+            # Server implementation. Conformance tests use the installed
+            # Server constant to detect drift in this exact transport key.
+            if "__event_streaming_v2" in value and type(value["__event_streaming_v2"]) is not bool:
+                raise ValueError("INVALID_RUNTIME_CONTEXT")
+            if "thread_id" in value and (
+                thread_id is None or str(value["thread_id"]) != str(thread_id)
+            ):
+                raise ValueError("INVALID_RUNTIME_CONTEXT")
+            if "checkpoint_id" in value:
+                checkpoint = value["checkpoint_id"]
+                config = kwargs.get("config")
+                configurable = config.get("configurable") if isinstance(config, dict) else None
+                configured = configurable.get("checkpoint_id") if isinstance(configurable, dict) else None
+                try:
+                    canonical = str(UUID(checkpoint)) if isinstance(checkpoint, str) else None
+                except ValueError:
+                    canonical = None
+                if canonical is None or canonical != checkpoint or checkpoint != configured:
+                    raise ValueError("INVALID_RUNTIME_CONTEXT")
+            value = {
+                key: item for key, item in value.items()
+                if key not in {"__event_streaming_v2", "thread_id", "checkpoint_id"}
+            }
     else:
         config = kwargs.get("config") or {}
         if not isinstance(config, dict):
@@ -102,7 +126,7 @@ async def _admit_plugin_scope(thread_id, kwargs, value):
         load_permission_profile_control_environment,
     )
 
-    context = _validated_runtime_context(kwargs)
+    context = _validated_runtime_context(kwargs, thread_id)
     configurable = kwargs["config"].setdefault("configurable", {})
     metadata = value.get("metadata")
     if metadata is None:
@@ -473,7 +497,7 @@ async def deny_thread_run(
         if isinstance(command, Mapping):
             validate_client_presentation_state(command.get("update"))
         validate_public_stream_mode(kwargs.get("stream_mode"))
-        _validated_runtime_context(kwargs)
+        _validated_runtime_context(kwargs, thread_id)
     except ValueError as error:
         raise Auth.exceptions.HTTPException(
             status_code=422, detail=str(error)

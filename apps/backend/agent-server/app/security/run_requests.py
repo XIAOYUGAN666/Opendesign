@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from contextvars import ContextVar
 from secrets import compare_digest
 from urllib.parse import parse_qsl, urlencode
 from uuid import UUID
@@ -11,17 +12,14 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.agent.run_config import normalize_run_config
-from app.security.auth import (
-    RUN_CANCEL_CONTEXT,
-    validate_client_presentation_state,
-    validate_public_plugin_scope,
-    validate_public_stream_mode,
-)
 
 _THREAD_RUN = re.compile(r"/threads/[^/]+/(?:runs(?:/(?:wait|stream))?|commands)")
 _THREAD_STATE = re.compile(r"/threads/[^/]+/state")
 _THREAD_JOIN_STREAM = re.compile(r"/threads/[^/]+/runs/[^/]+/stream")
 _THREAD_CANCEL = re.compile(r"/threads/([^/]+)/runs/([^/]+)/cancel")
+RUN_CANCEL_CONTEXT: ContextVar[tuple[UUID, UUID] | None] = ContextVar(
+    "run_cancel_request", default=None
+)
 
 
 class RunRequestMiddleware:
@@ -35,6 +33,15 @@ class RunRequestMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        # Auth may be loaded from a file by the official server. Keep the
+        # request-local marker in this canonical module and defer only these
+        # stateless validators to avoid an auth/request module import cycle.
+        from app.security.auth import (
+            validate_client_presentation_state,
+            validate_public_plugin_scope,
+            validate_public_stream_mode,
+        )
+
         if (
             scope["type"] == "http"
             and scope["method"] == "POST"
@@ -69,14 +76,30 @@ class RunRequestMiddleware:
                     )
                 ):
                     raise ValueError
+                body = b""
                 while True:
                     message = await receive()
                     if message["type"] == "http.disconnect":
                         return
-                    if message.get("body"):
+                    chunk = message.get("body", b"")
+                    if len(body) + len(chunk) > 4:
                         raise ValueError
+                    body += chunk
                     if not message.get("more_body", False):
                         break
+                if body:
+                    if (
+                        body != b"null"
+                        or [value for key, value in headers if key.lower() == b"content-type"] != [b"application/json"]
+                        or [value for key, value in headers if key.lower() == b"content-length"] != [b"4"]
+                    ):
+                        raise ValueError
+                    # The locked Python SDK's wait=True serializer sends JSON
+                    # null for this bodyless endpoint. Preserve only that exact
+                    # neutral envelope and replay the original empty contract.
+                    scope = {**scope, "headers": [
+                        (key, value) for key, value in headers if key.lower() != b"content-length"
+                    ] + [(b"content-length", b"0")]}
             except (ValueError, UnicodeDecodeError):
                 await JSONResponse(
                     {"error": {"category": "FORBIDDEN"}}, status_code=403

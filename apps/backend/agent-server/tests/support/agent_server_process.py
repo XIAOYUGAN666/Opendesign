@@ -23,6 +23,7 @@ from urllib.request import Request, urlopen
 
 STARTUP_TIMEOUT_SECONDS = 30.0
 STOP_TIMEOUT_SECONDS = 5.0
+CIM_QUERY_TIMEOUT_SECONDS = 20.0
 MAX_DIAGNOSTIC_LINES = 80
 
 
@@ -49,6 +50,7 @@ def _decode_windows_process_rows(payload_text: str) -> list[_OwnedProcess]:
             creation_time=int(row["CreationTime"]),
         )
         for row in rows
+        if type(row.get("CreationTime")) is int and row["CreationTime"] > 0
     ]
 
 
@@ -64,7 +66,7 @@ def _run_windows_process_query(script: str) -> list[_OwnedProcess]:
         capture_output=True,
         text=True,
         encoding="utf-8",
-        timeout=STOP_TIMEOUT_SECONDS,
+        timeout=CIM_QUERY_TIMEOUT_SECONDS,
     )
     return _decode_windows_process_rows(result.stdout)
 
@@ -73,7 +75,7 @@ def _windows_process_rows(wql_filter: str) -> list[_OwnedProcess]:
     return _run_windows_process_query(
         "$rows = Get-CimInstance Win32_Process -Filter '"
         + wql_filter
-        + "' | Select-Object ProcessId, ParentProcessId, Name, CommandLine, "
+        + "' | Where-Object { $_.CreationDate -is [datetime] } | Select-Object ProcessId, ParentProcessId, Name, CommandLine, "
         + "@{Name='CreationTime';Expression={$_.CreationDate.ToFileTimeUtc()}}; "
         + "if ($rows) { $rows | ConvertTo-Json -Compress }"
     )
@@ -81,7 +83,7 @@ def _windows_process_rows(wql_filter: str) -> list[_OwnedProcess]:
 
 def _all_windows_process_rows() -> list[_OwnedProcess]:
     return _run_windows_process_query(
-        "$rows = Get-CimInstance Win32_Process | "
+        "$rows = Get-CimInstance Win32_Process | Where-Object { $_.CreationDate -is [datetime] } | "
         + "Select-Object ProcessId, ParentProcessId, Name, CommandLine, "
         + "@{Name='CreationTime';Expression={$_.CreationDate.ToFileTimeUtc()}}; "
         + "if ($rows) { $rows | ConvertTo-Json -Compress }"
@@ -405,9 +407,9 @@ class TestAgentServer:
     port: int
     url: str
     output_path: Path
-    internal_token: str
-    ui_token: str
-    control_token: str
+    internal_token: str = field(repr=False)
+    ui_token: str = field(repr=False)
+    control_token: str = field(repr=False)
     output_stream: BinaryIO = field(repr=False)
     owned_processes: tuple[_OwnedProcess, ...] = field(default_factory=tuple)
     _stopped: bool = field(default=False, init=False, repr=False)

@@ -76,7 +76,9 @@ import {
   type ThreadComponents,
   type ThreadProps,
   type ComposerWebAccessState,
+  ComposerCancelButton,
 } from "@/components/assistant-ui/elements/thread.aui";
+import { toast } from "@/components/ui/toast";
 import { CreateWorkspaceDialog } from "@/components/chat/create-workspace-dialog";
 import { useApiServerRuntime } from "@/components/api-server-provider";
 import { PermissionProfileSelector } from "@/components/chat/permission-profile-selector";
@@ -1123,6 +1125,106 @@ function AssistantThreadListStatusProvider({
   );
 }
 
+export async function cancelActiveAgentRun(
+  runs: Pick<Client["runs"], "list" | "cancel">,
+  threadId: string,
+  signal: AbortSignal,
+): Promise<void> {
+  const uuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+  if (!uuid.test(threadId)) throw new Error("RUN_CANCEL_UNCONFIRMED");
+  for (const status of ["running", "pending"] as const) {
+    signal.throwIfAborted();
+    const active = await runs.list(threadId, { status, limit: 2, signal });
+    signal.throwIfAborted();
+    if (!Array.isArray(active) || active.length > 1)
+      throw new Error("RUN_CANCEL_UNCONFIRMED");
+    if (!active.length) continue;
+    const run = active[0]!;
+    if (
+      run.thread_id !== threadId ||
+      run.status !== status ||
+      !uuid.test(run.run_id)
+    )
+      throw new Error("RUN_CANCEL_UNCONFIRMED");
+    await runs.cancel(threadId, run.run_id, true, "interrupt", { signal });
+    return;
+  }
+}
+
+function AgentRunCancel() {
+  const { state } = useAgentServerRuntime();
+  const connection = state.phase === "ready" ? state.connection : undefined;
+  const stream = useLangChainStream();
+  const controller = stream?.[STREAM_CONTROLLER];
+  const threadId = useAuiState(
+    (snapshot) =>
+      snapshot.threads.threadItems.find(
+        (item) => item.id === snapshot.threads.mainThreadId,
+      )?.remoteId,
+  );
+  const client = useMemo(
+    () =>
+      connection
+        ? new Client({
+            apiUrl: connection.agentServerUrl,
+            defaultHeaders: {
+              Authorization: `Bearer ${connection.uiAccessToken}`,
+            },
+            callerOptions: { fetch: getAgentServerFetch(connection) },
+          })
+        : undefined,
+    [connection],
+  );
+  const pending = useRef<AbortController | null>(null);
+  const [stopping, setStopping] = useState(false);
+  useEffect(() => () => pending.current?.abort(), [connection, threadId]);
+  return (
+    <ComposerCancelButton
+      disabled={stopping || !client || !threadId}
+      aria-busy={stopping}
+      onClick={(event) => {
+        event.preventDefault();
+        if (
+          pending.current ||
+          !client ||
+          !threadId ||
+          controller?.rootStore.getSnapshot().threadId !== threadId
+        )
+          return;
+        const abort = new AbortController();
+        pending.current = abort;
+        setStopping(true);
+        const timer = setTimeout(() => abort.abort("timeout"), 15_000);
+        void (async () => {
+          try {
+            // The installed v2 SDK does not retain the physical Run ID after
+            // input.respond. Read the authoritative active Run before stopping
+            // the official runtime; never infer cancellation from local idle.
+            await cancelActiveAgentRun(client.runs, threadId, abort.signal);
+            if (
+              !abort.signal.aborted &&
+              controller.rootStore.getSnapshot().threadId === threadId
+            )
+              await stream?.stop({ cancel: false });
+          } catch {
+            if (!abort.signal.aborted || abort.signal.reason === "timeout")
+              toast.add({
+                title: "停止请求未确认",
+                description: "请稍后重试。",
+                type: "error",
+              });
+          } finally {
+            clearTimeout(timer);
+            if (pending.current === abort) pending.current = null;
+            setStopping(false);
+          }
+        })();
+      }}
+    />
+  );
+}
+
 export function MyAssistant() {
   const modelSelection = useAgentModelSelection();
   const webAccess = useAgentWebAccess();
@@ -1136,6 +1238,7 @@ export function MyAssistant() {
   const components = useMemo<ThreadComponents>(
     () => ({
       ...WORKSPACE_THREAD_COMPONENTS,
+      ComposerCancel: AgentRunCancel,
       AssistantMessageProps: {
         disclosure,
         contentComponents: WORKSPACE_CONTENT_COMPONENTS,

@@ -116,6 +116,7 @@ import {
   useEffectEvent,
   useSyncExternalStore,
   type ComponentType,
+  type ComponentProps,
   type ElementType,
   type FC,
   type PropsWithChildren,
@@ -141,6 +142,7 @@ export type ThreadComponents = {
   TranscriptFooter?: ElementType | undefined;
   TranscriptFooterProps?: object;
   ComposerActionBarLeading?: ComponentType | undefined;
+  ComposerCancel?: ComponentType | undefined;
   ViewportFooterInteraction?: ElementType | undefined;
   ViewportFooterInteractionProps?: object;
   TaskGroup?: ComponentType<{ group: ThreadGroupPart }>;
@@ -805,6 +807,7 @@ const ComposerAction: FC<{
   actionBarLeading: ActionBarLeading,
 }) => {
   const canSend = useAuiState((s) => s.composer.canSend);
+  const { ComposerCancel = ComposerCancelButton } = useContext(ThreadComponentsContext);
   return (
     <div className="aui-composer-action-wrapper relative flex min-w-0 items-center gap-2">
       <div
@@ -857,15 +860,7 @@ const ComposerAction: FC<{
           />
         </AuiIf>
         <AuiIf condition={(s) => s.thread.isRunning}>
-          <ComposerPrimitive.Cancel
-            aria-label="停止生成"
-            className={cn(
-              inkButton,
-              "grid size-8 place-items-center rounded-full",
-            )}
-          >
-            <SquareIcon className="size-3 fill-current" />
-          </ComposerPrimitive.Cancel>
+          <ComposerCancel />
         </AuiIf>
       </div>
       {sendDisabledReason ? (
@@ -876,6 +871,18 @@ const ComposerAction: FC<{
     </div>
   );
 };
+
+export const ComposerCancelButton: FC<
+  ComponentProps<typeof ComposerPrimitive.Cancel>
+> = (props) => (
+  <ComposerPrimitive.Cancel
+    aria-label="停止生成"
+    className={cn(inkButton, "grid size-8 place-items-center rounded-full")}
+    {...props}
+  >
+    <SquareIcon className="size-3 fill-current" />
+  </ComposerPrimitive.Cancel>
+);
 
 const ComposerAddMenu: FC<{ webAccess?: ComposerWebAccessState }> = ({
   webAccess,
