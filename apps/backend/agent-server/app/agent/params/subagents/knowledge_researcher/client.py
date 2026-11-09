@@ -23,15 +23,6 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
     SearchResult,
     VisualReadRequest,
 )
-from app.agent.params.subagents.knowledge_researcher.schemas import (
-    KnowledgeSearchResponse,
-    SafeCorrelation,
-    SnapshotId,
-)
-from app.agent.params.subagents.knowledge_researcher.scope import (
-    KnowledgeRetrievalScope,
-    SelectedScope,
-)
 from app.workspace_runtime.environment import (
     WorkspaceRuntimeConfigurationError,
     load_api_server_environment,
@@ -126,46 +117,15 @@ class KnowledgeSearchClient:
         except (WorkspaceRuntimeConfigurationError, httpx.HTTPError, OSError):
             raise KnowledgeSearchClientError("internal_failure") from None
 
-    async def search(
-        self,
-        *,
-        query: str,
-        scope: KnowledgeRetrievalScope,
-        expected_snapshot_id: SnapshotId | None,
-        correlation: SafeCorrelation,
-    ) -> KnowledgeSearchResponse:
-        safe_query = query.strip()
-        if (
-            not safe_query
-            or len(safe_query) > LIMITS.max_query_chars
-            or len(safe_query.encode("utf-8")) > LIMITS.max_query_bytes
-        ):
-            raise KnowledgeSearchClientError("knowledge_scope_invalid")
-        body = {
-            "query": safe_query,
-            "scope": scope.model_dump(by_alias=True, mode="json"),
-            "expectedSnapshotId": expected_snapshot_id,
-            "correlation": correlation.model_dump(by_alias=True, mode="json"),
-        }
-        result = await self._post("search", body, KnowledgeSearchResponse)
-        if (
-            expected_snapshot_id is not None and result.snapshot_id != expected_snapshot_id
-        ) or (
-            isinstance(scope, SelectedScope)
-            and result.resolved_knowledge_base_ids != scope.knowledge_base_ids
-        ):
-            raise KnowledgeSearchClientError("internal_failure")
-        return result
-
     async def _post[T: BaseModel](
-        self, operation: str, request: BaseModel | dict, model: type[T], *, status: int = 200
+        self, operation: str, request: BaseModel, model: type[T], *, status: int = 200
     ) -> T:
         source = self._environment if self._environment is not None else os.environ
         try:
             config = load_api_server_environment(source)
         except WorkspaceRuntimeConfigurationError:
             raise KnowledgeSearchClientError("internal_failure") from None
-        body = request.model_dump(by_alias=True, mode="json") if isinstance(request, BaseModel) else request
+        body = request.model_dump(by_alias=True, mode="json")
         try:
             async with httpx.AsyncClient(
                 trust_env=False, timeout=LIMITS.api_timeout_seconds, transport=self._transport

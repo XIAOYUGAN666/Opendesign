@@ -375,9 +375,6 @@ async def test_parent_and_parallel_children_keep_actual_scoped_activity():
     from app.agent.params.subagents.knowledge_researcher.scope import (
         KnowledgeResearchContext,
     )
-    from app.agent.params.subagents.knowledge_researcher.visuals import (
-        KnowledgeVisualScopeMiddleware,
-    )
     from deepagents import create_deep_agent
 
     from tests.agent.test_subagent_concurrency import ParentModel, wave
@@ -401,7 +398,6 @@ async def test_parent_and_parallel_children_keep_actual_scoped_activity():
         subagents=[child],
         middleware=[
             RunActivityMiddleware(effective_run_context=ctx),
-            KnowledgeVisualScopeMiddleware(knowledge_subagent_name=child["name"]),
         ],
     )
     state = await graph.ainvoke(

@@ -4,9 +4,6 @@ from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import HumanMessage
 import pytest
 from langsmith.run_helpers import get_tracing_context
-from app.agent.params.subagents.knowledge_researcher.observability import emit_visual_event
-from app.agent.params.subagents.knowledge_researcher.schemas import VisualPart
-import base64
 
 from tests.fixtures.knowledge_subagent_agent import agent
 
@@ -40,18 +37,3 @@ async def test_text_only_task_and_child_keep_official_trace_hierarchy_tags() -> 
     assert "task" in tool_names
     assert "search_knowledge" in tool_names
     assert all("PRIVATE_VISUAL_SENTINEL" not in str(item) for item in metadata)
-
-
-def test_visual_metric_contains_aggregate_facts_but_no_image_or_identity(caplog) -> None:
-    encoded = base64.b64encode(b"\x89PNG\r\n\x1a\nPRIVATE_VISUAL_METRIC").decode("ascii")
-    part = VisualPart(evidence_key="secret-identity", mime_type="image/png", data_base64=encoded)
-    with caplog.at_level("INFO"):
-        event = emit_visual_event((part,), ok=True, elapsed_ms=9)
-    assert set(event.__dataclass_fields__) == {
-        "status", "count", "mime_types", "byte_total", "elapsed_ms"
-    }
-    assert event.status == "ok" and event.count == 1
-    assert event.byte_total == len(base64.b64decode(encoded))
-    assert encoded not in caplog.text
-    assert "secret-identity" not in caplog.text
-    assert "PRIVATE_VISUAL_METRIC" not in str(event)

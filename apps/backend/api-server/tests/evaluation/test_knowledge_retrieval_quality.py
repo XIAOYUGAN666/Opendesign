@@ -1,13 +1,10 @@
 from dataclasses import replace
 from hashlib import sha256
-from uuid import UUID
+from uuid import NAMESPACE_OID, UUID, uuid5
 
 import pytest
 
-from src.modules.knowledge.retrieval.contracts import (
-    KnowledgeSearchRequest,
-    KnowledgeSearchResponse,
-)
+from src.modules.knowledge.retrieval.read_contracts import SearchHit, SearchRequest, SearchResult
 from tests.evaluation.knowledge_retrieval.harness import (
     ABLATION_GRID,
     PageAnchorObservation,
@@ -22,45 +19,42 @@ VERSION = UUID("00000000-0000-0000-0000-000000000002")
 SNAPSHOT = sha256(b"synthetic eval snapshot").hexdigest()
 
 
-def response(keys: list[str], *, version: UUID = VERSION) -> KnowledgeSearchResponse:
-    return KnowledgeSearchResponse.model_validate(
-        {
-            "status": "success" if keys else "no_evidence",
-            "snapshotId": SNAPSHOT,
-            "resolvedKnowledgeBaseIds": [str(BASE)],
-            "evidence": [
-                {
-                    "evidenceKey": key,
-                    "knowledgeBaseId": str(BASE),
-                    "knowledgeBaseName": "synthetic",
-                    "documentId": "00000000-0000-0000-0000-000000000003",
-                    "documentName": "synthetic.pdf",
-                    "versionId": str(version),
-                    "pointId": f"00000000-0000-0000-0000-{index:012d}",
-                    "pointKind": "text_chunk",
-                    "excerpt": "synthetic only",
-                }
-                for index, key in enumerate(keys, 10)
-            ],
-            "visualParts": [],
-            "limitations": [],
-            "diagnostics": {
-                "candidateCount": len(keys),
-                "returnedCount": len(keys),
-                "snapshotAttemptCount": 1,
-            },
-        }
+def evidence_key(value: str) -> str:
+    return str(uuid5(NAMESPACE_OID, value))
+
+
+def response(keys: list[str], *, version: UUID = VERSION) -> SearchResult:
+    hits = tuple(
+        SearchHit.model_validate(
+            {
+                "locator": {
+                    "blockId": evidence_key(key),
+                    "canonicalRevisionId": str(version),
+                    "location": {"kind": "page", "physicalPage": 1},
+                },
+                "knowledgeBaseId": str(BASE),
+                "documentId": str(UUID(int=3)),
+                "documentName": "synthetic.pdf",
+                "kind": "text",
+                "excerpt": "synthetic only",
+                "branches": ["lexical"],
+                "queryIndices": [0],
+            }
+        )
+        for key in keys
     )
+    return SearchResult(status="ok" if hits else "no_evidence", hits=hits)
 
 
-def score(result: KnowledgeSearchResponse, **kwargs):
+def score(result: SearchResult, **kwargs):
     return score_retrieval(
         result,
-        relevant_keys=["r1", "r2"],
+        relevant_keys=[evidence_key("r1"), evidence_key("r2")],
         allowed_base_ids=[str(BASE)],
         current_version_ids=[str(VERSION)],
         expected_snapshot_id=SNAPSHOT,
-        cited_keys=["r1"],
+        observed_snapshot_id=SNAPSHOT,
+        cited_keys=[evidence_key("r1")],
         **kwargs,
     )
 
@@ -95,12 +89,15 @@ def test_page_anchor_proxy_scores_cross_page_rank_and_scope() -> None:
 
 
 def test_duplicate_superseded_unresolvable_and_mixed_snapshot_fail_closed() -> None:
+    wrong_version = response(["r1"], version=UUID(int=4))
+    duplicate = wrong_version.model_copy(update={"hits": wrong_version.hits * 2})
     scored = score_retrieval(
-        response(["r1", "r1"], version=UUID("00000000-0000-0000-0000-000000000004")),
-        relevant_keys=["r1"],
+        duplicate,
+        relevant_keys=[evidence_key("r1")],
         allowed_base_ids=[str(BASE)],
         current_version_ids=[str(VERSION)],
         expected_snapshot_id="a" * 64,
+        observed_snapshot_id=SNAPSHOT,
         cited_keys=["unknown"],
     )
     assert scored.duplicate_count == 1
@@ -117,6 +114,7 @@ def test_no_answer_gold_case_penalizes_unsupported_retrieval() -> None:
         allowed_base_ids=[str(BASE)],
         current_version_ids=[str(VERSION)],
         expected_snapshot_id=SNAPSHOT,
+        observed_snapshot_id=SNAPSHOT,
     )
     assert scored.recall_at_k == 0
     assert scored.ndcg_at_k == 0
@@ -124,10 +122,10 @@ def test_no_answer_gold_case_penalizes_unsupported_retrieval() -> None:
 
 def test_ablation_selection_is_not_a_search_request_field() -> None:
     with pytest.raises(ValueError):
-        KnowledgeSearchRequest.model_validate(
+        SearchRequest.model_validate(
             {
-                "query": "synthetic",
-                "scope": {"kind": "all_active_global"},
+                "queries": [{"text": "synthetic"}],
+                "correlation": {"threadId": "t", "runId": "r", "taskToolCallId": "s"},
                 "branchNames": ["text_dense"],
             }
         )

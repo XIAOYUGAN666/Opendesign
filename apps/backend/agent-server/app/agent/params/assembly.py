@@ -19,9 +19,6 @@ from app.agent.params.permissions import create_permissions_param
 from app.agent.params.skills import create_skills_param
 from app.agent.params.skills.reload import RefreshingSkillsMiddleware
 from app.agent.params.subagents import create_subagents_param
-from app.agent.params.subagents.knowledge_researcher.definition import (
-    KNOWLEDGE_SUBAGENT_NAME,
-)
 from app.agent.params.system_prompt import create_system_prompt_param
 from app.agent.params.tools import create_tools_param
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
@@ -110,14 +107,6 @@ def assemble_agent_params(
                 workspace_scope=workspace_scope,
                 effective_run_context=effective_run_context,
                 plugin_catalog=plugin_catalog,
-                knowledge_subagent_name=next(
-                    (
-                        child["name"]
-                        for child in subagents
-                        if child["name"] == KNOWLEDGE_SUBAGENT_NAME
-                    ),
-                    None,
-                ),
             ),
             *([attachment_middleware] if attachment_middleware is not None else []),
         ],

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 from uuid import UUID, uuid4
 
 import httpx
@@ -14,16 +15,16 @@ from app.agent.params.subagents.knowledge_researcher.client import (
 from app.agent.params.subagents.knowledge_researcher.definition import (
     create_knowledge_researcher,
 )
-from app.agent.params.subagents.knowledge_researcher.schemas import (
-    KnowledgeSearchResponse,
-    SafeEvidence,
+from app.agent.params.subagents.knowledge_researcher.contracts_generated import (
+    EvidenceValidity,
+    ResearchContextView,
+    SearchHit,
+    SearchResult,
 )
 from app.agent.params.subagents.knowledge_researcher.scope import (
     KnowledgeResearchContext,
 )
-from app.agent.params.subagents.knowledge_researcher.visuals import (
-    KnowledgeVisualScopeMiddleware,
-)
+from app.agent.params.middleware.run_activity import RunActivityMiddleware
 from app.agent.run_config import normalize_run_config
 from deepagents import create_deep_agent
 from deepagents.middleware.subagents import CompiledSubAgent, SubAgent
@@ -38,31 +39,32 @@ from langchain_core.messages import (
 )
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
-SNAPSHOT = "a" * 64
-EVIDENCE = SafeEvidence(
-    evidence_key="fixture-evidence-1",
-    knowledge_base_id=UUID(int=1),
-    knowledge_base_name="合成知识库",
-    document_id=UUID(int=2),
-    document_name="合成文档.pdf",
-    version_id=UUID(int=3),
-    point_id=UUID(int=4),
-    point_kind="text",
-    page_index=0,
-    excerpt="合成跨度为 12 米。",
-    retrieval_branches=("text_dense", "text_sparse", "multimodal_dense"),
-)
+EVIDENCE = SearchHit.model_validate({
+    "locator": {
+        "canonicalRevisionId": str(UUID(int=3)), "blockId": str(UUID(int=4)),
+        "location": {"kind": "page", "physicalPage": 1},
+    },
+    "knowledgeBaseId": str(UUID(int=1)), "documentId": str(UUID(int=2)),
+    "documentName": "合成文档.pdf", "kind": "text", "excerpt": "合成跨度为 12 米。",
+    "branches": ["lexical", "text_dense", "visual_dense"], "queryIndices": [0],
+})
 
 
 class SyntheticSearchClient:
-    async def search(self, **kwargs: object) -> KnowledgeSearchResponse:
-        query = str(kwargs["query"])
-        tool_call_id = getattr(kwargs.get("correlation"), "search_tool_call_id", None)
-        snapshot = (
-            hashlib.sha256(tool_call_id.encode("ascii")).hexdigest()
-            if isinstance(tool_call_id, str)
-            else SNAPSHOT
-        )
+    async def open(self, request):
+        digest = hashlib.sha256(request.correlation.model_dump_json().encode()).digest()
+        return ResearchContextView.model_validate({
+            "id": str(UUID(bytes=digest[:16])), "expiresAt": "2030-01-01T00:00:00Z",
+        })
+
+    async def validate(self, context_id, request):
+        assert request.evidence
+        return EvidenceValidity.model_validate({
+            "status": "valid", "contextId": str(context_id), "expiresAt": "2030-01-01T00:00:00Z",
+        })
+
+    async def search_context(self, context_id, request) -> SearchResult:
+        query = request.queries[0].text
         if "取消" in query:
             # A cancellable fixture window, analogous to the existing Tool Activity fixture.
             await asyncio.sleep(3)
@@ -86,8 +88,7 @@ class SyntheticSearchClient:
             else tuple(
                 EVIDENCE.model_copy(
                     update={
-                        "evidence_key": f"fixture-evidence-{index}",
-                        "point_id": UUID(int=index + 3),
+                        "locator": EVIDENCE.locator.model_copy(update={"block_id": UUID(int=index + 3)}),
                         "excerpt": "合成跨度为 12 米。" + "工程证据ABC-123。" * 18,
                     }
                 )
@@ -96,22 +97,14 @@ class SyntheticSearchClient:
             if many
             else (EVIDENCE,)
         )
-        return KnowledgeSearchResponse(
+        return SearchResult(
             status="no_evidence"
             if no_evidence
             else "partial"
             if partial
-            else "success",
-            snapshot_id=snapshot,
-            resolved_knowledge_base_ids=(UUID(int=1),),
-            evidence=evidence,
-            visual_parts=(),
-            limitations=("合成图片证据缺失。",) if partial else (),
-            diagnostics={
-                "candidateCount": len(evidence),
-                "returnedCount": len(evidence),
-                "snapshotAttemptCount": 1,
-            },
+            else "ok",
+            hits=list(evidence),
+            gaps=["合成图片证据缺失。"] if partial else [],
         )
 
 
@@ -164,20 +157,26 @@ class DeterministicChildModel(DeterministicModel):
                     {
                         "id": str(uuid4()),
                         "name": "search_knowledge",
-                        "args": {"query": _last_human(messages) or "合成知识库问题"},
+                        "args": {"queries": [{"text": _last_human(messages) or "合成知识库问题"}]},
                     }
                 ],
             )
         else:
-            answer = AIMessage(
-                content=(
+            artifact = tool_result.artifact if isinstance(tool_result.artifact, dict) else {}
+            draft = {
+                "answer": (
                     "知识库检索暂不可用。"
                     if tool_result.status == "error"
                     else "合成跨度为 12 米。"
                     if "12" in str(tool_result.content)
                     else "知识库中未找到相关内容。"
                 ),
+                "citations": list(artifact.get("locators", []))[:1],
+            }
+            answer = AIMessage(
+                content="",
                 id=str(uuid4()),
+                tool_calls=[{"id": str(uuid4()), "name": "KnowledgeDraft", "args": draft}],
             )
         return ChatResult(generations=[ChatGeneration(message=answer)])
 
@@ -238,11 +237,15 @@ class DeterministicParentModel(DeterministicModel):
                     ],
                 )
         else:
-            content = "\n".join(
-                str(message.content)
-                for message in messages
-                if isinstance(message, ToolMessage) and message.name == "task"
-            )
+            replies = []
+            for message in messages:
+                if not isinstance(message, ToolMessage) or message.name != "task":
+                    continue
+                reply = str(message.content)
+                if reply.startswith("{"):
+                    reply = json.loads(reply)["answer"]
+                replies.append(reply)
+            content = "\n".join(replies)
             answer = AIMessage(content=content, id=str(uuid4()))
         return ChatResult(generations=[ChatGeneration(message=answer)])
 
@@ -251,7 +254,7 @@ child: CompiledSubAgent = create_knowledge_researcher(
     model_environment=ModelEnvironment(
         openai_api_key="fixture", deepseek_api_key="fixture"
     ),
-    context=KnowledgeResearchContext(),
+    context=KnowledgeResearchContext(thread_id=UUID(int=1), logical_run_id=UUID(int=2)),
     model=DeterministicChildModel(),
     client=SyntheticSearchClient(),
 )
@@ -291,7 +294,7 @@ inspector = SubAgent(
 agent = create_deep_agent(
     model=DeterministicParentModel(),
     subagents=[child, inspector],
-    middleware=[KnowledgeVisualScopeMiddleware(knowledge_subagent_name=child["name"])],
+    middleware=[RunActivityMiddleware(effective_run_context=None)],
     system_prompt="确定性合成 fixture：委托 knowledge-researcher 并汇总正式结果。",
 ).with_config(normalize_run_config(None))
 
@@ -299,7 +302,6 @@ agent = create_deep_agent(
 # Browser Server factory adds the production root annotation middleware, without a frontend branch.
 from contextlib import asynccontextmanager
 
-from app.agent.params.middleware.run_activity import RunActivityMiddleware
 from app.agent.run_context import EffectiveRunContext
 from langchain_core.runnables import RunnableConfig
 from langgraph_sdk.runtime import ServerRuntime
@@ -322,7 +324,7 @@ async def server_agent(config: RunnableConfig, runtime: ServerRuntime):
         )
     scoped_child = create_knowledge_researcher(
         model_environment=ModelEnvironment("fixture", "fixture"),
-        context=KnowledgeResearchContext(),
+        context=KnowledgeResearchContext(thread_id=UUID(int=1), logical_run_id=UUID(int=2)),
         model=DeterministicChildModel(),
         client=SyntheticSearchClient(),
         effective_run_context=effective,
@@ -338,7 +340,6 @@ async def server_agent(config: RunnableConfig, runtime: ServerRuntime):
         subagents=[scoped_child, scoped_inspector],
         middleware=[
             RunActivityMiddleware(effective_run_context=effective),
-            KnowledgeVisualScopeMiddleware(knowledge_subagent_name=child["name"]),
         ],
         system_prompt="合成标准委派测试",
     ).with_config(normalize_run_config(None))

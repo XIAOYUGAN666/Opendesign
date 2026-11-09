@@ -3,122 +3,70 @@ from uuid import UUID
 import pytest
 from pydantic import ValidationError
 
-from src.modules.knowledge.retrieval.contracts import (
-    KnowledgeSearchRequest,
-    KnowledgeSearchResponse,
-    SafeEvidence,
-    VisualPart,
-)
+from src.modules.knowledge.retrieval.contracts import ResearchOpenRequest
+from src.modules.knowledge.retrieval.read_contracts import SearchHit, SearchRequest
 
-BASE_A = "00000000-0000-0000-0000-000000000001"
-BASE_B = "00000000-0000-0000-0000-000000000002"
+BASE_A = UUID(int=1)
+BASE_B = UUID(int=2)
+CORRELATION = {"threadId": "thread-1", "runId": "run-1", "taskToolCallId": "task-1"}
 
 
-def test_scope_is_required_and_model_cannot_override_search_parameters() -> None:
-    with pytest.raises(ValidationError):
-        KnowledgeSearchRequest.model_validate({"query": "bridge"})
-    with pytest.raises(ValidationError):
-        KnowledgeSearchRequest.model_validate(
-            {"query": "bridge", "scope": {"kind": "all_active_global"}, "topK": 100}
-        )
-
-
-def test_query_is_trimmed_bounded_and_nonempty() -> None:
-    request = KnowledgeSearchRequest.model_validate(
-        {"query": "  bridge  ", "scope": {"kind": "all_active_global"}}
-    )
-    assert request.query == "bridge"
-    for invalid_query in (" ", "x" * 1025):
+def test_search_parameters_cannot_change_research_scope():
+    for fields in (
+        {"scope": {"kind": "all_active_global"}},
+        {"topK": 100},
+        {"branchNames": ["exact"]},
+    ):
         with pytest.raises(ValidationError):
-            KnowledgeSearchRequest.model_validate(
-                {"query": invalid_query, "scope": {"kind": "all_active_global"}}
+            SearchRequest.model_validate(
+                {"queries": [{"text": "bridge"}], "correlation": CORRELATION, **fields}
             )
 
 
-def test_selected_scope_is_sorted_deduplicated_and_empty_is_explicit() -> None:
-    request = KnowledgeSearchRequest.model_validate(
+def test_query_is_trimmed_bounded_and_requires_evidence_target():
+    request = SearchRequest.model_validate(
+        {"queries": [{"text": "  bridge  "}], "correlation": CORRELATION}
+    )
+    assert request.queries[0].text == "bridge"
+    for invalid in (" ", "x" * 1025):
+        with pytest.raises(ValidationError):
+            SearchRequest.model_validate(
+                {"queries": [{"text": invalid}], "correlation": CORRELATION}
+            )
+
+
+def test_selected_scope_is_canonical_and_correlations_are_opaque():
+    request = ResearchOpenRequest.model_validate(
         {
-            "query": "bridge",
             "scope": {"kind": "selected", "knowledgeBaseIds": [BASE_B, BASE_A, BASE_B]},
+            "correlation": CORRELATION,
         }
     )
-    assert request.scope.knowledge_base_ids == (UUID(BASE_A), UUID(BASE_B))
-    assert request.model_dump(by_alias=True)["scope"]["knowledgeBaseIds"] == (
-        UUID(BASE_A),
-        UUID(BASE_B),
-    )
-    empty = KnowledgeSearchRequest.model_validate(
-        {"query": "bridge", "scope": {"kind": "selected", "knowledgeBaseIds": []}}
-    )
-    assert empty.scope.knowledge_base_ids == ()
+    assert request.scope.knowledge_base_ids == (BASE_A, BASE_B)
     with pytest.raises(ValidationError):
-        KnowledgeSearchRequest.model_validate({"query": "bridge", "scope": {"kind": "selected"}})
-
-
-def test_snapshot_and_correlation_are_safe_opaque_identifiers() -> None:
-    request = KnowledgeSearchRequest.model_validate(
-        {
-            "query": "bridge",
-            "scope": {"kind": "all_active_global"},
-            "expectedSnapshotId": "a" * 64,
-            "correlation": {"threadId": "thread-123", "runId": "run-123"},
-        }
-    )
-    assert request.expected_snapshot_id == "a" * 64
-    for bad_snapshot in ("/private/path", "short", "g" * 64):
-        with pytest.raises(ValidationError):
-            KnowledgeSearchRequest.model_validate(
-                {
-                    "query": "bridge",
-                    "scope": {"kind": "all_active_global"},
-                    "expectedSnapshotId": bad_snapshot,
-                }
-            )
-    with pytest.raises(ValidationError):
-        KnowledgeSearchRequest.model_validate(
+        ResearchOpenRequest.model_validate(
             {
-                "query": "bridge",
                 "scope": {"kind": "all_active_global"},
-                "correlation": {"threadId": "../../secret"},
+                "correlation": {**CORRELATION, "threadId": "../../private"},
             }
         )
 
 
-def test_visual_bytes_are_separate_from_safe_evidence() -> None:
-    safe = SafeEvidence.model_validate(
-        {
-            "evidenceKey": "e1",
-            "knowledgeBaseId": BASE_A,
-            "knowledgeBaseName": "synthetic",
-            "documentId": BASE_B,
-            "documentName": "synthetic document",
-            "versionId": BASE_A,
-            "pointId": BASE_B,
-            "pointKind": "image",
-            "pageIndex": 0,
-            "excerpt": "synthetic excerpt",
-            "hasVisual": True,
-            "retrievalBranches": ["multimodal_dense"],
-        }
-    )
+def test_search_hit_has_only_verified_visual_references():
+    payload = {
+        "locator": {
+            "canonicalRevisionId": str(BASE_A),
+            "blockId": str(BASE_B),
+            "location": {"kind": "page", "physicalPage": 1},
+        },
+        "knowledgeBaseId": str(BASE_A),
+        "documentId": str(BASE_B),
+        "documentName": "synthetic",
+        "kind": "image",
+        "excerpt": "synthetic",
+        "branches": ["visual_dense"],
+        "queryIndices": [0],
+    }
+    assert SearchHit.model_validate(payload).locator.location.physical_page == 1
     with pytest.raises(ValidationError):
-        SafeEvidence.model_validate({**safe.model_dump(by_alias=True), "dataBase64": "secret"})
-    visual = VisualPart.model_validate(
-        {"evidenceKey": "e1", "mimeType": "image/png", "dataBase64": "cGl4ZWw="}
-    )
-    response = KnowledgeSearchResponse.model_validate(
-        {
-            "status": "success",
-            "snapshotId": "a" * 64,
-            "resolvedKnowledgeBaseIds": [BASE_A],
-            "evidence": [safe.model_dump(by_alias=True)],
-            "visualParts": [visual.model_dump(by_alias=True)],
-            "limitations": [],
-            "diagnostics": {
-                "candidateCount": 1,
-                "returnedCount": 1,
-                "snapshotAttemptCount": 1,
-            },
-        }
-    )
-    assert "dataBase64" not in response.evidence[0].model_dump_json(by_alias=True)
+        SearchHit.model_validate({**payload, "dataBase64": "must-not-cross-wire"})

@@ -23,8 +23,6 @@ from src.modules.knowledge.reading import KnowledgeReader, read_query_image
 from src.modules.knowledge.research import ResearchService
 from src.modules.knowledge.retrieval.contracts import (
     EvidenceValidity,
-    KnowledgeSearchRequest,
-    KnowledgeSearchResponse,
     ResearchContextView,
     ResearchOpenRequest,
     ResearchValidateRequest,
@@ -163,17 +161,6 @@ async def accept_chunk_image(
     service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
 ) -> KnowledgeImageIntakeView:
     return await service.accept_chunk_image(base_id, document_id, request)
-
-
-@agent_knowledge_router.post(
-    "/search", response_model=KnowledgeSearchResponse, include_in_schema=False
-)
-async def search_knowledge(
-    request: KnowledgeSearchRequest,
-    principal: Annotated[Principal, Depends(require_agent_principal)],
-) -> KnowledgeSearchResponse:
-    del principal, request
-    raise KnowledgeSearchFailure("retrieval_unavailable")
 
 
 @router.post(

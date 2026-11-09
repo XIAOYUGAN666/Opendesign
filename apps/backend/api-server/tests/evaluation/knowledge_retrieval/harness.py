@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from statistics import mean
 from uuid import UUID
 
-from src.modules.knowledge.retrieval.contracts import KnowledgeSearchResponse
+from src.modules.knowledge.retrieval.read_contracts import SearchResult
 
 ABLATION_GRID = {
     "text_dense": ("text_dense",),
@@ -202,20 +202,21 @@ def score_page_anchor(
 
 
 def score_retrieval(
-    response: KnowledgeSearchResponse,
+    response: SearchResult,
     *,
     relevant_keys: Iterable[str],
     allowed_base_ids: Iterable[str],
     current_version_ids: Iterable[str],
     expected_snapshot_id: str,
+    observed_snapshot_id: str,
     cited_keys: Iterable[str] = (),
 ) -> RetrievalScores:
     """Score the observed response, not a model-written description of it."""
     relevant = set(relevant_keys)
     allowed = set(allowed_base_ids)
     current = set(current_version_ids)
-    ranked = list(response.evidence)
-    keys = [item.evidence_key for item in ranked]
+    ranked = list(response.hits)
+    keys = [str(item.locator.block_id) for item in ranked]
     hits = [index for index, key in enumerate(keys, 1) if key in relevant]
     recall = len(relevant.intersection(keys)) / len(relevant) if relevant else float(not keys)
     mrr = 1.0 / hits[0] if hits else 0.0
@@ -229,7 +230,9 @@ def score_retrieval(
         ndcg_at_k=dcg / ideal if ideal else float(not keys and not relevant),
         citation_resolvability=resolvability,
         duplicate_count=len(keys) - len(set(keys)),
-        mixed_snapshot_count=int(response.snapshot_id != expected_snapshot_id),
+        mixed_snapshot_count=int(observed_snapshot_id != expected_snapshot_id),
         cross_scope_count=sum(str(item.knowledge_base_id) not in allowed for item in ranked),
-        superseded_count=sum(str(item.version_id) not in current for item in ranked),
+        superseded_count=sum(
+            str(item.locator.canonical_revision_id) not in current for item in ranked
+        ),
     )

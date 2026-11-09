@@ -4,10 +4,11 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from time import monotonic
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from app.agent.params.middleware.run_activity import RunActivityMiddleware
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.subagents.knowledge_researcher.client import (
     KnowledgeSearchClientError,
@@ -82,24 +83,24 @@ class ControlledSearch(SyntheticSearchClient):
         self.started = asyncio.Queue()
         self.gates = {f"task-{index}": asyncio.Event() for index in range(6)}
 
-    async def search(self, **kwargs):
-        query = kwargs["query"]
+    async def search_context(self, context_id, request):
+        query = request.queries[0].text
         await self.started.put(query)
         await self.gates[query].wait()
-        return await super().search(**kwargs)
+        return await super().search_context(context_id, request)
 
 
 def graph(client, probe, *, responses, checkpointer=None):
     child = create_knowledge_researcher(
         model_environment=ModelEnvironment("fixture", "fixture"),
-        context=KnowledgeResearchContext(),
+        context=KnowledgeResearchContext(thread_id=UUID(int=1), logical_run_id=UUID(int=2)),
         model=DeterministicChildModel(),
         client=client,
     )
     return create_deep_agent(
         model=ParentModel(responses=responses),
         subagents=[child],
-        middleware=[probe],
+        middleware=[probe, RunActivityMiddleware(effective_run_context=None)],
         checkpointer=checkpointer,
     ).with_config(normalize_run_config(None))
 
@@ -107,10 +108,10 @@ def graph(client, probe, *, responses, checkpointer=None):
 @pytest.mark.asyncio
 async def test_recoverable_business_failure_keeps_the_other_real_branch_result():
     class Service(SyntheticSearchClient):
-        async def search(self, **kwargs):
-            if kwargs["query"] == "failed":
+        async def search_context(self, context_id, request):
+            if request.queries[0].text == "failed":
                 raise KnowledgeSearchClientError("qdrant_unavailable")
-            return await super().search(**kwargs)
+            return await super().search_context(context_id, request)
 
     agent = graph(
         Service(),
@@ -123,8 +124,8 @@ async def test_recoverable_business_failure_keeps_the_other_real_branch_result()
         for m in state["messages"]
         if isinstance(m, ToolMessage)
     }
-    assert results["success"] == "合成跨度为 12 米。"
-    assert results["failed"] == "知识库检索暂不可用。"
+    assert json.loads(results["success"])["answer"] == "合成跨度为 12 米。"
+    assert not json.loads(results["failed"])["citations"]
     assert "structured_response" not in state and "knowledge_deadline" not in state
     assert not any(
         key in state
@@ -132,7 +133,6 @@ async def test_recoverable_business_failure_keeps_the_other_real_branch_result()
             "jump_to",
             "run_model_call_count",
             "run_tool_call_count",
-            "ui",
             "thread_approval_grants",
         )
     )
@@ -146,8 +146,8 @@ async def test_unhandled_graph_error_resume_reuses_successful_pending_write():
             self.success_started = asyncio.Event()
             self.fail_once = True
 
-        async def search(self, **kwargs):
-            query = kwargs["query"]
+        async def search_context(self, context_id, request):
+            query = request.queries[0].text
             self.calls[query] += 1
             if query == "success":
                 self.success_started.set()
@@ -157,7 +157,7 @@ async def test_unhandled_graph_error_resume_reuses_successful_pending_write():
                 if self.fail_once:
                     self.fail_once = False
                     raise RuntimeError("unhandled program defect")
-            return await super().search(**kwargs)
+            return await super().search_context(context_id, request)
 
     service = Service()
     agent = graph(
@@ -175,7 +175,7 @@ async def test_unhandled_graph_error_resume_reuses_successful_pending_write():
     assert service.calls == {"success": 1, "failed": 2}
     results = [m for m in state["messages"] if isinstance(m, ToolMessage)]
     assert {m.tool_call_id for m in results} == {"success", "failed"}
-    assert all(m.content == "合成跨度为 12 米。" for m in results)
+    assert all(json.loads(m.content)["answer"] == "合成跨度为 12 米。" for m in results)
 
 
 async def test_standard_compiled_child_reaches_three_defers_fourth_and_allows_later_wave():
@@ -235,13 +235,13 @@ class InterruptingSearch(SyntheticSearchClient):
         self.calls = Counter()
         self.completed = asyncio.Event()
 
-    async def search(self, **kwargs):
-        task = kwargs["query"]
+    async def search_context(self, context_id, request):
+        task = request.queries[0].text
         if task == "approval":
             await self.completed.wait()
             interrupt({"question": "approve child search"})
         self.calls[task] += 1
-        result = await super().search(**kwargs)
+        result = await super().search_context(context_id, request)
         if task == "completed":
             self.completed.set()
         return result

@@ -1,41 +1,23 @@
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
-from pydantic.alias_generators import to_camel
+from pydantic import BaseModel, ConfigDict, Field
 
-
-class ScopeWireModel(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid", frozen=True, alias_generator=to_camel, populate_by_name=True
-    )
-
-
-class AllActiveGlobalScope(ScopeWireModel):
-    kind: Literal["all_active_global"] = "all_active_global"
-
-
-class SelectedScope(ScopeWireModel):
-    kind: Literal["selected"] = "selected"
-    knowledge_base_ids: tuple[UUID, ...]
-
-    @field_validator("knowledge_base_ids")
-    @classmethod
-    def canonical_ids(cls, ids: tuple[UUID, ...]) -> tuple[UUID, ...]:
-        return tuple(sorted(set(ids), key=lambda value: value.hex))
-
-
-KnowledgeRetrievalScope = Annotated[
-    AllActiveGlobalScope | SelectedScope, Field(discriminator="kind")
-]
+from app.agent.params.subagents.knowledge_researcher.contracts_generated import (
+    AllActiveGlobalScope,
+    SelectedScope,
+)
 
 
 class KnowledgeResearchContext(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    """Trusted runtime parameters for the knowledge task."""
 
-    scope: KnowledgeRetrievalScope = Field(default_factory=AllActiveGlobalScope)
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    scope: Annotated[AllActiveGlobalScope | SelectedScope, Field(discriminator="kind")] = Field(
+        default_factory=lambda: AllActiveGlobalScope(kind="all_active_global")
+    )
     thread_id: UUID | None = None
     logical_run_id: UUID | None = None
     workspace_id: UUID | None = None

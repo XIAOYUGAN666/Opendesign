@@ -229,6 +229,8 @@ Task 5 已接通独立 Agent internal HTTP 和 PostgreSQL research lease。真�
 - [ ] GREEN，实际构造参数固定 Luna/medium/store=False；现有 feature 目录承担子智能体实现，父 assembly/factory 仅负责既有参数装配。替换旧单搜索 agent 配置及搜索专用协议/限制/函数，继续使用官方 create_agent extension point；不保留另一套旧子智能体。执行 `uv run python -m pytest -q tests/agent/test_params.py tests/agent/test_params_package_boundaries.py tests/agent/test_agent_export.py tests/test_langgraph_config.py tests/agent/test_schemas.py`，增加知识专属模块归属/import 断言，确认无越层新 package、深层目录或旧转发器。
 - [ ] 步骤 P；commit `feat(agent): implement bounded knowledge research graph`。
 
+生产子图已原位切换为固定 GPT-6 Luna `medium`。旧单工具协议、旧 API 路由和旧图像缓存已移除。Agent 专项 72 项通过，含真实 LangGraph Server 流式协议、并发、取消和恢复；API 契约及评估回归 13 项通过。API 和 Agent 全量回归已启动。Task 9 接续正式证据包与模型请求视觉交付。
+
 ## Task 9：KnowledgeContext 与父子视觉真实交付
 
 **Files:** 原位更新 `CHILD/schemas.py`、`visuals.py`、`middleware.py`，仅新建同目录 `CHILD/finalize.py`；修改父级 `AGENT/app/agent/params/middleware/factory.py`、`tool_media.py` 的当前组合及 `AGENT/scripts/export_presentation_contracts.py`；测试 `AGENT/tests/agent/test_knowledge_context_delivery.py`、`test_knowledge_researcher_visuals.py`。

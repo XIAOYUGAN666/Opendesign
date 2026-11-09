@@ -1,7 +1,11 @@
+from uuid import UUID
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
 from src.infrastructure.app_factory import create_app
+from src.interfaces.api.dependencies import get_knowledge_research
+from src.modules.knowledge.exceptions import KnowledgeSearchFailure
 from tests.unit.infrastructure.test_settings import make_settings
 
 
@@ -13,12 +17,25 @@ async def test_internal_search_accepts_only_agent_principal_and_is_hidden(tmp_pa
         raise AssertionError("route authorization test must not start application services")
 
     app.state.database_health_check = reject_startup
-    body = {"query": "synthetic bridge", "scope": {"kind": "all_active_global"}}
-    path = "/api/internal/v1/knowledge/search"
+
+    class UnavailableResearch:
+        async def load(self, *args, **kwargs):
+            raise KnowledgeSearchFailure("retrieval_unavailable")
+
+    app.dependency_overrides[get_knowledge_research] = UnavailableResearch
+    body = {
+        "queries": [{"text": "synthetic bridge"}],
+        "correlation": {"threadId": "thread", "runId": "run", "taskToolCallId": "task"},
+    }
+    path = f"/api/internal/v1/knowledge/research-contexts/{UUID(int=1)}/search"
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://testserver"
     ) as client:
-        assert path not in (await client.get("/openapi.json")).json()["paths"]
+        paths = (await client.get("/openapi.json")).json()["paths"]
+        assert "/api/internal/v1/knowledge/research-contexts/{context_id}/search" not in paths
+        assert (
+            await client.post("/api/internal/v1/knowledge/search", json=body)
+        ).status_code == 404
         for token, status in (
             (None, 401),
             ("public-token-for-unit-tests", 403),

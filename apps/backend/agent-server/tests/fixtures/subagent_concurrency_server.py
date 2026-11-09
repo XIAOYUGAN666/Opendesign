@@ -93,13 +93,14 @@ app.add_middleware(RunRequestMiddleware)
 business_calls = Counter()
 
 class Service(SyntheticSearchClient):
-    async def search(self, **kwargs):
-        if kwargs["query"] == "approval":
+    async def search_context(self, context_id, request):
+        query = request.queries[0].text
+        if query == "approval":
             await asyncio.sleep(0.1)
             interrupt({"question": "approve child search"})
         await asyncio.sleep(0.05)
-        business_calls[kwargs["query"]] += 1
-        return await super().search(**kwargs)
+        business_calls[query] += 1
+        return await super().search_context(context_id, request)
 
 class MeasuredParent(ParentModel):
     probe: object
@@ -127,9 +128,12 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
     from app.agent.params.subagents.knowledge_researcher.definition import create_knowledge_researcher
     from app.agent.params.model.environment import ModelEnvironment
     from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext
+    from app.agent.params.middleware.run_activity import RunActivityMiddleware
+    from uuid import UUID
     from tests.fixtures.knowledge_subagent_agent import DeterministicChildModel
     child = create_knowledge_researcher(model_environment=ModelEnvironment("fixture", "fixture"),
-        context=KnowledgeResearchContext(), model=DeterministicChildModel(), client=Service())
+        context=KnowledgeResearchContext(thread_id=UUID(int=1), logical_run_id=UUID(int=2)),
+        model=DeterministicChildModel(), client=Service())
     yield create_deep_agent(model=MeasuredParent(probe=probe, worker_limit=config.get("max_concurrency"),
         responses=[wave([f"task-{i}" for i in range(4)]),wave(["task-4", "task-5"])]),
-        subagents=[child], middleware=[probe])
+        subagents=[child], middleware=[probe, RunActivityMiddleware(effective_run_context=None)])

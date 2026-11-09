@@ -29,6 +29,7 @@ from pydantic import (
 from pydantic.alias_generators import to_camel
 
 from app.agent.run_context import EffectiveRunContext
+from app.agent.params.middleware.attachments import attachment_ids
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
 from app.agent.params.middleware.task_sessions import (
     CURRENT_TASK_SESSION,
@@ -39,10 +40,15 @@ from app.agent.params.middleware.task_sessions import (
 from langgraph.errors import GraphInterrupt
 
 _TASK_SCOPE: ContextVar[str | None] = ContextVar("activity_task_scope", default=None)
+_TASK_ATTACHMENT_IDS: ContextVar[tuple[UUID, ...]] = ContextVar("task_attachment_ids", default=())
 
 
 def current_activity_task_id() -> str | None:
     return _TASK_SCOPE.get()
+
+
+def current_activity_attachment_ids() -> tuple[UUID, ...]:
+    return _TASK_ATTACHMENT_IDS.get()
 
 
 class MCPToolDisplay(BaseModel):
@@ -236,7 +242,15 @@ class RunActivityMiddleware(AgentMiddleware):
         token = _TASK_SCOPE.set(request.tool_call["id"])
         writer = None
         session_token = None
+        attachment_token = None
         try:
+            if request.tool_call.get("args", {}).get("subagent_type") == "knowledge-researcher":
+                source = next(
+                    (message for message in reversed(request.state.get("messages", []))
+                     if isinstance(message, HumanMessage)),
+                    None,
+                )
+                attachment_token = _TASK_ATTACHMENT_IDS.set(tuple(attachment_ids(source)))
             if (
                 self.context is not None
                 and getattr(getattr(request, "runtime", None), "store", None)
@@ -292,6 +306,8 @@ class RunActivityMiddleware(AgentMiddleware):
         finally:
             if session_token is not None:
                 CURRENT_TASK_SESSION.reset(session_token)
+            if attachment_token is not None:
+                _TASK_ATTACHMENT_IDS.reset(attachment_token)
             _TASK_SCOPE.reset(token)
 
     async def abefore_agent(self, state, runtime):
