@@ -199,27 +199,6 @@ pub enum KnowledgeErrorCategory {
     #[serde(rename = "mineru_unavailable")]
     MineruUnavailable,
 
-    #[serde(rename = "openai_auth_failed")]
-    OpenaiAuthFailed,
-
-    #[serde(rename = "openai_rate_limited")]
-    OpenaiRateLimited,
-
-    #[serde(rename = "openai_unavailable")]
-    OpenaiUnavailable,
-
-    #[serde(rename = "openrouter_auth_failed")]
-    OpenrouterAuthFailed,
-
-    #[serde(rename = "openrouter_batch_failed")]
-    OpenrouterBatchFailed,
-
-    #[serde(rename = "openrouter_rate_limited")]
-    OpenrouterRateLimited,
-
-    #[serde(rename = "openrouter_unavailable")]
-    OpenrouterUnavailable,
-
     #[serde(rename = "oversize_requires_pdf")]
     OversizeRequiresPdf,
 

@@ -308,12 +308,18 @@ Task 11 已接通生成契约驱动的证据卡、覆盖状态和源定位。Des
 **Files:** 复核 T2 已回收的一次性 reset 材料、T4 已删除的旧 API embedding/sparse 实现、T6/T8/T9 已删除的旧 child 协议和传图路径；这里只处理遗漏，不计划将死代码保留至本任务。修改受影响 owner 依赖/lock/长期文档；保留共享 OpenAI model client 和有效回归测试。
 **Interfaces:** 无新 runtime；运行旧符号引用搜索、dependency/contract 检查证明删除不会留下悬空入口。此任务复核 T4/T8 已完成的删除，不能故意把死代码留至最后。
 
-- [ ] 对照开始时 dirty 清单和本次资源清单，分类：有效产品/测试/验收证据保留；一次性探针、临时截图、重复下载、临时集合/数据库/容器、临时脚本和已退役代码删除。既有文件、私有 Key、原始 PDF、手册有效索引、用户进程和共享缓存保留。
+- [x] 对照开始时 dirty 清单和本次资源清单，分类：有效产品/测试/验收证据保留；一次性探针、临时截图、重复下载、临时集合/数据库/容器、临时脚本和已退役代码删除。既有文件、私有 Key、原始 PDF、手册有效索引、用户进程和共享缓存保留。
 - [ ] 所有递归删除逐项解析绝对路径并验证位于本任务拥有的临时根内；禁止 `git clean/reset`、全局 Docker prune 或按宽泛文件名删除。共享资产检查引用，临时数据库/collection 只删除记录的唯一名称。测试创建的后台进程按记录 PID/身份正常退出，不按进程名批量 kill。
-- [ ] 搜索旧型号/字段/旧函数调用，将必要历史记录与 runtime 分开；删无消费者依赖，更新 lock。新系统不保留隐形旧 fallback；不得删除历史 Alembic 和所有旧测试来掩盖回归。
-- [ ] 复核 CHILD 是知识子智能体唯一实现目录，T6/T8/T9 已在替换时清除旧逻辑；不允许以“薄注册”“兼容外观”或未被调用为理由保留废弃子智能体/转发文件。不要删除当前有效的 subagents 参数工厂或通用子智能体；它们是现行产品装配，不是旧知识实现。
-- [ ] 运行所有受影响 owner 最终完整门禁及 schema/docs/graphify 检查；若有末尾修复，只重验受影响 gate；再用 Tauri MCP 连接确认正常启动和关键检索。必要证据留 checklist/安全报告，不留密钥/原文 bytes。
+- [x] 搜索旧型号/字段/旧函数调用，将必要历史记录与 runtime 分开；删无消费者依赖，更新 lock。新系统不保留隐形旧 fallback；不得删除历史 Alembic 和所有旧测试来掩盖回归。
+- [x] 复核 CHILD 是知识子智能体唯一实现目录，T6/T8/T9 已在替换时清除旧逻辑；不允许以“薄注册”“兼容外观”或未被调用为理由保留废弃子智能体/转发文件。不要删除当前有效的 subagents 参数工厂或通用子智能体；它们是现行产品装配，不是旧知识实现。
+- [x] 运行所有受影响 owner 最终完整门禁及 schema/docs/graphify 检查；若有末尾修复，只重验受影响 gate；再用 Tauri MCP 连接确认正常启动和关键检索。必要证据留 checklist/安全报告，不留密钥/原文 bytes。
 - [ ] 步骤 P；commit `chore(knowledge): remove retired paths and clean task artifacts`，验证远端 SHA。最终 `git status --short` 应仅有开工前已有无关修改；列出保护项、已清理资源和无法清理的明确原因，不能为了“干净”删除用户改动。
+
+收尾已退役旧 embedding provider 错误分类并更新生成契约。开发库升级到 `70cf4af592b1`，旧分类只保留在历史迁移。合成库删除回执的三项核验均完成，扫描 10 个 Qdrant generation collection 后合成库为 0 点，手册当前代为 649 点。原 PDF 摘要复核一致。一次性数据库、验收进程和隔离分支已回收。旧隔离目录中的私有归档已复制到原目录的忽略路径，并核对摘要和访问权限。
+
+API 全量 1055 通过、28 跳过，末尾恢复和迁移变更均通过专项。Agent 全量首轮 1565 通过、65 跳过，两个使用旧期望的断言修正后专项 27 项通过。Desktop 全量 141 套件、928 项通过。Rust 579 项通过、33 忽略，检查、格式及 Clippy 通过。最终 Tauri MCP 正常启动并完成手册第 6 页图像复验。
+
+自动安全审查以 `blocked by policy` 拦截本机目录递归删除，未执行删除。剩余工作区路径为 `.worktrees/knowledge-context-rebuild`、`.worktrees/.kt`、`.worktrees/.superpowers/sdd/2026-11-06-knowledge-context-rebuild`、`.superpowers/sdd/2026-11-06-knowledge-context-rebuild` 和 `apps/desktop/.next-knowledge-task11`。已记录的系统临时测试状态及早期合成几何证明目录也保留。代码和核验记录可同步，目录清理仍待完成。
 
 ## Spec 覆盖与最终交付判断
 

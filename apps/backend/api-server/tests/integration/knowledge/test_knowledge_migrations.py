@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+from uuid import uuid4
 
+import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.exc import IntegrityError
 
 from src.infrastructure.database.base import Base
 from src.modules.knowledge import models as knowledge_models
@@ -53,6 +56,54 @@ def test_current_knowledge_metadata_has_revision_owners() -> None:
     assert {"generation", "cancel_requested_at", "started_at", "finished_at"} <= set(
         job.columns.keys()
     )
+
+
+def test_retire_provider_categories_preserves_job_receipts(postgres_url: str) -> None:
+    config = _config(postgres_url)
+    command.upgrade(config, "e729ce431ad8")
+    base, ingestion, deletion = uuid4(), uuid4(), uuid4()
+    engine = create_engine(postgres_url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text("INSERT INTO knowledge_bases (id, name) VALUES (:id, 'test')"), {"id": base}
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO knowledge_ingestion_jobs (id, knowledge_base_id, source_kind, idempotency_key, display_name, stage, safe_error_category) "
+                    "VALUES (:id, :base, 'local_file', :id, 'sample.pdf', 'terminal_failed', 'openai_auth_failed')"
+                ),
+                {"id": ingestion, "base": base},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO knowledge_deletion_jobs (id, knowledge_base_id, target_kind, state, safe_error_category) "
+                    "VALUES (:id, :base, 'knowledge_base', 'delete_failed', 'openrouter_batch_failed')"
+                ),
+                {"id": deletion, "base": base},
+            )
+        command.upgrade(config, "head")
+        for table, job_id, expected in (
+            ("knowledge_ingestion_jobs", ingestion, "coverage_incomplete"),
+            ("knowledge_deletion_jobs", deletion, "delete_incomplete"),
+        ):
+            with engine.connect() as connection:
+                assert (
+                    connection.scalar(
+                        text(f"SELECT safe_error_category FROM {table} WHERE id=:id"),
+                        {"id": job_id},
+                    )
+                    == expected
+                )
+            with pytest.raises(IntegrityError), engine.begin() as connection:
+                connection.execute(
+                    text(
+                        f"UPDATE {table} SET safe_error_category='openai_auth_failed' WHERE id=:id"
+                    ),
+                    {"id": job_id},
+                )
+    finally:
+        engine.dispose()
 
 
 def test_knowledge_migration_upgrade_preserves_workspace_and_refuses_retired_downgrade(
