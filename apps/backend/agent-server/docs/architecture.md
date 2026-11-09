@@ -218,6 +218,8 @@ skills 和 memories 是只读 instruction resources，不是 Python callable too
 
 父级 `KnowledgeVisualDeliveryMiddleware` 按原生 task 调用 ID 和当前 Thread 识别 `KnowledgeContext`。父子模型在调用前通过 Business API 验证授权和证据，再从受控端点读取有界 PNG。图片仅通过官方 `request.override` 进入本次模型请求副本，原工具消息和 checkpoint 保存引用。合成请求已验证 Responses 图像序列化，图像质量及桌面业务闭环另行验收。
 
+知识派生消息记录实际使用的 task 调用 ID。模型输入、恢复后的派生工具执行以及生成结果发布都按这些依赖重新复核。知识相关模型输出在复核完成后发布，失效输入在模型投影中替换为保留调用配对的提示。Deep Agents 会话压缩仅接收去除受限证据的投影，原会话及 checkpoint 仍保留审计历史。资料撤销或无法复核的状态由生成的 presentation contract 提供给 Desktop。
+
 根与子图使用同一个 `RunActivityMiddleware`。标准 task 的官方 tool middleware 用调用期 ContextVar 绑定真实 call ID，finally 恢复。child facts 携带 `taskToolCallId`，root facts 由根调用记录。官方 `ui` reducer 合并必要的 child facts，Frontend 按 Thread、当前分支和 call ID 筛选。知识图的句柄、证据集合与补查计数由外层研究图管理。
 
 Auth 保持对 `ui`、`structured_response` 和已退役保留字段 `verified_sources` 的注入拒绝，以及 checkpoint/state-write 边界保护。移除发布协议不改变 Business API DTO、权限、snapshot 或检索 gold。历史消息与 checkpoint 不迁移。

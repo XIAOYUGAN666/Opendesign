@@ -13,6 +13,7 @@ from app.agent.params.subagents.knowledge_researcher.client import (
 )
 from app.agent.params.subagents.knowledge_researcher.contracts_generated import (
     BrowseRequest,
+    BrowseBlock,
     EvidenceLocator,
     EvidenceReadTarget,
     LocationReadTarget,
@@ -109,9 +110,10 @@ def create_research_tools(client: KnowledgeSearchClient) -> list[BaseTool]:
             "cursor": cursor, "pageSize": 12,
         })
         result = await client.browse(context.context_id, request)
-        return _model_view(result.model_dump_json(by_alias=True)), _evidence_artifact(
-            [table] if table is not None and result.entries else [], []
-        )
+        locators = [entry.locator for entry in result.entries if isinstance(entry, BrowseBlock)]
+        if table is not None and result.entries:
+            locators.append(table)
+        return _model_view(result.model_dump_json(by_alias=True)), _evidence_artifact(locators, [])
 
     tools = [search_knowledge, read_knowledge, browse_knowledge]
     for research_tool in tools:

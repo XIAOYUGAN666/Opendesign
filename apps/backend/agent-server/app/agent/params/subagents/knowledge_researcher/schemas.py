@@ -12,6 +12,15 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
     VisualEvidenceReference,
 )
 
+KNOWLEDGE_DEPENDENCIES = "knowledge_dependencies"
+KNOWLEDGE_SOURCE_REVIEW = "knowledge_source_review"
+
+
+class KnowledgeSourceReview(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, alias_generator=to_camel)
+    task_tool_call_id: str = Field(min_length=1, max_length=256)
+    status: Literal["verified", "revoked", "recheck_required"]
+
 
 class EvidenceQuote(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)

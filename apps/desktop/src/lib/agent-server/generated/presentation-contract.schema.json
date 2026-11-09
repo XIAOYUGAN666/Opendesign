@@ -776,6 +776,25 @@
       "title": "KnowledgeContext",
       "type": "object"
     },
+    "KnowledgeSourceReview": {
+      "additionalProperties": false,
+      "properties": {
+        "taskToolCallId": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Tasktoolcallid",
+          "type": "string"
+        },
+        "status": {
+          "enum": ["verified", "revoked", "recheck_required"],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": ["taskToolCallId", "status"],
+      "title": "KnowledgeSourceReview",
+      "type": "object"
+    },
     "MCPToolDisplay": {
       "additionalProperties": false,
       "properties": {
@@ -1653,14 +1672,16 @@
     "fileChangeArtifact": { "$ref": "#/$defs/FileChangeArtifactV1" },
     "taskSessionSummary": { "$ref": "#/$defs/TaskSessionSummary" },
     "taskSessionTranscript": { "$ref": "#/$defs/TaskSessionTranscript" },
-    "knowledgeContext": { "$ref": "#/$defs/KnowledgeContext" }
+    "knowledgeContext": { "$ref": "#/$defs/KnowledgeContext" },
+    "knowledgeSourceReview": { "$ref": "#/$defs/KnowledgeSourceReview" }
   },
   "required": [
     "runActivity",
     "fileChangeArtifact",
     "taskSessionSummary",
     "taskSessionTranscript",
-    "knowledgeContext"
+    "knowledgeContext",
+    "knowledgeSourceReview"
   ],
   "title": "PresentationContract",
   "type": "object"

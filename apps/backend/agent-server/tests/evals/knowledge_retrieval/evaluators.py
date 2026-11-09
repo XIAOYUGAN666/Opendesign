@@ -5,16 +5,25 @@ from __future__ import annotations
 from typing import Any
 
 from langchain_core.messages import ToolMessage
+from pydantic import ValidationError
+
+from app.agent.params.subagents.knowledge_researcher.dependencies import knowledge_tasks
+from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeContext
 
 
 def extract_observed_agent_output(state: dict[str, Any]) -> dict[str, Any]:
-    """Observe actual task text. This is not a source-verification score."""
+    """Observe the task packet and final answer at their native message IDs."""
     final = state["messages"][-1]
-    tasks = {
-        message.tool_call_id: message.text
-        for message in state.get("messages", ())
-        if isinstance(message, ToolMessage) and message.name == "task"
-    }
+    calls = knowledge_tasks(state["messages"])
+    tasks = {}
+    for message in state["messages"]:
+        if not isinstance(message, ToolMessage) or message.tool_call_id not in calls:
+            continue
+        try:
+            packet = KnowledgeContext.model_validate_json(message.text)
+        except ValidationError:
+            continue
+        tasks[message.tool_call_id] = packet.model_dump(mode="json", by_alias=True)
     return {"tasks": tasks, "answer": final.text, "source_message_id": final.id}
 
 

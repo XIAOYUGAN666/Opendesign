@@ -5,7 +5,7 @@ import json
 from app.agent.params.middleware.run_activity import RunActivityRecord
 from app.agent.params.middleware.file_change import FileChangeArtifactV1
 from app.agent.params.middleware.task_sessions import TaskSessionSummary, TaskSessionTranscript
-from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeContext
+from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeContext, KnowledgeSourceReview
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
@@ -17,6 +17,7 @@ class PresentationContract(BaseModel):
     task_session_summary: TaskSessionSummary
     task_session_transcript: TaskSessionTranscript
     knowledge_context: KnowledgeContext
+    knowledge_source_review: KnowledgeSourceReview
 
 
 if __name__ == "__main__":

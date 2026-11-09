@@ -333,6 +333,8 @@ export type Pendingvisuals = VisualEvidenceReference[];
  * @maxItems 16
  */
 export type Gaps = string[];
+export type Tasktoolcallid5 = string;
+export type Status3 = "verified" | "revoked" | "recheck_required";
 
 export interface PresentationContract {
   runActivity: Runactivity;
@@ -340,6 +342,7 @@ export interface PresentationContract {
   taskSessionSummary: TaskSessionSummary;
   taskSessionTranscript: TaskSessionTranscript;
   knowledgeContext: KnowledgeContext;
+  knowledgeSourceReview: KnowledgeSourceReview;
 }
 export interface RunSummaryRecord {
   taskToolCallId?: Tasktoolcallid;
@@ -978,6 +981,10 @@ export interface VisualEvidenceReference {
   representationId: Representationid;
   sha256: Sha256;
   sizeBytes: Sizebytes;
+}
+export interface KnowledgeSourceReview {
+  taskToolCallId: Tasktoolcallid5;
+  status: Status3;
 }
 
 export type RunActivityRecord = PresentationContract["runActivity"];

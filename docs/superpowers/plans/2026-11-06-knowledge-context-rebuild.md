@@ -257,6 +257,8 @@ Task 9 已接通原生 task 的 `KnowledgeContext` 返回、逐字引用核对�
 - [ ] GREEN，独立并发任务/服务重启恢复 tests；验证历史聊天保留但不再供新模型消费失效知识。
 - [ ] 两 owner 步骤 P；commit `feat(knowledge): revalidate evidence through resume and publication`。
 
+Task 10 已接通历史派生依赖、资料失效投影、官方摘要边界和结果发布前复核。Agent 专项 42 项通过，认证、状态写入和任务会话另有 69 项通过。真实临时 PostgreSQL 的 11 项复验包含重建服务实例后续验过期句柄。前序全量运行发现两项断言仍消费旧文本，已切换到正式证据包；另一次测试子进程在编辑期间载入混合版本，按最终源码定向复验。
+
 ## Task 11：Desktop 原生状态及证据呈现
 
 **Files:** 修改 `DESKTOP/src/components/knowledge/knowledge-page.tsx`、`shared/status-badge.tsx`、`reader/document-reader.tsx`、`reader/source-preview.tsx`、`src/lib/api-server/knowledge-client.ts`、`src/components/chat/task-presentation.tsx`；仅 contract 变化时同步 `src-tauri/src/knowledge/commands.rs`、`types.rs`、`client.rs`，以及 `scripts/generate-knowledge-contracts.mjs` / `generate-presentation-contracts.mjs` 生成消费；新建 `src/components/chat/knowledge-context.tsx` 及 `__tests__/knowledge-context.test.tsx`。

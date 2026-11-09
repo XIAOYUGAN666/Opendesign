@@ -126,6 +126,9 @@ def test_expired_parent_read_renews_only_after_exact_evidence_validation(postgre
                 location=TypeAdapter(SourceLocation).validate_python(block.source_location_json),
             )
             now += timedelta(seconds=31)
+            # Recreate the service before resume. The lease and the exact evidence
+            # check must survive the loss of the original service instance.
+            service = ResearchService(factory, store, clock=lambda: now, ttl=timedelta(seconds=30))
             invalid = await service.validate(
                 context.id,
                 (locator.model_copy(update={"block_id": uuid4()}),),

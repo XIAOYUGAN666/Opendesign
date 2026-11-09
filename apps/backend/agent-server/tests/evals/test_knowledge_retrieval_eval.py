@@ -16,7 +16,9 @@ async def test_offline_evaluators_read_actual_task_and_same_message_data() -> No
         {"messages": [HumanMessage(content="知识库成功", id="eval-1")]}
     )
     observed = extract_observed_agent_output(state)
-    assert next(iter(observed["tasks"].values())) == "合成跨度为 12 米。"
+    task = next(iter(observed["tasks"].values()))
+    assert task["answer"] == "合成跨度为 12 米。"
+    assert task["status"] == "verified" and task["citations"][0]["location"]["physicalPage"] == 1
     run = SimpleNamespace(outputs=observed)
     example = SimpleNamespace(
         outputs={

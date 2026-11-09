@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 from langchain_core.messages import BaseMessage, ToolMessage
 from langgraph_sdk import Auth
 
+from app.agent.params.subagents.knowledge_researcher.schemas import KNOWLEDGE_DEPENDENCIES, KNOWLEDGE_SOURCE_REVIEW
 from app.agent.run_config import (
     GRAPH_SCHEMA_VERSION,
     normalize_run_config,
@@ -213,6 +214,16 @@ def validate_client_presentation_state(state: Any) -> None:
     if not isinstance(messages, (list, tuple)):
         return  # The official input validator owns malformed message shapes.
     for message in messages:
+        fields = message
+        if isinstance(message, Mapping) and message.get("type") == "constructor":
+            fields = message.get("kwargs")
+        metadata = (
+            fields.response_metadata if isinstance(fields, BaseMessage)
+            else fields.get("response_metadata") if isinstance(fields, Mapping)
+            else None
+        )
+        if isinstance(metadata, Mapping) and {KNOWLEDGE_DEPENDENCIES, KNOWLEDGE_SOURCE_REVIEW}.intersection(metadata):
+            raise ValueError("SERVER_PRESENTATION_STATE_FORBIDDEN")
         artifact = (
             message.artifact
             if isinstance(message, BaseMessage) and hasattr(message, "artifact")

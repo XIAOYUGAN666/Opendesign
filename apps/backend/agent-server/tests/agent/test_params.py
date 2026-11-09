@@ -143,6 +143,7 @@ def test_params_include_official_deep_agent_kwargs(
     assert middleware_type_names == [
         "RefreshingSkillsMiddleware",
         "FilesystemMiddleware",
+        "KnowledgeSafeSummarization",
         "RunActivityMiddleware",
         "TodoListMiddleware",
         "runtime_tool_selector",
@@ -170,7 +171,7 @@ def test_params_include_official_deep_agent_kwargs(
         isinstance(item, ToolCallLimitMiddleware) and item.tool_name == "task"
         for item in params["middleware"]
     )
-    tool_retry = params["middleware"][5]
+    tool_retry = next(item for item in params["middleware"] if isinstance(item, ToolRetryMiddleware))
     assert isinstance(tool_retry, ToolRetryMiddleware)
     assert tool_retry.max_retries == 1
     assert tool_retry._tool_filter is not None

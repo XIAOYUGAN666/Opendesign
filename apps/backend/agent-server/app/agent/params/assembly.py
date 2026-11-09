@@ -6,6 +6,7 @@ from typing import Any
 
 from deepagents.backends.protocol import BackendProtocol, SandboxBackendProtocol
 from deepagents.middleware.filesystem import FilesystemMiddleware
+from deepagents.middleware.summarization import create_summarization_middleware
 from e2b import AsyncSandbox
 
 from app.agent.params.backend import create_backend_param
@@ -19,6 +20,7 @@ from app.agent.params.permissions import create_permissions_param
 from app.agent.params.skills import create_skills_param
 from app.agent.params.skills.reload import RefreshingSkillsMiddleware
 from app.agent.params.subagents import create_subagents_param
+from app.agent.params.subagents.knowledge_researcher.dependencies import KnowledgeSafeSummarization
 from app.agent.params.system_prompt import create_system_prompt_param
 from app.agent.params.tools import create_tools_param
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
@@ -83,8 +85,9 @@ def assemble_agent_params(
             skills_root=skills_root,
             attachment_backend=attachment_backend,
         )
+    model = create_model_param(model_environment=model_environment)
     params: dict[str, Any] = {
-        "model": create_model_param(model_environment=model_environment),
+        "model": model,
         "tools": tools,
         "system_prompt": create_system_prompt_param(),
         "middleware": [
@@ -101,6 +104,7 @@ def assemble_agent_params(
                     attachments=attachment_backend is not None
                 ),
             ),
+            KnowledgeSafeSummarization(create_summarization_middleware(model, backend_param)),
             *create_middleware_param(
                 model_environment=model_environment,
                 logger=logger,

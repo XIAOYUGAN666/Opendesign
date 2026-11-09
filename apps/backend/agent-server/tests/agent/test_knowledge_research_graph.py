@@ -87,7 +87,7 @@ async def test_exact_task_reads_without_search_and_hides_private_state(monkeypat
         KnowledgeResearchContext(thread_id=UUID(int=5), logical_run_id=UUID(int=6)),
     )
     result = await graph.ainvoke({"messages": [HumanMessage(content="精读第 24 页公式")]})
-    assert client.calls == ["open", "read", "validate"]
+    assert client.calls == ["open", "read", "validate", "validate", "validate"]
     assert set(result) == {"messages", "structured_response", "ui"}
     assert result["ui"] == []
     assert result["structured_response"]["citations"] == [LOCATOR]
@@ -104,7 +104,7 @@ async def test_citation_from_other_task_is_rejected(monkeypatch):
         KnowledgeResearchContext(thread_id=UUID(int=5), logical_run_id=UUID(int=6)),
     )
     result = await graph.ainvoke({"messages": [HumanMessage(content="精读第 24 页公式")]})
-    assert client.calls == ["open", "read"]
+    assert client.calls == ["open", "read", "validate", "validate", "validate", "validate"]
     assert result["structured_response"]["citations"] == []
     assert result["structured_response"]["gaps"] == ["citation_not_verified"]
 
@@ -133,7 +133,7 @@ async def test_native_task_delivers_structured_output_without_private_state():
     task = next(message for message in result["messages"] if isinstance(message, ToolMessage))
     assert "E = F / A" in task.content
     assert "read_set" not in result and "context_id" not in result
-    assert api.calls == ["open", "read", "validate"]
+    assert api.calls == ["open", "read", "validate", "validate", "validate"]
 
 
 @pytest.mark.asyncio
@@ -196,4 +196,4 @@ async def test_parent_image_ref_reaches_only_scoped_knowledge_tool(monkeypatch):
     ])]})
     task = next(message for message in result["messages"] if isinstance(message, ToolMessage))
     assert str(attachment) not in task.content
-    assert api.calls == ["open", "image-search", "validate"]
+    assert api.calls == ["open", "image-search", "validate", "validate", "validate"]
