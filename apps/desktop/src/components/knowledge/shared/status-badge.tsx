@@ -1,6 +1,14 @@
 import { Badge } from "@/components/ui/badge";
-export function knowledgeStatusLabel(status: string) {
-  if (["active", "published"].includes(status)) return "可用";
+import type { KnowledgeDocumentSummary } from "@/lib/api-server/knowledge-contract";
+
+type IndexCoverage = KnowledgeDocumentSummary["indexCoverage"];
+
+export function knowledgeStatusLabel(status: string, coverage?: IndexCoverage) {
+  if (["active", "published"].includes(status)) {
+    if (coverage === "partial") return "覆盖不完整";
+    if (coverage === "unverified" || coverage === null) return "覆盖未核实";
+    return "可用";
+  }
   if (["accepted", "staged", "source_prepared", "pending"].includes(status))
     return "等待处理";
   if (status === "cancel_requested") return "取消中";
@@ -14,17 +22,28 @@ export function knowledgeStatusLabel(status: string) {
   if (status === "superseded") return "已替代";
   return "处理中";
 }
-export function KnowledgeStatusBadge({ status }: { status: string }) {
-  const label = knowledgeStatusLabel(status);
+export function KnowledgeStatusBadge({
+  status,
+  coverage,
+}: {
+  status: string;
+  coverage?: IndexCoverage;
+}) {
+  const label = knowledgeStatusLabel(status, coverage);
   return (
     <Badge
       variant="status"
+      title={
+        label === "覆盖不完整"
+          ? "当前资料的解析范围或索引完整性存在缺口。"
+          : undefined
+      }
       tone={
         label === "可用"
           ? "success"
           : label.includes("失败")
             ? "danger"
-            : label === "需要操作"
+            : ["需要操作", "覆盖不完整", "覆盖未核实"].includes(label)
               ? "warning"
               : ["处理中", "等待处理", "取消中", "删除中"].includes(label)
                 ? "information"

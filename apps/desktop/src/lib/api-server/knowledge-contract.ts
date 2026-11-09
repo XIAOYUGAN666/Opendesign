@@ -220,7 +220,7 @@ export function parseKnowledgeBaseList(
 export function parseKnowledgeDocumentSummary(
   value: unknown,
 ): KnowledgeDocumentSummary {
-  parseKnowledgeSchema("KnowledgeDocumentView", value);
+  const validated = parseKnowledgeSchema("KnowledgeDocumentView", value);
   const item = record(
     value,
     [
@@ -233,6 +233,7 @@ export function parseKnowledgeDocumentSummary(
       "state",
       "enabled",
       "revision",
+      "indexCoverage",
       "chunkCount",
       "sourceMimeType",
       "sourceSizeBytes",
@@ -255,6 +256,7 @@ export function parseKnowledgeDocumentSummary(
     state: member(item.state, KNOWLEDGE_DOCUMENT_STATES, "document state"),
     enabled: item.enabled as boolean,
     revision: integer(item.revision, 1),
+    indexCoverage: validated.indexCoverage,
     chunkCount: item.chunkCount === null ? null : integer(item.chunkCount, 0),
     sourceMimeType: item.sourceMimeType as string | null,
     sourceSizeBytes:
@@ -312,6 +314,7 @@ export function parseKnowledgeDocumentDetail(
       "state",
       "enabled",
       "revision",
+      "indexCoverage",
       "chunkCount",
       "sourceMimeType",
       "sourceSizeBytes",

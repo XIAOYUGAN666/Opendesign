@@ -363,7 +363,7 @@ export function SourcePreview({
           </div>
         ) : preview?.status === "unavailable" ? (
           <div className="flex flex-col items-center gap-3 p-8 text-sm text-muted-foreground">
-            此文档暂不支持完整预览
+            <p>此格式暂不支持完整预览，仍可在分块结果中按原文位置阅读。</p>
             <Button variant="outline" onClick={() => void onDownload()}>
               下载原件
             </Button>

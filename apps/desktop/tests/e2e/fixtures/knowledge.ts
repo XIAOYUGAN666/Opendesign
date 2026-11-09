@@ -41,6 +41,7 @@ export async function installKnowledgeFixture(page: Page) {
     displayUrl: null,
     sourceKind: "local_file",
     currentVersionId: VERSION,
+    indexCoverage: "complete",
     state: "active",
     enabled: true,
     revision: 1,
@@ -56,6 +57,7 @@ export async function installKnowledgeFixture(page: Page) {
     id: id(99),
     displayName: "处理中的文件.pdf",
     currentVersionId: null,
+    indexCoverage: null,
     chunkCount: null,
     enabled: false,
     latestIngestion: {
@@ -146,6 +148,7 @@ export async function installKnowledgeFixture(page: Page) {
       enabled: true,
       content,
       contentAssetId: null,
+      location: { kind: "page", physicalPage: (index % 3) + 1 },
       sourceLinks: [
         {
           pageIndex: index % 3,

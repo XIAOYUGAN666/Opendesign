@@ -38,7 +38,12 @@ from src.modules.knowledge.models import (
 from src.modules.knowledge.representation.canonical import CanonicalReader
 from src.modules.knowledge.representation.pages import PageRenderer
 from src.modules.knowledge.representation.types import CanonicalBody
-from src.modules.knowledge.retrieval.contracts import PageLocation, PageRegion, SourceLocation
+from src.modules.knowledge.retrieval.contracts import (
+    PageLocation,
+    PageRegion,
+    SourceLocation,
+    UnknownLocation,
+)
 from src.modules.knowledge.schemas import (
     KnowledgeChunkContent,
     KnowledgeChunkMutationCommand,
@@ -57,6 +62,7 @@ class RevisionChunk(BaseModel):
     enabled: bool = True
     deleted: bool = False
     content: KnowledgeChunkContent
+    location: SourceLocation = UnknownLocation(kind="unknown")
     source_links: tuple[KnowledgeSourceLink, ...] = ()
     origin: Literal["parsed", "edited", "manual"] = "parsed"
 
@@ -267,6 +273,7 @@ def body_view(body: CanonicalBody, *, document_id: UUID, ordinal: int) -> Revisi
         enabled=body.enabled,
         deleted=body.deleted,
         content=CONTENT.validate_python(content),
+        location=body.location,
         source_links=links,
         origin=body.origin,
     )

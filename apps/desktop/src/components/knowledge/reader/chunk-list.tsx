@@ -24,6 +24,7 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { ChunkContent, KIND_LABELS, readChunkContent } from "./chunk-content";
+import { formatKnowledgeLocation } from "../shared/source-location";
 import type { KnowledgeClient } from "@/lib/api-server/knowledge-client";
 import type {
   KnowledgeChunkPage,
@@ -294,17 +295,7 @@ function ChunkRow({
           />
           <Badge variant="tag">{KIND_LABELS[row.pointKind]}</Badge>
           <span className="text-xs text-muted-foreground">
-            {[
-              ...new Set(
-                (row.sourceLinks ?? [])
-                  .map((link) =>
-                    link.pageIndex === null || link.pageIndex === undefined
-                      ? ""
-                      : `第 ${link.pageIndex + 1} 页`,
-                  )
-                  .filter(Boolean),
-              ),
-            ].join("、")}
+            {formatKnowledgeLocation(row.location)}
           </span>
         </div>
         <Switch
@@ -340,7 +331,7 @@ function ChunkRow({
         <Button
           variant="ghost"
           size="xs"
-          disabled={!(row.sourceLinks ?? []).length}
+          disabled={!row.sourceLinks?.some((link) => link.pageIndex != null)}
           onClick={() => props.onLocate(row)}
         >
           <LocateFixedIcon />

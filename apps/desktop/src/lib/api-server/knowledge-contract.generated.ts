@@ -402,6 +402,16 @@ export interface components {
        */
       updatedAt: string;
     };
+    /** DocumentLocation */
+    DocumentLocation: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "document";
+      /** Paragraph */
+      paragraph: number;
+    };
     /**
      * DocumentState
      * @enum {string}
@@ -415,6 +425,15 @@ export interface components {
       | "deleted";
     /** EmptyKnowledgeCommand */
     EmptyKnowledgeCommand: Record<string, never>;
+    /** ImageLocation */
+    ImageLocation: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "image";
+      region?: components["schemas"]["PageRegion"] | null;
+    };
     /**
      * IngestionStage
      * @enum {string}
@@ -706,6 +725,15 @@ export interface components {
       editableFields?: string[];
       /** Enabled */
       enabled: boolean;
+      /** Location */
+      location:
+        | components["schemas"]["PageLocation"]
+        | components["schemas"]["SlideLocation"]
+        | components["schemas"]["SheetLocation"]
+        | components["schemas"]["DocumentLocation"]
+        | components["schemas"]["WebLocation"]
+        | components["schemas"]["ImageLocation"]
+        | components["schemas"]["UnknownLocation"];
       /**
        * Origin
        * @enum {string}
@@ -782,6 +810,8 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      /** Indexcoverage */
+      indexCoverage: ("complete" | "partial" | "unverified") | null;
       /**
        * Knowledgebaseid
        * Format: uuid
@@ -907,6 +937,8 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      /** Indexcoverage */
+      indexCoverage: ("complete" | "partial" | "unverified") | null;
       /**
        * Knowledgebaseid
        * Format: uuid
@@ -1222,11 +1254,72 @@ export interface components {
       /** Text */
       text: string;
     };
+    /** PageLocation */
+    PageLocation: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "page";
+      /** Physicalpage */
+      physicalPage: number;
+      /** Printedlabel */
+      printedLabel?: string | null;
+      region?: components["schemas"]["PageRegion"] | null;
+    };
+    /** PageRegion */
+    PageRegion: {
+      /** Bbox */
+      bbox: [number, number, number, number];
+      /**
+       * Coordinatespace
+       * @enum {string}
+       */
+      coordinateSpace: "normalized_1000" | "normalized_1" | "page_points";
+      /**
+       * Rotationdegrees
+       * @default 0
+       * @enum {integer}
+       */
+      rotationDegrees?: 0 | 90 | 180 | 270;
+    };
+    /** SheetLocation */
+    SheetLocation: {
+      /** Cellrange */
+      cellRange?: string | null;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "sheet";
+      /** Sheetname */
+      sheetName: string;
+    };
+    /** SlideLocation */
+    SlideLocation: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "slide";
+      /** Objectid */
+      objectId?: string | null;
+      /** Slidenumber */
+      slideNumber: number;
+    };
     /**
      * SourceKind
      * @enum {string}
      */
     SourceKind: "local_file" | "direct_file_url" | "web_page";
+    /** UnknownLocation */
+    UnknownLocation: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "unknown";
+    };
     /** UrlIngestionRequest */
     UrlIngestionRequest: {
       /**
@@ -1234,6 +1327,16 @@ export interface components {
        * Format: password
        */
       url: string;
+    };
+    /** WebLocation */
+    WebLocation: {
+      /** Fragment */
+      fragment?: string | null;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "web";
     };
     /** KnowledgeImageIntakeView */
     KnowledgeImageIntakeView: {

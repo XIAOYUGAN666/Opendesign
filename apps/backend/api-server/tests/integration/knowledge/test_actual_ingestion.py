@@ -756,6 +756,8 @@ def test_only_known_native_mapping_is_published(postgres_url, tmp_path, kind):
     async def exercise():
         from PIL import Image
 
+        from src.modules.knowledge.schemas import KnowledgeChunkQuery
+
         (
             engine,
             factory,
@@ -821,6 +823,12 @@ def test_only_known_native_mapping_is_published(postgres_url, tmp_path, kind):
                     )
                     assert provider.calls and vectors.upserts
             assert mineru.submits == 1
+            document = await service.get_document(base, result.document_id)
+            assert document.index_coverage == "partial"
+            chunks = await service.list_chunks(base, result.document_id, KnowledgeChunkQuery())
+            assert {item.location.kind for item in chunks.items} == (
+                {"image"} if kind == "image" else {"document", "unknown"}
+            )
         finally:
             await engine.dispose()
 

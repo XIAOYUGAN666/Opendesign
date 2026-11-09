@@ -271,6 +271,8 @@ Task 10 已接通历史派生依赖、资料失效投影、官方摘要边界和
 - [ ] `pnpm run generate:knowledge-contracts`、`pnpm run check:knowledge-contracts`、focused Jest GREEN；类型/构建检查。浏览器测试只作为补充。
 - [ ] 步骤 P；commit `feat(desktop): present knowledge coverage and evidence`。
 
+Task 11 已接通生成契约驱动的证据卡、覆盖状态和源定位。Desktop 66 项专项、类型与静态构建通过。API 真实临时 PostgreSQL 专项 9 项通过，验证图像及 Office 部分覆盖和定位返回。Tauri MCP 确认新构建和原生格式策略；非 PDF 结构定位使用原生位置，完整预览仍由已支持的受控预览格式决定。
+
 ## Task 12：开发库重建、单书业务与全格式 Tauri MCP 验收
 
 **Files:** 新建 `DESKTOP/tests/e2e/knowledge-context-tauri-checklist.md`，长期 testing/setup 文档同步；确认 T2 已完成旧测试数据清理和旧 reset 脚本回收，不再安排第二次旧数据迁移。

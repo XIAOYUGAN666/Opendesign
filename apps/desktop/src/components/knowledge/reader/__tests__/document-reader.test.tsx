@@ -99,6 +99,7 @@ test("publishing one target preserves other block controls and selection", async
       versionId: id,
       revision: 1,
       pointKind: "text_chunk",
+      location: { kind: "sheet", sheetName: "设计参数", cellRange: "B2:D6" },
       enabled: true,
       content: { kind: "text_chunk", text: chunkId },
       origin: "parsed",
@@ -122,6 +123,8 @@ test("publishing one target preserves other block controls and selection", async
     onToggle: jest.fn(),
   };
   const { rerender } = render(<ChunkList {...props} />);
+  expect(screen.getAllByText("工作表 设计参数 · B2:D6")).toHaveLength(2);
+  expect(screen.getAllByRole("button", { name: "定位原文" })[0]).toBeDisabled();
   const secondButton = screen.getAllByRole("button", { name: "编辑" })[1];
   fireEvent.click(
     screen.getByRole("checkbox", { name: `选择分块 ${secondId}` }),

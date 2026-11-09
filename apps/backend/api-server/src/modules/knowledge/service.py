@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import func, select, text
@@ -81,6 +81,7 @@ from src.modules.knowledge.management import (
 )
 from src.modules.knowledge.models import (
     CanonicalRevision,
+    IndexGeneration,
     KnowledgeBase,
     KnowledgeDocument,
     KnowledgeGenerationCatalog,
@@ -771,6 +772,7 @@ class KnowledgeService:
                         content_asset_id=None
                         if inline
                         else uuid5(canonical.id, f"chunk-content:{row.chunk_id}"),
+                        location=row.location,
                         source_links=row.source_links,
                         editable_fields=editable_fields(row.content),
                         origin=row.origin,
@@ -1662,6 +1664,7 @@ class KnowledgeService:
             )
         )
         chunk_count = None
+        index_coverage: Literal["complete", "partial", "unverified"] | None = None
         if version is not None:
             manifest = await CanonicalReader(self.session_factory, self.store).load_manifest(
                 version
@@ -1672,6 +1675,26 @@ class KnowledgeService:
                     CanonicalReader(self.session_factory, self.store).read_body(record)
                     for record in manifest.blocks
                 )
+            )
+            coverage = await session.scalar(
+                select(IndexGeneration.manifest_json["coverage"].as_string())
+                .join(
+                    KnowledgeGenerationCatalog,
+                    KnowledgeGenerationCatalog.current_generation_id == IndexGeneration.id,
+                )
+                .where(
+                    KnowledgeGenerationCatalog.id == 1,
+                    IndexGeneration.manifest_json["indexed_canonical_revision_ids"].contains(
+                        [str(version.id)]
+                    ),
+                )
+            )
+            index_coverage = (
+                "unverified"
+                if coverage not in {"complete", "partial"} or manifest.inventory.status == "unknown"
+                else "partial"
+                if coverage == "partial" or manifest.inventory.status == "partial"
+                else "complete"
             )
         job = await session.scalar(
             select(KnowledgeIngestionJob)
@@ -1692,6 +1715,7 @@ class KnowledgeService:
             state=item.state,
             enabled=item.enabled,
             revision=item.revision,
+            index_coverage=index_coverage,
             chunk_count=chunk_count,
             source_mime_type=source.source_mime_type if source else None,
             source_size_bytes=source.size_bytes if source else None,

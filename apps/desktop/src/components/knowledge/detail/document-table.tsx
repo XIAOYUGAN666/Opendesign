@@ -396,7 +396,10 @@ export function DocumentTable({
                     >
                       <div className="relative h-10 min-w-0">
                         <div className="absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-between gap-1">
-                          <KnowledgeStatusBadge status={stage} />
+                          <KnowledgeStatusBadge
+                            status={stage}
+                            coverage={document.indexCoverage}
+                          />
                           {progress ? (
                             <span className="text-xs tabular-nums text-[var(--ds-text-information)]">
                               {job.progress}%

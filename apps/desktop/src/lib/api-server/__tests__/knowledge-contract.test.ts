@@ -19,6 +19,7 @@ const document = {
   displayName: "guide.pdf",
   displayUrl: null,
   currentVersionId: null,
+  indexCoverage: null,
   state: "processing",
   enabled: true,
   revision: 1,

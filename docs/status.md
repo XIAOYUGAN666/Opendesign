@@ -109,7 +109,7 @@ Agent 广泛定向运行有 547 passed、1 个 Windows 子进程超时；full py
 
 | Windows production packaging | 部分实现 | RFEM frozen private CPython 双构建/独立验证、SBOM、publisher-v1 签名、公开 fixed-HTTPS GitHub Release；Rhino v0.1.2 双构建/独立验证、`rhino-publisher-v1` 签名、[公开固定 HTTPS Release](https://github.com/XIAOYUGAN666/rhino-mcp-releases/releases/tag/plugin-rhino-v0.1.2)、匿名下载摘要复验及 bundled catalog 信任测试 | 发布与匿名复验已通过；Rhino v0.1.2 本机工具操作、更新与完整生命周期证据仍开放；RFEM 的生产与 live 证据不外推到 Rhino |
 | Business API | 已实现并接通 | `apps/backend/api-server/`、Alembic `0006` head、PostgreSQL integration、API/Tauri smoke | 已覆盖 Workspace 与 Phase 3 Workspace sync；user/account/RBAC、Approval Card 仍缺失，permission profile 由 Agent Server 所有 |
-| Knowledge Desktop UI | 已实现并接通 | 静态 `/knowledge`、typed client/hooks、catalog/detail/intake/progress/delete UI、Jest/Playwright/real Tauri | native picker、公开 URL、恢复、发布、分段确认与删除已实测 |
+| Knowledge Desktop UI | 已实现、部分验证 | 静态 `/knowledge`、typed client/hooks、文档覆盖状态、原文定位和知识 task 证据卡 | Tauri MCP 已连接新构建并通过原生 picker 提交单份手册。完整问答、撤销呈现与格式族闭环待原生验收 |
 | Knowledge ingestion pipeline | 已实现、部分验证 | source/canonical/generation、云 MinerU/百炼、结构与视觉表示、原子发布/恢复/删除 | 16 个扩展名通过隔离入库矩阵，Tauri MCP 验证格式 policy。真实手册的桌面入库和检索交付待验收 |
 | Knowledge Qdrant index | 部分实现 | 全局 generation collection、2048/2560 dense、native multilingual BM25/exact、bounded write/readback/delete | 旧三向量 schema 已退役；当前物理 generation primitive 与产品发布分开验收 |
 | Agent Knowledge retrieval | 部分验证 | Agent internal API 支持 research context、精确读取、分页、验证取图和多阶段召回/重排。固定 Luna 子图接入三工具并返回可验证证据包 | 合成测试验证父子视觉交付、摘要隔离和发布前撤销，真实桌面业务待验收 |

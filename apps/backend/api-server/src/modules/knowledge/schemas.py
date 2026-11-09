@@ -29,6 +29,7 @@ from src.modules.knowledge.representation.formats import (
     ParserRoute,
     VisualCapability,
 )
+from src.modules.knowledge.retrieval.contracts import SourceLocation
 
 
 class KnowledgeSchema(BaseModel):
@@ -109,6 +110,7 @@ class KnowledgeDocumentView(KnowledgeSchema):
     state: DocumentState
     enabled: bool
     revision: int = Field(gt=0)
+    index_coverage: Literal["complete", "partial", "unverified"] | None
     chunk_count: int | None = Field(default=None, ge=0)
     source_mime_type: str | None = None
     source_size_bytes: int | None = Field(default=None, ge=0)
@@ -320,6 +322,7 @@ class KnowledgeChunkView(KnowledgeSchema):
     enabled: bool
     content: KnowledgeChunkContent | None = None
     content_asset_id: UUID | None = None
+    location: SourceLocation
     source_links: tuple[KnowledgeSourceLink, ...] = ()
     editable_fields: tuple[str, ...] = ()
     origin: Literal["parsed", "edited", "manual"]

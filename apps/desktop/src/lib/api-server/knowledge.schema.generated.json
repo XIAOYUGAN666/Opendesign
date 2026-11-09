@@ -80,6 +80,20 @@
         "title": "DeletionView",
         "type": "object"
       },
+      "DocumentLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["document"],
+            "description": "discriminator enum property added by openapi-typescript"
+          },
+          "paragraph": { "minimum": 1, "title": "Paragraph", "type": "integer" }
+        },
+        "required": ["kind", "paragraph"],
+        "title": "DocumentLocation",
+        "type": "object"
+      },
       "DocumentState": {
         "enum": [
           "processing",
@@ -96,6 +110,25 @@
         "additionalProperties": false,
         "properties": {},
         "title": "EmptyKnowledgeCommand",
+        "type": "object"
+      },
+      "ImageLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["image"],
+            "description": "discriminator enum property added by openapi-typescript"
+          },
+          "region": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/PageRegion" },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["kind"],
+        "title": "ImageLocation",
         "type": "object"
       },
       "IngestionStage": {
@@ -609,6 +642,30 @@
             "type": "array"
           },
           "enabled": { "title": "Enabled", "type": "boolean" },
+          "location": {
+            "discriminator": {
+              "mapping": {
+                "document": "#/components/schemas/DocumentLocation",
+                "image": "#/components/schemas/ImageLocation",
+                "page": "#/components/schemas/PageLocation",
+                "sheet": "#/components/schemas/SheetLocation",
+                "slide": "#/components/schemas/SlideLocation",
+                "unknown": "#/components/schemas/UnknownLocation",
+                "web": "#/components/schemas/WebLocation"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              { "$ref": "#/components/schemas/PageLocation" },
+              { "$ref": "#/components/schemas/SlideLocation" },
+              { "$ref": "#/components/schemas/SheetLocation" },
+              { "$ref": "#/components/schemas/DocumentLocation" },
+              { "$ref": "#/components/schemas/WebLocation" },
+              { "$ref": "#/components/schemas/ImageLocation" },
+              { "$ref": "#/components/schemas/UnknownLocation" }
+            ],
+            "title": "Location"
+          },
           "origin": {
             "enum": ["parsed", "edited", "manual"],
             "title": "Origin",
@@ -650,6 +707,7 @@
           "revision",
           "pointKind",
           "enabled",
+          "location",
           "origin"
         ],
         "title": "KnowledgeChunkView",
@@ -731,6 +789,16 @@
           },
           "enabled": { "title": "Enabled", "type": "boolean" },
           "id": { "format": "uuid", "title": "Id", "type": "string" },
+          "indexCoverage": {
+            "anyOf": [
+              {
+                "enum": ["complete", "partial", "unverified"],
+                "type": "string"
+              },
+              { "type": "null" }
+            ],
+            "title": "Indexcoverage"
+          },
           "knowledgeBaseId": {
             "format": "uuid",
             "title": "Knowledgebaseid",
@@ -779,6 +847,7 @@
           "state",
           "enabled",
           "revision",
+          "indexCoverage",
           "createdAt",
           "updatedAt",
           "versions"
@@ -991,6 +1060,16 @@
           },
           "enabled": { "title": "Enabled", "type": "boolean" },
           "id": { "format": "uuid", "title": "Id", "type": "string" },
+          "indexCoverage": {
+            "anyOf": [
+              {
+                "enum": ["complete", "partial", "unverified"],
+                "type": "string"
+              },
+              { "type": "null" }
+            ],
+            "title": "Indexcoverage"
+          },
           "knowledgeBaseId": {
             "format": "uuid",
             "title": "Knowledgebaseid",
@@ -1032,6 +1111,7 @@
           "state",
           "enabled",
           "revision",
+          "indexCoverage",
           "createdAt",
           "updatedAt"
         ],
@@ -1549,10 +1629,127 @@
         "title": "KnowledgeTextContent",
         "type": "object"
       },
+      "PageLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["page"],
+            "description": "discriminator enum property added by openapi-typescript"
+          },
+          "physicalPage": {
+            "minimum": 1,
+            "title": "Physicalpage",
+            "type": "integer"
+          },
+          "printedLabel": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Printedlabel"
+          },
+          "region": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/PageRegion" },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["kind", "physicalPage"],
+        "title": "PageLocation",
+        "type": "object"
+      },
+      "PageRegion": {
+        "additionalProperties": false,
+        "properties": {
+          "bbox": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              { "type": "number" },
+              { "type": "number" },
+              { "type": "number" },
+              { "type": "number" }
+            ],
+            "title": "Bbox",
+            "type": "array"
+          },
+          "coordinateSpace": {
+            "enum": ["normalized_1000", "normalized_1", "page_points"],
+            "title": "Coordinatespace",
+            "type": "string"
+          },
+          "rotationDegrees": {
+            "default": 0,
+            "enum": [0, 90, 180, 270],
+            "title": "Rotationdegrees",
+            "type": "integer"
+          }
+        },
+        "required": ["bbox", "coordinateSpace"],
+        "title": "PageRegion",
+        "type": "object"
+      },
+      "SheetLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "cellRange": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Cellrange"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["sheet"],
+            "description": "discriminator enum property added by openapi-typescript"
+          },
+          "sheetName": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Sheetname",
+            "type": "string"
+          }
+        },
+        "required": ["kind", "sheetName"],
+        "title": "SheetLocation",
+        "type": "object"
+      },
+      "SlideLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["slide"],
+            "description": "discriminator enum property added by openapi-typescript"
+          },
+          "objectId": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Objectid"
+          },
+          "slideNumber": {
+            "minimum": 1,
+            "title": "Slidenumber",
+            "type": "integer"
+          }
+        },
+        "required": ["kind", "slideNumber"],
+        "title": "SlideLocation",
+        "type": "object"
+      },
       "SourceKind": {
         "enum": ["local_file", "direct_file_url", "web_page"],
         "title": "SourceKind",
         "type": "string"
+      },
+      "UnknownLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["unknown"],
+            "description": "discriminator enum property added by openapi-typescript"
+          }
+        },
+        "required": ["kind"],
+        "title": "UnknownLocation",
+        "type": "object"
       },
       "UrlIngestionRequest": {
         "additionalProperties": false,
@@ -1568,6 +1765,26 @@
         },
         "required": ["url"],
         "title": "UrlIngestionRequest",
+        "type": "object"
+      },
+      "WebLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "fragment": {
+            "anyOf": [
+              { "maxLength": 255, "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Fragment"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["web"],
+            "description": "discriminator enum property added by openapi-typescript"
+          }
+        },
+        "required": ["kind"],
+        "title": "WebLocation",
         "type": "object"
       },
       "KnowledgeImageIntakeView": {

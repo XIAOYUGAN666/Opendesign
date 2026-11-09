@@ -39,6 +39,11 @@ import { ToolCallFrame } from "@/components/assistant-ui/elements/tool-ui/tool-c
 import { ToolFallbackRouter } from "@/components/assistant-ui/elements/tool-ui/tool-fallback-router";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import {
+  findKnowledgeSourceStatus,
+  KnowledgeContextView,
+  parseKnowledgeContext,
+} from "./knowledge-context";
+import {
   type TaskSelection,
   taskSelectionKey,
   useSidePanel,
@@ -410,11 +415,22 @@ export function TaskToolUI(
   props: ComponentProps<ToolCallMessagePartComponent>,
 ) {
   const agents = useLangChainSubagents();
+  const stream = useLangChainStream();
   const index = useTaskIndex();
   const entry = index.entries.find(
     (item) => item.selection.toolCallId === props.toolCallId,
   );
   const summary = entry?.summary;
+  const knowledgeTask =
+    props.toolName === "task" &&
+    (props.args.subagent_type === "knowledge-researcher" ||
+      agents.get(props.toolCallId)?.name === "knowledge-researcher");
+  const knowledgeContext = knowledgeTask
+    ? parseKnowledgeContext(props.result)
+    : null;
+  const sourceStatus = knowledgeContext
+    ? findKnowledgeSourceStatus(stream?.messages ?? [], props.toolCallId)
+    : undefined;
   const part = summary
     ? {
         ...props,
@@ -449,7 +465,25 @@ export function TaskToolUI(
             ? props.args.description
             : props.argsText}
         </p>
-        <ToolFallback.Result result={props.result} artifact={props.artifact} />
+        {knowledgeTask ? (
+          knowledgeContext ? (
+            <KnowledgeContextView
+              context={knowledgeContext}
+              sourceStatus={sourceStatus}
+            />
+          ) : (
+            <p className="text-muted-foreground">
+              {props.result === undefined && !part.isError
+                ? "正在核对知识库证据…"
+                : "本次研究未交付可核验证据。"}
+            </p>
+          )
+        ) : (
+          <ToolFallback.Result
+            result={props.result}
+            artifact={props.artifact}
+          />
+        )}
         {entry && <TaskOpenButton entry={entry} />}
       </div>
     </ToolCallFrame>

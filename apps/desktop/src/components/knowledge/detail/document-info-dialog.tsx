@@ -125,6 +125,7 @@ export function DocumentInfoDialog({
                 <dt className="mb-1 text-xs text-muted-foreground">状态</dt>
                 <dd>
                   <KnowledgeStatusBadge
+                    coverage={info.document.indexCoverage}
                     status={
                       info.document.latestIngestion?.stage ??
                       info.document.state

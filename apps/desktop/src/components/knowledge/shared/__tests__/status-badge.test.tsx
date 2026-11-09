@@ -13,3 +13,9 @@ test.each([
   expect(screen.getByText(label)).toHaveAttribute("data-variant", "status");
   expect(screen.getByText(label)).toHaveAttribute("data-tone", tone);
 });
+
+test("shows partial indexing without claiming full readiness", () => {
+  render(<KnowledgeStatusBadge status="published" coverage="partial" />);
+  expect(screen.getByText("覆盖不完整")).toBeInTheDocument();
+  expect(screen.queryByText("可用")).not.toBeInTheDocument();
+});

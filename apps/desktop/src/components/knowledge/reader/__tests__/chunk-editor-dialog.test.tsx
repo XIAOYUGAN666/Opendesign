@@ -19,6 +19,7 @@ const image: KnowledgeChunkView = {
   versionId: id,
   revision: 3,
   pointKind: "image",
+  location: { kind: "page", physicalPage: 1 },
   enabled: true,
   content: { kind: "image", assetIds: [id] },
   editableFields: [],

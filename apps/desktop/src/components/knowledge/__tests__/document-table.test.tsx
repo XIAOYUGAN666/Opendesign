@@ -24,6 +24,7 @@ const document: KnowledgeDocumentSummary = {
   chunkCount: 8,
   sourceMimeType: "application/pdf",
   currentVersionId: "33333333-3333-4333-8333-333333333333",
+  indexCoverage: "complete",
   createdAt: "2026-11-02T00:00:00Z",
   updatedAt: "2026-11-02T00:00:00Z",
 };
