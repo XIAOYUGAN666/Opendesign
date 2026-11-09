@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.modules.knowledge.artifacts.store import ArtifactStore
 from src.modules.knowledge.composition import EmbeddingBatch, ProviderObservation
-from src.modules.knowledge.enums import IngestionStage
+from src.modules.knowledge.enums import IngestionStage, KnowledgeErrorCategory
 from src.modules.knowledge.generation import GenerationCoordinator
 from src.modules.knowledge.ingestion.checkpoints import load_operation_checkpoint
 from src.modules.knowledge.ingestion.stages.embed import EmbeddingRecoveryCache, EmbeddingStage
@@ -25,6 +25,7 @@ from src.modules.knowledge.ingestion.stages.parse import MinerUParseStage
 from src.modules.knowledge.ingestion.worker import KnowledgeWorker
 from src.modules.knowledge.integrations.mineru import (
     MinerUArtifactSet,
+    MinerUProviderError,
     MinerUState,
     MinerUStatus,
     MinerUSubmission,
@@ -97,6 +98,9 @@ class Vectors:
 
     async def ensure_generation(self, *, generation_id, profile):
         self.points.setdefault(generation_id, {})
+
+    async def read_reusable_embeddings(self, manifest, *, generation_id):
+        return None
 
     async def upsert_representations(self, manifest, embeddings, *, generation_id):
         self.upserts += 1
@@ -651,6 +655,38 @@ def test_retry_restores_v2_checkpoint_and_retains_cache_ownership(
             # A new attempt requires a new reservation/cache identity. The old
             # cache remains owned until committed terminal cleanup.
             assert provider.calls >= calls and mineru.submits == 1
+        finally:
+            await engine.dispose()
+
+    run(exercise())
+
+
+def test_explicit_retry_revalidates_existing_mineru_archive(postgres_url, tmp_path, monkeypatch):
+    async def exercise():
+        engine, factory, _, _, _, mineru, provider, _, service, _, pipeline = await setup(
+            postgres_url, tmp_path
+        )
+        try:
+            job_id = await accept(factory, service, tmp_path)
+
+            async def invalid_archive(*args):
+                raise MinerUProviderError(KnowledgeErrorCategory.MINERU_OUTPUT_INVALID)
+
+            with monkeypatch.context() as patch:
+                patch.setattr(mineru, "save_all", invalid_archive)
+                await pipeline.run(job_id)
+            async with factory() as session:
+                row = await session.get(KnowledgeIngestionJob, job_id)
+                assert row.stage == IngestionStage.TERMINAL_FAILED
+                assert row.safe_error_category == KnowledgeErrorCategory.MINERU_OUTPUT_INVALID
+            assert mineru.submits == 1 and provider.calls == 0
+            receipt = await service.retry_ingestion(job_id, uuid4())
+            assert receipt.stage == IngestionStage.MINERU_PROCESSING
+            await pipeline.run(job_id)
+            async with factory() as session:
+                row = await session.get(KnowledgeIngestionJob, job_id)
+                assert row.stage == IngestionStage.PUBLISHED and row.attempt == 2
+            assert mineru.submits == mineru.downloads == 1
         finally:
             await engine.dispose()
 

@@ -180,6 +180,152 @@
       "title": "AvailableFileChange",
       "type": "object"
     },
+    "BrowseBase": {
+      "additionalProperties": false,
+      "properties": {
+        "id": { "format": "uuid", "title": "Id", "type": "string" },
+        "kind": { "const": "base", "title": "Kind", "type": "string" },
+        "name": { "maxLength": 120, "title": "Name", "type": "string" }
+      },
+      "required": ["id", "kind", "name"],
+      "title": "BrowseBase",
+      "type": "object"
+    },
+    "BrowseBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "blockKind": {
+          "enum": [
+            "text",
+            "table",
+            "formula",
+            "image",
+            "chart",
+            "code",
+            "auxiliary"
+          ],
+          "title": "Blockkind",
+          "type": "string"
+        },
+        "kind": { "const": "block", "title": "Kind", "type": "string" },
+        "locator": { "$ref": "#/$defs/EvidenceLocator" },
+        "sectionPath": {
+          "default": [],
+          "items": { "type": "string" },
+          "maxItems": 24,
+          "title": "Sectionpath",
+          "type": "array"
+        }
+      },
+      "required": ["blockKind", "kind", "locator"],
+      "title": "BrowseBlock",
+      "type": "object"
+    },
+    "BrowseDocument": {
+      "additionalProperties": false,
+      "properties": {
+        "baseId": { "format": "uuid", "title": "Baseid", "type": "string" },
+        "id": { "format": "uuid", "title": "Id", "type": "string" },
+        "kind": { "const": "document", "title": "Kind", "type": "string" },
+        "name": { "maxLength": 255, "title": "Name", "type": "string" }
+      },
+      "required": ["baseId", "id", "kind", "name"],
+      "title": "BrowseDocument",
+      "type": "object"
+    },
+    "BrowseResult": {
+      "additionalProperties": false,
+      "properties": {
+        "countUnit": {
+          "anyOf": [
+            { "const": "canonical_evidence", "type": "string" },
+            { "type": "null" }
+          ],
+          "default": null,
+          "title": "Countunit"
+        },
+        "coverage": {
+          "enum": ["verified", "partial", "unknown"],
+          "title": "Coverage",
+          "type": "string"
+        },
+        "entries": {
+          "default": [],
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "base": "#/$defs/BrowseBase",
+                "block": "#/$defs/BrowseBlock",
+                "document": "#/$defs/BrowseDocument",
+                "table_row": "#/$defs/BrowseTableRow"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              { "$ref": "#/$defs/BrowseBase" },
+              { "$ref": "#/$defs/BrowseDocument" },
+              { "$ref": "#/$defs/BrowseBlock" },
+              { "$ref": "#/$defs/BrowseTableRow" }
+            ]
+          },
+          "maxItems": 50,
+          "title": "Entries",
+          "type": "array"
+        },
+        "exhausted": {
+          "default": false,
+          "title": "Exhausted",
+          "type": "boolean"
+        },
+        "gaps": {
+          "default": [],
+          "items": { "type": "string" },
+          "maxItems": 32,
+          "title": "Gaps",
+          "type": "array"
+        },
+        "nextCursor": {
+          "anyOf": [{ "$ref": "#/$defs/NextCursor" }, { "type": "null" }],
+          "default": null,
+          "title": "Nextcursor"
+        },
+        "observedCount": {
+          "anyOf": [{ "$ref": "#/$defs/ObservedCount" }, { "type": "null" }],
+          "default": null,
+          "title": "Observedcount"
+        },
+        "status": {
+          "enum": ["ok", "unavailable", "partial"],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": ["coverage", "status"],
+      "title": "BrowseResult",
+      "type": "object"
+    },
+    "BrowseTableRow": {
+      "additionalProperties": false,
+      "properties": {
+        "cells": {
+          "items": { "$ref": "#/$defs/Cell" },
+          "maxItems": 128,
+          "title": "Cells",
+          "type": "array"
+        },
+        "cellsComplete": {
+          "default": true,
+          "title": "Cellscomplete",
+          "type": "boolean"
+        },
+        "kind": { "const": "table_row", "title": "Kind", "type": "string" },
+        "rowNumber": { "minimum": 1, "title": "Rownumber", "type": "integer" }
+      },
+      "required": ["cells", "kind", "rowNumber"],
+      "title": "BrowseTableRow",
+      "type": "object"
+    },
+    "Cell": { "maxLength": 16000, "title": "Cell", "type": "string" },
     "ChatMessage": {
       "additionalProperties": true,
       "description": "Message that can be assigned an arbitrary speaker (i.e. role).",
@@ -683,6 +829,20 @@
       "title": "InvalidToolCall",
       "type": "object"
     },
+    "KnowledgeCatalogPage": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": ["bases", "documents", "count"],
+          "title": "Kind",
+          "type": "string"
+        },
+        "result": { "$ref": "#/$defs/BrowseResult" }
+      },
+      "required": ["kind", "result"],
+      "title": "KnowledgeCatalogPage",
+      "type": "object"
+    },
     "KnowledgeContext": {
       "additionalProperties": false,
       "properties": {
@@ -741,6 +901,13 @@
           "items": { "$ref": "#/$defs/EvidenceQuote" },
           "maxItems": 12,
           "title": "Quotes",
+          "type": "array"
+        },
+        "catalog": {
+          "default": [],
+          "items": { "$ref": "#/$defs/KnowledgeCatalogPage" },
+          "maxItems": 4,
+          "title": "Catalog",
           "type": "array"
         },
         "visuals": {
@@ -845,6 +1012,18 @@
       ],
       "title": "MCPToolDisplay",
       "type": "object"
+    },
+    "NextCursor": {
+      "maxLength": 512,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Nextcursor",
+      "type": "string"
+    },
+    "ObservedCount": {
+      "minimum": 0,
+      "title": "Observedcount",
+      "type": "integer"
     },
     "OutputTokenDetails": {
       "additionalProperties": true,

@@ -53,9 +53,13 @@ def test_quote_must_be_in_read_set():
     assert result.status == "verified"
     assert result.quotes[0].text == "E = F / A"
     bad = finalize_context(_state(quote="E = F / B"), VALIDITY)
-    assert bad.status == "unavailable"
+    assert bad.status == "partial"
     assert not bad.quotes
     assert "quote_not_verified" in bad.gaps
+    assert bad.citations == result.citations
+    contaminated = _state(quote="E = F / B")
+    contaminated["structured_response"]["answer"] = "原文是 E = F / B"
+    assert "E = F / B" not in finalize_context(contaminated, VALIDITY).answer
 
 
 def test_invalid_lease_cannot_release_answer():

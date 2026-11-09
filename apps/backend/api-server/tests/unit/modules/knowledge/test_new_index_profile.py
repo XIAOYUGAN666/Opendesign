@@ -124,6 +124,30 @@ class Client:
     async def retrieve(self, name, ids, **kwargs):
         return [self.records[str(i)] for i in ids if str(i) in self.records]
 
+    async def scroll(self, name, *, scroll_filter, limit, **kwargs):
+        scope = {
+            condition.key: condition.match.value
+            for condition in scroll_filter.must
+            if isinstance(condition, models.FieldCondition)
+        }
+        assert {
+            "knowledge_base_id",
+            "document_id",
+            "generation_id",
+            "profile_sha256",
+            "canonical_revision_id",
+            "effective",
+        } == set(scope)
+        ids = next(
+            condition.has_id
+            for condition in scroll_filter.must
+            if isinstance(condition, models.HasIdCondition)
+        )
+        rows = await self.retrieve(name, ids)
+        return [
+            row for row in rows if all(row.payload[key] == value for key, value in scope.items())
+        ][:limit], None
+
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
@@ -332,6 +356,22 @@ async def test_official_semantically_equivalent_defaults_are_normalized():
     await QdrantKnowledgeStore(client).ensure_generation(
         generation_id=generation, profile=profile()
     )
+
+
+@pytest.mark.asyncio
+async def test_reuses_only_exact_published_payload_and_dense_slots(tmp_path):
+    _, manifest = fixture_manifest(tmp_path)
+    batch = complete_embeddings(manifest)
+    client = Client()
+    store = QdrantKnowledgeStore(client)
+    generation = uuid4()
+    await store.ensure_generation(generation_id=generation, profile=manifest.profile)
+    await store.upsert_representations(manifest, batch, generation_id=generation)
+
+    restored = await store.read_reusable_embeddings(manifest, generation_id=generation)
+    assert restored == replace(batch, observations=())
+    next(iter(client.records.values())).payload["input_sha256"] = "f" * 64
+    assert await store.read_reusable_embeddings(manifest, generation_id=generation) is None
 
 
 @pytest.mark.asyncio

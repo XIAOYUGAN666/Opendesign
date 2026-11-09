@@ -39,7 +39,7 @@ from src.modules.knowledge.models import (
     KnowledgeBase,
     KnowledgeDocument,
 )
-from src.modules.knowledge.representation.builder import load_representation_manifest
+from src.modules.knowledge.representation.builder import read_representation_metadata
 from src.modules.knowledge.representation.canonical import CanonicalReader
 from src.modules.knowledge.representation.types import CanonicalBody, RepresentationManifest
 from src.modules.knowledge.research import ResearchContext, ResearchMember
@@ -163,7 +163,14 @@ class KnowledgeReader:
             raise ArtifactStoreError("visual bytes mismatch")
         return data
 
-    async def load_document(self, member: ResearchMember) -> DocumentEvidence:
+    async def load_document(
+        self,
+        member: ResearchMember,
+        *,
+        block_ids: frozenset[UUID] | None = None,
+        location: SourceLocation | None = None,
+        include_relations: bool = False,
+    ) -> DocumentEvidence:
         async with self._sessions() as session:
             row = await session.get(CanonicalRevision, member.canonical_revision_id)
             if row is None or (row.document_id, row.source_revision_id) != (
@@ -171,12 +178,41 @@ class KnowledgeReader:
                 member.source_revision_id,
             ):
                 raise ValueError("canonical identity mismatch")
-            manifest = await self._canonical.load_manifest(row)
+            manifest = await self._canonical.load_read_manifest(row)
+            # Only parsed first revisions have no extra user-declared locations.
+            filter_location = location if row.parent_canonical_revision_id is None else None
         if manifest.source.knowledge_base_id != member.knowledge_base_id:
             raise ValueError("canonical scope mismatch")
-        bodies = await asyncio.to_thread(
-            lambda: tuple(self._canonical.read_body(block) for block in manifest.blocks)
-        )
+
+        def read_selected() -> tuple[CanonicalBody, ...]:
+            selected = tuple(
+                self._canonical.read_body(block)
+                for block in manifest.blocks
+                if (block_ids is None or block.block_id in block_ids)
+                and (filter_location is None or matches_location(filter_location, block.location))
+            )
+            if block_ids is None or not include_relations:
+                return selected
+            neighbors = {
+                key
+                for body in selected
+                for key in (
+                    body.block.parent_block_id,
+                    body.block.previous_block_id,
+                    body.block.next_block_id,
+                )
+                if key is not None and key not in block_ids
+            }
+            return (
+                *selected,
+                *(
+                    self._canonical.read_body(block)
+                    for block in manifest.blocks
+                    if block.block_id in neighbors
+                ),
+            )
+
+        bodies = await asyncio.to_thread(read_selected)
         return DocumentEvidence(
             manifest,
             tuple(
@@ -217,7 +253,7 @@ class KnowledgeReader:
         if receipt is None:
             raise ValueError("unbound representation manifest")
         data = await asyncio.to_thread(self._read_artifact, receipt, limit=8_000_000)
-        result = await asyncio.to_thread(load_representation_manifest, self._store, data)
+        result = await asyncio.to_thread(read_representation_metadata, data)
         if (
             result.profile != generation.profile
             or result.canonical_revision_id != member.canonical_revision_id
@@ -231,6 +267,15 @@ class KnowledgeReader:
         by_document = {member.document_id: member for member in context.members}
         by_canonical = {member.canonical_revision_id: member for member in context.members}
         documents: dict[UUID, DocumentEvidence] = {}
+        exact_ids: dict[UUID, set[UUID]] = {}
+        broad_documents = set()
+        for target in request.targets:
+            if isinstance(target, EvidenceReadTarget):
+                exact_ids.setdefault(target.locator.canonical_revision_id, set()).add(
+                    target.locator.block_id
+                )
+            else:
+                broad_documents.add(target.document_id)
         representations: dict[UUID, RepresentationManifest] = {}
         items = []
         blocks_remaining = 32
@@ -250,7 +295,13 @@ class KnowledgeReader:
                 continue
             try:
                 if member.document_id not in documents:
-                    documents[member.document_id] = await self.load_document(member)
+                    documents[member.document_id] = await self.load_document(
+                        member,
+                        block_ids=None
+                        if member.document_id in broad_documents
+                        else frozenset(exact_ids[member.canonical_revision_id]),
+                        include_relations=request.include_relations,
+                    )
                 document = documents[member.document_id]
                 representation = None
                 if request.include_visual or isinstance(target, PrintedPageReadTarget):
@@ -340,7 +391,14 @@ class KnowledgeReader:
                     )
                 location = PageLocation(kind="page", physical_page=candidates[0].physical_page)
             bodies = tuple(
-                body for body in document.bodies if matches_body_location(location, body)
+                body
+                for body in document.bodies
+                if matches_body_location(location, body)
+                and (
+                    not isinstance(target, LocationReadTarget)
+                    or target.block_kind is None
+                    or evidence_kind(body) == target.block_kind
+                )
             )
         subset = bodies[:block_limit]
         lookup = (
@@ -369,7 +427,9 @@ class KnowledgeReader:
             for unit in representation.units:
                 if unit.representation_kind not in {"page_visual", "region_visual"}:
                     continue
-                if isinstance(target, EvidenceReadTarget):
+                if isinstance(target, EvidenceReadTarget) or (
+                    isinstance(target, LocationReadTarget) and target.block_kind is not None
+                ):
                     if not block_ids.intersection(unit.canonical_block_ids):
                         continue
                 elif not matches_location(location, unit.location):
@@ -444,7 +504,7 @@ class KnowledgeReader:
             gaps.add("document_budget_exhausted")
         for member in members[:128]:
             try:
-                document = await self.load_document(member)
+                document = await self.load_document(member, location=request.location)
             except (ArtifactStoreError, OSError, ValueError):
                 gaps.add("evidence_unavailable")
                 continue
@@ -523,8 +583,11 @@ class KnowledgeReader:
     async def _browse_table(
         self, request: BrowseRequest, context: ResearchContext, member: ResearchMember, offset: int
     ) -> BrowseResult:
+        assert request.table is not None
         try:
-            document = await self.load_document(member)
+            document = await self.load_document(
+                member, block_ids=frozenset({request.table.block_id})
+            )
         except (ArtifactStoreError, OSError, ValueError):
             return BrowseResult(status="unavailable", coverage="unknown")
         body = next(
@@ -624,6 +687,8 @@ def _read_block(
             for key in (block.parent_block_id, block.previous_block_id, block.next_block_id)
             if key is not None and key in relations
         ),
+        declared_locations=body.declared_locations[:32],
+        declared_locations_complete=len(body.declared_locations) <= 32,
     )
 
 

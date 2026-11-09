@@ -1241,13 +1241,28 @@ class KnowledgeService:
                 raise KnowledgeIngestionNotFound()
             if item.checkpoint_json.get("retryKey") == str(idempotency_key):
                 return self._ingestion_view(item)
-            if item.stage not in {
+            saved_batches = item.provider_request_ids_json.get("mineru")
+            recoverable_archive = (
+                item.stage == IngestionStage.TERMINAL_FAILED
+                and item.safe_error_category == KnowledgeErrorCategory.MINERU_OUTPUT_INVALID
+                and item.source_revision_id is not None
+                and item.candidate_canonical_id is not None
+                and isinstance(saved_batches, dict)
+                and bool(saved_batches)
+            )
+            if not recoverable_archive and item.stage not in {
                 IngestionStage.RETRYABLE_FAILED,
                 IngestionStage.ACTION_REQUIRED,
                 IngestionStage.CANCELED,
             }:
                 raise KnowledgeIngestionStateMismatch()
-            raw_resume = item.checkpoint_json.get("resumeStage")
+            # An explicit retry may revalidate the same immutable vendor result.
+            # The parse stage checks every saved batch/source identity again.
+            raw_resume = (
+                IngestionStage.MINERU_PROCESSING
+                if recoverable_archive
+                else item.checkpoint_json.get("resumeStage")
+            )
             try:
                 resume = IngestionStage(str(raw_resume))
             except ValueError:

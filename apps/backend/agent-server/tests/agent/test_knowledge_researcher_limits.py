@@ -23,7 +23,8 @@ async def test_gap_drives_only_one_additional_research_pass(monkeypatch):
         CONTEXT,
     )
     result = await graph.ainvoke({"messages": [HumanMessage(content="公式的单位是什么")]})
-    assert api.calls == ["open", "read", "validate", "validate"]
+    # Each pass checks evidence before and after the model call, then validates delivery.
+    assert api.calls == ["open", "read", *(["validate"] * 6)]
     assert result["structured_response"]["gaps"] == []
     assert "deadline" not in result and "pass_count" not in result
 

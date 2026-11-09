@@ -426,6 +426,10 @@ class LocationReadTarget(BaseModel):
         extra='forbid',
         populate_by_name=True,
     )
+    block_kind: (
+        Literal['text', 'table', 'formula', 'image', 'chart', 'code', 'auxiliary']
+        | None
+    ) = Field(None, alias='blockKind', title='Blockkind')
     document_id: UUID = Field(..., alias='documentId', title='Documentid')
     kind: Literal['location'] = Field(..., title='Kind')
     location: (
@@ -587,6 +591,18 @@ class EvidenceBlock(BaseModel):
     )
     captions: list[Caption] = Field(
         [], max_length=12, title='Captions', validate_default=True
+    )
+    declared_locations: list[Annotated[PageLocation | SlideLocation | SheetLocation | DocumentLocation | WebLocation | ImageLocation | UnknownLocation, Field(discriminator='kind')]] = (
+        Field(
+            [],
+            alias='declaredLocations',
+            max_length=32,
+            title='Declaredlocations',
+            validate_default=True,
+        )
+    )
+    declared_locations_complete: bool = Field(
+        True, alias='declaredLocationsComplete', title='Declaredlocationscomplete'
     )
     footnotes: list[Footnote] = Field(
         [], max_length=12, title='Footnotes', validate_default=True

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import os
 import time
+from contextlib import aclosing
 from uuid import UUID
 
 from deepagents.middleware.subagents import CompiledSubAgent
@@ -48,7 +49,7 @@ from app.agent.params.subagents.knowledge_researcher.scope import (
     KnowledgeResearchContext,
     task_correlation_id,
 )
-from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeDraft
+from app.agent.params.subagents.knowledge_researcher.schemas import EvidenceQuote, KnowledgeDraft
 from app.agent.params.subagents.knowledge_researcher.state import (
     ResearchOutput,
     ResearchState,
@@ -65,6 +66,7 @@ from app.workspace_runtime.environment import (
 )
 
 KNOWLEDGE_SUBAGENT_NAME = "knowledge-researcher"
+_VALIDATION_RESERVE_SECONDS = 15
 
 
 async def _image_reference(
@@ -165,14 +167,21 @@ def build_knowledge_graph(
         messages = state["messages"]
         if state.get("pass_count"):
             messages = [*messages, HumanMessage(content="核对本轮证据缺口。可精读或遍历已授权资料，再返回结构化结论。")]
+        response = {"messages": messages}
+        timed_out = False
         try:
-            async with asyncio.timeout(max(0, state["deadline"] - time.time())):
-                response = await researcher.ainvoke({"messages": messages}, context=invocation)
+            budget = max(0, state["deadline"] - time.time() - _VALIDATION_RESERVE_SECONDS)
+            async with asyncio.timeout(budget), aclosing(
+                researcher.astream({"messages": messages}, context=invocation, stream_mode="values")
+            ) as stream:
+                async for snapshot in stream:
+                    response = snapshot
         except TimeoutError:
-            return {"stop_reason": "research_timeout"}
+            timed_out = True
         observed = {}
         source_text = []
         visuals = []
+        catalog = []
         for message in response["messages"]:
             if not isinstance(message, ToolMessage) or not isinstance(message.artifact, dict):
                 continue
@@ -186,13 +195,40 @@ def build_knowledge_graph(
                 observed[locator_key(locator)] = locator.model_dump(mode="json", by_alias=True)
             source_text.extend(message.artifact.get("source_text", []))
             visuals.extend(message.artifact.get("visuals", []))
+            if message.name == "browse_knowledge" and "catalog_page" in message.artifact:
+                catalog.append(message.artifact["catalog_page"])
         draft = response.get("structured_response")
+        if timed_out or not isinstance(draft, KnowledgeDraft):
+            # A completed exact read can still be validated when model synthesis
+            # stops. Search and catalog previews never supply fallback quotations.
+            quotes: list[EvidenceQuote] = []
+            citations = {}
+            for item in source_text[:64]:
+                try:
+                    quote = EvidenceQuote.model_validate(item)
+                except ValidationError:
+                    continue
+                key = locator_key(quote.locator)
+                if key in observed and key not in citations:
+                    citations[key] = quote.locator
+                    quotes.append(quote)
+                if len(quotes) == 4:
+                    break
+            reason = "research_timeout" if timed_out else "structured_evidence_missing"
+            if quotes:
+                draft = KnowledgeDraft(
+                    answer="已精读部分资料。以下引文已核对出处，完整结论仍需复核。",
+                    citations=tuple(citations.values()), quotes=tuple(quotes), gaps=(reason,),
+                )
+            elif timed_out:
+                return {"stop_reason": reason}
         update: dict[str, object] = {
             "messages": response["messages"],
             "read_set": list(observed.values())[:128],
             "source_text": source_text[:64],
             "visual_references": visuals[:32],
-            "pass_count": state.get("pass_count", 0) + 1,
+            "catalog_pages": catalog[-4:],
+            "pass_count": 2 if timed_out else state.get("pass_count", 0) + 1,
             "structured_response": None,
             "evidence_validity": None,
         }
@@ -209,10 +245,13 @@ def build_knowledge_graph(
         if not value:
             return {"gaps": ["structured_evidence_missing"]}
         draft = KnowledgeDraft.model_validate(value)
+        catalog_delivery = draft.catalog_only and state.get("catalog_pages") and not draft.citations
         observed = {
             locator_key(EvidenceLocator.model_validate(item)) for item in state.get("read_set", [])
         }
-        if not draft.citations or any(locator_key(locator) not in observed for locator in draft.citations):
+        if not catalog_delivery and (
+            not draft.citations or any(locator_key(locator) not in observed for locator in draft.citations)
+        ):
             if not draft.citations:
                 search_results = [
                     message for message in state["messages"]

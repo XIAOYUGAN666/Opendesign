@@ -42,7 +42,10 @@ test("does not expose internal JSON, opaque identifiers or local paths", () => {
   ).toBeNull();
   render(
     <KnowledgeContextView
-      context={{ ...context, answer: "D:\\secret\\report.pdf" }}
+      context={{
+        ...context,
+        answer: `D:\\secret\\report.pdf\n引用 ${locator.blockId}`,
+      }}
     />,
   );
   expect(

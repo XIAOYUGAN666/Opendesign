@@ -1,3 +1,4 @@
+import json
 from uuid import UUID
 from types import SimpleNamespace
 
@@ -10,12 +11,14 @@ from app.agent.params.subagents.knowledge_researcher import definition
 from app.agent.params.middleware.run_activity import RunActivityMiddleware
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.subagents.knowledge_researcher.contracts_generated import (
+    BrowseResult,
     EvidenceValidity,
     ReadResult,
     ResearchContextView,
     SearchResult,
 )
 from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext
+from app.agent.params.subagents.knowledge_researcher.tools import _read_model_view
 from app.agent.run_context import EffectiveRunContext
 
 CONTEXT = UUID(int=1)
@@ -25,6 +28,23 @@ LOCATOR = {
     "blockId": str(UUID(int=4)),
     "location": {"kind": "page", "physicalPage": 24},
 }
+
+
+def test_long_multi_target_read_retains_later_page_and_resumable_offsets():
+    result = ReadResult.model_validate({"items": [
+        {"status": "ok", "blocks": [{
+            "locator": {**LOCATOR, "location": {"kind": "page", "physicalPage": page}},
+            "kind": "table", "text": "测试表格内容" * 1500,
+            "textFormat": "html", "textOffset": 100,
+        }]}
+        for page in (9, 10)
+    ]})
+    text = _read_model_view(result)
+    items = json.loads(text.split("\n", 1)[1])["items"]
+    blocks = [item["blocks"][0] for item in items]
+    assert len(text) < 10_200
+    assert [block["locator"]["location"]["physicalPage"] for block in blocks] == [9, 10]
+    assert all(block["nextTextOffset"] == 100 + len(block["text"]) for block in blocks)
 
 
 class ResearchModel(FakeMessagesListChatModel):
@@ -50,7 +70,8 @@ class EvidenceApi:
         return ReadResult.model_validate({
             "items": [{"status": "ok", "blocks": [{
                 "locator": LOCATOR, "kind": "formula", "text": "E = F / A",
-                "textFormat": "latex", "textOffset": 0,
+                "textFormat": "latex", "textOffset": 0, "captions": ["合成式 (1)"],
+                "footnotes": ["保持单位一致"],
             }]}],
         })
 
@@ -75,6 +96,64 @@ def _draft(locator=LOCATOR, gaps=()):
         "name": "KnowledgeDraft", "id": "draft",
         "args": {"answer": "公式是 E = F / A。", "citations": [locator], "gaps": list(gaps)},
     }])
+
+
+@pytest.mark.asyncio
+async def test_model_timeout_retains_completed_exact_read_for_validation(monkeypatch):
+    monkeypatch.setattr(definition, "current_activity_task_id", lambda: "task-1")
+
+    class TimedOutAfterRead(ResearchModel):
+        async def _agenerate(self, *args, **kwargs):
+            if self.i == 1:
+                raise TimeoutError
+            return await super()._agenerate(*args, **kwargs)
+
+    api = EvidenceApi()
+    graph = definition.build_knowledge_graph(
+        TimedOutAfterRead(responses=[_read_response(), _draft()]), api,
+        KnowledgeResearchContext(thread_id=UUID(int=5), logical_run_id=UUID(int=6)),
+    )
+    result = await graph.ainvoke({"messages": [HumanMessage(content="读取第24页公式")]})
+    packet = result["structured_response"]
+    assert packet["status"] == "partial" and "research_timeout" in packet["gaps"]
+    assert packet["citations"][0]["blockId"] == LOCATOR["blockId"]
+    assert packet["quotes"][0]["text"] == "E = F / A"
+    assert api.calls[:2] == ["open", "read"]
+    assert api.calls[2:] and set(api.calls[2:]) == {"validate"}
+
+
+@pytest.mark.asyncio
+async def test_verified_catalog_is_delivered_without_inventing_a_block_citation(monkeypatch):
+    monkeypatch.setattr(definition, "current_activity_task_id", lambda: "task-1")
+
+    class CatalogApi(EvidenceApi):
+        async def browse(self, context_id, request):
+            assert context_id == CONTEXT and request.kind == "documents"
+            return BrowseResult.model_validate({
+                "status": "ok", "coverage": "verified", "exhausted": True,
+                "entries": [{"kind": "document", "id": str(DOCUMENT), "baseId": str(UUID(int=8)), "name": "合成目录文件"}],
+            })
+
+        async def validate(self, context_id, request):
+            assert not request.evidence
+            return EvidenceValidity.model_validate({
+                "status": "valid", "contextId": str(CONTEXT), "expiresAt": "2030-01-01T00:00:00Z",
+            })
+
+    graph = definition.build_knowledge_graph(
+        ResearchModel(responses=[
+            AIMessage(content="", tool_calls=[{
+                "name": "browse_knowledge", "id": "catalog", "args": {"kind": "documents"},
+            }]),
+            AIMessage(content="", tool_calls=[{
+                "name": "KnowledgeDraft", "id": "draft", "args": {"answer": "目录", "catalog_only": True},
+            }]),
+        ]), CatalogApi(), KnowledgeResearchContext(thread_id=UUID(int=5), logical_run_id=UUID(int=6)),
+    )
+    result = await graph.ainvoke({"messages": [HumanMessage(content="有哪些资料")]})
+    packet = result["structured_response"]
+    assert packet["status"] == "verified" and packet["citations"] == []
+    assert packet["catalog"][0]["result"]["entries"][0]["name"] == "合成目录文件"
 
 
 @pytest.mark.asyncio

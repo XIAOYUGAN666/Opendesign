@@ -525,6 +525,54 @@
             "title": "Captions",
             "type": "array"
           },
+          "declaredLocations": {
+            "default": [],
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "document": "#/components/schemas/DocumentLocation",
+                  "image": "#/components/schemas/ImageLocation",
+                  "page": "#/components/schemas/PageLocation",
+                  "sheet": "#/components/schemas/SheetLocation",
+                  "slide": "#/components/schemas/SlideLocation",
+                  "unknown": "#/components/schemas/UnknownLocation",
+                  "web": "#/components/schemas/WebLocation"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/PageLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/SlideLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/SheetLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/DocumentLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/WebLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/ImageLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/UnknownLocation"
+                }
+              ]
+            },
+            "maxItems": 32,
+            "title": "Declaredlocations",
+            "type": "array"
+          },
+          "declaredLocationsComplete": {
+            "default": true,
+            "title": "Declaredlocationscomplete",
+            "type": "boolean"
+          },
           "footnotes": {
             "default": [],
             "items": {
@@ -793,6 +841,26 @@
       "LocationReadTarget": {
         "additionalProperties": false,
         "properties": {
+          "blockKind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "text",
+                  "table",
+                  "formula",
+                  "image",
+                  "chart",
+                  "code",
+                  "auxiliary"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blockkind"
+          },
           "documentId": {
             "format": "uuid",
             "title": "Documentid",

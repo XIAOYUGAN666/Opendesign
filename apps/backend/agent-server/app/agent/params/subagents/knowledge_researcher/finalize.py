@@ -14,6 +14,7 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
 )
 from app.agent.params.subagents.knowledge_researcher.schemas import (
     EvidenceQuote,
+    KnowledgeCatalogPage,
     KnowledgeContext,
     KnowledgeDraft,
 )
@@ -54,14 +55,37 @@ def finalize_context(state: ResearchState, validity: EvidenceValidity) -> Knowle
     except (KeyError, ValidationError):
         return unavailable_context("evidence_contract_unavailable")
     citations = {locator_key(item): item for item in draft.citations}
+    if draft.catalog_only and not citations and not draft.quotes:
+        try:
+            pages = tuple(KnowledgeCatalogPage.model_validate(item) for item in state.get("catalog_pages", ()))
+        except ValidationError:
+            return unavailable_context("catalog_unavailable")
+        if not pages or any(page.result.status == "unavailable" for page in pages):
+            return unavailable_context("catalog_unavailable")
+        if any(page.result.coverage != "verified" or not page.result.exhausted for page in pages):
+            gaps.append("catalog_coverage_incomplete")
+        return KnowledgeContext(
+            kind="knowledge_context", status="partial" if gaps else "verified",
+            answer="本轮已核对授权范围内的知识库目录。请依据所附目录记录和覆盖范围作答。",
+            context_id=validity.context_id, correlation=correlation, expires_at=validity.expires_at,
+            catalog=pages, gaps=tuple(dict.fromkeys(gaps))[:16],
+        )
     if not citations or citations.keys() - observed:
         return unavailable_context("citation_not_verified")
-    if any(
-        locator_key(quote.locator) not in citations
-        or not any(quote.text in text for text in snippets.get(locator_key(quote.locator), ()))
-        for quote in draft.quotes
-    ):
-        return unavailable_context("quote_not_verified")
+    verified_quotes = tuple(
+        quote for quote in draft.quotes
+        if locator_key(quote.locator) in citations
+        and any(quote.text in text for text in snippets.get(locator_key(quote.locator), ()))
+    )
+    answer = draft.answer
+    if len(verified_quotes) != len(draft.quotes):
+        gaps.append("quote_not_verified")
+        if any(quote.text in answer for quote in draft.quotes if quote not in verified_quotes):
+            answer = "已定位可核验的来源。请依据原文和可用图像复核，无法确认的逐字引文已省略。"
+            verified_quotes = tuple(
+                EvidenceQuote(locator=locator, text=snippets[key][0])
+                for key, locator in citations.items() if key in snippets
+            )[:4]
     delivered = tuple(citations.values())[:12]
     pending = tuple(citations.values())[12:]
     if pending:
@@ -71,24 +95,25 @@ def finalize_context(state: ResearchState, validity: EvidenceValidity) -> Knowle
     pending_visuals = []
     visual_bytes = 0
     seen = set()
+    candidates = []
     for item in state.get("visual_references", ()):
         try:
             visual = VisualEvidenceReference.model_validate(item)
         except ValidationError:
             gaps.append("visual_reference_unavailable")
             continue
-        if visual.representation_id in seen or not any(
-            locator.canonical_revision_id == visual.canonical_revision_id
-            and (
-                locator.location == visual.location
-                or (
-                    isinstance(locator.location, PageLocation)
-                    and isinstance(visual.location, PageLocation)
-                    and locator.location.physical_page == visual.location.physical_page
-                )
-            )
-            for locator in delivered
-        ):
+        scope = tuple(locator.location for locator in delivered if locator.canonical_revision_id == visual.canonical_revision_id)
+        exact = visual.location in scope
+        same_page = isinstance(visual.location, PageLocation) and any(
+            isinstance(location, PageLocation)
+            and location.physical_page == visual.location.physical_page
+            and (location.region is None or visual.location.region is None)
+            for location in scope
+        )
+        if exact or same_page:
+            candidates.append((exact, visual))
+    for _, visual in sorted(candidates, key=lambda candidate: candidate[0], reverse=True):
+        if visual.representation_id in seen:
             continue
         seen.add(visual.representation_id)
         if (
@@ -105,10 +130,10 @@ def finalize_context(state: ResearchState, validity: EvidenceValidity) -> Knowle
     return KnowledgeContext(
         kind="knowledge_context",
         status="partial" if gaps else "verified",
-        answer=draft.answer,
+        answer=answer,
         context_id=validity.context_id, correlation=correlation, expires_at=validity.expires_at,
         requirements=draft.requirements, citations=delivered,
-        quotes=tuple(quote for quote in draft.quotes if locator_key(quote.locator) in delivered_keys),
+        quotes=tuple(quote for quote in verified_quotes if locator_key(quote.locator) in delivered_keys),
         visuals=tuple(visuals), pending_citations=pending, pending_visuals=tuple(pending_visuals[:12]),
         gaps=tuple(dict.fromkeys(gaps))[:16],
     )

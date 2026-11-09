@@ -7,6 +7,7 @@ from sqlalchemy import update
 
 from src.infrastructure.app_factory import create_app
 from src.modules.knowledge.models import KnowledgeDocument
+from src.modules.knowledge.retrieval.contracts import PageLocation
 from tests.integration.knowledge.test_actual_revisions import ingested
 from tests.integration.knowledge.test_canonical_catalog import config, run
 from tests.integration.knowledge.test_generation_coordinator import (
@@ -93,15 +94,18 @@ def test_long_table_cursor_no_gap_or_duplicate(postgres_url, tmp_path):
         try:
             source = body()
             template = source.model_copy(
-                update={"block": source.block.model_copy(update={"structure": ({"rows": rows},)})}
+                update={
+                    "block": source.block.model_copy(update={"structure": ({"rows": rows},)}),
+                    "declared_locations": (PageLocation(kind="page", physical_page=2),),
+                }
             )
             job, canonical = await candidate(factory, store, template=template)
             await publish(factory, store, job, await ready(coordinator, job, canonical))
-            return canonical.id, source.block.block_id
+            return job.document_id, canonical.id, source.block.block_id
         finally:
             await engine.dispose()
 
-    canonical_id, block_id = run(seed())
+    document_id, canonical_id, block_id = run(seed())
     with TestClient(create_app(_settings(postgres_url, tmp_path))) as client:
         opened = client.post(
             PREFIX,
@@ -109,6 +113,27 @@ def test_long_table_cursor_no_gap_or_duplicate(postgres_url, tmp_path):
             json={"scope": {"kind": "all_active_global"}, "correlation": CORRELATION},
         )
         assert opened.status_code == 201
+        reads = client.post(
+            f"{PREFIX}/{opened.json()['id']}/read",
+            headers=AGENT_HEADERS,
+            json={
+                "correlation": CORRELATION,
+                "targets": [
+                    {
+                        "kind": "location",
+                        "documentId": str(document_id),
+                        "blockKind": kind,
+                        "location": {"kind": "page", "physicalPage": 2},
+                    }
+                    for kind in ("text", "table")
+                ],
+            },
+        )
+        assert reads.status_code == 200, reads.json()
+        text, table = reads.json()["items"]
+        assert not text["blocks"]
+        assert table["blocks"][0]["locator"]["blockId"] == str(block_id)
+        assert table["blocks"][0]["declaredLocations"][0]["physicalPage"] == 2
         path = f"{PREFIX}/{opened.json()['id']}/browse"
         query = {
             "correlation": CORRELATION,

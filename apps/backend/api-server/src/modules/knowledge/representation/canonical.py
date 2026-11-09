@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from collections.abc import Sequence
 from io import BytesIO
@@ -304,7 +305,8 @@ class CanonicalReader:
                 node = by_id[parent]
         return bodies
 
-    async def load_manifest(self, canonical: CanonicalRevision) -> CanonicalManifest:
+    async def load_read_manifest(self, canonical: CanonicalRevision) -> CanonicalManifest:
+        """Verify the immutable manifest and rows. Readers verify each artifact they open."""
         if self._sessions is None:
             raise ValueError("canonical reader requires database session factory")
         async with self._sessions() as session:
@@ -333,8 +335,8 @@ class CanonicalReader:
                 != (source.sha256, source.size_bytes)
             ):
                 raise ValueError("canonical manifest identity mismatch")
-            bodies = self.verify_materialized(manifest)
-            await _verify_provenance(session, manifest, bodies)
+            if data != manifest.to_bytes():
+                raise ValueError("canonical manifest encoding mismatch")
             rows = (
                 await session.scalars(
                     select(CanonicalBlock).where(
@@ -344,6 +346,15 @@ class CanonicalReader:
             ).all()
             _verify_rows(rows, manifest)
             return manifest
+
+    async def load_manifest(self, canonical: CanonicalRevision) -> CanonicalManifest:
+        """Verify the entire artifact closure and provenance for publication and revisions."""
+        manifest = await self.load_read_manifest(canonical)
+        bodies = await asyncio.to_thread(self.verify_materialized, manifest)
+        assert self._sessions is not None
+        async with self._sessions() as session:
+            await _verify_provenance(session, manifest, bodies)
+        return manifest
 
 
 def _verify_rows(rows: Sequence[CanonicalBlock], manifest: CanonicalManifest) -> None:

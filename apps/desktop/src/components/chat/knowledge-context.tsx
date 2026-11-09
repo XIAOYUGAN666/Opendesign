@@ -65,6 +65,7 @@ const gapLabels: Record<string, string> = {
   citation_budget_exhausted: "仍有原文需要继续核对",
   visual_budget_exhausted: "仍有图像需要继续核对",
   visual_reference_unavailable: "部分图像当前无法读取",
+  catalog_coverage_incomplete: "目录遍历尚未覆盖全部范围",
   citation_not_verified: "部分原文引用无法核验",
   quote_not_verified: "未能逐字核对引文",
   no_evidence: "当前范围内未找到可引用的证据",
@@ -121,6 +122,25 @@ export function KnowledgeContextView({
       <p className="whitespace-pre-wrap break-words">
         {safeKnowledgeText(context.answer)}
       </p>
+      {context.catalog?.length ? (
+        <div>
+          <h4 className="font-medium">授权目录</h4>
+          {context.catalog.map(({ result }, index) => (
+            <div key={index} className="mt-1 space-y-1 text-muted-foreground">
+              {result.observedCount != null && (
+                <p>已观察到 {result.observedCount} 项</p>
+              )}
+              <ul className="list-disc pl-4">
+                {result.entries?.map((entry) =>
+                  entry.kind === "document" || entry.kind === "base" ? (
+                    <li key={entry.id}>{safeKnowledgeText(entry.name)}</li>
+                  ) : null,
+                )}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ) : null}
       {locations.length > 0 && (
         <div>
           <h4 className="font-medium">原文定位</h4>

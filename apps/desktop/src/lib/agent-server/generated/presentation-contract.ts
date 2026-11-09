@@ -304,6 +304,51 @@ export type Text = string;
  * @maxItems 12
  */
 export type Quotes = EvidenceQuote[];
+export type Kind11 = "bases" | "documents" | "count";
+export type Countunit = "canonical_evidence" | null;
+export type Coverage = "verified" | "partial" | "unknown";
+export type Id15 = string;
+export type Kind12 = "base";
+export type Name15 = string;
+export type Baseid = string;
+export type Id16 = string;
+export type Kind13 = "document";
+export type Name16 = string;
+export type Blockkind =
+  "text" | "table" | "formula" | "image" | "chart" | "code" | "auxiliary";
+export type Kind14 = "block";
+/**
+ * @maxItems 24
+ */
+export type Sectionpath = string[];
+export type Cell = string;
+/**
+ * @maxItems 128
+ */
+export type Cells = Cell[];
+export type Cellscomplete = boolean;
+export type Kind15 = "table_row";
+export type Rownumber = number;
+/**
+ * @maxItems 50
+ */
+export type Entries = (
+  BrowseBase | BrowseDocument | BrowseBlock | BrowseTableRow
+)[];
+export type Exhausted = boolean;
+/**
+ * @maxItems 32
+ */
+export type Gaps = string[];
+export type Nextcursor = Nextcursor1 | null;
+export type Nextcursor1 = string;
+export type Observedcount = Observedcount1 | null;
+export type Observedcount1 = number;
+export type Status3 = "ok" | "unavailable" | "partial";
+/**
+ * @maxItems 4
+ */
+export type Catalog = KnowledgeCatalogPage[];
 export type Canonicalrevisionid1 = string;
 export type Location1 =
   | PageLocation
@@ -332,9 +377,9 @@ export type Pendingvisuals = VisualEvidenceReference[];
 /**
  * @maxItems 16
  */
-export type Gaps = string[];
+export type Gaps1 = string[];
 export type Tasktoolcallid5 = string;
-export type Status3 = "verified" | "revoked" | "recheck_required";
+export type Status4 = "verified" | "revoked" | "recheck_required";
 
 export interface PresentationContract {
   runActivity: Runactivity;
@@ -919,10 +964,11 @@ export interface KnowledgeContext {
   requirements?: Requirements;
   citations?: Citations;
   quotes?: Quotes;
+  catalog?: Catalog;
   visuals?: Visuals;
   pendingCitations?: Pendingcitations;
   pendingVisuals?: Pendingvisuals;
-  gaps?: Gaps;
+  gaps?: Gaps1;
 }
 export interface SafeSearchCorrelation {
   runId?: Runid;
@@ -974,6 +1020,43 @@ export interface EvidenceQuote {
   locator: EvidenceLocator;
   text: Text;
 }
+export interface KnowledgeCatalogPage {
+  kind: Kind11;
+  result: BrowseResult;
+}
+export interface BrowseResult {
+  countUnit?: Countunit;
+  coverage: Coverage;
+  entries?: Entries;
+  exhausted?: Exhausted;
+  gaps?: Gaps;
+  nextCursor?: Nextcursor;
+  observedCount?: Observedcount;
+  status: Status3;
+}
+export interface BrowseBase {
+  id: Id15;
+  kind: Kind12;
+  name: Name15;
+}
+export interface BrowseDocument {
+  baseId: Baseid;
+  id: Id16;
+  kind: Kind13;
+  name: Name16;
+}
+export interface BrowseBlock {
+  blockKind: Blockkind;
+  kind: Kind14;
+  locator: EvidenceLocator;
+  sectionPath?: Sectionpath;
+}
+export interface BrowseTableRow {
+  cells: Cells;
+  cellsComplete?: Cellscomplete;
+  kind: Kind15;
+  rowNumber: Rownumber;
+}
 export interface VisualEvidenceReference {
   canonicalRevisionId: Canonicalrevisionid1;
   location: Location1;
@@ -984,7 +1067,7 @@ export interface VisualEvidenceReference {
 }
 export interface KnowledgeSourceReview {
   taskToolCallId: Tasktoolcallid5;
-  status: Status3;
+  status: Status4;
 }
 
 export type RunActivityRecord = PresentationContract["runActivity"];

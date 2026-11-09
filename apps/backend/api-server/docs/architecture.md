@@ -77,6 +77,8 @@ Normalizer 按 `content_list_v2 → content_list → middle/layout → derived` 
 
 每个全局 index generation 使用物理 generation collection，两个 dense named vector 和 native text/exact indexes 由一个 Qdrant owner 管理。创建前后验证 server capability 和完整实际 schema；只有带 PostgreSQL 绑定 preparation marker 的自有中断创建可以恢复，不修补或接管外来 collection。写入采用最多 64 points、8 MiB 请求和跨任务共享的两个 writer，ack 后回读核对 ID、scope、payload 和向量。所有 query/delete 必须固定知识库与 generation scope。
 
+构建新代时，已有 canonical revision 可以复用当前已发布代中同一 profile 的表示清单。该清单来自 PostgreSQL 发布回执，并在复用前核对版本、所有权及文件摘要。完整匹配的 Qdrant point 可复用向量，复用前核对该代 schema、精确 payload、输入摘要和向量槽位。缺项的分区使用当前云端模型重新计算。新代仍独立写入和回读验证，切换后才对查询可见。
+
 `GenerationCoordinator` 冻结全局 canonical map，保留禁用或此前失败但仍有效的头，独立计算可见成员。每个外部批次前重新检查 operation/attempt、scope 和 high-water mark。cache 只有任务 checkpoint 中绑定的 receipt 才可信，孤立文件不能以自带 hash 获得恢复资格；index 与整套 immutable asset closure 验证后，以同一个 PostgreSQL transaction 发布 catalog 和任务/操作 receipt。明确的 retained-generation rollback 同样经过当前范围和完整 closure 验证，不能复活已删除内容。
 
 同一个 lifespan 只创建一个 ArtifactStore、Service、provider bundle、generation/revision/deletion owner 和 worker。worker 使用同一有界队列做 deletion 优先、UUID 分页恢复及摄取/修订调度，不在 readiness 阶段同步执行全部外部删除。重复的 operation 通知会合并并在当前执行后核对权威非终态，避免 claim 竞争吞掉唤醒。部分启动失败、重复取消和退出通过 AsyncExitStack 完成关闭，engine 最后释放；注入的 provider 保持调用方所有权。

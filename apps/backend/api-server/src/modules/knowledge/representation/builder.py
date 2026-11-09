@@ -38,8 +38,8 @@ from src.modules.knowledge.retrieval.profile import RepresentationProfile, canon
 RepresentationKind = Literal["text", "page_visual", "region_visual", "navigation"]
 
 
-def load_representation_manifest(store: ArtifactStore, data: bytes) -> RepresentationManifest:
-    """Load a bounded receipt, verifying complete text before any runtime use."""
+def read_representation_metadata(data: bytes) -> RepresentationManifest:
+    """Read the exact receipt without hydrating text used only by indexing."""
     if len(data) > 8_000_000:
         raise ValueError("representation manifest exceeds byte budget")
     payload = json.loads(data)
@@ -52,6 +52,14 @@ def load_representation_manifest(store: ArtifactStore, data: bytes) -> Represent
             unit["searchable_text"] = ""
     # Validate the authoritative metadata contract before opening any reference.
     metadata = RepresentationManifest.model_validate(payload)
+    if metadata.to_bytes() != data:
+        raise ValueError("representation receipt encoding mismatch")
+    return metadata
+
+
+def load_representation_manifest(store: ArtifactStore, data: bytes) -> RepresentationManifest:
+    """Load a bounded receipt and verify every complete indexing input."""
+    metadata = read_representation_metadata(data)
     units = []
     for unit in metadata.units:
         if unit.representation_kind in {"text", "navigation"}:
@@ -73,10 +81,7 @@ def load_representation_manifest(store: ArtifactStore, data: bytes) -> Represent
                 raise ValueError("representation text input digest mismatch")
             unit = unit.model_copy(update={"searchable_text": content.decode("utf-8")})
         units.append(unit)
-    manifest = metadata.model_copy(update={"units": tuple(units)})
-    if manifest.to_bytes() != data:
-        raise ValueError("representation receipt encoding mismatch")
-    return manifest
+    return metadata.model_copy(update={"units": tuple(units)})
 
 
 def representation_input_sha256(

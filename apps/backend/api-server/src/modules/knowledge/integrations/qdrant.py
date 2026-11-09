@@ -581,6 +581,76 @@ class QdrantKnowledgeStore:
         if self._profiles.get(generation_id) != manifest.profile.sha256:
             raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH)
 
+    async def read_reusable_embeddings(
+        self, manifest: RepresentationManifest, *, generation_id: UUID
+    ) -> EmbeddingBatch | None:
+        if not 1 <= len(manifest.units) <= 64:
+            raise ValueError("published vector reuse requires a bounded partition")
+        expected = {
+            str(representation_point_id(generation_id, unit.representation_id)): unit
+            for unit in manifest.units
+        }
+        source = manifest.units[0].content_reference
+        scope = generation_scope(
+            source.knowledge_base_id, generation_id, document_id=source.document_id
+        )
+        conditions = [
+            *(scope.must or []),
+            models.HasIdCondition(has_id=list(expected)),
+            models.FieldCondition(
+                key="canonical_revision_id",
+                match=models.MatchValue(value=str(manifest.canonical_revision_id)),
+            ),
+            models.FieldCondition(
+                key="profile_sha256", match=models.MatchValue(value=manifest.profile.sha256)
+            ),
+        ]
+        try:
+            await self.verify_generation_for_recall(generation_id, manifest.profile)
+            rows, offset = await self.client.scroll(
+                generation_collection(generation_id),
+                scroll_filter=models.Filter(must=conditions),
+                limit=len(expected) + 1,
+                with_payload=True,
+                with_vectors=True,
+            )
+        except Exception:  # noqa: BLE001 -- the failed lookup is not reusable evidence.
+            return None
+        if (
+            offset is not None
+            or len(rows) != len(expected)
+            or {str(row.id) for row in rows} != set(expected)
+        ):
+            return None
+        vectors: dict[str, tuple[float, ...]] = {}
+        for row in rows:
+            unit = expected[str(row.id)]
+            slot, dimensions = representation_vector_space(unit, manifest.profile)
+            if row.payload != _payload(manifest, unit, generation_id):
+                return None
+            if not isinstance(row.vector, dict) or set(row.vector) != {slot}:
+                return None
+            values = row.vector[slot]
+            if (
+                not isinstance(values, list)
+                or len(values) != dimensions
+                or not all(
+                    isinstance(value, (int, float)) and math.isfinite(value) for value in values
+                )
+                or not any(values)
+            ):
+                return None
+            vectors[str(unit.representation_id)] = tuple(values)
+        return EmbeddingBatch(
+            vectors,
+            {},
+            (),
+            {str(unit.representation_id): unit.input_sha256 for unit in manifest.units},
+            manifest.profile.sha256,
+            manifest.canonical_revision_id,
+            manifest.sha256,
+        )
+
     async def upsert_representations(
         self, manifest: RepresentationManifest, embeddings: EmbeddingBatch, *, generation_id: UUID
     ) -> IndexCoverage:

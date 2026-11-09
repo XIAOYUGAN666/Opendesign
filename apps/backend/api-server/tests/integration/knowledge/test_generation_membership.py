@@ -1,3 +1,4 @@
+from dataclasses import replace
 from uuid import UUID, uuid4
 
 import pytest
@@ -202,7 +203,7 @@ def test_representation_stage_records_and_reuses_actual_work_before_index(
     database, tmp_path, monkeypatch
 ):
     async def exercise():
-        engine, factory, store, provider, _vectors, coordinator = await fixture(database, tmp_path)
+        engine, factory, store, provider, vectors, coordinator = await fixture(database, tmp_path)
         try:
             job, canonical = await candidate(factory, store)
             from src.modules.knowledge.retrieval.profile import RepresentationProfile
@@ -221,6 +222,18 @@ def test_representation_stage_records_and_reuses_actual_work_before_index(
                 return await build(*args)
 
             monkeypatch.setattr(coordinator.builder, "build", record)
+            batches = {}
+            upsert = vectors.upsert_representations
+
+            async def capture(manifest, embeddings, *, generation_id):
+                batches[generation_id, manifest.sha256] = replace(embeddings, observations=())
+                return await upsert(manifest, embeddings, generation_id=generation_id)
+
+            async def reuse(manifest, *, generation_id):
+                return batches.get((generation_id, manifest.sha256))
+
+            monkeypatch.setattr(vectors, "upsert_representations", capture)
+            monkeypatch.setattr(vectors, "read_reusable_embeddings", reuse)
             refs = await coordinator.prepare_representations(operation_id=job.id, manifest=pending)
             assert len(refs) == 1 and builds == [canonical.id] and provider.calls == 0
             async with factory() as session:
@@ -236,8 +249,26 @@ def test_representation_stage_records_and_reuses_actual_work_before_index(
                 == refs
             )
             coverage = await coordinator.index(operation_id=job.id, manifest=pending)
-            await coordinator.mark_ready(operation_id=job.id, manifest=pending, coverage=coverage)
+            final = await coordinator.mark_ready(
+                operation_id=job.id, manifest=pending, coverage=coverage
+            )
             assert builds == [canonical.id] and provider.calls == 1
+            await publish(factory, store, job, final)
+
+            next_job, next_canonical = await candidate(factory, store)
+            next_pending = await coordinator.prepare(
+                operation_id=next_job.id,
+                source_revision_id=next_canonical.source_revision_id,
+                canonical_revision_id=next_canonical.id,
+                profile=final.profile,
+            )
+            next_refs = await coordinator.prepare_representations(
+                operation_id=next_job.id, manifest=next_pending
+            )
+            assert set(refs) < set(next_refs)
+            assert builds == [canonical.id, next_canonical.id] and provider.calls == 1
+            next_coverage = await coordinator.index(operation_id=next_job.id, manifest=next_pending)
+            assert len(next_coverage) == 2 and provider.calls == 2
         finally:
             await engine.dispose()
 

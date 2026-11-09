@@ -8,7 +8,10 @@ export function safeKnowledgeText(value: string): string {
         line,
       )
         ? "来源包含本地路径，已隐藏该行。"
-        : line,
+        : line.replace(
+            /\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/giu,
+            "原文定位",
+          ),
     )
     .join("\n");
 }

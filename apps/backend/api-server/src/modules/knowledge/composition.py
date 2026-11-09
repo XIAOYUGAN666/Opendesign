@@ -95,6 +95,10 @@ class VectorStorePort(Protocol):
         self, *, generation_id: UUID, profile: RepresentationProfile
     ) -> None: ...
 
+    async def read_reusable_embeddings(
+        self, manifest: RepresentationManifest, *, generation_id: UUID
+    ) -> EmbeddingBatch | None: ...
+
     async def upsert_representations(
         self, manifest: RepresentationManifest, embeddings: EmbeddingBatch, *, generation_id: UUID
     ) -> IndexCoverage: ...

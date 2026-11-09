@@ -362,7 +362,7 @@ class ResearchService:
                         or source.document_id != member.document_id
                     ):
                         return False
-                    manifest = await self._reader.load_manifest(canonical)
+                    manifest = await self._reader.load_read_manifest(canonical)
                     blocks = {block.block_id: block for block in manifest.blocks}
                     for locator in evidence:
                         if locator.canonical_revision_id != canonical_id:

@@ -35,6 +35,7 @@ class ResearchState(ResearchOutput):
     source_text: NotRequired[list[dict[str, object]]]
     visual_references: NotRequired[list[dict[str, object]]]
     evidence_validity: NotRequired[dict[str, object] | None]
+    catalog_pages: NotRequired[list[dict[str, object]]]
     gaps: NotRequired[list[str]]
     pass_count: NotRequired[int]
     deadline: NotRequired[float]

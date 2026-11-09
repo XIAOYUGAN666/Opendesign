@@ -32,6 +32,7 @@ class LocationReadTarget(RetrievalWireModel):
     kind: Literal["location"]
     document_id: UUID
     location: SourceLocation
+    block_kind: EvidenceKind | None = None
 
 
 class PrintedPageReadTarget(RetrievalWireModel):
@@ -81,6 +82,8 @@ class EvidenceBlock(RetrievalWireModel):
     footnotes: tuple[VerbatimText, ...] = Field(default=(), max_length=12, repr=False)
     annotations_complete: bool = True
     relations: tuple[EvidenceLocator, ...] = Field(default=(), max_length=12)
+    declared_locations: tuple[SourceLocation, ...] = Field(default=(), max_length=32)
+    declared_locations_complete: bool = True
 
 
 class ReadItem(RetrievalWireModel):

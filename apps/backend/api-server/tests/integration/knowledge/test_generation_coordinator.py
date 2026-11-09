@@ -75,6 +75,9 @@ class VectorStore:
     async def ensure_generation(self, *, generation_id, profile):
         self.points.setdefault(generation_id, {})
 
+    async def read_reusable_embeddings(self, manifest, *, generation_id):
+        return None
+
     async def upsert_representations(self, manifest, embeddings, *, generation_id):
         self.upserts += 1
         self.points[generation_id].update(

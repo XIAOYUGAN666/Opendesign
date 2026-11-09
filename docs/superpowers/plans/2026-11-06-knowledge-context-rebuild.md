@@ -278,14 +278,16 @@ Task 11 已接通生成契约驱动的证据卡、覆盖状态和源定位。Des
 **Files:** 新建 `DESKTOP/tests/e2e/knowledge-context-tauri-checklist.md`，长期 testing/setup 文档同步；确认 T2 已完成旧测试数据清理和旧 reset 脚本回收，不再安排第二次旧数据迁移。
 **Interfaces:** 不新增测试专用产品入口；应用原生 picker→API→worker→Qdrant→Agent 是唯一验收链路。一次性清理如需操作脚本，限任务临时目录、调用同一业务删除 owner，完成即删除，长期只保留复用的安全删除能力及测试。
 
-- [ ] 复核 T4 已升级容器的 digest/readiness/版本及具体知识 scope，记录 task-owned 资源清单；若官方版本已变，不自动在验收中换版本而使已测 SDK/profile 失效，变更需先重跑兼容 gate。禁止全局 Docker 清理或共享 volume 清空。
-- [ ] 核对 T2 清理/migration 和 T4 新 schema/profile 已完成，当前开发库没有旧 published 目录/索引残留；只允许新版 worker 开始单书入库。若发现迟到旧写入，先关闭对应 admission 并按 journal 清理，不重新启用旧实现。隔离格式样本的删除沿 T5 已验收的新删除 owner。
-- [ ] 用 Tauri MCP `driver_session` 连接运行中的真实应用，通过 `ipc_get_backend_state`/`manage_window` 确认应用和窗口；端口由当前启动信息发现，不把 9223 写成必然。连接失败先用 `get_setup_instructions` 排查已安装 bridge，不改成浏览器假验收。
-- [ ] 用 MCP WebView 操作打开原生选择器，只有系统文件对话框必要时用 Computer Use 选择指定手册。核对恰好一份入库、来源 hash、页/块/视觉覆盖和 ready/partial 原因；不可用 JS 注入假响应。
-- [ ] 从真实 Composer 发起：第6页办公楼图片、指定公式及符号/条件、跨页表格、全文导航/枚举、无答案、多轮追问。页标签以原件核对，不能预先假定截图页号正确。用 MCP DOM/截图、受控请求计数和 evidence IDs 共同证明子/父实际接收图像。
-- [ ] 在隔离测试知识库通过同一 Tauri MCP 原生流程导入 T3A 有效合成样本，至少每种格式族验证一条“上传→解析→索引→精确读取/检索→子/父交付”真实链路；所有扩展名的云提交能力由 T3A 逐项证明。Word/PPT/Excel/HTML/图片分别核对来源与图表内容，不以 PDF 通过抵消其他族失败；隔离样本不扩大用户真实资料导入范围。
-- [ ] 验证取消、重启恢复、相同来源重入库幂等、删除/禁用和图像不可用。破坏性场景使用隔离合成资料；手册作为交付后的有效测试知识保留，不因“清垃圾”删除。
-- [ ] 记录 live provider、真实 Tauri、格式矩阵及合成失败测试各自证据与限制；若 native 或受支持格式主链路未通过，任务不得记为完成。步骤 P；commit `test(knowledge): verify native multi-format context workflow`。
+- [x] 复核 T4 已升级容器的 digest/readiness/版本及具体知识 scope，记录 task-owned 资源清单；若官方版本已变，不自动在验收中换版本而使已测 SDK/profile 失效，变更需先重跑兼容 gate。禁止全局 Docker 清理或共享 volume 清空。
+- [x] 核对 T2 清理/migration 和 T4 新 schema/profile 已完成，当前开发库没有旧 published 目录/索引残留；只允许新版 worker 开始单书入库。若发现迟到旧写入，先关闭对应 admission 并按 journal 清理，不重新启用旧实现。隔离格式样本的删除沿 T5 已验收的新删除 owner。
+- [x] 用 Tauri MCP `driver_session` 连接运行中的真实应用，通过 `ipc_get_backend_state`/`manage_window` 确认应用和窗口；端口由当前启动信息发现，不把 9223 写成必然。连接失败先用 `get_setup_instructions` 排查已安装 bridge，不改成浏览器假验收。
+- [x] 用 MCP WebView 操作打开原生选择器，只有系统文件对话框必要时用 Computer Use 选择指定手册。核对恰好一份入库、来源 hash、页/块/视觉覆盖和 ready/partial 原因；不可用 JS 注入假响应。
+- [x] 从真实 Composer 发起：第6页办公楼图片、指定公式及符号/条件、跨页表格、全文导航/枚举、无答案、多轮追问。页标签以原件核对，不能预先假定截图页号正确。用 MCP DOM/截图、受控请求计数和 evidence IDs 共同证明子/父实际接收图像。
+- [x] 在隔离测试知识库通过同一 Tauri MCP 原生流程导入 T3A 有效合成样本，至少每种格式族验证一条“上传→解析→索引→精确读取/检索→子/父交付”真实链路；所有扩展名的云提交能力由 T3A 逐项证明。Word/PPT/Excel/HTML/图片分别核对来源与图表内容，不以 PDF 通过抵消其他族失败；隔离样本不扩大用户真实资料导入范围。
+- [x] 验证取消、重启恢复、相同来源重入库幂等、删除/禁用和图像不可用。破坏性场景使用隔离合成资料；手册作为交付后的有效测试知识保留，不因“清垃圾”删除。
+- [x] 记录 live provider、真实 Tauri、格式矩阵及合成失败测试各自证据与限制；若 native 或受支持格式主链路未通过，任务不得记为完成。步骤 P；commit `test(knowledge): verify native multi-format context workflow`。
+
+原生验收证据见 [桌面清单](../../../apps/desktop/tests/e2e/knowledge-context-tauri-checklist.md)。单书原生摄取、重启恢复、图片、公式、跨页表格、目录、追问与无答案已验证。实际验收补上了按内容类型精读、表格续页位置、模型超时后的精读保留、同一 MinerU 批次显式重试，以及已有 canonical 表示和向量的安全复用。
 
 ## Task 13：质量验收与部署 profile 定稿
 
