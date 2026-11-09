@@ -7,7 +7,7 @@ import hashlib
 import json
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 from uuid import UUID, uuid5
 
@@ -42,6 +42,7 @@ RecallBranch = Literal["lexical", "text_dense", "visual_dense", "exact"]
 class RecallPoint:
     canonical_id: UUID
     representation_id: UUID
+    score: float | None = field(default=None, compare=False)
 
 
 def generation_collection(generation_id: UUID) -> str:
@@ -517,7 +518,16 @@ class QdrantKnowledgeStore:
                     raise ValueError("recall result escaped scope")
             except (KeyError, TypeError, ValueError, AttributeError):
                 raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE) from None
-            found.append(RecallPoint(canonical_id, representation_id))
+            score = getattr(point, "score", None)
+            found.append(
+                RecallPoint(
+                    canonical_id,
+                    representation_id,
+                    float(score)
+                    if branch != "exact" and isinstance(score, int | float) and math.isfinite(score)
+                    else None,
+                )
+            )
         return tuple(found)
 
     async def verify_server_capability(self) -> None:

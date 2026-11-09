@@ -7,11 +7,23 @@ from qdrant_client import models
 from src.modules.knowledge.composition import EmbeddingBatch
 from src.modules.knowledge.integrations.qdrant import QdrantKnowledgeStore, generation_scope
 from src.modules.knowledge.retrieval.contracts import PageLocation
-from src.modules.knowledge.retrieval.coordinator import _representative_body
-from src.modules.knowledge.retrieval.profile import production_representation_profile
+from src.modules.knowledge.retrieval.coordinator import _representation_bodies, _rerank_excerpt
+from src.modules.knowledge.retrieval.profile import (
+    production_representation_profile,
+    text_embedding_token_bound,
+)
 from src.modules.knowledge.retrieval.query_embeddings import query_vectors
 from src.modules.knowledge.retrieval.read_contracts import SearchQuery, SearchRequest
 from tests.unit.modules.knowledge.test_canonical_representation import body
+
+
+def test_rerank_window_preserves_the_matching_section_of_an_oversized_table():
+    original = "没有命中的表格数据。" * 1200 + "使用环境对胶粘剂有要求。"
+    query = SearchQuery(text="使用环境允许哪些胶粘剂")
+    result = _rerank_excerpt(original, query)
+    assert "使用环境对胶粘剂有要求" in result
+    assert text_embedding_token_bound(result) <= 4000
+    assert _rerank_excerpt("M / W <= f_m", query) == "M / W <= f_m"
 
 
 @pytest.mark.asyncio
@@ -63,8 +75,8 @@ def test_page_score_not_copied_to_all_blocks():
         canonical_block_ids=(unrelated.block.block_id, target.block.block_id),
     )
     document = SimpleNamespace(bodies=(unrelated, target))
-    assert (
-        _representative_body(document, page, SearchQuery(text="查看这页办公楼的建筑外观")) == target
+    assert _representation_bodies(document, page, SearchQuery(text="查看这页办公楼的建筑外观")) == (
+        target,
     )
 
 

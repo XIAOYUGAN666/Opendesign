@@ -331,7 +331,12 @@ class BailianProvider:
         return await self._embed(items, query=query, visual=True, guard=guard)
 
     async def rerank(
-        self, query: EmbeddingInput, items: tuple[EmbeddingInput, ...], *, visual: bool
+        self,
+        query: EmbeddingInput,
+        items: tuple[EmbeddingInput, ...],
+        *,
+        visual: bool,
+        guard: RequestGuard | None = None,
     ) -> RerankBatch:
         self._unique(items)
         failures: dict[str, str] = {}
@@ -391,7 +396,7 @@ class BailianProvider:
         for batch in batches:
             payload = make_payload(batch)
             data, error, observed = await self._post(
-                "/services/rerank/text-rerank/text-rerank", payload
+                "/services/rerank/text-rerank/text-rerank", payload, guard=guard
             )
             observation = self._merge(observation, observed)
             result, failed = self._collect(

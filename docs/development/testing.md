@@ -448,7 +448,11 @@ git diff --check
 
 Desktop 运行 `pnpm exec jest --runInBand --runTestsByPath src/components/chat/__tests__/task-index.test.tsx src/components/chat/__tests__/readonly-transcript.test.tsx src/components/chat/sidepanel/__tests__/sidepanel-context.test.tsx`，并验证相邻 Run Activity、ChatHeader 与 route tests。`pnpm run test:e2e:knowledge` 明确收集 `knowledge-subagent.spec.ts` 和 `subagent-sidebar.spec.ts`，单 worker；默认 E2E 排除两者。可通过 `E2E_FRONTEND_PORT`、`NEXT_DIST_DIR`、`E2E_OUTPUT_DIR` 使用自有前端端口／缓存／结果目录，不能复用其他任务进程。字体响应替身只能作为浏览器结构 fixture，不能证明原字体或原生 WebView 渲染。
 
-Agent focused tests 包括 `test_run_activity.py`、`test_subagent_concurrency.py`、知识 tool/client/limits/visuals/definition/publication/fixture 以及 run-request 防伪。已退役的来源结果验证器和 UI ledger evaluator 不再执行；保留的 answer_correctness／answer_relevance 只是 lexical fixture proxy，不证明真实检索质量。现有 API gold 与语料不改动。生成器 `node scripts/generate-presentation-contracts.mjs --check` 在 Desktop 执行，Python authority 仅导出当前 Run Activity contract。
+Agent focused tests 包括 `test_run_activity.py`、`test_subagent_concurrency.py`、知识 tool/client/limits/visuals/definition/publication/fixture 以及 run-request 防伪。`tests/evals/test_knowledge_retrieval_eval.py` 核对父任务证据包中的类型化位置、引文和所需视觉引用。`answer_correctness` 与 `answer_relevance` 仍是字面匹配。生成器 `node scripts/generate-presentation-contracts.mjs --check` 在 Desktop 执行，由 Agent Server 导出当前展示合同。
+
+API `uv run --frozen pytest -q tests/evaluation/knowledge_retrieval` 默认使用离线数据。显式设置 `KNOWLEDGE_EVAL_LIVE_DATA_ROOT` 为已发布手册的知识资产根后，可运行 `uv run --frozen pytest -q -s tests/evaluation/knowledge_retrieval/test_context_quality.py -k live`。此测试核对来源摘要和精读锚点，分组比较各召回通道、RRF/DBSF 在 50/100/200 候选下的召回、重排前后顺序及 Provider 用量。`KNOWLEDGE_EVAL_CASE` 可选择一个 gold ID 复现问题。真实手册、合成格式评测和桌面父子交付分别记录；生产延迟和跨文档泛化需要独立数据。
+
+本次开发验收固定现有 RRF 配置。每个候选通道最多 50 条，表示融合最多 100 条，重排最多 50 条且总预算 12 秒。默认摄取和 MinerU 并发各为 2，Qdrant recall 并发上限为 8。单书开发验收的 API 搜索 P95 目标为 45 秒，与 Agent 调用超时一致。最新一轮 12 个样本搜索为 14–33 秒。另一次矩阵中有一例耗时 48.5 秒，部署容量验收需要单独采样。
 
 ### 子智能体历史与进程重启回归
 

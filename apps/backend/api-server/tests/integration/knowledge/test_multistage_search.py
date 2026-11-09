@@ -58,7 +58,7 @@ def test_one_branch_timeout_returns_scoped_canonical_evidence(postgres_url, tmp_
         async def embed_visual(self, items, *, query):
             return EmbeddingBatch({items[0].id: (0.1,) * manifest.profile.visual_dimensions}, {})
 
-        async def rerank(self, query, items, *, visual):
+        async def rerank(self, query, items, *, visual, guard=None):
             assert not visual and query.text == "胶合木 计算"
             assert items[0].text == "胶合木 计算"
             return RerankBatch({items[0].id: 0.5}, {})

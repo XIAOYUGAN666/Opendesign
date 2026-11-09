@@ -86,7 +86,12 @@ class EmbeddingPort(Protocol):
 
 class RerankPort(Protocol):
     async def rerank(
-        self, query: EmbeddingInput, items: tuple[EmbeddingInput, ...], *, visual: bool
+        self,
+        query: EmbeddingInput,
+        items: tuple[EmbeddingInput, ...],
+        *,
+        visual: bool,
+        guard: RequestGuard | None = None,
     ) -> RerankBatch: ...
 
 

@@ -53,3 +53,40 @@ def answer_relevance(run: Any, example: Any) -> dict[str, Any]:
     return _score(
         all(term in actual.get("answer", "") for term in terms), "fixture topic terms"
     )
+
+
+def context_delivery(run: Any, example: Any) -> dict[str, Any]:
+    """Measure only evidence actually carried by a parent task message."""
+    expected = _outputs(example)
+    packets = tuple(
+        packet for packet in _outputs(run).get("tasks", {}).values()
+        if packet["status"] in {"verified", "partial"}
+    )
+    if expected.get("unsupported"):
+        return _score(not packets, "unsupported evidence withheld")
+
+    def location_matches(required: dict[str, Any], observed: dict[str, Any]) -> bool:
+        return all(observed.get(key) == value for key, value in required.items())
+
+    def matches(required: dict[str, Any], packet: dict[str, Any]) -> bool:
+        for citation in packet.get("citations", ()):
+            if not location_matches(required["location"], citation["location"]):
+                continue
+            if required.get("visual") and not any(
+                visual["canonicalRevisionId"] == citation["canonicalRevisionId"]
+                and location_matches(required["location"], visual["location"])
+                for visual in packet.get("visuals", ())
+            ):
+                continue
+            excerpt = " ".join(
+                quote["text"] for quote in packet.get("quotes", ()) if quote["locator"] == citation
+            )
+            if all(term in excerpt for term in required.get("excerpt_terms", ())):
+                return True
+        return False
+
+    anchors = expected.get("required_evidence", ())
+    return _score(
+        bool(anchors) and all(any(matches(anchor, packet) for packet in packets) for anchor in anchors),
+        "typed source locations and evidence delivered to parent",
+    )

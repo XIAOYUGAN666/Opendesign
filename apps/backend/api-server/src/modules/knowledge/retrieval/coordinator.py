@@ -30,6 +30,7 @@ from src.modules.knowledge.integrations.qdrant import (
     RecallPoint,
 )
 from src.modules.knowledge.models import IndexGeneration, KnowledgeDocument
+from src.modules.knowledge.provider_policy import BEIJING_PROFILE
 from src.modules.knowledge.reading import (
     DocumentEvidence,
     KnowledgeReader,
@@ -42,7 +43,11 @@ from src.modules.knowledge.representation.types import (
     RepresentationUnit,
 )
 from src.modules.knowledge.research import ResearchContext, ResearchMember
-from src.modules.knowledge.retrieval.profile import RepresentationProfile
+from src.modules.knowledge.retrieval.profile import (
+    TEXT_EMBEDDING_FRAMING_RESERVE,
+    RepresentationProfile,
+    text_payload_nfd_bytes,
+)
 from src.modules.knowledge.retrieval.query_embeddings import query_vectors
 from src.modules.knowledge.retrieval.ranking import (
     Candidate,
@@ -259,14 +264,15 @@ class KnowledgeRetrievalCoordinator:
         }
         documents: dict[UUID, DocumentEvidence] = {}
         manifests: dict[UUID, RepresentationManifest] = {}
-        resolved: dict[tuple[int, EvidenceIdentity], EvidenceIdentity] = {}
+        resolved: dict[tuple[int, EvidenceIdentity], tuple[EvidenceIdentity, ...]] = {}
         evidence: dict[EvidenceIdentity, _Evidence] = {}
         query_indices: dict[EvidenceIdentity, set[int]] = defaultdict(set)
         branches: dict[EvidenceIdentity, set[RecallBranch]] = defaultdict(set)
         incomplete = False
         rankings = []
         for lane in lanes:
-            lane_keys = []
+            lane_keys: list[EvidenceIdentity] = []
+            secondary_keys: list[EvidenceIdentity] = []
             for point in lane.points:
                 key = point.canonical_id, point.representation_id
                 if key not in selected:
@@ -291,28 +297,40 @@ class KnowledgeRetrievalCoordinator:
                         )
                         if unit is None:
                             raise ValueError("unowned recall point")
-                        body = _representative_body(
+                        bodies = _representation_bodies(
                             document, unit, request.queries[lane.query_index]
                         )
-                        if body is None:
-                            continue
-                        identity = point.canonical_id, body.block.block_id
-                        resolved[query_key] = identity
-                        previous = evidence.get(identity)
-                        if previous is None or _VISUAL_SPECIFICITY.get(
-                            unit.representation_kind, 0
-                        ) > _VISUAL_SPECIFICITY.get(previous.representative.representation_kind, 0):
-                            evidence[identity] = _Evidence(document, body, unit)
+                        mapped_ids = []
+                        for body in bodies:
+                            identity = point.canonical_id, body.block.block_id
+                            mapped_ids.append(identity)
+                            previous = evidence.get(identity)
+                            if previous is None or _VISUAL_SPECIFICITY.get(
+                                unit.representation_kind, 0
+                            ) > _VISUAL_SPECIFICITY.get(
+                                previous.representative.representation_kind, 0
+                            ):
+                                evidence[identity] = _Evidence(document, body, unit)
+                        resolved[query_key] = tuple(mapped_ids)
                     except (ArtifactStoreError, OSError, KeyError, ValueError):
                         incomplete = True
                         continue
-                identity = resolved[query_key]
-                query_indices[identity].add(lane.query_index)
-                branches[identity].add(lane.branch)
-                lane_keys.append(identity)
+                identities = resolved[query_key]
+                for identity in identities:
+                    query_indices[identity].add(lane.query_index)
+                    branches[identity].add(lane.branch)
+                lane_keys.extend(identities[:1])
+                secondary_keys.extend(identities[1:])
             rankings.append(
                 RankingLane(tuple(lane_keys), weight=2 if lane.branch == "exact" else 1)
             )
+            if secondary_keys:
+                primary_keys = set(lane_keys)
+                rankings.append(
+                    RankingLane(
+                        tuple(key for key in secondary_keys if key not in primary_keys), weight=0.5
+                    )
+                )
         return evidence, tuple(rankings), query_indices, branches, incomplete
 
     async def _rerank(
@@ -364,7 +382,7 @@ class KnowledgeRetrievalCoordinator:
                         text = item.body.block.text or " ".join(item.body.block.captions)
                         if not text:
                             continue
-                        value = EmbeddingInput(id=key, text=text)
+                        value = EmbeddingInput(id=key, text=_rerank_excerpt(text, query))
                     by_id[key] = candidate.identity
                     inputs.append(value)
                 if not inputs:
@@ -381,12 +399,15 @@ class KnowledgeRetrievalCoordinator:
                             ),
                             tuple(inputs),
                             visual=visual,
+                            guard=guard,
                         )
                 except TimeoutError:
                     failures.append(
                         SearchBranchIssue(query_index=index, branch=branch, code="timeout")
                     )
                     continue
+                except KnowledgeSearchFailure:
+                    raise
                 except Exception:  # noqa: BLE001 -- provider error may contain source text or images.
                     failures.append(
                         SearchBranchIssue(query_index=index, branch=branch, code="unavailable")
@@ -509,19 +530,9 @@ class KnowledgeRetrievalCoordinator:
         )
 
 
-def _representative_body(
-    document: DocumentEvidence, unit: RepresentationUnit, query: SearchQuery
-) -> CanonicalBody | None:
-    candidates = [
-        body
-        for body in document.bodies
-        if body.block.block_id in unit.canonical_block_ids
-        and (not query.kinds or evidence_kind(body) in query.kinds)
-        and (query.location is None or matches_body_location(query.location, body))
-    ]
-    terms = tuple(term.casefold() for term in query.exact_terms)
-    words = re.findall(r"[a-z0-9_]+|[\u3400-\u9fff]+", query.text.casefold())
-    fragments = tuple(
+def _query_fragments(text: str) -> tuple[str, ...]:
+    words = re.findall(r"[a-z0-9_]+|[\u3400-\u9fff]+", text.casefold())
+    return tuple(
         fragment
         for word in words
         for fragment in (
@@ -530,6 +541,41 @@ def _representative_body(
             else (word,)
         )
     )
+
+
+def _rerank_excerpt(text: str, query: SearchQuery) -> str:
+    """Select a ranking input while the complete canonical body remains available."""
+    budget = BEIJING_PROFILE.rerank_token_limit - TEXT_EMBEDDING_FRAMING_RESERVE
+    if text_payload_nfd_bytes(text) <= budget:
+        return text
+    terms = (*map(str.casefold, query.exact_terms), *_query_fragments(query.text))
+    window_chars = budget // 4
+
+    def score(excerpt: str) -> int:
+        folded = excerpt.casefold()
+        return sum(term in folded for term in terms)
+
+    ranked = max(
+        (text[start : start + window_chars] for start in range(0, len(text), window_chars // 2)),
+        key=score,
+    )
+    while text_payload_nfd_bytes(ranked) > budget:
+        ranked = ranked[: len(ranked) * 3 // 4]
+    return ranked
+
+
+def _representation_bodies(
+    document: DocumentEvidence, unit: RepresentationUnit, query: SearchQuery
+) -> tuple[CanonicalBody, ...]:
+    candidates = [
+        body
+        for body in document.bodies
+        if body.block.block_id in unit.canonical_block_ids
+        and (not query.kinds or evidence_kind(body) in query.kinds)
+        and (query.location is None or matches_body_location(query.location, body))
+    ]
+    terms = tuple(term.casefold() for term in query.exact_terms)
+    fragments = _query_fragments(query.text)
 
     def relevance(body: CanonicalBody) -> tuple[int, int, int]:
         haystack = " ".join((body.block.text or "", *body.block.captions)).casefold()
@@ -543,4 +589,10 @@ def _representative_body(
             -body.block.reading_order,
         )
 
-    return max(candidates, key=relevance, default=None)
+    ranked = sorted(
+        ((relevance(body), body) for body in candidates), key=lambda pair: pair[0], reverse=True
+    )
+    primary = tuple(body for _, body in ranked[:1])
+    if unit.representation_kind != "text":
+        return primary
+    return (*primary, *(body for score, body in ranked[1:3] if score[0] > 0))

@@ -130,7 +130,9 @@ representation manifest 通过 scoped artifact 引用绑定完整正文，避免
 
 组合、真实临时 PostgreSQL 和合成 provider 测试已覆盖恢复、claim 竞争、跨文档发布、完整性拒绝和删除回执。Business API 的 research context 和精确读取已通过隔离 PostgreSQL 回归，覆盖等价换代、内容变更、删除竞争、过期复验、长表分页、跨线程附件拒绝和 PNG 哈希。多阶段 API 已通过合成 provider 和真实 Qdrant 专项。固定 Luna 子图交付 `KnowledgeContext`，父子模型的 Responses 请求已用合成图片验证。原生 LangGraph 合成场景已验证会话压缩隔离和生成期间撤销。真实手册通过原生选择器摄取，重启后恢复同一作业并发布；第 6 页图片和第 24 页公式已通过真实桌面会话核对。实测边界记录于 [原生验收清单](../apps/desktop/tests/e2e/knowledge-context-tauri-checklist.md)。
 
-Desktop 保留原有知识库目录、管理和原生 picker 边界。API 合同经现有生成器进入 TypeScript/Rust，版本展示采用 canonical/source 校验信息，未知 point count 保持 null。16 个 MinerU 扩展名已用合成源文件、真实云端归档和隔离 PostgreSQL 验证入库。其中 5 个使用当轮真实调用，11 个使用此前校验过的云端归档回放。格式矩阵用测试端口验证 embedding 与向量边界。真实 Tauri 已验证独立合成库的 Word、PPT、Excel、HTML 和 PNG 从原生提交到知识上下文交付。结构化或视觉覆盖存在缺口时，主回答区分证据来源。旧评测历史保留于 [基线](../apps/backend/api-server/tests/evaluation/knowledge_retrieval/baseline-v1.json)，release profile 仍未选定。
+Desktop 保留原有知识库目录、管理和原生 picker 边界。API 合同经现有生成器进入 TypeScript/Rust，版本展示采用 canonical/source 校验信息，未知 point count 保持 null。16 个 MinerU 扩展名已用合成源文件、真实云端归档和隔离 PostgreSQL 验证入库。其中 5 个使用当轮真实调用，11 个使用此前校验过的云端归档回放。格式矩阵用测试端口验证 embedding 与向量边界。真实 Tauri 已验证独立合成库的 Word、PPT、Excel、HTML 和 PNG 从原生提交到知识上下文交付。结构化或视觉覆盖存在缺口时，主回答区分证据来源。
+
+开发验收固定现有 RRF 配置。两轮单书实测的 11 个可回答样本均通过候选召回和精读。第二轮生产排序的前 30 条覆盖 10 个样本。第 6 页原图已在最终配置下通过原生复验。单书延迟目标、格式验收口径和实际证据边界见 [测试](development/testing.md)。旧评测历史保留于 [基线](../apps/backend/api-server/tests/evaluation/knowledge_retrieval/baseline-v1.json)。
 
 ## 统一插件当前边界（实现已进入源码；制品更新与实机验收未完成）
 

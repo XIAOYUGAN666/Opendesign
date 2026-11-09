@@ -294,12 +294,14 @@ Task 11 已接通生成契约驱动的证据卡、覆盖状态和源定位。Des
 **Files:** 修改 `API/tests/evaluation/knowledge_retrieval/harness.py` 和 `glulam-handbook-2025-gold-v1.json` 的读取适配，历史结果不覆盖；新建同目录 `context_gold.json`、`test_context_quality.py`；修改 Agent `tests/evals/knowledge_retrieval/evaluators.py`；同步 profile、testing/status。
 **Interfaces:** gold 仅保存安全文件标识/hash/页区域与问题/必要证据定位，不提交整本 PDF/完整解析正文；`evaluate_context(run: EvaluatedResearch, gold: GoldCase) -> QualityReport` 属评测，不进入产品 runtime。
 
-- [ ] 建立单书真实人工核对题及隔离合成题，覆盖 spec 查询类型/模态；单书 held-out 按章节与近重复问题组隔离，不声称跨文档泛化。200–500 是启动建议，不为凑数量伪造人工 gold。
-- [ ] 增加按格式族分层报告：MinerU 解析结构保真、可定位证据召回、完整读取与父上下文交付；数值/单位/表头、文档章节、幻灯片/单元格定位分别设 deterministic gate。云支持格式有未接通项即记未完成，不降低为“仅 PDF 发布”。
-- [ ] API `uv run --frozen pytest -q tests/evaluation/knowledge_retrieval`，Agent `uv run python -m pytest -q tests/evals/test_knowledge_retrieval_eval.py`；分别报告解析、ANN exact、candidate Recall、排序、条件完整性、父上下文/最终答案，不能单一平均分掩盖失败。
-- [ ] 消融候选50/100/200、词法/dense/visual、RRF/DBSF、rerank和邻接展开；据此冻结 profile 参数/技术预算/并发/P95 目标。Recall@100 目标总体≥0.95、主要子类≥0.90，枚举/权限/公式单位关键项按 spec 独立 gate；未达标修正后重跑受影响项，不换贵模型掩盖。
-- [ ] 最终 Tauri MCP 复验冻结 profile 下真实单书用例；不复用旧 profile 的通过记录。记录成本用量但不追加预算选择。
-- [ ] 步骤 P；commit `test(knowledge): establish multimodal context quality gates`。
+- [x] 建立单书真实人工核对题及隔离合成题，覆盖 spec 查询类型/模态；单书 held-out 按章节与近重复问题组隔离，不声称跨文档泛化。200–500 是启动建议，不为凑数量伪造人工 gold。
+- [x] 增加按格式族分层报告：MinerU 解析结构保真、可定位证据召回、完整读取与父上下文交付；数值/单位/表头、文档章节、幻灯片/单元格定位分别设 deterministic gate。云支持格式有未接通项即记未完成，不降低为“仅 PDF 发布”。
+- [x] API `uv run --frozen pytest -q tests/evaluation/knowledge_retrieval`，Agent `uv run python -m pytest -q tests/evals/test_knowledge_retrieval_eval.py`；分别报告解析、ANN exact、candidate Recall、排序、条件完整性、父上下文/最终答案，不能单一平均分掩盖失败。
+- [x] 消融候选50/100/200、词法/dense/visual、RRF/DBSF、rerank和邻接展开；据此冻结 profile 参数/技术预算/并发/P95 目标。Recall@100 目标总体≥0.95、主要子类≥0.90，枚举/权限/公式单位关键项按 spec 独立 gate；未达标修正后重跑受影响项，不换贵模型掩盖。
+- [x] 最终 Tauri MCP 复验冻结 profile 下真实单书用例；不复用旧 profile 的通过记录。记录成本用量但不追加预算选择。
+- [x] 步骤 P；commit `test(knowledge): establish multimodal context quality gates`。
+
+单书两次云端矩阵均通过 11 个有答案样本的候选召回与精读门槛。RRF/DBSF 在 50/100/200 的候选召回相同。第 24 页公式用例在单条命中基础上展开两个相邻证据，必要锚点覆盖由 0.50 提升至 1.00。第二次矩阵的生产 top-30 命中为 10/11，宽泛干裂问题有一次落在 top-30 之外。最新 12 个问题的 API 搜索耗时约为 14–33 秒。评测内观测到四个模型共 130 次调用，无重试。开发验收采用现有 RRF 配置和 45 秒单书 P95 目标。删除合成库后，Tauri MCP 复验第 6 页办公楼原图并得到楼梯和木构件的正确描述。大语料延迟仍需独立验收。
 
 ## Task 14：移除废弃内容、清理资源并最终发布
 

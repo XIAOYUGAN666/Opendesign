@@ -1,0 +1,105 @@
+{
+  "schema_version": "knowledge-context-gold-v1",
+  "source_sha256": "0e1d0a78e987039262d46cc4255b3273adf34b73a6f7ee422a37853d2ca91c40",
+  "cases": [
+    {
+      "id": "office_building_pixels",
+      "split": "held_out",
+      "group": "applications",
+      "format_family": "pdf",
+      "question": "第6页图1.2(e)办公楼照片的室内视角里，可以看到哪些木构件和交通空间？",
+      "anchors": [{"kind": "image", "location": {"kind": "page", "physicalPage": 6}, "terms": ["办公楼"], "visual_required": true}]
+    },
+    {
+      "id": "lateral_stability_formula",
+      "split": "held_out",
+      "group": "member_design",
+      "format_family": "pdf",
+      "question": "第24页直线等截面胶合木受弯构件，什么条件下需要侧向稳定验算？原式和符号单位是什么？",
+      "anchors": [
+        {"kind": "formula", "location": {"kind": "page", "physicalPage": 24}, "terms": ["W", "phi"], "visual_required": false},
+        {"kind": "text", "location": {"kind": "page", "physicalPage": 24}, "terms": ["侧向", "支撑"], "visual_required": false}
+      ]
+    },
+    {
+      "id": "adhesive_table",
+      "split": "development",
+      "group": "manufacturing",
+      "format_family": "pdf",
+      "question": "胶合木手册的不同使用环境允许的胶粘剂在哪一张表？",
+      "anchors": [{"kind": "table", "location": {"kind": "page", "physicalPage": 18}, "terms": ["胶粘剂"], "visual_required": false}]
+    },
+    {
+      "id": "glulam_definition_and_use",
+      "split": "development",
+      "group": "definition",
+      "format_family": "pdf",
+      "question": "胶合木是什么工程木产品？通常用作哪类承重构件？",
+      "anchors": [{"kind": "text", "location": {"kind": "page", "physicalPage": 4}, "terms": ["顺纹", "层板"], "visual_required": false}]
+    },
+    {
+      "id": "lamination_thickness",
+      "split": "development",
+      "group": "definition",
+      "format_family": "pdf",
+      "question": "直线形和曲线形胶合木组坯层板的常用厚度分别是多少？",
+      "anchors": [{"kind": "text", "location": {"kind": "page", "physicalPage": 4}, "terms": ["直线", "曲线", "35", "20"], "visual_required": false}]
+    },
+    {
+      "id": "adhesive_environment",
+      "split": "development",
+      "group": "manufacturing",
+      "format_family": "pdf",
+      "question": "选择结构用胶粘剂时，手册要求考虑哪些使用环境因素？",
+      "anchors": [{"kind": "text", "location": {"kind": "page", "physicalPage": 18}, "terms": ["温度", "湿度", "防腐剂"], "visual_required": false}]
+    },
+    {
+      "id": "masonry_gap_drawing",
+      "split": "held_out",
+      "group": "connections",
+      "format_family": "pdf",
+      "question": "图 3.4 的梁支座连接中，木构件与砖石之间至少应留多大的空隙？",
+      "anchors": [{"kind": "image", "location": {"kind": "page", "physicalPage": 41}, "terms": ["3.4"], "visual_required": true}]
+    },
+    {
+      "id": "avoid_perpendicular_tension",
+      "split": "held_out",
+      "group": "connections",
+      "format_family": "pdf",
+      "question": "手册的连接节点构造建议避免哪种横纹受力和哪些材料的直接接触？",
+      "anchors": [{"kind": "text", "location": {"kind": "page", "physicalPage": 41}, "terms": ["横纹", "受拉"], "visual_required": false}]
+    },
+    {
+      "id": "crack_humidity_mechanism",
+      "split": "held_out",
+      "group": "cracking",
+      "format_family": "pdf",
+      "question": "内外含水率的差异怎样导致胶合木构件干裂？",
+      "anchors": [{"kind": "text", "location": {"kind": "page", "physicalPage": 51}, "terms": ["含水率", "横纹"], "visual_required": false}]
+    },
+    {
+      "id": "field_drilling_scope",
+      "split": "held_out",
+      "group": "drilling",
+      "format_family": "pdf",
+      "question": "未经工程师或设计师专门设计，胶合木现场钻孔可用于什么？",
+      "anchors": [{"kind": "text", "location": {"kind": "page", "physicalPage": 56}, "terms": ["管线", "钻孔"], "visual_required": false}]
+    },
+    {
+      "id": "hole_spacing",
+      "split": "held_out",
+      "group": "drilling",
+      "format_family": "pdf",
+      "question": "手册图 5.8 所在页对孔洞间距的最小值怎么规定？",
+      "anchors": [{"kind": "text", "location": {"kind": "page", "physicalPage": 56}, "terms": ["600", "间距"], "visual_required": false}]
+    },
+    {
+      "id": "out_of_scope_design_life",
+      "split": "held_out",
+      "group": "out_of_scope",
+      "format_family": "pdf",
+      "question": "只根据这本手册，GB 55001-2021 表2.2.2-1对普通房屋工作年限的原文是什么？",
+      "anchors": []
+    }
+  ]
+}
