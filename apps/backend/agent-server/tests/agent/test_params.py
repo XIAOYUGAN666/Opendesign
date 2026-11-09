@@ -151,6 +151,7 @@ def test_params_include_official_deep_agent_kwargs(
         "ApprovalPolicyMiddleware",
         "dynamic_model_switcher",
         "ToolMediaMiddleware",
+        "KnowledgeVisualDeliveryMiddleware",
         "ModelRetryMiddleware",
         "ModelCallLimitMiddleware",
         "current_user_time",

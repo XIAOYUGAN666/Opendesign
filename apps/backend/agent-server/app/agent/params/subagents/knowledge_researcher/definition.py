@@ -1,10 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import json
 import os
-import re
 import time
 from uuid import UUID
 
@@ -32,10 +29,15 @@ from app.agent.params.subagents.knowledge_researcher.client import (
 )
 from app.agent.params.subagents.knowledge_researcher.contracts_generated import (
     EvidenceLocator,
+    EvidenceValidity,
     ImageQueryReference,
     ResearchOpenRequest,
     ResearchValidateRequest,
     SafeSearchCorrelation,
+)
+from app.agent.params.subagents.knowledge_researcher.finalize import (
+    finalize_context,
+    locator_key,
 )
 from app.agent.params.subagents.knowledge_researcher.middleware import sanitize_research_model
 from app.agent.params.subagents.knowledge_researcher.prompts import (
@@ -44,6 +46,7 @@ from app.agent.params.subagents.knowledge_researcher.prompts import (
 )
 from app.agent.params.subagents.knowledge_researcher.scope import (
     KnowledgeResearchContext,
+    task_correlation_id,
 )
 from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeDraft
 from app.agent.params.subagents.knowledge_researcher.state import (
@@ -52,6 +55,7 @@ from app.agent.params.subagents.knowledge_researcher.state import (
     ResearchToolContext,
 )
 from app.agent.params.subagents.knowledge_researcher.tools import create_research_tools
+from app.agent.params.subagents.knowledge_researcher.visuals import create_child_visual_middleware
 from app.agent.run_context import EffectiveRunContext
 from app.attachments.client import AttachmentClient, AttachmentError
 from app.attachments.contracts_generated import AttachmentScope
@@ -61,10 +65,6 @@ from app.workspace_runtime.environment import (
 )
 
 KNOWLEDGE_SUBAGENT_NAME = "knowledge-researcher"
-
-
-def _locator_key(locator: EvidenceLocator) -> str:
-    return json.dumps(locator.model_dump(mode="json", by_alias=True), sort_keys=True)
 
 
 async def _image_reference(
@@ -112,6 +112,7 @@ def build_knowledge_graph(
         middleware=[
             RunActivityMiddleware(effective_run_context=effective_run_context, scope="task"),
             sanitize_research_model,
+            create_child_visual_middleware(client),
             ModelCallLimitMiddleware(run_limit=5, exit_behavior="end"),
             ToolCallLimitMiddleware(run_limit=6, exit_behavior="end"),
         ],
@@ -125,8 +126,7 @@ def build_knowledge_graph(
         run_id = effective_run_context.logical_run_id if effective_run_context else context.logical_run_id
         if not task_id or thread is None or run_id is None:
             return {"stop_reason": "research_scope_unavailable"}
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", task_id):
-            task_id = "task-" + hashlib.sha256(task_id.encode()).hexdigest()
+        task_id = task_correlation_id(task_id)
         deadline = time.time() + 180
         try:
             request = ResearchOpenRequest.model_validate({
@@ -171,6 +171,8 @@ def build_knowledge_graph(
         except TimeoutError:
             return {"stop_reason": "research_timeout"}
         observed = {}
+        source_text = []
+        visuals = []
         for message in response["messages"]:
             if not isinstance(message, ToolMessage) or not isinstance(message.artifact, dict):
                 continue
@@ -181,13 +183,18 @@ def build_knowledge_graph(
                     locator = EvidenceLocator.model_validate(item)
                 except ValidationError:
                     continue
-                observed[_locator_key(locator)] = locator.model_dump(mode="json", by_alias=True)
+                observed[locator_key(locator)] = locator.model_dump(mode="json", by_alias=True)
+            source_text.extend(message.artifact.get("source_text", []))
+            visuals.extend(message.artifact.get("visuals", []))
         draft = response.get("structured_response")
         update: dict[str, object] = {
             "messages": response["messages"],
             "read_set": list(observed.values())[:128],
+            "source_text": source_text[:64],
+            "visual_references": visuals[:32],
             "pass_count": state.get("pass_count", 0) + 1,
             "structured_response": None,
+            "evidence_validity": None,
         }
         if isinstance(draft, KnowledgeDraft):
             update["structured_response"] = draft.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -203,9 +210,9 @@ def build_knowledge_graph(
             return {"gaps": ["structured_evidence_missing"]}
         draft = KnowledgeDraft.model_validate(value)
         observed = {
-            _locator_key(EvidenceLocator.model_validate(item)) for item in state.get("read_set", [])
+            locator_key(EvidenceLocator.model_validate(item)) for item in state.get("read_set", [])
         }
-        if not draft.citations or any(_locator_key(locator) not in observed for locator in draft.citations):
+        if not draft.citations or any(locator_key(locator) not in observed for locator in draft.citations):
             if not draft.citations:
                 search_results = [
                     message for message in state["messages"]
@@ -233,7 +240,10 @@ def build_knowledge_graph(
             return {"stop_reason": "evidence_unavailable"}
         if validity.status != "valid":
             return {"stop_reason": "evidence_unavailable"}
-        return {"gaps": list(draft.gaps)}
+        return {
+            "gaps": list(draft.gaps),
+            "evidence_validity": validity.model_dump(mode="json", by_alias=True),
+        }
 
     def route_after_verify(state: ResearchState) -> str:
         if (
@@ -244,15 +254,14 @@ def build_knowledge_graph(
         return "deliver"
 
     def deliver(state: ResearchState) -> dict[str, object]:
-        if state.get("stop_reason") or any(
-            gap in state.get("gaps", []) for gap in ("citation_not_verified", "no_evidence")
-        ) or not state.get("structured_response"):
-            text = "当前研究未取得足以交付的可核验证据。"
-            return {
-                "messages": [AIMessage(content=text)],
-                "structured_response": {"answer": text, "citations": [], "gaps": state.get("gaps", []) or [state.get("stop_reason", "evidence_missing")]},
-            }
-        return {}
+        validity = EvidenceValidity.model_validate(
+            state.get("evidence_validity") or {"status": "unavailable"}
+        )
+        delivery = finalize_context(state, validity)
+        return {
+            "messages": [AIMessage(content=delivery.answer)],
+            "structured_response": delivery.model_dump(mode="json", by_alias=True, exclude_none=True),
+        }
 
     graph = StateGraph(ResearchState, input_schema=MessagesState, output_schema=ResearchOutput)
     graph.add_node("initialize", initialize)

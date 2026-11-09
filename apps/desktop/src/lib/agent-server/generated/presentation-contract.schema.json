@@ -282,6 +282,69 @@
       "title": "ChatMessageChunk",
       "type": "object"
     },
+    "DocumentLocation": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "document", "title": "Kind", "type": "string" },
+        "paragraph": { "minimum": 1, "title": "Paragraph", "type": "integer" }
+      },
+      "required": ["kind", "paragraph"],
+      "title": "DocumentLocation",
+      "type": "object"
+    },
+    "EvidenceLocator": {
+      "additionalProperties": false,
+      "properties": {
+        "blockId": { "format": "uuid", "title": "Blockid", "type": "string" },
+        "canonicalRevisionId": {
+          "format": "uuid",
+          "title": "Canonicalrevisionid",
+          "type": "string"
+        },
+        "location": {
+          "discriminator": {
+            "mapping": {
+              "document": "#/$defs/DocumentLocation",
+              "image": "#/$defs/ImageLocation",
+              "page": "#/$defs/PageLocation",
+              "sheet": "#/$defs/SheetLocation",
+              "slide": "#/$defs/SlideLocation",
+              "unknown": "#/$defs/UnknownLocation",
+              "web": "#/$defs/WebLocation"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            { "$ref": "#/$defs/PageLocation" },
+            { "$ref": "#/$defs/SlideLocation" },
+            { "$ref": "#/$defs/SheetLocation" },
+            { "$ref": "#/$defs/DocumentLocation" },
+            { "$ref": "#/$defs/WebLocation" },
+            { "$ref": "#/$defs/ImageLocation" },
+            { "$ref": "#/$defs/UnknownLocation" }
+          ],
+          "title": "Location"
+        }
+      },
+      "required": ["blockId", "canonicalRevisionId", "location"],
+      "title": "EvidenceLocator",
+      "type": "object"
+    },
+    "EvidenceQuote": {
+      "additionalProperties": false,
+      "properties": {
+        "locator": { "$ref": "#/$defs/EvidenceLocator" },
+        "text": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": ["locator", "text"],
+      "title": "EvidenceQuote",
+      "type": "object"
+    },
     "FileChangeArtifactV1": {
       "additionalProperties": false,
       "properties": {
@@ -364,6 +427,7 @@
       "title": "FileChangeIdentity",
       "type": "object"
     },
+    "Fragment": { "maxLength": 255, "title": "Fragment", "type": "string" },
     "FunctionMessage": {
       "additionalProperties": true,
       "description": "Message for passing the result of executing a tool back to a model.\n\n`FunctionMessage` are an older version of the `ToolMessage` schema, and\ndo not contain the `tool_call_id` field.\n\nThe `tool_call_id` field is used to associate the tool call request with the\ntool call response. Useful in situations where a chat model is able\nto request multiple tool calls in parallel.",
@@ -556,6 +620,19 @@
       "title": "HumanMessageChunk",
       "type": "object"
     },
+    "ImageLocation": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "image", "title": "Kind", "type": "string" },
+        "region": {
+          "anyOf": [{ "$ref": "#/$defs/PageRegion" }, { "type": "null" }],
+          "default": null
+        }
+      },
+      "required": ["kind"],
+      "title": "ImageLocation",
+      "type": "object"
+    },
     "InputTokenDetails": {
       "additionalProperties": true,
       "description": "Breakdown of input token counts.\n\nDoes *not* need to sum to full input token count. Does *not* need to have all keys.\n\nExample:\n    ```python\n    {\n        \"audio\": 10,\n        \"cache_creation\": 200,\n        \"cache_read\": 100,\n    }\n    ```\n\nMay also hold extra provider-specific keys.\n\n!!! version-added \"Added in `langchain-core` 0.3.9\"",
@@ -604,6 +681,99 @@
       },
       "required": ["type", "id", "name", "args", "error"],
       "title": "InvalidToolCall",
+      "type": "object"
+    },
+    "KnowledgeContext": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "knowledge_context",
+          "title": "Kind",
+          "type": "string"
+        },
+        "status": {
+          "enum": ["verified", "partial", "unavailable"],
+          "title": "Status",
+          "type": "string"
+        },
+        "answer": {
+          "maxLength": 6000,
+          "minLength": 1,
+          "title": "Answer",
+          "type": "string"
+        },
+        "contextId": {
+          "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Contextid"
+        },
+        "correlation": {
+          "anyOf": [
+            { "$ref": "#/$defs/SafeSearchCorrelation" },
+            { "type": "null" }
+          ],
+          "default": null
+        },
+        "expiresAt": {
+          "anyOf": [
+            { "format": "date-time", "type": "string" },
+            { "type": "null" }
+          ],
+          "default": null,
+          "title": "Expiresat"
+        },
+        "requirements": {
+          "default": [],
+          "items": { "type": "string" },
+          "maxItems": 8,
+          "title": "Requirements",
+          "type": "array"
+        },
+        "citations": {
+          "default": [],
+          "items": { "$ref": "#/$defs/EvidenceLocator" },
+          "maxItems": 12,
+          "title": "Citations",
+          "type": "array"
+        },
+        "quotes": {
+          "default": [],
+          "items": { "$ref": "#/$defs/EvidenceQuote" },
+          "maxItems": 12,
+          "title": "Quotes",
+          "type": "array"
+        },
+        "visuals": {
+          "default": [],
+          "items": { "$ref": "#/$defs/VisualEvidenceReference" },
+          "maxItems": 3,
+          "title": "Visuals",
+          "type": "array"
+        },
+        "pendingCitations": {
+          "default": [],
+          "items": { "$ref": "#/$defs/EvidenceLocator" },
+          "maxItems": 12,
+          "title": "Pendingcitations",
+          "type": "array"
+        },
+        "pendingVisuals": {
+          "default": [],
+          "items": { "$ref": "#/$defs/VisualEvidenceReference" },
+          "maxItems": 12,
+          "title": "Pendingvisuals",
+          "type": "array"
+        },
+        "gaps": {
+          "default": [],
+          "items": { "type": "string" },
+          "maxItems": 16,
+          "title": "Gaps",
+          "type": "array"
+        }
+      },
+      "required": ["kind", "status", "answer"],
+      "title": "KnowledgeContext",
       "type": "object"
     },
     "MCPToolDisplay": {
@@ -666,6 +836,67 @@
       },
       "title": "OutputTokenDetails",
       "type": "object"
+    },
+    "PageLocation": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "page", "title": "Kind", "type": "string" },
+        "physicalPage": {
+          "minimum": 1,
+          "title": "Physicalpage",
+          "type": "integer"
+        },
+        "printedLabel": {
+          "anyOf": [{ "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Printedlabel"
+        },
+        "region": {
+          "anyOf": [{ "$ref": "#/$defs/PageRegion" }, { "type": "null" }],
+          "default": null
+        }
+      },
+      "required": ["kind", "physicalPage"],
+      "title": "PageLocation",
+      "type": "object"
+    },
+    "PageRegion": {
+      "additionalProperties": false,
+      "properties": {
+        "bbox": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            { "type": "number" },
+            { "type": "number" },
+            { "type": "number" },
+            { "type": "number" }
+          ],
+          "title": "Bbox",
+          "type": "array"
+        },
+        "coordinateSpace": {
+          "enum": ["normalized_1000", "normalized_1", "page_points"],
+          "title": "Coordinatespace",
+          "type": "string"
+        },
+        "rotationDegrees": {
+          "default": 0,
+          "enum": [0, 90, 180, 270],
+          "title": "Rotationdegrees",
+          "type": "integer"
+        }
+      },
+      "required": ["bbox", "coordinateSpace"],
+      "title": "PageRegion",
+      "type": "object"
+    },
+    "RunId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Runid",
+      "type": "string"
     },
     "RunSummaryRecord": {
       "additionalProperties": false,
@@ -741,6 +972,67 @@
       },
       "required": ["threadId", "logicalRunId", "transportRunId", "startedAt"],
       "title": "RunSummaryRecord",
+      "type": "object"
+    },
+    "SafeSearchCorrelation": {
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "anyOf": [{ "$ref": "#/$defs/RunId" }, { "type": "null" }],
+          "default": null,
+          "title": "Runid"
+        },
+        "taskToolCallId": {
+          "anyOf": [{ "$ref": "#/$defs/TaskToolCallId" }, { "type": "null" }],
+          "default": null,
+          "title": "Tasktoolcallid"
+        },
+        "threadId": {
+          "anyOf": [{ "$ref": "#/$defs/ThreadId" }, { "type": "null" }],
+          "default": null,
+          "title": "Threadid"
+        }
+      },
+      "title": "SafeSearchCorrelation",
+      "type": "object"
+    },
+    "SheetLocation": {
+      "additionalProperties": false,
+      "properties": {
+        "cellRange": {
+          "anyOf": [{ "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Cellrange"
+        },
+        "kind": { "const": "sheet", "title": "Kind", "type": "string" },
+        "sheetName": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Sheetname",
+          "type": "string"
+        }
+      },
+      "required": ["kind", "sheetName"],
+      "title": "SheetLocation",
+      "type": "object"
+    },
+    "SlideLocation": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "slide", "title": "Kind", "type": "string" },
+        "objectId": {
+          "anyOf": [{ "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Objectid"
+        },
+        "slideNumber": {
+          "minimum": 1,
+          "title": "Slidenumber",
+          "type": "integer"
+        }
+      },
+      "required": ["kind", "slideNumber"],
+      "title": "SlideLocation",
       "type": "object"
     },
     "SourceActivityRecord": {
@@ -1024,6 +1316,20 @@
       "title": "TaskSessionTranscript",
       "type": "object"
     },
+    "TaskToolCallId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Tasktoolcallid",
+      "type": "string"
+    },
+    "ThreadId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Threadid",
+      "type": "string"
+    },
     "ToolCall": {
       "additionalProperties": true,
       "description": "Represents an AI's request to call a tool.\n\nExample:\n    ```python\n    {\"name\": \"foo\", \"args\": {\"a\": 1}, \"id\": \"123\"}\n    ```\n\n    This represents a request to call the tool named `'foo'` with arguments\n    `{\"a\": 1}` and an identifier of `'123'`.\n\n!!! note \"Factory function\"\n\n    `tool_call` may also be used as a factory to create a `ToolCall`. Benefits\n    include:\n\n    * Required arguments strictly validated at creation time",
@@ -1227,6 +1533,15 @@
       "title": "UnavailableFileChange",
       "type": "object"
     },
+    "UnknownLocation": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "unknown", "title": "Kind", "type": "string" }
+      },
+      "required": ["kind"],
+      "title": "UnknownLocation",
+      "type": "object"
+    },
     "UsageMetadata": {
       "additionalProperties": true,
       "description": "Usage metadata for a message, such as token counts.\n\nThis is a standard representation of token usage that is consistent across models.\n\nExample:\n    ```python\n    {\n        \"input_tokens\": 350,\n        \"output_tokens\": 240,\n        \"total_tokens\": 590,\n        \"input_token_details\": {\n            \"audio\": 10,\n            \"cache_creation\": 200,\n            \"cache_read\": 100,\n        },\n        \"output_token_details\": {\n            \"audio\": 10,\n            \"reasoning\": 200,\n        },\n    }\n    ```\n\n!!! warning \"Behavior changed in `langchain-core` 0.3.9\"\n\n    Added `input_token_details` and `output_token_details`.\n\n!!! note \"LangSmith SDK\"\n\n    The LangSmith SDK also has a `UsageMetadata` class. While the two share fields,\n    LangSmith's `UsageMetadata` has additional fields to capture cost information\n    used by the LangSmith platform.",
@@ -1239,6 +1554,84 @@
       },
       "required": ["input_tokens", "output_tokens", "total_tokens"],
       "title": "UsageMetadata",
+      "type": "object"
+    },
+    "VisualEvidenceReference": {
+      "additionalProperties": false,
+      "properties": {
+        "canonicalRevisionId": {
+          "format": "uuid",
+          "title": "Canonicalrevisionid",
+          "type": "string"
+        },
+        "location": {
+          "discriminator": {
+            "mapping": {
+              "document": "#/$defs/DocumentLocation",
+              "image": "#/$defs/ImageLocation",
+              "page": "#/$defs/PageLocation",
+              "sheet": "#/$defs/SheetLocation",
+              "slide": "#/$defs/SlideLocation",
+              "unknown": "#/$defs/UnknownLocation",
+              "web": "#/$defs/WebLocation"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            { "$ref": "#/$defs/PageLocation" },
+            { "$ref": "#/$defs/SlideLocation" },
+            { "$ref": "#/$defs/SheetLocation" },
+            { "$ref": "#/$defs/DocumentLocation" },
+            { "$ref": "#/$defs/WebLocation" },
+            { "$ref": "#/$defs/ImageLocation" },
+            { "$ref": "#/$defs/UnknownLocation" }
+          ],
+          "title": "Location"
+        },
+        "mimeType": {
+          "const": "image/png",
+          "title": "Mimetype",
+          "type": "string"
+        },
+        "representationId": {
+          "format": "uuid",
+          "title": "Representationid",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "sizeBytes": {
+          "exclusiveMinimum": 0,
+          "title": "Sizebytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "canonicalRevisionId",
+        "location",
+        "mimeType",
+        "representationId",
+        "sha256",
+        "sizeBytes"
+      ],
+      "title": "VisualEvidenceReference",
+      "type": "object"
+    },
+    "WebLocation": {
+      "additionalProperties": false,
+      "properties": {
+        "fragment": {
+          "anyOf": [{ "$ref": "#/$defs/Fragment" }, { "type": "null" }],
+          "default": null,
+          "title": "Fragment"
+        },
+        "kind": { "const": "web", "title": "Kind", "type": "string" }
+      },
+      "required": ["kind"],
+      "title": "WebLocation",
       "type": "object"
     }
   },
@@ -1259,13 +1652,15 @@
     },
     "fileChangeArtifact": { "$ref": "#/$defs/FileChangeArtifactV1" },
     "taskSessionSummary": { "$ref": "#/$defs/TaskSessionSummary" },
-    "taskSessionTranscript": { "$ref": "#/$defs/TaskSessionTranscript" }
+    "taskSessionTranscript": { "$ref": "#/$defs/TaskSessionTranscript" },
+    "knowledgeContext": { "$ref": "#/$defs/KnowledgeContext" }
   },
   "required": [
     "runActivity",
     "fileChangeArtifact",
     "taskSessionSummary",
-    "taskSessionTranscript"
+    "taskSessionTranscript",
+    "knowledgeContext"
   ],
   "title": "PresentationContract",
   "type": "object"

@@ -244,6 +244,8 @@ Task 5 已接通独立 Agent internal HTTP 和 PostgreSQL research lease。真�
 - [ ] 同任务删除被新 hydration 替代的旧视觉 cache/session/清理函数与废弃 import；若有仍适用的调用期缓存则原位改为新契约唯一实现，不保留两个传图路径。文件变空或无消费者即删除，不留占位文件。
 - [ ] 步骤 P；commit `feat(agent): deliver verified multimodal knowledge context`。
 
+Task 9 已接通原生 task 的 `KnowledgeContext` 返回、逐字引用核对、待续读定位符及父子图片请求投影。Agent 定向回归 35 项通过，覆盖新任务重新读取定位符、父子 Responses 请求序列化、LangGraph 流和 checkpoint，以及真实 LangGraph Server 的工具事件。真实 Server 工具事件用例使用合成文本，图片保密由带图的原生 graph 流与 checkpoint 用例验证。百炼及真实手册桌面交付在 Task 12 复验。
+
 ## Task 10：撤销依赖、恢复与最终发布校验
 
 **Files:** 仅新建 `CHILD/dependencies.py`；修改同目录 `schemas.py`、`visuals.py`、`middleware.py` 及父级现有 `AGENT/app/agent/params/middleware/factory.py` 的 model request/response 投影和 summary 组合；测试 `AGENT/tests/agent/test_knowledge_revocation.py`、`API/tests/integration/test_knowledge_research_recovery.py`。

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import re
 from typing import Annotated
 from uuid import UUID
 
@@ -9,6 +11,12 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
     AllActiveGlobalScope,
     SelectedScope,
 )
+
+
+def task_correlation_id(task_id: str) -> str:
+    if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", task_id):
+        return task_id
+    return "task-" + hashlib.sha256(task_id.encode()).hexdigest()
 
 
 class KnowledgeResearchContext(BaseModel):

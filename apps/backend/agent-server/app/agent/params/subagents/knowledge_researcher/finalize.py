@@ -1,0 +1,114 @@
+"""Finalize a bounded evidence packet from verified research state."""
+
+from __future__ import annotations
+
+from pydantic import ValidationError
+
+from app.agent.params.subagents.knowledge_researcher.config import LIMITS
+from app.agent.params.subagents.knowledge_researcher.contracts_generated import (
+    EvidenceLocator,
+    EvidenceValidity,
+    PageLocation,
+    SafeSearchCorrelation,
+    VisualEvidenceReference,
+)
+from app.agent.params.subagents.knowledge_researcher.schemas import (
+    EvidenceQuote,
+    KnowledgeContext,
+    KnowledgeDraft,
+)
+from app.agent.params.subagents.knowledge_researcher.state import ResearchState
+
+
+def locator_key(locator: EvidenceLocator) -> tuple:
+    return (
+        locator.canonical_revision_id, locator.block_id,
+        locator.location.model_dump_json(by_alias=True, exclude_none=True),
+    )
+
+
+def unavailable_context(*gaps: str) -> KnowledgeContext:
+    return KnowledgeContext(
+        kind="knowledge_context",
+        status="unavailable", answer="当前研究未取得足以交付的可核验证据。",
+        gaps=tuple(dict.fromkeys(gaps or ("evidence_unavailable",)))[:16],
+    )
+
+
+def finalize_context(state: ResearchState, validity: EvidenceValidity) -> KnowledgeContext:
+    gaps = list(state.get("gaps", ()))
+    if state.get("stop_reason"):
+        return unavailable_context(*gaps, state["stop_reason"])
+    if validity.status != "valid" or validity.context_id is None or validity.expires_at is None:
+        return unavailable_context(*gaps)
+    try:
+        draft = KnowledgeDraft.model_validate(state["structured_response"])
+        observed = {
+            locator_key(EvidenceLocator.model_validate(item)) for item in state.get("read_set", ())
+        }
+        correlation = SafeSearchCorrelation.model_validate(state["correlation"])
+        snippets: dict[tuple, list[str]] = {}
+        for item in state.get("source_text", ()):
+            excerpt = EvidenceQuote.model_validate(item)
+            snippets.setdefault(locator_key(excerpt.locator), []).append(excerpt.text)
+    except (KeyError, ValidationError):
+        return unavailable_context("evidence_contract_unavailable")
+    citations = {locator_key(item): item for item in draft.citations}
+    if not citations or citations.keys() - observed:
+        return unavailable_context("citation_not_verified")
+    if any(
+        locator_key(quote.locator) not in citations
+        or not any(quote.text in text for text in snippets.get(locator_key(quote.locator), ()))
+        for quote in draft.quotes
+    ):
+        return unavailable_context("quote_not_verified")
+    delivered = tuple(citations.values())[:12]
+    pending = tuple(citations.values())[12:]
+    if pending:
+        gaps.append("citation_budget_exhausted")
+    delivered_keys = {locator_key(locator) for locator in delivered}
+    visuals = []
+    pending_visuals = []
+    visual_bytes = 0
+    seen = set()
+    for item in state.get("visual_references", ()):
+        try:
+            visual = VisualEvidenceReference.model_validate(item)
+        except ValidationError:
+            gaps.append("visual_reference_unavailable")
+            continue
+        if visual.representation_id in seen or not any(
+            locator.canonical_revision_id == visual.canonical_revision_id
+            and (
+                locator.location == visual.location
+                or (
+                    isinstance(locator.location, PageLocation)
+                    and isinstance(visual.location, PageLocation)
+                    and locator.location.physical_page == visual.location.physical_page
+                )
+            )
+            for locator in delivered
+        ):
+            continue
+        seen.add(visual.representation_id)
+        if (
+            len(visuals) >= LIMITS.max_visual_count or visual.size_bytes > LIMITS.max_visual_bytes_each
+            or visual_bytes + visual.size_bytes > LIMITS.max_visual_bytes_total
+        ):
+            pending_visuals.append(visual)
+        else:
+            visuals.append(visual)
+            visual_bytes += visual.size_bytes
+    if pending_visuals:
+        gaps.append("visual_budget_exhausted")
+    gaps.extend(draft.gaps)
+    return KnowledgeContext(
+        kind="knowledge_context",
+        status="partial" if gaps else "verified",
+        answer=draft.answer,
+        context_id=validity.context_id, correlation=correlation, expires_at=validity.expires_at,
+        requirements=draft.requirements, citations=delivered,
+        quotes=tuple(quote for quote in draft.quotes if locator_key(quote.locator) in delivered_keys),
+        visuals=tuple(visuals), pending_citations=pending, pending_visuals=tuple(pending_visuals[:12]),
+        gaps=tuple(dict.fromkeys(gaps))[:16],
+    )

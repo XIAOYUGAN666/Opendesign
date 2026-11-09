@@ -33,11 +33,13 @@ def _evidence_artifact(
     visuals: list[VisualEvidenceReference],
     *,
     outcome: str | None = None,
+    source_text: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     return {
         "locators": [item.model_dump(mode="json", by_alias=True) for item in locators[:32]],
         "visuals": [item.model_dump(mode="json", by_alias=True) for item in visuals[:12]],
         "outcome": outcome,
+        "source_text": (source_text or [])[:24],
     }
 
 
@@ -84,6 +86,10 @@ def create_research_tools(client: KnowledgeSearchClient) -> list[BaseTool]:
         return _model_view(result.model_dump_json(by_alias=True)), _evidence_artifact(
             [block.locator for item in result.items for block in item.blocks],
             [ref for item in result.items for ref in item.visuals],
+            source_text=[
+                {"locator": block.locator.model_dump(mode="json", by_alias=True), "text": block.text[:1200]}
+                for item in result.items for block in item.blocks if block.text
+            ],
         )
 
     @tool(response_format="content_and_artifact")

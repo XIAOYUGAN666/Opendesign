@@ -42,5 +42,5 @@ async def test_search_has_only_safe_receipts_in_artifact():
     text, artifact = await tool.coroutine(queries=[SearchQuery(text="known")], runtime=runtime)
     assert "合成跨度为 12 米" in text
     assert len(artifact["locators"]) == 1
-    assert set(artifact) == {"locators", "visuals", "outcome"}
+    assert set(artifact) == {"locators", "visuals", "outcome", "source_text"}
     assert artifact["visuals"] == []

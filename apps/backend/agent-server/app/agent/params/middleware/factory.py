@@ -30,6 +30,7 @@ from app.agent.params.middleware.runtime import (
     create_runtime_tool_selection_middleware,
 )
 from app.agent.params.model.environment import ModelEnvironment
+from app.agent.params.subagents.knowledge_researcher.visuals import KnowledgeVisualDeliveryMiddleware
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
 from app.agent.run_context import EffectiveRunContext
 
@@ -167,6 +168,7 @@ def create_middleware_param(
         approval,
         create_runtime_model_middleware(model_environment, logger),
         ToolMediaMiddleware(model_environment),
+        KnowledgeVisualDeliveryMiddleware(effective_run_context),
         create_model_retry_middleware(),
         # Final circuit breaker: ending emits an AI message and lets the LangGraph
         # stream complete when provider failures would otherwise cause a loop.

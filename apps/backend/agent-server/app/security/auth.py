@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import os
 import re
+import json
 from collections.abc import Mapping
 from dataclasses import replace
 from secrets import compare_digest
 from typing import Any
 from uuid import UUID, uuid4
 
-from langchain_core.messages import BaseMessage
+from langchain_core.messages import BaseMessage, ToolMessage
 from langgraph_sdk import Auth
 
 from app.agent.run_config import (
@@ -221,6 +222,24 @@ def validate_client_presentation_state(state: Any) -> None:
         )
         if isinstance(artifact, Mapping) and VERIFIED_SOURCES_ARTIFACT_KEY in artifact:
             raise ValueError("SERVER_PRESENTATION_STATE_FORBIDDEN")
+        if isinstance(message, ToolMessage):
+            content = message.content
+        elif isinstance(message, Mapping) and (
+            message.get("type") == "tool" or message.get("role") == "tool"
+        ):
+            content = message.get("content")
+        elif isinstance(message, Mapping) and message.get("type") == "constructor":
+            fields = message.get("kwargs")
+            content = fields.get("content") if isinstance(fields, Mapping) else None
+        else:
+            content = None
+        if isinstance(content, str) and len(content) <= 128_000:
+            try:
+                packet = json.loads(content)
+            except ValueError:
+                continue
+            if isinstance(packet, Mapping) and packet.get("kind") == "knowledge_context":
+                raise ValueError("SERVER_PRESENTATION_STATE_FORBIDDEN")
 
 
 def validate_public_stream_mode(mode: Any) -> None:

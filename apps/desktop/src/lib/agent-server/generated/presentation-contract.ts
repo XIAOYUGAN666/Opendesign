@@ -246,12 +246,100 @@ export type Messages = (
   | FunctionMessageChunk
   | ToolMessageChunk
 )[];
+export type Kind3 = "knowledge_context";
+export type Status2 = "verified" | "partial" | "unavailable";
+export type Answer = string;
+export type Contextid = string | null;
+export type Runid = Runid1 | null;
+export type Runid1 = string;
+export type Tasktoolcallid3 = Tasktoolcallid4 | null;
+export type Tasktoolcallid4 = string;
+export type Threadid5 = Threadid6 | null;
+export type Threadid6 = string;
+export type Expiresat = string | null;
+/**
+ * @maxItems 8
+ */
+export type Requirements = string[];
+export type Blockid = string;
+export type Canonicalrevisionid = string;
+export type Location =
+  | PageLocation
+  | SlideLocation
+  | SheetLocation
+  | DocumentLocation
+  | WebLocation
+  | ImageLocation
+  | UnknownLocation;
+export type Kind4 = "page";
+export type Physicalpage = number;
+export type Printedlabel = string | null;
+/**
+ * @minItems 4
+ * @maxItems 4
+ */
+export type Bbox = unknown[];
+export type Coordinatespace =
+  "normalized_1000" | "normalized_1" | "page_points";
+export type Rotationdegrees = 0 | 90 | 180 | 270;
+export type Kind5 = "slide";
+export type Objectid = string | null;
+export type Slidenumber = number;
+export type Cellrange = string | null;
+export type Kind6 = "sheet";
+export type Sheetname = string;
+export type Kind7 = "document";
+export type Paragraph = number;
+export type Fragment = Fragment1 | null;
+export type Fragment1 = string;
+export type Kind8 = "web";
+export type Kind9 = "image";
+export type Kind10 = "unknown";
+/**
+ * @maxItems 12
+ */
+export type Citations = EvidenceLocator[];
+export type Text = string;
+/**
+ * @maxItems 12
+ */
+export type Quotes = EvidenceQuote[];
+export type Canonicalrevisionid1 = string;
+export type Location1 =
+  | PageLocation
+  | SlideLocation
+  | SheetLocation
+  | DocumentLocation
+  | WebLocation
+  | ImageLocation
+  | UnknownLocation;
+export type Mimetype = "image/png";
+export type Representationid = string;
+export type Sha256 = string;
+export type Sizebytes = number;
+/**
+ * @maxItems 3
+ */
+export type Visuals = VisualEvidenceReference[];
+/**
+ * @maxItems 12
+ */
+export type Pendingcitations = EvidenceLocator[];
+/**
+ * @maxItems 12
+ */
+export type Pendingvisuals = VisualEvidenceReference[];
+/**
+ * @maxItems 16
+ */
+export type Gaps = string[];
 
 export interface PresentationContract {
   runActivity: Runactivity;
   fileChangeArtifact: FileChangeArtifactV1;
   taskSessionSummary: TaskSessionSummary;
   taskSessionTranscript: TaskSessionTranscript;
+  knowledgeContext: KnowledgeContext;
 }
 export interface RunSummaryRecord {
   taskToolCallId?: Tasktoolcallid;
@@ -817,6 +905,79 @@ export interface ResponseMetadata11 {
 }
 export interface Artifact1 {
   [k: string]: unknown;
+}
+export interface KnowledgeContext {
+  kind: Kind3;
+  status: Status2;
+  answer: Answer;
+  contextId?: Contextid;
+  correlation?: SafeSearchCorrelation | null;
+  expiresAt?: Expiresat;
+  requirements?: Requirements;
+  citations?: Citations;
+  quotes?: Quotes;
+  visuals?: Visuals;
+  pendingCitations?: Pendingcitations;
+  pendingVisuals?: Pendingvisuals;
+  gaps?: Gaps;
+}
+export interface SafeSearchCorrelation {
+  runId?: Runid;
+  taskToolCallId?: Tasktoolcallid3;
+  threadId?: Threadid5;
+}
+export interface EvidenceLocator {
+  blockId: Blockid;
+  canonicalRevisionId: Canonicalrevisionid;
+  location: Location;
+}
+export interface PageLocation {
+  kind: Kind4;
+  physicalPage: Physicalpage;
+  printedLabel?: Printedlabel;
+  region?: PageRegion | null;
+}
+export interface PageRegion {
+  bbox: Bbox;
+  coordinateSpace: Coordinatespace;
+  rotationDegrees?: Rotationdegrees;
+}
+export interface SlideLocation {
+  kind: Kind5;
+  objectId?: Objectid;
+  slideNumber: Slidenumber;
+}
+export interface SheetLocation {
+  cellRange?: Cellrange;
+  kind: Kind6;
+  sheetName: Sheetname;
+}
+export interface DocumentLocation {
+  kind: Kind7;
+  paragraph: Paragraph;
+}
+export interface WebLocation {
+  fragment?: Fragment;
+  kind: Kind8;
+}
+export interface ImageLocation {
+  kind: Kind9;
+  region?: PageRegion | null;
+}
+export interface UnknownLocation {
+  kind: Kind10;
+}
+export interface EvidenceQuote {
+  locator: EvidenceLocator;
+  text: Text;
+}
+export interface VisualEvidenceReference {
+  canonicalRevisionId: Canonicalrevisionid1;
+  location: Location1;
+  mimeType: Mimetype;
+  representationId: Representationid;
+  sha256: Sha256;
+  sizeBytes: Sizebytes;
 }
 
 export type RunActivityRecord = PresentationContract["runActivity"];

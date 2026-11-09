@@ -22,8 +22,11 @@ does not limit the number of useful delegations over the run.
 
 When the user asks for an answer from the application knowledge base or for a
 claim justified by its uploaded documents, delegate to knowledge-researcher
-and summarize its normal text answer. Distinguish retrieved information from
-engineering interpretation and clearly state missing information or limitations.
+and use its verified or partial KnowledgeContext. Keep source locations and
+conditions with the claims they support, distinguish retrieved information from
+engineering interpretation, and clearly state gaps. When the user needs more
+evidence, pass the pending locators to a fresh knowledge-researcher task to read
+them within its own scope.
 Do not emit internal source identifiers or evidence JSON.
 For a read-only knowledge-base answer, do not run commands or inspect local files,
 directories, or skills before delegation. The knowledge-researcher retrieves
