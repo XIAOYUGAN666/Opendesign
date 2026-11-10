@@ -2,6 +2,7 @@ pub mod agent_server;
 pub mod api_server;
 pub mod knowledge;
 mod loopback_port;
+mod main_window;
 pub mod permission_profile;
 pub mod plugins;
 mod process_tree;
@@ -122,7 +123,10 @@ fn cleanup_plugins_on_exit(app: &tauri::AppHandle) {
 }
 
 pub fn run() {
-    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
+        .plugin(tauri_plugin_clipboard_manager::init());
 
     #[cfg(debug_assertions)]
     let builder = builder.plugin(tauri_plugin_mcp_bridge::init_with_config(
@@ -143,6 +147,7 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            main_window::create(app)?;
             #[cfg(not(all(feature = "plugin-acceptance", debug_assertions)))]
             {
                 let plugin_root = app.path().app_data_dir()?.join("plugins");
@@ -200,6 +205,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            main_window::show_window_system_menu,
+            main_window::open_external_url,
             create_agent_http_request,
             send_agent_http_request,
             read_agent_http_body,

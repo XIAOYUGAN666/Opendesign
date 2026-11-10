@@ -7,6 +7,7 @@ import { MyAssistantProvider } from "@/components/MyAssistant";
 import { PluginRuntimeProvider } from "@/components/plugins/plugins/plugin-runtime-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TitleBar } from "@/components/app-title-bar";
+import { DesktopContextMenu } from "@/components/desktop-context-menu";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/toast";
 import "@/app/globals.css";
@@ -27,7 +28,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           enableSystem
         >
           <Toaster>
-            <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-background text-foreground">
+            <DesktopContextMenu>
               <TitleBar />
               <ApiServerProvider>
                 <PluginRuntimeProvider>
@@ -44,7 +45,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                   </MyAssistantProvider>
                 </PluginRuntimeProvider>
               </ApiServerProvider>
-            </div>
+            </DesktopContextMenu>
           </Toaster>
         </ThemeProvider>
       </body>

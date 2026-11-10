@@ -299,6 +299,8 @@ Desktop 插件根 provider 聚合 connector 与独立技能包的展示快照、
 
 ## 联网 Composer 意图
 
+搜索来源、网页摘录与聊天 Markdown 的 HTTP(S) 外链经同一 Desktop adapter 交由 Tauri Opener 和系统默认浏览器打开。主 WebView 只允许当前应用来源的顶层导航，并拒绝创建网页弹窗。Windows 标题栏右键使用系统窗口菜单，普通区域使用当前内容范围的「全选」，消息编辑器提供中文剪切、复制、粘贴文本和全选；应用菜单由原有组件管理。
+
 现有 MyAssistant owner 提供模型和联网意图；主/编辑 Composer 各只有一个合并配置写入点。Base UI 分组加号菜单上方上传、下方功能开关，开关会话内默认关闭，不持久化。Frontend 不持有搜索 Key，不复制 pending authority；生成 artifact 经官方转换器呈现，Markdown 禁止自动图片请求。
 
 停止操作先经官方 SDK 查询绑定会话中唯一 running/pending Run，核对 Thread/Run 身份并等待标准取消确认，再执行官方 runtime 清理。该读取只服务当前停止意图，不保存第二份运行状态；歧义、失败、切换会话或连接后的过期响应不能触发其他 Run 的取消。按钮沿用 Composer primitive 和既有样式，未确认的停止显示安全错误，不能以界面 idle 推断服务端取消。

@@ -1,6 +1,8 @@
 fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
+            "show_window_system_menu",
+            "open_external_url",
             "create_agent_http_request",
             "send_agent_http_request",
             "read_agent_http_body",

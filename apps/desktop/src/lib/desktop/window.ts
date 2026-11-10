@@ -16,6 +16,7 @@ export type WindowControls = {
   readonly subscribeMaximized: (
     listener: (value: boolean) => void,
   ) => () => void;
+  readonly showSystemMenu: () => Promise<void>;
 };
 
 type TauriWindowGlobals = Window & {
@@ -42,6 +43,11 @@ async function loadTauriWindow(): Promise<TauriWindow | undefined> {
 
 export function createWindowControls(): WindowControls {
   return {
+    async showSystemMenu() {
+      if (!isTauriWindow()) return;
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("show_window_system_menu");
+    },
     async minimize() {
       await (await loadTauriWindow())?.minimize();
     },
@@ -82,3 +88,31 @@ export function createWindowControls(): WindowControls {
     },
   };
 }
+
+export async function openDesktopUrl(href: string) {
+  const url = new URL(href);
+  if (
+    !["http:", "https:"].includes(url.protocol) ||
+    url.username ||
+    url.password
+  )
+    throw new Error("invalid_external_url");
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("open_external_url", { url: url.href });
+}
+
+export async function readDesktopClipboardText() {
+  if (!isTauriWindow()) return navigator.clipboard.readText();
+  const { invoke } = await import("@tauri-apps/api/core");
+  const text = await invoke<unknown>("plugin:clipboard-manager|read_text");
+  if (typeof text !== "string") throw new Error("invalid_clipboard_text");
+  return text;
+}
+
+export async function writeDesktopClipboardText(text: string) {
+  if (!isTauriWindow()) return navigator.clipboard.writeText(text);
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("plugin:clipboard-manager|write_text", { text });
+}
+
+export { isTauriWindow };

@@ -28,6 +28,20 @@ export function TitleBar({ controls: providedControls }: TitleBarProps = {}) {
       aria-label="窗口标题栏"
       className="bg-card flex h-[var(--window-titlebar-height)] shrink-0 items-center border-b border-border"
       data-tauri-drag-region
+      onContextMenu={(event) => {
+        event.preventDefault();
+        const target = event.target;
+        if (
+          target instanceof HTMLElement &&
+          target.matches(
+            "[data-tauri-drag-region]:not([data-tauri-drag-region='false'])",
+          )
+        ) {
+          void controls.showSystemMenu().catch(() => {
+            // The command can be unavailable outside the Windows desktop.
+          });
+        }
+      }}
     >
       <div className="px-3 text-sm font-medium" data-tauri-drag-region>
         OpenDesign

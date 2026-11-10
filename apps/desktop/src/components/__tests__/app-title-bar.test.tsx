@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,6 +11,7 @@ const windowControls = {
   close: jest.fn(async () => undefined),
   isMaximized: jest.fn(async () => false),
   subscribeMaximized: jest.fn(() => () => undefined),
+  showSystemMenu: jest.fn(async () => undefined),
 };
 
 jest.mock("@/lib/desktop/window", () => ({
@@ -86,5 +87,12 @@ describe("TitleBar", () => {
     expect(windowControls.minimize).toHaveBeenCalledTimes(1);
     expect(windowControls.toggleMaximize).toHaveBeenCalledTimes(2);
     expect(windowControls.close).toHaveBeenCalledTimes(1);
+  });
+
+  test("opens the Windows system menu from the caption, not its controls", () => {
+    render(<TitleBar />);
+    fireEvent.contextMenu(screen.getByText("OpenDesign"));
+    fireEvent.contextMenu(screen.getByRole("button", { name: "关闭窗口" }));
+    expect(windowControls.showSystemMenu).toHaveBeenCalledTimes(1);
   });
 });

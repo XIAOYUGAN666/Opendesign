@@ -6,6 +6,7 @@ import {
 } from "@assistant-ui/react";
 import type { ReactNode } from "react";
 import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
+import { DesktopExternalLink } from "@/components/desktop-external-link";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import { parseWebReadArtifact } from "@/lib/agent-server/web-tool-contract";
 import { ToolCallFrame } from "./tool-call-frame";
@@ -35,14 +36,14 @@ function SourceLink({
 }) {
   const safe = safeWebUrl(href);
   return safe ? (
-    <a
+    <DesktopExternalLink
       href={safe}
       target="_blank"
       rel="noopener noreferrer"
       className="break-all hover:underline"
     >
       {children}
-    </a>
+    </DesktopExternalLink>
   ) : (
     <span>{children}</span>
   );
