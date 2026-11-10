@@ -583,7 +583,7 @@ class KnowledgeService:
             canonical = await session.get(CanonicalRevision, version_id)
             if canonical is None or canonical.document_id != document_id:
                 raise KnowledgeAssetNotFound()
-            manifest = await CanonicalReader(self.session_factory, self.store).load_manifest(
+            manifest = await CanonicalReader(self.session_factory, self.store).load_read_manifest(
                 canonical
             )
             source = await session.get(SourceRevision, canonical.source_revision_id)
@@ -694,7 +694,7 @@ class KnowledgeService:
             canonical = await session.get(CanonicalRevision, version_id)
             if canonical is None or canonical.document_id != document_id:
                 raise KnowledgeAssetNotFound()
-            manifest = await CanonicalReader(self.session_factory, self.store).load_manifest(
+            manifest = await CanonicalReader(self.session_factory, self.store).load_read_manifest(
                 canonical
             )
             source = await session.get(SourceRevision, canonical.source_revision_id)
@@ -721,7 +721,7 @@ class KnowledgeService:
     ) -> KnowledgeChunkPage:
         from collections import Counter
 
-        from src.modules.knowledge.management import load_revision
+        from src.modules.knowledge.management import RevisionChunk, body_view
 
         async with self.session_factory() as session:
             await self._get_document_row(session, base_id, document_id)
@@ -729,37 +729,52 @@ class KnowledgeService:
             canonical = await current_canonical(session, document_id)
             if canonical is None:
                 raise KnowledgeIngestionStateMismatch()
-            rows = await load_revision(
-                session,
-                document_id,
-                canonical.id,
-                reader=CanonicalReader(self.session_factory, self.store),
-            )
-            effective = [row for row in rows if not row.deleted]
-            searched = [
-                row
-                for row in effective
-                if not query.search
-                or query.search.casefold() in row.content.model_dump_json().casefold()
-            ]
+            reader = CanonicalReader(self.session_factory, self.store)
+            metadata = await reader.load_browse_metadata(session, canonical)
+            manifest = await reader.load_read_manifest(canonical)
+
+            def read_chunk(ordinal: int) -> RevisionChunk:
+                return body_view(
+                    reader.read_body(manifest.blocks[ordinal]),
+                    document_id=document_id,
+                    ordinal=ordinal,
+                )
+
+            content: dict[int, RevisionChunk] = {}
+            searched = metadata.blocks
+            if query.search:
+                term = query.search.casefold()
+
+                def search_content() -> dict[int, RevisionChunk]:
+                    matches = {}
+                    for block in metadata.blocks:
+                        row = read_chunk(block.ordinal)
+                        if term in row.content.model_dump_json().casefold():
+                            matches[block.ordinal] = row
+                    return matches
+
+                content = await run_in_threadpool(search_content)
+                searched = tuple(block for block in searched if block.ordinal in content)
             kinds = Counter(
-                row.content.kind
-                for row in searched
-                if not query.enabled or row.enabled in query.enabled
+                row.kind for row in searched if not query.enabled or row.enabled in query.enabled
             )
             states = Counter(
                 row.enabled
                 for row in searched
-                if not query.point_kinds or row.content.kind in query.point_kinds
+                if not query.point_kinds or row.kind in query.point_kinds
             )
             filtered = [
                 row
                 for row in searched
-                if (not query.point_kinds or row.content.kind in query.point_kinds)
+                if (not query.point_kinds or row.kind in query.point_kinds)
                 and (not query.enabled or row.enabled in query.enabled)
             ]
+            page = filtered[(query.page - 1) * query.page_size : query.page * query.page_size]
+            rows = await run_in_threadpool(
+                lambda: [content.get(block.ordinal) or read_chunk(block.ordinal) for block in page]
+            )
             items = []
-            for row in filtered[(query.page - 1) * query.page_size : query.page * query.page_size]:
+            for row in rows:
                 inline = len(row.content.model_dump_json().encode()) <= 4096
                 items.append(
                     KnowledgeChunkView(
@@ -783,7 +798,7 @@ class KnowledgeService:
                 document_id=document_id,
                 version_id=canonical.id,
                 items=tuple(items),
-                total=len(effective),
+                total=len(metadata.blocks),
                 filtered_total=len(filtered),
                 page=query.page,
                 page_size=query.page_size,
@@ -1681,16 +1696,10 @@ class KnowledgeService:
         chunk_count = None
         index_coverage: Literal["complete", "partial", "unverified"] | None = None
         if version is not None:
-            manifest = await CanonicalReader(self.session_factory, self.store).load_manifest(
-                version
+            metadata = await CanonicalReader(self.session_factory, self.store).load_browse_metadata(
+                session, version
             )
-            chunk_count = sum(
-                not body.deleted
-                for body in (
-                    CanonicalReader(self.session_factory, self.store).read_body(record)
-                    for record in manifest.blocks
-                )
-            )
+            chunk_count = len(metadata.blocks)
             coverage = await session.scalar(
                 select(IndexGeneration.manifest_json["coverage"].as_string())
                 .join(
@@ -1706,9 +1715,9 @@ class KnowledgeService:
             )
             index_coverage = (
                 "unverified"
-                if coverage not in {"complete", "partial"} or manifest.inventory.status == "unknown"
+                if coverage not in {"complete", "partial"} or metadata.inventory_status == "unknown"
                 else "partial"
-                if coverage == "partial" or manifest.inventory.status == "partial"
+                if coverage == "partial" or metadata.inventory_status == "partial"
                 else "complete"
             )
         job = await session.scalar(

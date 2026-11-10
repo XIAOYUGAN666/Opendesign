@@ -2,6 +2,8 @@
 
 知识库在既有静态 `/knowledge` 和主侧栏右侧组合卡片目录、库文档及完整原文/分块 reader，使用同一 API lifecycle。Frontend 经 KnowledgeClient 提交目录/修订/状态/资产请求，本机选图和原件保存经窄 Tauri IPC；后台事实归 API/PostgreSQL。实现见 [页面](../src/components/knowledge/knowledge-page.tsx)、[reader](../src/components/knowledge/reader/document-reader.tsx)及[验证说明](../../../docs/development/testing.md#知识库管理与分块修订验证)。
 
+同一 API 连接和知识库内，刷新期间及可重试错误后保留最近成功读取的详情。页面区分超时并提供重试，切换知识库或连接后清除上一份详情。
+
 最后核实：2026-10-29
 
 前端文档复核：2026-11-04（核对 source/config/test；原生验收范围和限制见现行设计规范及清单）。前端改进顺序见[路线图](../../../docs/roadmap.md#desktop-前端设计与工程改进)，视觉与验收目标见 [Design System](design-system.md)。

@@ -54,11 +54,24 @@ export function useKnowledgeDetail(
     activeIdentity.current = identity;
   }, [identity]);
   const enabled = options.enabled ?? true;
-  const [state, setState] = useState<{
+  type DetailState = {
     phase: "idle" | "loading" | "ready" | "unavailable";
     base: KnowledgeBaseDetail | null;
     error: KnowledgeClientError | null;
-  }>({ phase: "idle", base: null, error: null });
+  };
+  const [snapshot, setSnapshot] = useState<
+    | (DetailState & {
+        identity: typeof identity;
+      })
+    | null
+  >(null);
+  const state = useMemo<DetailState>(
+    () =>
+      enabled && snapshot?.identity === identity
+        ? snapshot
+        : { phase: "idle", base: null, error: null },
+    [enabled, identity, snapshot],
+  );
   const generationRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const pendingRef = useRef(
@@ -72,31 +85,41 @@ export function useKnowledgeDetail(
     const generation = ++generationRef.current;
     abortRef.current?.abort();
     if (!enabled || !client || !knowledgeBaseId) {
-      setState({ phase: "idle", base: null, error: null });
+      setSnapshot(null);
       return;
     }
     const controller = new AbortController();
     abortRef.current = controller;
-    setState((current) => ({ ...current, phase: "loading", error: null }));
+    setSnapshot((current) => ({
+      identity,
+      phase: "loading",
+      base: current?.identity === identity ? current.base : null,
+      error: null,
+    }));
     try {
       const base = await client.getKnowledgeBase(knowledgeBaseId, {
         signal: controller.signal,
       });
       if (!controller.signal.aborted && generation === generationRef.current)
-        setState({ phase: "ready", base, error: null });
+        setSnapshot({ identity, phase: "ready", base, error: null });
     } catch (error) {
       if (controller.signal.aborted || generation !== generationRef.current)
         return;
-      setState({
+      const failure =
+        error instanceof KnowledgeClientError
+          ? error
+          : new KnowledgeClientError("apiUnavailable");
+      setSnapshot((current) => ({
+        identity,
         phase: "unavailable",
-        base: null,
-        error:
-          error instanceof KnowledgeClientError
-            ? error
-            : new KnowledgeClientError("apiUnavailable"),
-      });
+        base:
+          failure.retryable && current?.identity === identity
+            ? current.base
+            : null,
+        error: failure,
+      }));
     }
-  }, [client, enabled, knowledgeBaseId]);
+  }, [client, enabled, identity, knowledgeBaseId]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect

@@ -241,7 +241,7 @@ def prepare_preview_artifacts(
 def prepare_preview(
     store: ArtifactStore, manifest: CanonicalManifest, source_mime_type: str
 ) -> KnowledgePreviewView:
-    """Read only a verified canonical closure; never mutate a sealed snapshot."""
+    """Prepare a preview from the verified manifest and its scoped source reference."""
     from src.modules.knowledge.representation.canonical import _reference
 
     original = manifest.source

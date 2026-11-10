@@ -17,6 +17,30 @@ jest.mock("@/components/api-server-provider", () => ({
 }));
 
 describe("useKnowledgeDetail", () => {
+  test("retains the same library on timeout and clears it when switching libraries", async () => {
+    const first = "11111111-1111-4111-8111-111111111111";
+    const second = "22222222-2222-4222-8222-222222222222";
+    const snapshot = { id: first, documents: [] };
+    const client = {
+      getKnowledgeBase: jest
+        .fn()
+        .mockResolvedValueOnce(snapshot)
+        .mockRejectedValue(new KnowledgeClientError("requestTimeout")),
+      getKnowledgeDocument: jest.fn(),
+      deleteKnowledgeDocument: jest.fn(),
+    };
+    const { result, rerender } = renderHook(
+      ({ id }) => useKnowledgeDetail(id, { client }),
+      { initialProps: { id: first } },
+    );
+    await waitFor(() => expect(result.current.base).toBe(snapshot));
+    await act(() => result.current.reload());
+    expect(result.current.error?.category).toBe("requestTimeout");
+    expect(result.current.base).toBe(snapshot);
+    rerender({ id: second });
+    expect(result.current.base).toBeNull();
+  });
+
   test("an old connection cannot lock or clear the same target in a new connection", async () => {
     let finishA!: (value: unknown) => void, finishB!: (value: unknown) => void;
     const make = () => ({

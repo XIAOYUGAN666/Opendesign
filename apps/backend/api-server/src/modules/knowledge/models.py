@@ -494,6 +494,17 @@ class CanonicalRevision(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class CanonicalBrowseProjection(Base):
+    __tablename__ = "knowledge_canonical_browse"
+
+    canonical_revision_id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True),
+        ForeignKey("knowledge_canonical_revisions.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+
+
 class CanonicalBlock(Base):
     __tablename__ = "knowledge_canonical_blocks"
     __table_args__ = (

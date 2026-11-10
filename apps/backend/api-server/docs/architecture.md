@@ -67,6 +67,8 @@ API 的格式注册表同时生成选档 policy 和解析路由。公网 URL 经
 
 当前知识写入以 `SourceRevision → CanonicalRevision → IndexGeneration` 为唯一数据主线。原件按完整字节 SHA 去重，原始 MinerU ZIP、成员和归一化正文保留在 private artifact store；PostgreSQL 只存归属、引用、校验和、任务和事务元数据，不存正文或向量。`knowledge_generation_catalog` 的映射是唯一发布指针；旧 version/chunk snapshot 表和 `current_version_id` 已由开发态迁移移除，公开 `currentVersionId` 仅表示 canonical revision 的展示 ID。
 
+每个 canonical revision 保存已核验的浏览元数据，库详情用它取得分块数和来源覆盖状态。常规分块浏览先计算筛选、分面和页范围，再从已校验的 manifest 读取该页正文。显式全文搜索仍逐块匹配正文。迁移前发布的修订在首次读取时按 manifest 校验正文并补齐浏览元数据。发布与修订继续核验完整产物，预览和资产响应按所请求的来源或资产校验。
+
 Normalizer 按 `content_list_v2 → content_list → middle/layout → derived` 选择权威边界。跨页续表、续段只有在页、bbox、owner/span 标记一致时关联；未解析和歧义记录为缺口。canonical body 保存原始 raw/hash、页或原生位置、父子关系、编辑来源和有效状态。共同的 effective-content 投影供初次入库、编辑、重建、禁用、删除和 rollback 使用；修改后的语义不能继续交付过时的整页或区域像素，未确认的聚合片段不得假装完整正文。
 
 `representation/` 构建结构正文、section/navigation、页面和区域视觉表示，原文通过 measured artifact 引用保存。durable representation manifest 只保存引用和校验信息，不再次内嵌整本文字；共用 loader 在使用前验证所属关系、完整 SHA 和 input digest，再恢复完整正文。清单保持 8 MB metadata 上限，provider/index 分区仍分别限制对象数、输入与请求字节。超长单个公式、表格行和完整标题保留源内容；无法送入 dense 或某个索引点时记录 attributed coverage gap，不截断或伪造向量。

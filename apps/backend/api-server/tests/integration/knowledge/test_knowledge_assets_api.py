@@ -6,6 +6,45 @@ from tests.integration.knowledge.test_knowledge_catalog_api import HEADERS
 from tests.integration.knowledge.test_knowledge_management_api import published_client
 
 
+def test_published_catalog_backfills_projection_once(postgres_url, tmp_path, monkeypatch):
+    from sqlalchemy import create_engine, text
+
+    from src.modules.knowledge.representation.canonical import CanonicalReader
+
+    opened = []
+    read_body = CanonicalReader.read_body
+
+    def record_body(self, record):
+        opened.append(str(record.block_id))
+        return read_body(self, record)
+
+    with published_client(postgres_url, tmp_path) as (client, base, _document, _):
+        path = f"/api/v1/knowledge-bases/{base}"
+        monkeypatch.setattr(CanonicalReader, "read_body", record_body)
+        detail = client.get(path, headers=HEADERS).json()
+        assert detail["documents"][0]["chunkCount"] == 1
+        assert opened == []
+        version_id = detail["documents"][0]["currentVersionId"]
+
+        engine = create_engine(postgres_url)
+        try:
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "DELETE FROM knowledge_canonical_browse WHERE canonical_revision_id = :id"
+                    ),
+                    {"id": version_id},
+                )
+            opened.clear()
+            assert client.get(path, headers=HEADERS).json()["documents"][0]["chunkCount"] == 1
+            assert len(opened) == 1
+            opened.clear()
+            assert client.get(path, headers=HEADERS).json()["documents"][0]["chunkCount"] == 1
+            assert opened == []
+        finally:
+            engine.dispose()
+
+
 def test_native_image_intake_is_private_scoped_and_publishes_actual_pixels(
     postgres_url, tmp_path, monkeypatch
 ):
@@ -141,12 +180,13 @@ def test_preview_covers_unselected_pages(postgres_url, tmp_path):
         assert preview["status"] == "ready" and preview["pageCount"] == 3
 
 
-def test_large_page_uses_scoped_content_assets(postgres_url, tmp_path):
+def test_large_page_uses_scoped_content_assets(postgres_url, tmp_path, monkeypatch):
     import json
     import zipfile
     from dataclasses import replace
 
     from src.modules.knowledge.integrations.mineru import MinerUArtifactSet
+    from src.modules.knowledge.representation.canonical import CanonicalReader
     from tests.integration.knowledge.test_default_ingestion_pipeline import (
         _integrations,
         _SuccessfulMinerU,
@@ -177,6 +217,22 @@ def test_large_page_uses_scoped_content_assets(postgres_url, tmp_path):
         _,
     ):
         path = f"/api/v1/knowledge-bases/{base}/documents/{document}"
+        opened = []
+        read_body = CanonicalReader.read_body
+
+        def record_body(self, record):
+            opened.append(str(record.block_id))
+            return read_body(self, record)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(CanonicalReader, "read_body", record_body)
+            first = client.get(path + "/chunks", headers=HEADERS).json()
+            assert first["total"] == 100
+            assert len(opened) == len(first["items"]) == 10
+            opened.clear()
+            second = client.get(path + "/chunks", headers=HEADERS, params={"page": 2}).json()
+            assert len(opened) == len(second["items"]) == 10
+            assert first["items"][0]["chunkId"] != second["items"][0]["chunkId"]
         page = client.get(
             path + "/chunks", headers=HEADERS, params={"pageSize": 100, "pointKinds": "table"}
         )

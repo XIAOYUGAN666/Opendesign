@@ -102,9 +102,12 @@ class SourceObject(PrivateArtifactModel):
     location: SourceLocation
 
 
+SourceInventoryStatus = Literal["verified", "partial", "unknown"]
+
+
 class SourceInventory(PrivateArtifactModel):
     objects: tuple[SourceObject, ...] = Field(max_length=100_000)
-    status: Literal["verified", "partial", "unknown"]
+    status: SourceInventoryStatus
     gaps: tuple[str, ...] = Field(max_length=10_000)
 
     @model_validator(mode="after")

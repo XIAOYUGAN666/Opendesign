@@ -122,14 +122,14 @@ async def resolve_asset(
 
     reader = CanonicalReader(async_sessionmaker(session.bind, expire_on_commit=False), store)
     try:
-        manifest = await reader.load_manifest(version)
+        manifest = await reader.load_read_manifest(version)
         source = await session.get(SourceRevision, version.source_revision_id)
         if source is None or source.knowledge_base_id != base_id:
             raise KnowledgeAssetNotFound()
         for ordinal, block_record in enumerate(manifest.blocks):
             if uuid5(version_id, f"chunk-content:{block_record.block_id}") != asset_id:
                 continue
-            body = reader.read_body(block_record)
+            body = await run_in_threadpool(reader.read_body, block_record)
             if body.deleted:
                 raise KnowledgeAssetNotFound()
             data = (

@@ -9,7 +9,9 @@ from io import BytesIO
 from pathlib import PurePosixPath
 from uuid import UUID
 
+from pydantic import BaseModel
 from sqlalchemy import select, tuple_
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.modules.knowledge.artifacts.manifest import (
@@ -18,6 +20,7 @@ from src.modules.knowledge.artifacts.manifest import (
     CanonicalManifest,
     GenerationArtifact,
     SourceInventory,
+    SourceInventoryStatus,
     generation_artifact,
 )
 from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactReference, ArtifactStore
@@ -31,6 +34,7 @@ from src.modules.knowledge.ingestion.stages.normalize import (
 )
 from src.modules.knowledge.models import (
     CanonicalBlock,
+    CanonicalBrowseProjection,
     CanonicalRevision,
     KnowledgeBase,
     KnowledgeDocument,
@@ -38,7 +42,37 @@ from src.modules.knowledge.models import (
 )
 from src.modules.knowledge.representation.types import CanonicalBody
 from src.modules.knowledge.retrieval.contracts import SourceLocation, UnknownLocation
-from src.modules.knowledge.schemas import KnowledgeChunkContent
+from src.modules.knowledge.schemas import KnowledgeChunkContent, KnowledgePointKind
+
+
+class BrowseBlock(BaseModel):
+    ordinal: int
+    kind: KnowledgePointKind
+    enabled: bool
+
+
+class CanonicalBrowseMetadata(BaseModel):
+    inventory_status: SourceInventoryStatus
+    blocks: tuple[BrowseBlock, ...]
+
+    @classmethod
+    def from_bodies(
+        cls, manifest: CanonicalManifest, bodies: Sequence[CanonicalBody]
+    ) -> CanonicalBrowseMetadata:
+        return cls(
+            inventory_status=manifest.inventory.status,
+            blocks=tuple(
+                BrowseBlock(
+                    ordinal=ordinal,
+                    kind=classify_content(
+                        body.block.type, output_format="normalized", subtype=body.block.sub_type
+                    ).value,
+                    enabled=body.enabled,
+                )
+                for ordinal, body in enumerate(bodies)
+                if not body.deleted
+            ),
+        )
 
 
 def _reference(record: GenerationArtifact) -> ArtifactReference:
@@ -356,6 +390,33 @@ class CanonicalReader:
             await _verify_provenance(session, manifest, bodies)
         return manifest
 
+    async def load_browse_metadata(
+        self, session: AsyncSession, canonical: CanonicalRevision
+    ) -> CanonicalBrowseMetadata:
+        projection = await session.get(CanonicalBrowseProjection, canonical.id)
+        if projection is not None:
+            return CanonicalBrowseMetadata.model_validate(projection.payload)
+
+        # Populate the projection for revisions published before it was introduced.
+        manifest = await self.load_read_manifest(canonical)
+        bodies = await asyncio.to_thread(
+            lambda: tuple(self.read_body(record) for record in manifest.blocks)
+        )
+        metadata = CanonicalBrowseMetadata.from_bodies(manifest, bodies)
+        assert self._sessions is not None
+        async with self._sessions.begin() as projection_session:
+            await projection_session.execute(
+                insert(CanonicalBrowseProjection)
+                .values(
+                    canonical_revision_id=canonical.id,
+                    payload=metadata.model_dump(mode="json"),
+                )
+                .on_conflict_do_nothing(
+                    index_elements=[CanonicalBrowseProjection.canonical_revision_id]
+                )
+            )
+        return metadata
+
 
 def _verify_rows(rows: Sequence[CanonicalBlock], manifest: CanonicalManifest) -> None:
     expected = {
@@ -621,6 +682,14 @@ class CanonicalWriter:
         )
         session.add(canonical)
         await session.flush()
+        session.add(
+            CanonicalBrowseProjection(
+                canonical_revision_id=canonical.id,
+                payload=CanonicalBrowseMetadata.from_bodies(manifest, bodies).model_dump(
+                    mode="json"
+                ),
+            )
+        )
         session.add_all(
             [
                 CanonicalBlock(

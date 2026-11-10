@@ -142,6 +142,7 @@ function KnowledgeContent() {
     [],
   );
   const base = detail.base?.id === baseId ? detail.base : null;
+  const detailTimedOut = detail.error?.category === "requestTimeout";
   const selectedDocument = base?.documents.find(
     (item) => item.id === documentId,
   );
@@ -294,6 +295,22 @@ function KnowledgeContent() {
         </div>
       ) : base ? (
         <>
+          {detail.error ? (
+            <div
+              role="status"
+              className="flex items-center gap-2 px-6 pt-4 text-sm"
+            >
+              {detailTimedOut ? "刷新超时" : "刷新失败"}
+              ，正在显示上次读取的内容。
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void detail.reload()}
+              >
+                重试刷新
+              </Button>
+            </div>
+          ) : null}
           <div className={documentId ? "hidden" : "h-full p-6 lg:p-10"}>
             <DocumentTable
               title={base.name}
@@ -433,6 +450,7 @@ function KnowledgeContent() {
         </>
       ) : detail.phase === "unavailable" ? (
         <div className="p-10">
+          {detailTimedOut ? <p role="status">知识库读取超时。</p> : null}
           <Button onClick={() => void detail.reload()}>读取失败，重试</Button>
           <Button variant="link" onClick={() => router.push("/knowledge")}>
             返回
