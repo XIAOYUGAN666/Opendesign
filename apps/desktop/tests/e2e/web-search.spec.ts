@@ -155,6 +155,30 @@ test("real artifact sources and inert Markdown in light/dark narrow layouts", as
       .filter({ hasText: "print('safe example')" })
       .last(),
   ).toBeVisible();
+  const sources = page.getByRole("region", { name: "搜索来源" }).last();
+  const sourceCopy = sources.getByRole("button", { name: "复制网址" });
+  await expect(sourceCopy).toHaveCSS("opacity", "0");
+  await sources
+    .getByRole("link", { name: "Official fixture reference" })
+    .hover();
+  await expect(sourceCopy).toHaveCSS("opacity", "1");
+
+  const body = page.getByRole("region", { name: "网页正文" }).last();
+  const bodyCopy = page.getByRole("button", { name: "复制正文" }).last();
+  await expect(bodyCopy).toHaveCSS("opacity", "0");
+  await body.hover();
+  await expect(bodyCopy).toHaveCSS("opacity", "1");
+  const size = await body.evaluate((element) => ({
+    height: element.clientHeight,
+    maxHeight: Math.min(280, innerHeight * 0.35),
+    content: element.scrollHeight,
+  }));
+  expect(size.height).toBeLessThanOrEqual(Math.ceil(size.maxHeight));
+  expect(size.content).toBeGreaterThan(size.height);
+  await page.mouse.wheel(0, 140);
+  await expect
+    .poll(() => body.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0);
   expect(external).not.toContain("untrusted.example");
   await page.screenshot({
     path: test.info().outputPath("web-sources-desktop.png"),

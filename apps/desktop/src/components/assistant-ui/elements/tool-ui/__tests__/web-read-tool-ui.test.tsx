@@ -127,25 +127,23 @@ it("test_search_sources_have_real_safe_links", async () => {
     "href",
     "https://docs.langchain.com/",
   );
-  expect(screen.getByText("真实摘要")).toBeVisible();
-  expect(screen.getByText("发布日期未知")).toBeVisible();
-  expect(screen.queryByText("2026-11-07 发布")).not.toBeInTheDocument();
+  expect(screen.getByText("https://docs.langchain.com/")).toBeVisible();
+  expect(screen.getByRole("button", { name: "复制网址" })).toBeInTheDocument();
+  expect(screen.queryByText("真实摘要")).not.toBeInTheDocument();
 });
-it("test_fetch_preserves_code_and_reports_range", async () => {
+it("renders Markdown and copies the whole returned excerpt", async () => {
+  const user = userEvent.setup();
+  const writeText = jest.spyOn(navigator.clipboard, "writeText");
   const { container } = render(<Scope artifact={fetchArtifact} />);
-  await open();
-  expect(screen.getByText(/还有内容/)).toBeVisible();
-  expect(screen.getByText(/20.*1000/)).toBeVisible();
-  expect(screen.getByText(new RegExp(fetchedAt))).toBeVisible();
-  expect(screen.getByText(new RegExp("a".repeat(64)))).toBeVisible();
+  await user.click(screen.getByRole("button", { name: /网页/ }));
+  expect(screen.getByText("Markdown")).toBeVisible();
+  expect(screen.getByText("已读取正文的一部分")).toBeVisible();
   expect(screen.getByRole("link", { name: "官方链接" })).toHaveAttribute(
     "href",
     "https://docs.langchain.com/",
   );
-  await userEvent.setup().click(screen.getByText("Markdown 原文"));
-  expect(
-    container.querySelector('[data-slot="web-read-raw"]')?.textContent,
-  ).toBe(raw);
+  await user.click(screen.getByRole("button", { name: "复制正文" }));
+  expect(writeText).toHaveBeenCalledWith(raw);
   expect(container.querySelector("code")?.textContent).toContain(
     "  print('你好')\n",
   );
@@ -211,7 +209,7 @@ it("distinguishes empty search, EOF, and invalid/legacy evidence", async () => {
     />,
   );
   await open();
-  expect(screen.getByText(/EOF/)).toBeVisible();
+  expect(screen.getByText("已到正文末尾")).toBeVisible();
   expect(screen.queryByText(/已读完整页面/)).not.toBeInTheDocument();
   eof.unmount();
   render(
@@ -246,3 +244,39 @@ it("does not make unsafe source URLs clickable", async () => {
   expect(screen.queryByRole("link")).not.toBeInTheDocument();
   expect(screen.getByText("危险来源")).toBeVisible();
 });
+
+it.each([
+  ["https://example.com/catalog.json", '{"name":"catalog"}', "JSON"],
+  ["https://example.com/robots.txt", "User-agent: *", "纯文本"],
+  ["https://example.com/docs", '{"docsConfig":{"theme":"mint"}}', undefined],
+] as const)(
+  "classifies returned content from %s",
+  async (url, content, format) => {
+    render(
+      <Scope
+        artifact={{
+          ...fetchArtifact,
+          result: {
+            ...fetchArtifact.result,
+            url,
+            content,
+            start_char: 0,
+            end_char: content.length,
+            total_chars: content.length,
+            next_start_char: null,
+          },
+        }}
+      />,
+    );
+    await open();
+    if (format) {
+      expect(screen.getByText(format)).toBeVisible();
+      expect(screen.getByRole("region", { name: "网页正文" })).toBeVisible();
+    } else {
+      expect(screen.getByText(/未提取到可读正文/)).toBeVisible();
+      expect(
+        screen.queryByRole("button", { name: "复制正文" }),
+      ).not.toBeInTheDocument();
+    }
+  },
+);

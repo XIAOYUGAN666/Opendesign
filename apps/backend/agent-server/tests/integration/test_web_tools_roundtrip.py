@@ -447,8 +447,8 @@ settings = Settings(
     api_server_public_token='fixture-public', api_server_tauri_token='fixture-tauri',
     api_server_agent_token='fixture-agent', api_server_data_dir=sys.argv[1],
     api_server_allowed_origins=('http://localhost:3000',),
-    dashscope_api_key=None, mineru_token=None, openai_api_key=None,
-    openrouter_api_key=None, qdrant_api_key=None, knowledge_mineru_proxy_url=None,
+    dashscope_api_key=None, mineru_token=None, qdrant_api_key=None,
+    knowledge_mineru_proxy_url=None,
     knowledge_mineru_cdn_addresses=(),
 )
 assert not settings.knowledge_ingestion_configured
@@ -587,7 +587,7 @@ def _isolated_web_stack(tmp_path, monkeypatch, *, search_key=FIXTURE_KEY):
         "from src.infrastructure.app_factory import create_app\n"
         "from src.infrastructure.config.settings import Settings\n"
         "app = create_app(Settings(_env_file=None, " + cors_setting + "mineru_token=None, "
-        "openai_api_key=None, openrouter_api_key=None, dashscope_api_key=None, "
+        "dashscope_api_key=None, "
         "qdrant_api_key=None, knowledge_mineru_proxy_url=None, "
         "knowledge_mineru_cdn_addresses=()))",
     )

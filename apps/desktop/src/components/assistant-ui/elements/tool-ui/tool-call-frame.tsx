@@ -8,9 +8,11 @@ import { presentTool } from "./tool-presentation";
 export function ToolCallFrame({
   part,
   children,
+  resultLabel,
 }: {
   part: ToolCallMessagePartProps;
   children: ReactNode;
+  resultLabel?: string;
 }) {
   const scope = useToolUIScope(part);
   const waiting =
@@ -28,7 +30,7 @@ export function ToolCallFrame({
       presentation={{
         icon: presentation.Icon,
         title: presentation.title,
-        stateLabel: presentation.stateLabel,
+        stateLabel: presentation.stateLabel ?? resultLabel,
         liveRunning: presentation.liveRunning,
       }}
     >
