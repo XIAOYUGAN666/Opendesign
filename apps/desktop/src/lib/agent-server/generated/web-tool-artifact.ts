@@ -5,89 +5,25 @@ export type Version = 1;
 export type Result = WebSearchResult | WebFetchResult;
 export type Operation = "search";
 export type Query = string;
-/**
- * @maxItems 10
- */
-export type Results =
-  | []
-  | [WebSearchResultItem]
-  | [WebSearchResultItem, WebSearchResultItem]
-  | [WebSearchResultItem, WebSearchResultItem, WebSearchResultItem]
-  | [
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-    ]
-  | [
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-    ]
-  | [
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-    ]
-  | [
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-    ]
-  | [
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-    ]
-  | [
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-    ]
-  | [
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-      WebSearchResultItem,
-    ];
+export type RerankScore = number;
 export type Title = string;
 export type Url = string;
 export type Snippet = string;
-export type PublishedAt = string | null;
+export type Summary = string;
+export type Content = "";
 export type SiteName = string | null;
 export type SiteIcon = string | null;
-export type ShortSnippet = string | null;
+export type Date = string | null;
+export type Authority = number;
+/**
+ * @maxItems 50
+ */
+export type Results = WebSearchResultItem[];
 export type FetchedAt = string;
 export type Operation1 = "fetch";
 export type Url1 = string;
 export type Title1 = string;
-export type Content = string;
+export type Content1 = string;
 export type FetchedAt1 = string;
 export type ContentSha256 = string;
 export type TotalChars = number;
@@ -107,19 +43,22 @@ export interface WebSearchResult {
   fetched_at: FetchedAt;
 }
 export interface WebSearchResultItem {
+  rerank_score: RerankScore;
   title: Title;
   url: Url;
   snippet: Snippet;
-  published_at?: PublishedAt;
-  site_name?: SiteName;
-  site_icon?: SiteIcon;
-  short_snippet?: ShortSnippet;
+  summary: Summary;
+  content: Content;
+  site_name: SiteName;
+  site_icon: SiteIcon;
+  date: Date;
+  authority: Authority;
 }
 export interface WebFetchResult {
   operation?: Operation1;
   url: Url1;
   title: Title1;
-  content: Content;
+  content: Content1;
   fetched_at: FetchedAt1;
   content_sha256: ContentSha256;
   total_chars: TotalChars;

@@ -223,7 +223,7 @@ export function SourcePreview({
   const siteName = metadata.search?.site_name?.trim();
   const pageTitle =
     title?.trim() || metadata.fetchedTitle || metadata.search?.title.trim();
-  const snippet = metadata.search?.short_snippet?.trim();
+  const snippet = metadata.search?.snippet.trim();
   const label =
     pageTitle || (siteName ? siteName + " · " + url.pathname : href);
   const iconUrl = metadata.search?.site_icon;

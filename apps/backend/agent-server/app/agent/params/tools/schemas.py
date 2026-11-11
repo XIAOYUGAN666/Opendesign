@@ -74,7 +74,20 @@ class _WebContract(BaseModel):
 
 class WebSearchInput(_WebContract):
     query: str = Field(min_length=1, max_length=128)
-    count: int = Field(default=5, ge=1, le=10)
+    count: int = Field(default=8, ge=1, le=50)
+    ori_question: str | None = Field(default=None, min_length=1, max_length=128)
+    localization: str | None = Field(default=None, description="Public IP explicitly supplied by the user for this search.")
+
+    @field_validator("localization")
+    @classmethod
+    def public_ip(cls, value: str | None) -> str | None:
+        if value is not None:
+            from ipaddress import ip_address
+
+            parsed = ip_address(value)
+            if not parsed.is_global or parsed.is_multicast or "%" in value:
+                raise ValueError("invalid_parameters")
+        return value
 
     @field_validator("query")
     @classmethod
@@ -86,20 +99,21 @@ class WebSearchInput(_WebContract):
 
 class WebFetchInput(_WebContract):
     url: str = Field(min_length=1, max_length=8192)
-    start_char: int = Field(default=0, ge=0)
-    max_chars: int = Field(default=20000, ge=1, le=20000)
 
     _public_url = field_validator("url")(validate_public_web_url)
 
 
 class WebSearchResultItem(_WebContract):
+    rerank_score: float = Field(ge=0, le=3)
     title: str
     url: str
-    snippet: str = Field(max_length=1500)
-    published_at: datetime | None = None
-    site_name: str | None = Field(default=None, max_length=200)
-    site_icon: str | None = Field(default=None, max_length=8192)
-    short_snippet: str | None = Field(default=None, max_length=1500)
+    snippet: str
+    summary: str
+    content: Literal[""]
+    site_name: str | None
+    site_icon: str | None
+    date: datetime | None
+    authority: int = Field(ge=-1, le=4)
 
     _public_url = field_validator("url")(validate_public_web_url)
 
@@ -107,7 +121,7 @@ class WebSearchResultItem(_WebContract):
 class WebSearchResult(_WebContract):
     operation: Literal["search"] = "search"
     query: str = Field(min_length=1, max_length=128)
-    results: list[WebSearchResultItem] = Field(max_length=10)
+    results: list[WebSearchResultItem] = Field(max_length=50)
     fetched_at: datetime
 
 
@@ -115,7 +129,7 @@ class WebFetchResult(_WebContract):
     operation: Literal["fetch"] = "fetch"
     url: str
     title: str
-    content: str = Field(max_length=20000)
+    content: str
     fetched_at: datetime
     content_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     total_chars: int = Field(ge=0)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any
 from uuid import UUID, uuid4
@@ -132,11 +133,29 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             }
         )
 
-    def _web_preflight(self, tool_call: Mapping[str, object], effective: EffectiveRunContext) -> None:
+    def _web_preflight(self, tool_call: Mapping[str, object], effective: EffectiveRunContext, state: Mapping[str, Any]) -> None:
         if tool_call.get("name") not in {"web_search", "web_fetch"}:
             return
         if not effective.web_access_enabled:
             raise ActionNormalizationError("WEB_ACCESS_DISABLED")
+        args = tool_call.get("args")
+        ip = args.get("localization") if isinstance(args, dict) else None
+        if ip is not None:
+            latest = next(
+                (message for message in reversed(state.get("messages", []))
+                 if isinstance(message, HumanMessage) and not message.additional_kwargs.get("lc_source")),
+                None,
+            )
+            if not isinstance(ip, str) or latest is None:
+                raise ActionNormalizationError("invalid_parameters")
+            blocks = latest.content if isinstance(latest.content, list) else [{"text": latest.content}]
+            supplied = any(
+                isinstance(block, dict) and isinstance(block.get("text"), str)
+                and re.search(r"(?<![\w.:])" + re.escape(ip) + r"(?![\w:]|\.\d)", block["text"])
+                for block in blocks
+            )
+            if not supplied:
+                raise ActionNormalizationError("invalid_parameters")
 
     def _web_credentials(self, action: NormalizedAction) -> None:
         if action.kind != "web_read":
@@ -287,7 +306,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                 continue
             seen_ids.add(call_id)
             try:
-                self._web_preflight(tool_call, effective)
+                self._web_preflight(tool_call, effective, request.state)
                 action = self.normalizer.normalize(
                     tool_call,
                     mcp_registry=registry,
@@ -556,7 +575,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             request.runtime
         )
         try:
-            self._web_preflight(tool_call, effective)
+            self._web_preflight(tool_call, effective, request.state)
             registry = self._scope_registry(registry, effective)
             action = self.normalizer.normalize(
                 tool_call,

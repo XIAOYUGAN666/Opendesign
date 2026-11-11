@@ -57,6 +57,8 @@ class WebToolProbe:
             "search": {"results": [{
                 "title": "Official fixture reference", "url": FIXTURE_URL,
                 "summary": "Synthetic official reference", "date": "2025-01-02T03:04:05Z",
+                "snippet": "Synthetic excerpt", "content": "", "rerank_score": 2.4,
+                "authority": 3, "site_name": "Fixture", "site_icon": None,
             }]},
             "fetch": {"title": "Official fixture page", "content": FIXTURE_CONTENT},
         }
@@ -149,13 +151,13 @@ class WebFixtureModel(FakeMessagesListChatModel):
                 suffix = next((value for value in ("rate-limit", "disconnect", "slow")
                                if f"web:{value}" in prompt), None)
                 url = FIXTURE_URL + (f"?fixture={suffix}" if suffix else "")
-                args = {"query": prompt, "count": 5} if name == "web_search" else {
-                    "url": url, "start_char": 0, "max_chars": 20000,
+                args = {"query": prompt} if name == "web_search" else {
+                    "url": url,
                 }
                 if "web:invalid" in prompt:
                     args = {"query": "invalid", "count": True}
                 if "web:private" in prompt:
-                    args = {"url": "http://127.0.0.1/private", "start_char": 0, "max_chars": 100}
+                    args = {"url": "http://127.0.0.1/private"}
                 calls.append({"id": f"fixture-{turn_id}-{name}-{index}", "name": name,
                               "args": args, "type": "tool_call"})
             message = AIMessage(content="", tool_calls=calls)

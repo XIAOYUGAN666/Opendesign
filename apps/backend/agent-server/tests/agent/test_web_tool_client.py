@@ -33,17 +33,18 @@ async def test_fixed_origin_and_payload():
         result = await client.search(WebSearchInput(query="中文 API"))
         assert not http.is_closed
     assert str(requests[0].url) == "https://api.deepseek.com/v1/tools/search"
-    assert json.loads(requests[0].content) == {"query": "中文 API", "count": 5, "need_content": False}
+    assert json.loads(requests[0].content) == {"query": "中文 API", "count": 8, "need_content": False}
     assert result.operation == "search"
     assert result.query == "中文 API"
     assert len(result.results) == 1
-    assert result.results[0].published_at is None
-    assert result.results[0].snippet == ("中文🪵" * 700)[:1500]
+    assert result.results[0].date is None
+    assert result.results[0].snippet == "短摘要"
+    assert result.results[0].summary == "中文🪵" * 700
     assert result.fetched_at.utcoffset().total_seconds() == 0
 
 
-async def test_fetch_slice_and_eof():
-    content = "# 文档\n\n```python\nx = '🪵中'\n```\n[link](https://example.com/)\n"
+async def test_fetch_returns_entire_snapshot():
+    content = "# 文档\n\n```python\nx = '🪵中'\n```\n[link](https://example.com/)\n" + "长" * 25000
     requests = []
 
     def handler(request):
@@ -52,17 +53,13 @@ async def test_fetch_slice_and_eof():
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler), trust_env=False) as http:
         client = DeepSeekWebClient(http, load_tool_environment({"DEEPSEEK_SEARCH_API_KEY": "synthetic"}))
-        first = await client.fetch(WebFetchInput(url="https://docs.langchain.com/", max_chars=25))
-        rest = await client.fetch(WebFetchInput(url=first.url, start_char=first.next_start_char))
-        eof = await client.fetch(WebFetchInput(url=first.url, start_char=10000))
-    assert first.content == content[:25]
-    assert first.content + rest.content == content
+        first = await client.fetch(WebFetchInput(url="https://docs.langchain.com/"))
+    assert first.content == content
     assert first.total_chars == len(content)
-    assert first.end_char == first.next_start_char == 25
-    assert rest.next_start_char is None
-    assert first.content_sha256 == hashlib.sha256(content.encode()).hexdigest() == rest.content_sha256
-    assert eof.content == "" and eof.next_start_char is None
-    assert eof.start_char == eof.end_char == len(content)
+    assert first.start_char == 0 and first.end_char == len(content)
+    assert first.next_start_char is None
+    assert first.content_sha256 == hashlib.sha256(content.encode()).hexdigest()
+    assert len(requests) == 1
     assert all(str(r.url) == "https://api.deepseek.com/v1/tools/fetch" for r in requests)
     assert all(json.loads(r.content) == {"url": first.url} for r in requests)
     assert "raw_body" not in WebReadArtifactV1(result=first).model_dump_json()

@@ -24,6 +24,7 @@ async def test_async_tools_require_gate_and_preserve_artifact():
     ("web_search", {"query": "official docs"}, {"results": [{
         "title": "Official", "url": "https://example.com/docs", "summary": "Evidence",
         "snippet": "Short excerpt", "site_name": "Example Docs",
+        "rerank_score": 2.4, "authority": 3, "date": None, "content": "",
         "site_icon": "https://example.com/favicon.ico",
     }]}),
     ("web_fetch", {"url": "https://example.com/docs"}, {"title": "Official", "content": "Evidence body"}),
@@ -66,8 +67,8 @@ async def test_real_tools_in_official_graph_claim_before_http(monkeypatch, name,
     assert message.artifact["result"]["operation"] == ("search" if name == "web_search" else "fetch")
     if name == "web_search":
         source = message.artifact["result"]["results"][0]
-        assert source["snippet"] == "Evidence"
-        assert source["short_snippet"] == "Short excerpt"
+        assert source["summary"] == "Evidence"
+        assert source["snippet"] == "Short excerpt"
         assert source["site_name"] == "Example Docs"
         assert source["site_icon"] == "https://example.com/favicon.ico"
     assert len(calls) == 1
@@ -643,14 +644,14 @@ async def test_fetch_handles_mintlify_envelope_before_character_pagination(url, 
     transport = httpx.MockTransport(lambda _: httpx.Response(200, json={"title": "", "content": content}))
     async with httpx.AsyncClient(transport=transport) as http:
         client = DeepSeekWebClient(http, ToolEnvironment(deepseek_search_api_key=SecretStr("synthetic")))
-        request = WebFetchInput(url=url, start_char=2, max_chars=5)
+        request = WebFetchInput(url=url)
         if not append_body and not url.endswith(".json"):
             with pytest.raises(WebToolError, match="extraction_failed"):
                 await client.fetch(request)
             return
         result = await client.fetch(request)
         expected = body if append_body else envelope
-        assert result.content == expected[2:7]
+        assert result.content == expected
         assert result.total_chars == len(expected)
-        assert result.next_start_char == 7
+        assert result.next_start_char is None
         assert result.content_sha256 == hashlib.sha256(expected.encode()).hexdigest()

@@ -71,11 +71,13 @@ def test_web_read_is_not_baseline_allowed():
 
 def test_web_canonical_defaults_and_all_parameters_are_bound():
     normalize = ActionNormalizer().normalize
-    assert normalize(call()).normalized_action_hash == normalize(call(args={**call()["args"], "count": 5})).normalized_action_hash
+    assert normalize(call()).normalized_action_hash == normalize(call(args={**call()["args"], "count": 8})).normalized_action_hash
     base = normalize(call("web_fetch", {"url": "https://example.com/docs"}))
-    assert base.normalized_payload == {"provider": "deepseek", "operation": "fetch", "url": "https://example.com/docs", "start_char": 0, "max_chars": 20000}
-    for args in ({"url": "https://example.org/docs"}, {"url": "https://example.com/docs", "start_char": 1}, {"url": "https://example.com/docs", "max_chars": 1}):
-        assert normalize(call("web_fetch", args)).normalized_action_hash != base.normalized_action_hash
+    assert base.normalized_payload == {"provider": "deepseek", "operation": "fetch", "url": "https://example.com/docs"}
+    assert normalize(call("web_fetch", {"url": "https://example.org/docs"})).normalized_action_hash != base.normalized_action_hash
+    search_hash = normalize(call()).normalized_action_hash
+    for extra in ({"count": 50}, {"ori_question": "original"}, {"localization": "8.8.8.8"}):
+        assert normalize(call(args={**call()["args"], **extra})).normalized_action_hash != search_hash
     for args in ({"query": "x", "count": True}, {"query": "x", "count": "5"}, {"query": "x", "extra": "x"}):
         with pytest.raises(ActionNormalizationError):
             normalize(call(args=args))
@@ -93,7 +95,7 @@ def test_web_unsafe_arguments_are_hard_denied(value):
 
 
 def test_web_display_contains_safe_semantics_and_deepseek_range():
-    for tool_call, title, text in [(call(), "联网搜索", "LangGraph"), (call("web_fetch", {"url": "https://docs.langchain.com/path", "start_char": 50, "max_chars": 100}), "读取网页", "50")]:
+    for tool_call, title, text in [(call(), "联网搜索", "LangGraph"), (call("web_fetch", {"url": "https://docs.langchain.com/path"}), "读取网页", "读取正文")]:
         action = ActionNormalizer().normalize(tool_call)
         display = safe_display_for(tool_call=tool_call, action=action)
         assert display.title == title and "DeepSeek" in display.summary
@@ -148,7 +150,7 @@ async def test_web_auto_failure_never_falls_back_to_human(failure, expected):
     assert state["review_attempts"][0]["status"] == expected
 
 
-@pytest.mark.parametrize("change", [{"url": "https://example.org/doc"}, {"url": "https://example.com/doc", "start_char": 1}, {"url": "https://example.com/doc", "max_chars": 10}])
+@pytest.mark.parametrize("change", [{"url": "https://example.org/doc"}])
 def test_web_fetch_grant_never_covers_another_target_or_range(change):
     context = effective()
     action = ActionNormalizer().normalize(call("web_fetch", {"url": "https://example.com/doc"}))

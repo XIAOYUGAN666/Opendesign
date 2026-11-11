@@ -1,9 +1,8 @@
-"""One-dispatch, bounded DeepSeek Search/Fetch HTTP adapter."""
+"""One-dispatch DeepSeek Search/Fetch HTTP adapter."""
 
 from __future__ import annotations
 
 import asyncio
-import codecs
 import hashlib
 import json
 import re
@@ -53,114 +52,6 @@ def _without_mintlify_envelope(content: str) -> str:
     return candidate[end:].lstrip("\r\n")
 
 
-class _FetchContentBudget:
-    """Count the root content string while streaming; json.loads validates the document.
-
-    Other values use the standard JSON decoder. Only an unfinished content string
-    needs scanning, so this does not maintain another provider response schema.
-    """
-
-    def __init__(self, limit: int) -> None:
-        self._limit = limit
-        self._utf8 = codecs.getincrementaldecoder("utf-8")()
-        self._json = json.JSONDecoder()
-        self._buffer = ""
-        self._state = "root"
-        self._key = ""
-        self._size = 0
-        self._surrogate: int | None = None
-
-    def feed(self, chunk: bytes, *, final: bool = False) -> None:
-        try:
-            self._buffer += self._utf8.decode(chunk, final=final)
-            self._scan()
-        except (UnicodeError, ValueError, RecursionError):
-            raise WebToolError("invalid_response", "known") from None
-
-    def _count(self, text: str) -> None:
-        if len(text) == 1 and 0xD800 <= ord(text) <= 0xDFFF:
-            code = ord(text)
-            if 0xD800 <= code <= 0xDBFF and self._surrogate is None:
-                self._surrogate = code
-                return
-            if 0xDC00 <= code <= 0xDFFF and self._surrogate is not None:
-                self._surrogate = None
-                self._size += 4
-            else:
-                raise ValueError
-        else:
-            if self._surrogate is not None:
-                raise ValueError
-            self._size += len(text.encode("utf-8"))
-        if self._size > self._limit:
-            raise WebToolError("response_too_large", "known")
-
-    def _scan(self) -> None:
-        while self._buffer:
-            if self._state == "content":
-                match = re.match(r'[^"\\\x00-\x1f]+', self._buffer)
-                if match:
-                    self._count(match[0])
-                    self._buffer = self._buffer[match.end():]
-                    continue
-                if self._buffer[0] == '"':
-                    if self._surrogate is not None:
-                        raise ValueError
-                    self._buffer = self._buffer[1:]
-                    self._state = "after"
-                    continue
-                if self._buffer[0] != "\\":
-                    raise ValueError
-                if len(self._buffer) < 2:
-                    return
-                escape_length = 6 if self._buffer[1] == "u" else 2
-                if len(self._buffer) < escape_length:
-                    return
-                escaped = self._json.decode('"' + self._buffer[:escape_length] + '"')
-                self._count(escaped)
-                self._buffer = self._buffer[escape_length:]
-                continue
-
-            self._buffer = self._buffer.lstrip(" \t\r\n")
-            if not self._buffer:
-                return
-            if self._state in {"root", "colon", "after"}:
-                character = self._buffer[0]
-                expected = {"root": "{", "colon": ":", "after": ",}"}[self._state]
-                if character not in expected:
-                    raise ValueError
-                self._buffer = self._buffer[1:]
-                if character == "}":
-                    self._state = "done"
-                else:
-                    self._state = "value" if character == ":" else "key"
-            elif self._state == "done":
-                return  # Complete document validation belongs to json.loads.
-            elif self._state == "value" and self._key == "content" and self._buffer[0] == '"':
-                self._buffer = self._buffer[1:]
-                self._size = 0
-                self._state = "content"
-            else:
-                if self._state == "key" and self._buffer[0] == "}":
-                    self._state = "done"
-                    return
-                try:
-                    value, end = self._json.raw_decode(self._buffer)
-                except ValueError:
-                    return  # Incomplete values are bounded by the transport budget.
-                if self._state == "key":
-                    if not isinstance(value, str):
-                        raise ValueError
-                    self._key = value
-                    self._state = "colon"
-                else:
-                    # A numeric token may still be arriving in the next chunk.
-                    if end == len(self._buffer):
-                        return
-                    self._state = "after"
-                self._buffer = self._buffer[end:]
-
-
 class DeepSeekWebClient:
     """Borrow an app-owned AsyncClient configured with TLS, no proxy or retries.
 
@@ -173,7 +64,7 @@ class DeepSeekWebClient:
         self._environment = environment
 
     async def search(self, request: WebSearchInput) -> WebSearchResult:
-        payload = await self._request("search", {"query": request.query, "count": request.count, "need_content": False})
+        payload = await self._request("search", {**request.model_dump(exclude_none=True), "need_content": False})
         try:
             rows = payload["results"]
             if not isinstance(rows, list):
@@ -182,11 +73,8 @@ class DeepSeekWebClient:
             for row in rows:
                 if not isinstance(row, dict):
                     raise ValueError
-                title, url = row["title"], row["url"]
-                summary = row.get("summary", row.get("snippet"))
+                url = row["url"]
                 date = row.get("date")
-                if not all(isinstance(value, str) for value in (title, url, summary)):
-                    raise ValueError
                 if date is not None and not isinstance(date, str):
                     raise ValueError
                 published_at = datetime.fromisoformat(date.replace("Z", "+00:00")) if date is not None else None
@@ -196,24 +84,19 @@ class DeepSeekWebClient:
                     validate_public_web_url(url)
                 except ValueError:
                     continue
-                site_name = row.get("site_name")
                 site_icon = row.get("site_icon")
-                short_snippet = row.get("snippet")
                 if isinstance(site_icon, str):
                     try:
                         validate_public_web_url(site_icon)
                     except ValueError:
                         site_icon = None
                 results.append(WebSearchResultItem(
-                    title=title,
-                    url=url,
-                    snippet=summary[:1500],
-                    published_at=published_at,
-                    site_name=site_name.strip()[:200] or None if isinstance(site_name, str) else None,
-                    site_icon=site_icon if isinstance(site_icon, str) else None,
-                    short_snippet=short_snippet.strip()[:1500] or None if isinstance(short_snippet, str) else None,
+                    title=row["title"], url=url, snippet=row["snippet"],
+                    summary=row["summary"], content=row["content"],
+                    rerank_score=row["rerank_score"], authority=row["authority"],
+                    date=published_at, site_name=row.get("site_name"), site_icon=site_icon,
                 ))
-            return WebSearchResult(query=request.query, results=results[:request.count], fetched_at=datetime.now(timezone.utc))
+            return WebSearchResult(query=request.query, results=results, fetched_at=datetime.now(timezone.utc))
         except (KeyError, ValueError, TypeError, OverflowError):
             raise WebToolError("invalid_response", "known") from None
 
@@ -226,8 +109,6 @@ class DeepSeekWebClient:
             encoded = content.encode("utf-8")
         except UnicodeError:
             raise WebToolError("invalid_response", "known") from None
-        if len(encoded) > self._environment.web_content_max_bytes:
-            raise WebToolError("response_too_large", "known")
         # DeepSeek can prepend a Mintlify deployment envelope to the Markdown.
         # Strip it before calculating the public offsets and content digest.
         if not httpx.URL(request.url).path.lower().endswith(".json"):
@@ -236,12 +117,10 @@ class DeepSeekWebClient:
             raise WebToolError("extraction_failed", "known")
         encoded = content.encode("utf-8")
         total = len(content)
-        start = min(request.start_char, total)
-        end = min(start + request.max_chars, total)
         return WebFetchResult(
-            url=request.url, title=title, content=content[start:end], fetched_at=datetime.now(timezone.utc),
+            url=request.url, title=title, content=content, fetched_at=datetime.now(timezone.utc),
             content_sha256=hashlib.sha256(encoded).hexdigest(), total_chars=total,
-            start_char=start, end_char=end, next_start_char=end if end < total else None,
+            start_char=0, end_char=total, next_start_char=None,
         )
 
     async def _request(self, operation: Literal["search", "fetch"], payload: dict[str, object]) -> dict:
@@ -261,15 +140,8 @@ class DeepSeekWebClient:
                     if response.status_code != 200:
                         raise WebToolError(self._status_category(response.status_code, operation), "known")
                     body = bytearray()
-                    content_budget = _FetchContentBudget(self._environment.web_content_max_bytes) if operation == "fetch" else None
                     async for chunk in response.aiter_bytes():
-                        if len(body) + len(chunk) > self._environment.web_response_max_bytes:
-                            raise WebToolError("response_too_large", "known")
                         body.extend(chunk)
-                        if content_budget is not None:
-                            content_budget.feed(chunk)
-                    if content_budget is not None:
-                        content_budget.feed(b"", final=True)
                     try:
                         result = json.loads(body)
                     except (ValueError, UnicodeError, RecursionError):

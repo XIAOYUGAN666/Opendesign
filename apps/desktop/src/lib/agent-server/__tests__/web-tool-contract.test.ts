@@ -27,20 +27,22 @@ it("test_only_new_artifact_is_accepted", () => {
 });
 
 it("validates generated field bounds without coercion or mutation", () => {
+  const row = {
+    title: "a", url: "https://example.org/", snippet: "short",
+    summary: "b".repeat(1501), content: "", date: null, site_name: null,
+    site_icon: null, rerank_score: 2.4, authority: 3,
+  };
+  expect(parseWebReadArtifact({ ...artifact, result: { ...artifact.result, results: [row] } })).toBeDefined();
   for (const result of [
     { ...artifact.result, query: "a".repeat(129) },
     {
       ...artifact.result,
-      results: Array(11).fill({
-        title: "a",
-        url: "https://example.org/",
-        snippet: "b",
-      }),
+      results: Array(51).fill(row),
     },
     {
       ...artifact.result,
       results: [
-        { title: "a", url: "https://example.org/", snippet: "b".repeat(1501) },
+        { ...row, authority: 5 },
       ],
     },
   ])
@@ -65,7 +67,6 @@ it("validates generated fetch evidence and limits", () => {
   };
   expect(parseWebReadArtifact({ ...artifact, result })).toBeDefined();
   for (const invalid of [
-    { ...result, content: "x".repeat(20001) },
     { ...result, content_sha256: "invalid" },
     { ...result, start_char: -1 },
     { ...result, end_char: "2" },

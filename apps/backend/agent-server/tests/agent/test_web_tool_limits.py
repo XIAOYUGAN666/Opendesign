@@ -42,13 +42,6 @@ async def test_deadline_stream_limit_and_cancel():
         assert (error.value.category, error.value.outcome) == ("timeout", "unknown")
         assert 0 < slow.read_count < 100 and slow.closed
 
-    large = StreamingBody([b"x" * (1024 * 1024), b"x" * (1024 * 1024), b"x", b"unread"])
-    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, stream=large)), trust_env=False) as http:
-        with pytest.raises(WebToolError) as error:
-            await DeepSeekWebClient(http, load_tool_environment({"DEEPSEEK_SEARCH_API_KEY": "synthetic"})).search(WebSearchInput(query="API"))
-        assert (error.value.category, error.value.outcome) == ("response_too_large", "known")
-        assert large.read_count == 3 and large.closed
-
     pending = StreamingBody([b"wait"], delay=30)
     async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, stream=pending)), trust_env=False) as http:
         task = asyncio.create_task(DeepSeekWebClient(http, load_tool_environment({"DEEPSEEK_SEARCH_API_KEY": "synthetic"})).search(WebSearchInput(query="API")))
@@ -59,39 +52,16 @@ async def test_deadline_stream_limit_and_cancel():
         assert pending.closed
 
 
-async def test_decoded_response_and_markdown_utf8_budgets():
-    compressed = gzip.compress(b" " * (2 * 1024 * 1024 + 1))
+async def test_large_compressed_fetch_response_is_preserved():
+    import json
+
+    content = "中🪵" * 310000
+    compressed = gzip.compress(json.dumps({"title": "Page", "content": content}, ensure_ascii=False).encode())
     stream = StreamingBody([compressed])
     async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, stream=stream, headers={"Content-Encoding": "gzip"})), trust_env=False) as http:
         client = DeepSeekWebClient(http, load_tool_environment({"DEEPSEEK_SEARCH_API_KEY": "synthetic"}))
-        with pytest.raises(WebToolError) as error:
-            await client.search(WebSearchInput(query="API"))
-        assert error.value.category == "response_too_large" and stream.closed
-
-    for content, succeeds in (("x" * 1048576, True), ("中" * 349526, False)):
-        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"title": "", "content": content})), trust_env=False) as http:
-            client = DeepSeekWebClient(http, load_tool_environment({"DEEPSEEK_SEARCH_API_KEY": "synthetic"}))
-            if succeeds:
-                assert (await client.fetch(WebFetchInput(url="https://example.com/"))).total_chars == 1048576
-            else:
-                with pytest.raises(WebToolError) as error:
-                    await client.fetch(WebFetchInput(url="https://example.com/"))
-                assert error.value.category == "response_too_large"
-
-
-@pytest.mark.parametrize("parts,budget,expected_reads", [
-    ([b'{"title":"","content":"', b"a" * 1048576, b"b", b'","unused":"never read"}'], 1048576, 3),
-    ([b'{"title":"","con', b'tent":"\\u4e', b'2d\\u4e2d\\u4e2d', b'\\u4e2d', b'"}'], 10, 4),
-    ([b'{"content":"', b'\\ud83e', b'\\udeb5', b'\\ud83e\\udeb5', b'\\ud83e\\udeb5', b'","title":""}'], 8, 5),
-])
-async def test_content_budget_stops_before_response_tail(parts, budget, expected_reads):
-    stream = StreamingBody(parts)
-    environment = replace(load_tool_environment({"DEEPSEEK_SEARCH_API_KEY": "synthetic"}), web_content_max_bytes=budget)
-    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, stream=stream)), trust_env=False) as http:
-        with pytest.raises(WebToolError) as error:
-            await DeepSeekWebClient(http, environment).fetch(WebFetchInput(url="https://example.com/"))
-    assert (error.value.category, error.value.outcome) == ("response_too_large", "known")
-    assert stream.closed and stream.read_count == expected_reads
+        result = await client.fetch(WebFetchInput(url="https://example.com/"))
+    assert result.content == content and stream.closed
 
 
 async def test_nested_fetch_json_is_a_safe_error_and_closes_stream():
@@ -103,7 +73,7 @@ async def test_nested_fetch_json_is_a_safe_error_and_closes_stream():
             await client.fetch(WebFetchInput(url="https://example.com/"))
     assert (error.value.category, error.value.outcome) == ("invalid_response", "known")
     assert str(error.value) == "invalid_response"
-    assert stream.closed and stream.read_count == 1
+    assert stream.closed and stream.read_count == 2
 
 
 @pytest.mark.parametrize("exception,outcome,category", [

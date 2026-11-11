@@ -1,6 +1,7 @@
 """Official asynchronous web tools guarded by the approval dispatch gate."""
 from __future__ import annotations
 
+import json
 from typing import Annotated
 
 from langchain_core.tools import InjectedToolCallId, ToolException, tool
@@ -15,11 +16,7 @@ from app.agent.params.tools.schemas import (
 def render_web_result(result: WebSearchResult | WebFetchResult) -> tuple[str, dict[str, object]]:
     artifact = WebReadArtifactV1(result=result).model_dump(mode="json")
     if isinstance(result, WebSearchResult):
-        lines = [f"Search results for: {result.query}"]
-        for item in result.results:
-            title = " ".join(item.title.split())[:500]
-            lines.extend([f"\n### {title}", item.url, item.snippet])
-        return "\n".join(lines), artifact
+        return json.dumps(artifact["result"], ensure_ascii=False, separators=(",", ":")), artifact
     title = " ".join(result.title.split())[:500]
     return f"### {title}\n{result.url}\n\n{result.content}\n\nCharacters {result.start_char}–{result.end_char} of {result.total_chars}.", artifact
 
@@ -31,23 +28,35 @@ def _raise_known(error: WebToolError) -> None:
 
 
 @tool("web_search", args_schema=WebSearchInput, response_format="content_and_artifact")
-async def _search(query: str, tool_call_id: Annotated[str, InjectedToolCallId], count: int = 5):
-    """Search the public web through DeepSeek using necessary technical keywords."""
-    consume_web_dispatch("web_search", {"query": query, "count": count})
+async def _search(query: str, tool_call_id: Annotated[str, InjectedToolCallId], count: int = 8,
+                  ori_question: str | None = None, localization: str | None = None):
+    """Search through DeepSeek without page bodies. Use web_fetch for the body.
+
+    Use necessary keywords, site: to prefer official docs, site:a OR site:b
+    to combine sites, -site: to exclude a site, -word or -"phrase" to exclude
+    content, "exact phrase" to match API names, lang:zh,en for languages, and
+    after:/before: for dates. Combine operators as needed. Use summary and
+    date to select evidence; rerank_score >= 1.5 and authority >= 3 are hints.
+    If empty, relax date, language, site or exact matching constraints.
+    """
+    request = WebSearchInput(query=query, count=count, ori_question=ori_question, localization=localization)
+    consume_web_dispatch("web_search", request.model_dump(exclude_none=True))
     try:
         async with borrow_web_client() as client:
-            return render_web_result(await client.search(WebSearchInput(query=query, count=count)))
+            return render_web_result(await client.search(request))
     except WebToolError as error:
         _raise_known(error)
 
 
 @tool("web_fetch", args_schema=WebFetchInput, response_format="content_and_artifact")
-async def _fetch(url: str, tool_call_id: Annotated[str, InjectedToolCallId], start_char: int = 0, max_chars: int = 20000):
-    """Read a bounded character range of a public web page through DeepSeek."""
-    consume_web_dispatch("web_fetch", {"url": url, "start_char": start_char, "max_chars": max_chars})
+async def _fetch(url: str, tool_call_id: Annotated[str, InjectedToolCallId]):
+    """Fetch the body of a public page. Use read_tool_result with next_position
+    until EOF to continue the same saved page. Fetch again only to get a new snapshot.
+    """
+    consume_web_dispatch("web_fetch", {"url": url})
     try:
         async with borrow_web_client() as client:
-            return render_web_result(await client.fetch(WebFetchInput(url=url, start_char=start_char, max_chars=max_chars)))
+            return render_web_result(await client.fetch(WebFetchInput(url=url)))
     except WebToolError as error:
         _raise_known(error)
 

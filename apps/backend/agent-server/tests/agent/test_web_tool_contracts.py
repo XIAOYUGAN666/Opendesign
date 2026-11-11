@@ -13,11 +13,13 @@ from app.agent.params.tools.schemas import (
 
 
 def test_input_bounds_and_unicode():
-    assert WebSearchInput(query="中文 API site:docs.langchain.com").count == 5
-    assert WebFetchInput(url="https://docs.langchain.com/").max_chars == 20000
+    assert WebSearchInput(query="中文 API site:docs.langchain.com").count == 8
+    assert WebSearchInput(query="api", count=50, localization="8.8.8.8").count == 50
+    assert WebFetchInput(url="https://docs.langchain.com/").model_dump() == {"url": "https://docs.langchain.com/"}
     assert WebSearchInput(query="🪵" * 128).query == "🪵" * 128
     for kwargs in ({"query": ""}, {"query": " \n\t"}, {"query": "x" * 129},
-                   {"query": "api", "count": True}, {"query": "api", "count": 11},
+                   {"query": "api", "count": True}, {"query": "api", "count": 51},
+                   {"query": "api", "localization": "127.0.0.1"},
                    {"query": "api", "count": 0}, {"query": "api", "count": "5"},
                    {"query": "api", "unknown": 1}):
         with pytest.raises(ValidationError):

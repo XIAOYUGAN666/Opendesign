@@ -18,7 +18,6 @@
           "type": "string"
         },
         "content": {
-          "maxLength": 20000,
           "title": "Content",
           "type": "string"
         },
@@ -93,7 +92,7 @@
           "items": {
             "$ref": "#/$defs/WebSearchResultItem"
           },
-          "maxItems": 10,
+          "maxItems": 50,
           "title": "Results",
           "type": "array"
         },
@@ -110,6 +109,12 @@
     "WebSearchResultItem": {
       "additionalProperties": false,
       "properties": {
+        "rerank_score": {
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Rerank Score",
+          "type": "number"
+        },
         "title": {
           "title": "Title",
           "type": "string"
@@ -119,11 +124,41 @@
           "type": "string"
         },
         "snippet": {
-          "maxLength": 1500,
           "title": "Snippet",
           "type": "string"
         },
-        "published_at": {
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "content": {
+          "const": "",
+          "title": "Content",
+          "type": "string"
+        },
+        "site_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Site Name"
+        },
+        "site_icon": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Site Icon"
+        },
+        "date": {
           "anyOf": [
             {
               "format": "date-time",
@@ -133,50 +168,27 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Published At"
+          "title": "Date"
         },
-        "site_name": {
-          "anyOf": [
-            {
-              "maxLength": 200,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Site Name"
-        },
-        "site_icon": {
-          "anyOf": [
-            {
-              "maxLength": 8192,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Site Icon"
-        },
-        "short_snippet": {
-          "anyOf": [
-            {
-              "maxLength": 1500,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Short Snippet"
+        "authority": {
+          "maximum": 4,
+          "minimum": -1,
+          "title": "Authority",
+          "type": "integer"
         }
       },
-      "required": ["title", "url", "snippet"],
+      "required": [
+        "rerank_score",
+        "title",
+        "url",
+        "snippet",
+        "summary",
+        "content",
+        "site_name",
+        "site_icon",
+        "date",
+        "authority"
+      ],
       "title": "WebSearchResultItem",
       "type": "object"
     }

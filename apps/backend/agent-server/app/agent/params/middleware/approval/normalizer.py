@@ -140,7 +140,7 @@ class ActionNormalizer:
         if name in {"web_search", "web_fetch"}:
             schema = WebSearchInput if name == "web_search" else WebFetchInput
             try:
-                parameters = schema.model_validate(args).model_dump()
+                parameters = schema.model_validate(args).model_dump(exclude_none=True)
             except ValidationError as error:
                 category = "url_not_allowed" if any(
                     item["loc"] == ("url",) and item["type"] == "value_error"

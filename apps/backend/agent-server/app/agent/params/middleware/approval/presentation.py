@@ -63,36 +63,39 @@ def safe_display_for(*, tool_call: Mapping[str, object], action: NormalizedActio
             return None
         # Never turn a secret/path into a redacted but still executable action.
         # Check escaped forms too; this is a bounded hard deny, not a DLP claim.
-        decoded = target
-        for _ in range(3):
-            decoded = unquote(decoded)
+        question = payload.get("ori_question")
+        if question is not None and not isinstance(question, str):
+            return None
+        candidates = [target, *([question] if question else [])]
+        for original in tuple(candidates):
+            decoded = original
+            for _ in range(3):
+                decoded = unquote(decoded)
+                candidates.append(decoded)
         if any(
             redact_for_review(text) != text
             or _URL_CREDENTIALS.search(text)
             or _WEB_WINDOWS_PATH.search(text)
             or _LOCAL_PATH.search(text)
             or any(unicodedata.category(char) in {"Cc", "Cf", "Cs"} for char in text)
-            for text in (target, decoded)
+            for text in candidates
         ):
             return None
         if search:
             detail = f"查询：{target} · 结果数量：{payload.get('count')}"
+            if question:
+                detail += f" · 原问题：{question}"
+            if payload.get("localization"):
+                detail += f" · 定位 IP：{payload['localization']}"
         else:
-            start = payload.get("start_char")
-            size = payload.get("max_chars")
-            if type(start) is not int or type(size) is not int:
-                return None
             # Keep the entire host visible and bound the remaining path/query.
             preview = target if len(target) <= 380 else target[:379] + "…"
-            try:
-                detail = f"网页：{preview} · 字符起点：{start} · 最多：{size} 字符"
-            except ValueError:
-                return None
+            detail = f"网页：{preview} · 读取正文"
         if len(detail) > 512:
             return None
         return ApprovalDisplay(
             title="联网搜索" if search else "读取网页",
-            summary="将此查询发送给 DeepSeek。" if search else "将此网页 URL 发送给 DeepSeek 并读取指定字符范围。",
+            summary="将此查询发送给 DeepSeek。" if search else "将此网页 URL 发送给 DeepSeek 并读取正文。",
             detail=detail,
         )
     if action.kind == "execute":

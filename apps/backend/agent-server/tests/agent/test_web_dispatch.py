@@ -75,7 +75,7 @@ async def test_web_replay_or_changed_args_never_dispatch():
     with bind_web_dispatch(action, identity, enabled=True):
         with pytest.raises(RuntimeError):
             consume_web_dispatch("web_search", {"query": "changed"})
-        consume_web_dispatch("web_search", {"query": "official docs", "count": 5})
+        consume_web_dispatch("web_search", {"query": "official docs", "count": 8})
         with pytest.raises(RuntimeError):
             consume_web_dispatch("web_search", {"query": "official docs"})
     with pytest.raises(RuntimeError):
@@ -128,7 +128,7 @@ async def test_web_cancellation_propagates_and_marks_unknown():
 def guarded_tool(provider):
     from app.agent.params.middleware.approval.web_dispatch import consume_web_dispatch, guard_web_dispatch_tool
     @tool("web_search", args_schema=WebSearchInput, response_format="content_and_artifact")
-    async def search(query: str, tool_call_id: Annotated[str, InjectedToolCallId], count: int = 5):
+    async def search(query: str, tool_call_id: Annotated[str, InjectedToolCallId], count: int = 8, ori_question=None, localization=None):
         """Synthetic official web tool; no HTTP transport."""
         consume_web_dispatch("web_search", {"query": query, "count": count})
         return await provider()
@@ -210,9 +210,9 @@ async def test_web_reserved_coroutine_abandonment_reuse_and_post_reservation_sib
         return "done", {}
     search = guarded_tool(provider)
     with bind_web_dispatch(action, identity, enabled=True):
-        pending = search._arun(query="official docs", count=5, tool_call_id="web-1", config={})
+        pending = search._arun(query="official docs", count=8, tool_call_id="web-1", config={})
         with pytest.raises(RuntimeError):
-            search._arun(query="official docs", count=5, tool_call_id="web-1", config={})
+            search._arun(query="official docs", count=8, tool_call_id="web-1", config={})
         async def sibling():
             with pytest.raises(RuntimeError):
                 consume_web_dispatch("web_search", {"query": "official docs"})
@@ -338,20 +338,20 @@ async def test_web_middleware_preserves_unknown_category_and_claim():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("change", [None, "url", "start_char", "max_chars"])
-async def test_web_fetch_official_tool_is_bound_to_target_and_range(change):
+@pytest.mark.parametrize("change", [None, "url"])
+async def test_web_fetch_official_tool_is_bound_to_target(change):
     from app.agent.params.middleware.approval.web_dispatch import consume_web_dispatch, guard_web_dispatch_tool
     calls = 0
     @tool("web_fetch", args_schema=WebFetchInput, response_format="content_and_artifact")
-    async def fetch(url: str, tool_call_id: Annotated[str, InjectedToolCallId], start_char: int = 0, max_chars: int = 20000):
+    async def fetch(url: str, tool_call_id: Annotated[str, InjectedToolCallId]):
         """Synthetic official fetch; never accesses network."""
         nonlocal calls
-        consume_web_dispatch("web_fetch", {"url": url, "start_char": start_char, "max_chars": max_chars})
+        consume_web_dispatch("web_fetch", {"url": url})
         calls += 1
         return "original markdown", {"synthetic": True}
     guarded = guard_web_dispatch_tool(fetch)
     middleware = ApprovalPolicyMiddleware(tool_environment=configured())
-    tool_call = call("web_fetch", {"url": "https://example.com/doc", "start_char": 5, "max_chars": 20})
+    tool_call = call("web_fetch", {"url": "https://example.com/doc"})
     state = await evaluate(middleware, tool_call, effective("full_access"))
     if change:
         tool_call["args"][change] = "https://example.org/doc" if change == "url" else 10
@@ -447,7 +447,7 @@ async def test_web_guard_preserves_official_config_callbacks_schema_and_artifact
     from app.agent.params.middleware.approval.web_dispatch import bind_web_dispatch, consume_web_dispatch, guard_web_dispatch_tool
     seen = []
     @tool("web_search", args_schema=WebSearchInput, response_format="content_and_artifact")
-    async def search(query: str, tool_call_id: Annotated[str, InjectedToolCallId], config: RunnableConfig, count: int = 5, callbacks=None):
+    async def search(query: str, tool_call_id: Annotated[str, InjectedToolCallId], config: RunnableConfig, count: int = 8, callbacks=None, ori_question=None, localization=None):
         """Test public injected config/callback seams."""
         consume_web_dispatch("web_search", {"query": query, "count": count})
         seen.append((tool_call_id, config["metadata"]["synthetic"], callbacks is not None))
