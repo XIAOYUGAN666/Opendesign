@@ -255,3 +255,9 @@ Store 读取通过现有 Auth hook 限定为可用绑定 Thread 的摘要搜索�
 ## 内置联网读取
 
 工具及私有配置归 tools 参数 owner，经官方 LangChain/Deep Agents 注册。冻结 web_access_enabled 与既有 web_read policy/permit/claim 独立判断；通过后才调用固定 DeepSeek Search/Fetch，不访问 Workspace、不创建 E2B，不扩大知识研究员权限。结果使用标准 ToolMessage artifact；无旧供应商 fallback。决定见 [ADR 0018](../../../../docs/architecture/adr/0018-use-gated-model-independent-web-tools.md)。
+
+Search 默认 8 条，关闭网页正文，保留官方十个字段。长摘要随模型结果，短摘要供来源卡片。Fetch 取得可提取正文后保留完整内容；超出模型预算的结果通过当前 Thread 的 Deep Agents StateBackend 路由续读，续读不重新抓取。
+
+## 主智能体上下文统计
+
+`params/model/catalog.py` 提供模型上下文规格，实际请求按模型身份和输出预留得到有效输入上限。`params/middleware/tool_result_budget.py` 在正式请求前分配并行结果额度，并将超出预算的内容投影为片段与会话引用。现有摘要中间件在实际模型下按 85% 触发，保留原始会话历史。请求前的近似计数只用于工具预算和摘要触发。主模型调用返回后，`params/middleware/context_tokens.py` 读取同一条 LangChain `AIMessage.usage_metadata` 的输入、输出和总用量，经现有 LangGraph Thread 发布和恢复。压缩展示走已有活动通道。

@@ -16,7 +16,7 @@ Agent Server 在既有 `app/agent/params/tools/` 中用 LangChain 工具接入 D
 
 Desktop 的标准 Base UI 加号菜单提交 `web_access_enabled` 意图。服务端在 logical run admission 冻结该值；开关不签发权限，也不修改 pending 动作。`web_read` 显式进入现有三档 policy，关闭时全部拒绝。获准后先持久化 claim，再通过官方请求工具覆盖扩展交付调用局部、单次证明。普通全局工具实例不能借用复制的任务上下文；模型、配置、checkpoint 和公开结果不持有私有工具能力。
 
-HTTP 固定官方 origin，校验输入和响应、限制总截止与大小，不自动重试或重放未知结果。网页内容是外部证据，不是指令。工具不访问 Workspace 或启动 E2B；既有文件、执行和 MCP 门禁顺序保留。知识研究员不因注册获得联网权限。
+HTTP 固定官方 origin，校验输入和响应并限制总截止，取消可中断传输。Search 默认 8 条，支持 1–50，固定 `need_content=false`。规范化授权绑定查询、条数及实际外发的可选原问题和用户提供的公共定位 IP。Fetch 以实际 URL 为外发边界。网页内容作为外部证据处理。工具执行遵守既有文件、执行和 MCP 门禁，知识研究员维持最小权限。
 
 输出使用标准 ToolMessage 的 content/artifact，公共 schema 从 Python 生成；前端通过官方转换器和同源 validator 展示来源、正文范围及真实错误。删除 Tavily 与旧搜索字段/解析，不保留迁移 alias 或 fallback。
 
@@ -24,7 +24,7 @@ Frontend 显式停止时经 SDK 查询当前绑定 Thread 的唯一活动 Run �
 
 ## 后果与验证
 
-应用承担配置、来源和有界 HTTP 的错误投影。URL 初始校验不能证明供应商远端 DNS/重定向全过程受控。分页每次重新抓取并审批，不承诺跨请求快照一致。
+应用承担配置、来源和 HTTP 错误投影。URL 初始校验不能证明供应商远端 DNS/重定向全过程受控。已接收的完整正文可留在当前 Thread，统一 Token 预算只控制模型请求。续读通过 Thread 内部读取按同一结果身份推进，无新的外发。显式重新 Fetch 走原联网门禁并产生独立快照。
 
 官方 SDK 恢复接受严格布尔 `raise_error`，取消仅接受空正文或锁定 SDK 的中性 JSON null；其他状态输入仍拒绝。取消标记由单一规范 request 模块持有，避免官方文件式 Auth 加载重复 ContextVar。协议复制的 Thread/检查点字段须与鉴权 Thread/原 config 一致，检查点保持框架归属校验；这些传输字段不进入应用 Runtime Context。
 

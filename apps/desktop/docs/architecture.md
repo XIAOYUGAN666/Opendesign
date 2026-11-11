@@ -304,3 +304,5 @@ Desktop 插件根 provider 聚合 connector 与独立技能包的展示快照、
 现有 MyAssistant owner 提供模型和联网意图；主/编辑 Composer 各只有一个合并配置写入点。Base UI 分组加号菜单上方上传、下方功能开关，开关会话内默认关闭，不持久化。Frontend 不持有搜索 Key，不复制 pending authority；生成 artifact 经官方转换器呈现，Markdown 禁止自动图片请求。
 
 停止操作先经官方 SDK 查询绑定会话中唯一 running/pending Run，核对 Thread/Run 身份并等待标准取消确认，再执行官方 runtime 清理。该读取只服务当前停止意图，不保存第二份运行状态；歧义、失败、切换会话或连接后的过期响应不能触发其他 Run 的取消。按钮沿用 Composer primitive 和既有样式，未确认的停止显示安全错误，不能以界面 idle 推断服务端取消。
+
+Composer 的上下文 Ring 由当前官方 LangChain Runtime 读取主 Agent 的 `context_usage` 及请求活动，Desktop 使用生成契约校验后呈现。Ring 位于模型选择左侧，切换选项后保留最近一次用量，随下一次正式请求更新。弹窗使用最近一次主模型调用的厂商总量和标称窗口计算已用比例，明细只显示同一次调用的输入和输出。单色条的竖线将后台压缩触发值换算到标称窗口刻度。现有活动列表中的「压缩上下文」显示可滚动、可复制的实际摘要。

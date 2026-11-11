@@ -474,6 +474,8 @@ Windows Agent 测试进程的 loopback 端口由 [test helper](../../apps/backen
 
 ## 内置联网 Search/Fetch
 
+统一工具预算与上下文专项在 Agent Server 运行 `uv run python -m pytest -q tests/agent/test_context_tokens.py tests/agent/test_tool_result_budget.py tests/agent/test_run_activity.py tests/agent/test_web_tool_client.py tests/agent/test_web_approval.py tests/agent/test_web_dispatch.py`。Desktop 运行 `pnpm test context-usage.test.tsx run-activity-presentation.test.tsx web-tool-contract.test.ts web-read-tool-ui.test.tsx composer-web-access.test.tsx`，并用现有生成契约检查对账。实际 Windows WebView 操作与剩余项记录在 [Tauri MCP 联网验收清单](../../apps/desktop/tests/e2e/web-search-tauri-checklist.md)。
+
 本次收尾按用户要求仅运行工具、门禁、Runtime Context、请求与恢复边界的相关测试，以及 Desktop 的菜单、配置和结果展示测试。仓库通用的完整 suite 命令仍见前文；本轮不再运行，不能用单次工具调用或相关测试结果宣称全量通过。
 
 真实 HTTP/SDK 与浏览器使用 Agent 自有解释器和受控入口：
