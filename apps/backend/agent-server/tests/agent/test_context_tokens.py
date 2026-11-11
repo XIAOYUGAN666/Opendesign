@@ -1,8 +1,9 @@
 from types import SimpleNamespace
+import pytest
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
-from app.agent.params.middleware.context_tokens import estimate_context
+from app.agent.params.middleware.context_tokens import estimate_context, compaction_trigger
 from app.agent.params.model.catalog import MODEL_CAPACITIES, resolve_input_limit
 
 
@@ -35,3 +36,8 @@ def test_context_estimate_classifies_each_sent_block_once():
     assert estimate.messages == len("questionanswer")
     assert len("SEARCHRESULT") < estimate.tools < 500
     assert estimate.total == estimate.system + estimate.messages + estimate.tools + estimate.other
+
+
+@pytest.mark.parametrize(("limit", "expected"), [(10000, 8500), (10001, 8501), (None, None)])
+def test_actual_model_compacts_at_eighty_five_percent(limit, expected):
+    assert compaction_trigger(limit) == expected

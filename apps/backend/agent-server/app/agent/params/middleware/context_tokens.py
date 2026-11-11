@@ -3,12 +3,26 @@
 import json
 from dataclasses import dataclass
 
-from langchain.agents.middleware import ModelRequest
+from langchain.agents.middleware import AgentMiddleware, AgentState, ExtendedModelResponse, ModelRequest
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableBinding
 from langchain_core.utils.function_calling import convert_to_openai_tool
+from langgraph.config import get_config
+from langgraph.errors import GraphInterrupt
+from langgraph.graph.ui import push_ui_message
+from langgraph.types import Command
+from pydantic import BaseModel, ConfigDict
+from pydantic.alias_generators import to_camel
+from typing_extensions import NotRequired
 
 from app.agent.params.model.catalog import resolve_input_limit
+
+COMPACTION_THRESHOLD = 85
+
+
+def compaction_trigger(limit: int | None) -> int | None:
+    return (limit * COMPACTION_THRESHOLD + 99) // 100 if limit is not None else None
 
 
 @dataclass(frozen=True)
@@ -56,6 +70,9 @@ def estimate_context(request: ModelRequest) -> ContextEstimate:
     while isinstance(model, RunnableBinding):
         model = model.bound
     counter = getattr(model, "get_num_tokens", None)
+    if isinstance(model, BaseChatModel) and not type(model).__module__.startswith("langchain_openai"):
+        # The inherited tokenizer is GPT-2, not the active provider's tokenizer.
+        counter = None
 
     def count(value) -> int:
         if value is None or value == "" or value == []:
@@ -120,3 +137,109 @@ def estimate_context(request: ModelRequest) -> ContextEstimate:
         elif type(response_format).__name__ == "ToolStrategy":
             tools += count([spec.json_schema for spec in response_format.schema_specs])
     return ContextEstimate(system, messages, tools, other)
+
+
+class ContextTokenBreakdown(BaseModel):
+    system: int
+    messages: int
+    tools: int
+    other: int
+
+
+class ContextUsageRecord(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    thread_id: str
+    run_id: str
+    branch_checkpoint_id: str | None = None
+    request_sequence: int
+    model_id: str
+    effective_input_limit: int | None
+    compaction_threshold_percent: int = COMPACTION_THRESHOLD
+    estimated: ContextTokenBreakdown
+    reported_input_tokens: int | None = None
+
+
+class ContextCompactionRecord(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    thread_id: str
+    run_id: str
+    request_sequence: int
+    summary: str | None
+    failed: bool = False
+
+
+class ContextUsageState(AgentState):
+    context_usage: NotRequired[dict]
+
+
+def _summary_message(messages):
+    return next(
+        (message for message in messages if message.additional_kwargs.get("lc_source") == "summarization"),
+        None,
+    )
+
+
+class ContextUsageMiddleware(AgentMiddleware):
+    state_schema = ContextUsageState
+
+    def __init__(self, effective):
+        self.effective = effective
+
+    async def awrap_model_call(self, request: ModelRequest, handler):
+        if self.effective is None:
+            return await handler(request)
+        config = get_config()
+        configurable = config.get("configurable", {})
+        info = getattr(request.runtime, "execution_info", None)
+        thread_id = str(configurable.get("thread_id", ""))
+        if thread_id != str(self.effective.thread_id) or (info and "|" in info.checkpoint_ns):
+            return await handler(request)
+        model_id = config.get("metadata", {}).get("context.model", "")
+        previous = request.state.get("context_usage", {})
+        sequence = previous.get("requestSequence", 0) + 1
+        estimate = estimate_context(request)
+        run_id = str(self.effective.logical_run_id)
+        usage = ContextUsageRecord(
+            thread_id=thread_id, run_id=run_id,
+            branch_checkpoint_id=getattr(info, "checkpoint_id", None),
+            request_sequence=sequence, model_id=model_id,
+            effective_input_limit=request_input_limit(request, model_id),
+            estimated=ContextTokenBreakdown(
+                system=estimate.system, messages=estimate.messages,
+                tools=estimate.tools, other=estimate.other,
+            ),
+        )
+        summary = _summary_message(request.messages)
+        prior_summary = (request.state.get("_summarization_event") or {}).get("summary_message")
+        if summary == prior_summary:
+            summary = None
+
+        event_id = f"context:{thread_id}:{run_id}:{sequence}"
+        push_ui_message("context_usage", usage.model_dump(by_alias=True), id=event_id, state_key=None)
+
+        def publish_compaction(*, failed: bool):
+            if summary is None or not isinstance(summary.content, str):
+                return
+            record = ContextCompactionRecord(
+                thread_id=thread_id, run_id=run_id, request_sequence=sequence,
+                summary=summary.content, failed=failed,
+            )
+            push_ui_message("context_compaction", record.model_dump(by_alias=True),
+                            id=f"compact:{thread_id}:{run_id}:{sequence}")
+
+        try:
+            response = await handler(request)
+        except GraphInterrupt:
+            raise
+        except Exception:
+            publish_compaction(failed=True)
+            raise
+        publish_compaction(failed=False)
+        actual = next((
+            item.usage_metadata.get("input_tokens")
+            for item in reversed(response.result)
+            if isinstance(item, AIMessage) and item.usage_metadata is not None
+        ), None)
+        final = usage.model_copy(update={"reported_input_tokens": actual}).model_dump(by_alias=True)
+        push_ui_message("context_usage", final, id=event_id, state_key=None)
+        return ExtendedModelResponse(model_response=response, command=Command(update={"context_usage": final}))

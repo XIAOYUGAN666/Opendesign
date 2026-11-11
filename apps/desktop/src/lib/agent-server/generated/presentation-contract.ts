@@ -28,12 +28,29 @@ export type Sourceidentity = string;
 export type Nativetoolname = string;
 export type Title = string;
 export type Tooldisplays = MCPToolDisplay[];
+export type Threadid2 = string;
+export type Runid = string;
+export type Branchcheckpointid2 = string | null;
+export type Requestsequence = number;
+export type Modelid = string;
+export type Effectiveinputlimit = number | null;
+export type Compactionthresholdpercent = number;
+export type System = number;
+export type Messages = number;
+export type Tools = number;
+export type Other = number;
+export type Reportedinputtokens = number | null;
+export type Threadid3 = string;
+export type Runid1 = string;
+export type Requestsequence1 = number;
+export type Summary = string | null;
+export type Failed = boolean;
 export type Kind = "file-change";
 export type Version = 1;
 export type Filechange = AvailableFileChange | UnavailableFileChange;
-export type Threadid2 = string;
+export type Threadid4 = string;
 export type Logicalrunid2 = string;
-export type Branchcheckpointid2 = string | null;
+export type Branchcheckpointid3 = string | null;
 export type Tasktoolcallid2 = string | null;
 export type Sourcemessageid1 = string;
 export type Toolcallid1 = string;
@@ -54,7 +71,7 @@ export type Reason =
   | "unsupported"
   | "not_public";
 export type Kind1 = "summary";
-export type Threadid3 = string;
+export type Threadid5 = string;
 export type Logicalrunid3 = string;
 export type Transportrunid2 = string;
 export type Toolcallid2 = string;
@@ -63,7 +80,7 @@ export type Startedat1 = string;
 export type Terminal1 = ("complete" | "error" | "cancelled") | null;
 export type Terminalat1 = string | null;
 export type Kind2 = "transcript";
-export type Threadid4 = string;
+export type Threadid6 = string;
 export type Toolcallid3 = string;
 export type Logicalrunid4 = string;
 export type Content =
@@ -232,7 +249,7 @@ export type Name14 = string | null;
 export type Id14 = string | null;
 export type ToolCallId1 = string;
 export type Status1 = "success" | "error";
-export type Messages = (
+export type Messages1 = (
   | AIMessage
   | HumanMessage
   | ChatMessage
@@ -250,12 +267,12 @@ export type Kind3 = "knowledge_context";
 export type Status2 = "verified" | "partial" | "unavailable";
 export type Answer = string;
 export type Contextid = string | null;
-export type Runid = Runid1 | null;
-export type Runid1 = string;
+export type Runid2 = Runid3 | null;
+export type Runid3 = string;
 export type Tasktoolcallid3 = Tasktoolcallid4 | null;
 export type Tasktoolcallid4 = string;
-export type Threadid5 = Threadid6 | null;
-export type Threadid6 = string;
+export type Threadid7 = Threadid8 | null;
+export type Threadid8 = string;
 export type Expiresat = string | null;
 /**
  * @maxItems 8
@@ -383,6 +400,8 @@ export type Status4 = "verified" | "revoked" | "recheck_required";
 
 export interface PresentationContract {
   runActivity: Runactivity;
+  contextUsage: ContextUsageRecord;
+  contextCompaction: ContextCompactionRecord;
   fileChangeArtifact: FileChangeArtifactV1;
   taskSessionSummary: TaskSessionSummary;
   taskSessionTranscript: TaskSessionTranscript;
@@ -422,6 +441,30 @@ export interface MCPToolDisplay {
   nativeToolName: Nativetoolname;
   title: Title;
 }
+export interface ContextUsageRecord {
+  threadId: Threadid2;
+  runId: Runid;
+  branchCheckpointId?: Branchcheckpointid2;
+  requestSequence: Requestsequence;
+  modelId: Modelid;
+  effectiveInputLimit: Effectiveinputlimit;
+  compactionThresholdPercent?: Compactionthresholdpercent;
+  estimated: ContextTokenBreakdown;
+  reportedInputTokens?: Reportedinputtokens;
+}
+export interface ContextTokenBreakdown {
+  system: System;
+  messages: Messages;
+  tools: Tools;
+  other: Other;
+}
+export interface ContextCompactionRecord {
+  threadId: Threadid3;
+  runId: Runid1;
+  requestSequence: Requestsequence1;
+  summary: Summary;
+  failed?: Failed;
+}
 export interface FileChangeArtifactV1 {
   kind?: Kind;
   version?: Version;
@@ -438,9 +481,9 @@ export interface AvailableFileChange {
   occurrences?: Occurrences;
 }
 export interface FileChangeIdentity {
-  threadId: Threadid2;
+  threadId: Threadid4;
   logicalRunId: Logicalrunid2;
-  branchCheckpointId: Branchcheckpointid2;
+  branchCheckpointId: Branchcheckpointid3;
   taskToolCallId: Tasktoolcallid2;
   sourceMessageId: Sourcemessageid1;
   toolCallId: Toolcallid1;
@@ -458,7 +501,7 @@ export interface Originalartifact {
 }
 export interface TaskSessionSummary {
   kind?: Kind1;
-  threadId: Threadid3;
+  threadId: Threadid5;
   logicalRunId: Logicalrunid3;
   transportRunId: Transportrunid2;
   toolCallId: Toolcallid2;
@@ -469,10 +512,10 @@ export interface TaskSessionSummary {
 }
 export interface TaskSessionTranscript {
   kind?: Kind2;
-  threadId: Threadid4;
+  threadId: Threadid6;
   toolCallId: Toolcallid3;
   logicalRunId: Logicalrunid4;
-  messages: Messages;
+  messages: Messages1;
 }
 /**
  * Message from an AI.
@@ -971,9 +1014,9 @@ export interface KnowledgeContext {
   gaps?: Gaps1;
 }
 export interface SafeSearchCorrelation {
-  runId?: Runid;
+  runId?: Runid2;
   taskToolCallId?: Tasktoolcallid3;
-  threadId?: Threadid5;
+  threadId?: Threadid7;
 }
 export interface EvidenceLocator {
   blockId: Blockid;

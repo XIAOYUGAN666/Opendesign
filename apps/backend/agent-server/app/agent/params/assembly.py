@@ -14,6 +14,7 @@ from app.agent.params.context_schema import create_context_schema_param
 from app.agent.params.coverage import validate_assembled_params
 from app.agent.params.memory import create_memory_param
 from app.agent.params.middleware import create_middleware_param
+from app.agent.params.middleware.context_tokens import ContextUsageMiddleware
 from app.agent.params.middleware.tool_result_budget import create_tool_result_budget_middleware
 from app.agent.params.model import create_model_param
 from app.agent.params.model.environment import ModelEnvironment
@@ -107,7 +108,6 @@ def assemble_agent_params(
                     attachments=attachment_backend is not None
                 ),
             ),
-            KnowledgeSafeSummarization(create_summarization_middleware(model, backend_param)),
             *create_middleware_param(
                 model_environment=model_environment,
                 logger=logger,
@@ -135,5 +135,9 @@ def assemble_agent_params(
         filesystem_middleware = params["middleware"].pop(1)
         params["middleware"].append(filesystem_middleware)
     params["middleware"].append(create_tool_result_budget_middleware(backend_param))
+    params["middleware"].append(KnowledgeSafeSummarization(
+        create_summarization_middleware(model, backend_param), runtime_backend=backend_param,
+    ))
+    params["middleware"].append(ContextUsageMiddleware(effective_run_context))
     validate_assembled_params(params)
     return params

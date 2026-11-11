@@ -51,6 +51,30 @@ class Model(FakeMessagesListChatModel):
 
 
 @pytest.mark.asyncio
+async def test_context_usage_tracks_latest_root_request_and_reported_total():
+    from app.agent.params.middleware.context_tokens import ContextUsageMiddleware
+
+    ctx = authority()
+    cfg = {**config(ctx), "metadata": {"context.model": "openai:gpt-6-luna"}}
+    model = Model(responses=[
+        AIMessage(content="one", usage_metadata={"input_tokens": 123, "output_tokens": 2, "total_tokens": 125}),
+        AIMessage(content="two", usage_metadata={"input_tokens": 240, "output_tokens": 2, "total_tokens": 242}),
+    ])
+    graph = create_agent(model=model, middleware=[ContextUsageMiddleware(ctx)], checkpointer=InMemorySaver())
+    await graph.ainvoke({"messages": [HumanMessage(content="first")]}, cfg)
+    await graph.ainvoke(
+        {"messages": [HumanMessage(content="second")]},
+        {**config(ctx, uuid4()), "metadata": cfg["metadata"]},
+    )
+    snapshot = (await graph.aget_state(cfg)).values["context_usage"]
+    assert snapshot["threadId"] == str(ctx.thread_id)
+    assert snapshot["requestSequence"] == 2
+    assert snapshot["reportedInputTokens"] == 240
+    assert snapshot["estimated"]["other"] < 240
+    assert snapshot["effectiveInputLimit"] == 922_000
+
+
+@pytest.mark.asyncio
 async def test_start_persists_before_first_ai_and_failure_has_no_fake_message():
     ctx = authority()
     saver = InMemorySaver()

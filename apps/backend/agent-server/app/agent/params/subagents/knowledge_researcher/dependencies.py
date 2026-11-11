@@ -249,12 +249,56 @@ class KnowledgeSafeSummarization(AgentMiddleware):
     def name(self) -> str:
         return "SummarizationMiddleware"
 
-    def __init__(self, summarization: AgentMiddleware):
+    def __init__(self, summarization: AgentMiddleware, *, runtime_backend=None):
         self._summarization = summarization
+        self._runtime_backend = runtime_backend
         self.state_schema = self._summarization.state_schema
+
+    def _for_request(self, request):
+        if self._runtime_backend is None:
+            return self._summarization
+        from deepagents.middleware.summarization import SummarizationMiddleware
+        from langchain_core.language_models import BaseChatModel
+        from langchain_core.runnables import RunnableBinding
+        from langgraph.config import get_config
+
+        from app.agent.params.middleware.context_tokens import (
+            compaction_trigger, estimate_context, request_input_limit,
+        )
+
+        model_id = get_config().get("metadata", {}).get("context.model", "")
+        model = request.model
+        while isinstance(model, RunnableBinding):
+            model = model.bound
+        limit = request_input_limit(request, model_id)
+        if not isinstance(model, BaseChatModel) or limit is None:
+            return self._summarization
+        summary_model = model.model_copy(update={
+            "profile": {**(model.profile or {}), "max_input_tokens": limit},
+        })
+
+        def count(messages, *, tools=None):
+            return estimate_context(request.override(
+                system_message=None, messages=list(messages), tools=list(tools or ()),
+            )).total
+
+        return SummarizationMiddleware(
+            model=summary_model, backend=self._runtime_backend,
+            trigger=("tokens", compaction_trigger(limit)), keep=("fraction", 0.1),
+            token_counter=count, trim_tokens_to_summarize=max(1, limit * 7 // 10),
+        )
 
     async def awrap_model_call(self, request, handler):
         safe = prepare_knowledge_compaction(request.messages)
+        if self._runtime_backend is not None:
+            from langchain_core.messages import AIMessage
+
+            safe = [
+                message.model_copy(update={"usage_metadata": None})
+                if isinstance(message, AIMessage) and message.usage_metadata is not None
+                else message
+                for message in safe
+            ]
         restore = {
             id(masked): original for masked, original in zip(safe, request.messages, strict=True)
             if masked is not original
@@ -264,4 +308,4 @@ class KnowledgeSafeSummarization(AgentMiddleware):
             messages = [restore.get(id(message), message) for message in compacted.messages]
             return await handler(compacted.override(messages=messages))
 
-        return await self._summarization.awrap_model_call(request.override(messages=safe), restore_retained)
+        return await self._for_request(request).awrap_model_call(request.override(messages=safe), restore_retained)

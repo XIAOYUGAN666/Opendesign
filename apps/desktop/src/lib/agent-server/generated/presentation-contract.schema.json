@@ -428,6 +428,70 @@
       "title": "ChatMessageChunk",
       "type": "object"
     },
+    "ContextCompactionRecord": {
+      "properties": {
+        "threadId": { "title": "Threadid", "type": "string" },
+        "runId": { "title": "Runid", "type": "string" },
+        "requestSequence": { "title": "Requestsequence", "type": "integer" },
+        "summary": {
+          "anyOf": [{ "type": "string" }, { "type": "null" }],
+          "title": "Summary"
+        },
+        "failed": { "default": false, "title": "Failed", "type": "boolean" }
+      },
+      "required": ["threadId", "runId", "requestSequence", "summary"],
+      "title": "ContextCompactionRecord",
+      "type": "object"
+    },
+    "ContextTokenBreakdown": {
+      "properties": {
+        "system": { "title": "System", "type": "integer" },
+        "messages": { "title": "Messages", "type": "integer" },
+        "tools": { "title": "Tools", "type": "integer" },
+        "other": { "title": "Other", "type": "integer" }
+      },
+      "required": ["system", "messages", "tools", "other"],
+      "title": "ContextTokenBreakdown",
+      "type": "object"
+    },
+    "ContextUsageRecord": {
+      "properties": {
+        "threadId": { "title": "Threadid", "type": "string" },
+        "runId": { "title": "Runid", "type": "string" },
+        "branchCheckpointId": {
+          "anyOf": [{ "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Branchcheckpointid"
+        },
+        "requestSequence": { "title": "Requestsequence", "type": "integer" },
+        "modelId": { "title": "Modelid", "type": "string" },
+        "effectiveInputLimit": {
+          "anyOf": [{ "type": "integer" }, { "type": "null" }],
+          "title": "Effectiveinputlimit"
+        },
+        "compactionThresholdPercent": {
+          "default": 85,
+          "title": "Compactionthresholdpercent",
+          "type": "integer"
+        },
+        "estimated": { "$ref": "#/$defs/ContextTokenBreakdown" },
+        "reportedInputTokens": {
+          "anyOf": [{ "type": "integer" }, { "type": "null" }],
+          "default": null,
+          "title": "Reportedinputtokens"
+        }
+      },
+      "required": [
+        "threadId",
+        "runId",
+        "requestSequence",
+        "modelId",
+        "effectiveInputLimit",
+        "estimated"
+      ],
+      "title": "ContextUsageRecord",
+      "type": "object"
+    },
     "DocumentLocation": {
       "additionalProperties": false,
       "properties": {
@@ -1848,6 +1912,8 @@
       ],
       "title": "Runactivity"
     },
+    "contextUsage": { "$ref": "#/$defs/ContextUsageRecord" },
+    "contextCompaction": { "$ref": "#/$defs/ContextCompactionRecord" },
     "fileChangeArtifact": { "$ref": "#/$defs/FileChangeArtifactV1" },
     "taskSessionSummary": { "$ref": "#/$defs/TaskSessionSummary" },
     "taskSessionTranscript": { "$ref": "#/$defs/TaskSessionTranscript" },
@@ -1856,6 +1922,8 @@
   },
   "required": [
     "runActivity",
+    "contextUsage",
+    "contextCompaction",
     "fileChangeArtifact",
     "taskSessionSummary",
     "taskSessionTranscript",
