@@ -438,12 +438,24 @@ class ArtifactStore:
             BytesIO(ArtifactManifest(records).to_bytes()),
         )
 
-    def open_verified(self, reference: ArtifactReference) -> BinaryIO:
+    def open_published(self, reference: ArtifactReference) -> BinaryIO:
+        """Open a published artifact by its server-owned reference without scanning its bytes."""
         relative = validate_relative_path(reference.relative_path)
         path = self.version_root(reference.ids).joinpath(*relative.parts)
         self._guard_owned_path(path)
         _require_private_regular_file(self.version_root(reference.ids), path)
         source = _filesystem_path(path).open("rb")
+        try:
+            metadata = os.fstat(source.fileno())
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size != reference.size_bytes:
+                raise ArtifactStoreError("published artifact size or file type changed")
+            return source
+        except Exception:
+            source.close()
+            raise
+
+    def open_verified(self, reference: ArtifactReference) -> BinaryIO:
+        source = self.open_published(reference)
         digest = hashlib.sha256()
         size = 0
         try:

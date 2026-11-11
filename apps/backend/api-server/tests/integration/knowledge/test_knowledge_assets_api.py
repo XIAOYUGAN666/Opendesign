@@ -135,10 +135,18 @@ def test_invalid_image_intake_leaves_no_receipt_or_artifact_and_can_retry(postgr
         assert client.post(path, headers=TAURI_HEADERS, json=body).status_code == 200
 
 
-def test_asset_range_is_exact_and_scoped(postgres_url, tmp_path):
+def test_asset_range_is_exact_and_scoped(postgres_url, tmp_path, monkeypatch):
+    from src.modules.knowledge.artifacts.store import ArtifactStore
+    from src.modules.knowledge.representation.canonical import CanonicalReader
+
+    def unexpected_check(*_args):
+        raise AssertionError("opening the original PDF should only use its stored reference")
+
     with published_client(postgres_url, tmp_path) as (client, base, document, _):
         path = f"/api/v1/knowledge-bases/{base}/documents/{document}"
         page = client.get(path + "/chunks", headers=HEADERS).json()
+        monkeypatch.setattr(ArtifactStore, "open_verified", unexpected_check)
+        monkeypatch.setattr(CanonicalReader, "load_read_manifest", unexpected_check)
         preview = client.get(path + f"/previews/{page['versionId']}", headers=HEADERS)
         assert preview.status_code == 200
         assert preview.json()["status"] == "ready" and preview.json()["pageCount"] == 1

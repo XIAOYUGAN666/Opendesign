@@ -7,6 +7,7 @@ import mimetypes
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from io import BytesIO
+from pathlib import PurePosixPath
 from typing import BinaryIO
 from uuid import UUID, uuid5
 
@@ -57,6 +58,16 @@ class ResolvedKnowledgeAsset:
     sha256: str
     reference: ArtifactReference | None = field(default=None, repr=False)
     data: bytes | None = field(default=None, repr=False)
+    original_pdf: bool = False
+
+
+def original_reference(source: SourceRevision, version_id: UUID) -> ArtifactReference:
+    return ArtifactReference(
+        ArtifactIds(source.knowledge_base_id, source.document_id, version_id),
+        PurePosixPath(source.artifact_ref),
+        source.size_bytes,
+        source.sha256,
+    )
 
 
 async def resolve_asset(
@@ -122,10 +133,23 @@ async def resolve_asset(
 
     reader = CanonicalReader(async_sessionmaker(session.bind, expire_on_commit=False), store)
     try:
-        manifest = await reader.load_read_manifest(version)
         source = await session.get(SourceRevision, version.source_revision_id)
-        if source is None or source.knowledge_base_id != base_id:
+        if source is None or (source.knowledge_base_id, source.document_id) != (
+            base_id,
+            document_id,
+        ):
             raise KnowledgeAssetNotFound()
+        if source.source_mime_type == "application/pdf" and (
+            asset_uuid(document_id, source.artifact_ref) == asset_id
+        ):
+            return ResolvedKnowledgeAsset(
+                source.source_mime_type,
+                source.size_bytes,
+                source.sha256,
+                reference=original_reference(source, version_id),
+                original_pdf=True,
+            )
+        manifest = await reader.load_read_manifest(version)
         for ordinal, block_record in enumerate(manifest.blocks):
             if uuid5(version_id, f"chunk-content:{block_record.block_id}") != asset_id:
                 continue
@@ -219,7 +243,8 @@ async def stream_asset(
         if asset.data is not None:
             source = BytesIO(asset.data)
         elif asset.reference is not None:
-            source = await run_in_threadpool(store.open_verified, asset.reference)
+            open_asset = store.open_published if asset.original_pdf else store.open_verified
+            source = await run_in_threadpool(open_asset, asset.reference)
         else:
             raise KnowledgeAssetUnavailable()
         await run_in_threadpool(source.seek, start)

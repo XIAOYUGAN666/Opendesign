@@ -16,10 +16,14 @@ from pypdf.errors import PdfReadError
 
 from src.modules.knowledge.artifacts.manifest import (
     ArtifactRecord,
-    CanonicalManifest,
     _read_manifest,
 )
-from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactStore
+from src.modules.knowledge.artifacts.store import (
+    ArtifactIds,
+    ArtifactReference,
+    ArtifactStore,
+    ArtifactStoreError,
+)
 from src.modules.knowledge.management import asset_uuid
 from src.modules.knowledge.schemas import KnowledgePreviewView
 
@@ -239,29 +243,26 @@ def prepare_preview_artifacts(
 
 
 def prepare_preview(
-    store: ArtifactStore, manifest: CanonicalManifest, source_mime_type: str
+    store: ArtifactStore, original: ArtifactReference, source_mime_type: str
 ) -> KnowledgePreviewView:
-    """Prepare a preview from the verified manifest and its scoped source reference."""
-    from src.modules.knowledge.representation.canonical import _reference
-
-    original = manifest.source
+    """Describe the original document using its scoped, published reference."""
     if source_mime_type == "application/pdf":
         try:
-            with store.open_verified(_reference(original)) as source:
+            with store.open_published(original) as source:
                 pages = len(PdfReader(source).pages)
             return KnowledgePreviewView(
                 status="ready",
                 kind="pdf",
-                asset_id=asset_uuid(original.document_id, original.relative_path),
+                asset_id=asset_uuid(original.ids.document_id, str(original.relative_path)),
                 page_count=pages,
             )
-        except (PdfReadError, ValueError):
+        except (ArtifactStoreError, OSError, PdfReadError, ValueError):
             pass
     elif source_mime_type in {"image/png", "image/jpeg", "image/gif", "image/bmp", "image/webp"}:
         return KnowledgePreviewView(
             status="ready",
             kind="image",
-            asset_id=asset_uuid(original.document_id, original.relative_path),
+            asset_id=asset_uuid(original.ids.document_id, str(original.relative_path)),
             page_count=1,
         )
     return KnowledgePreviewView(

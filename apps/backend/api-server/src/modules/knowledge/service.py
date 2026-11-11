@@ -25,6 +25,7 @@ from src.modules.knowledge.artifacts.store import (
 from src.modules.knowledge.assets import (
     KnowledgeAssetNotFound,
     ResolvedKnowledgeAsset,
+    original_reference,
     resolve_asset,
 )
 
@@ -694,13 +695,17 @@ class KnowledgeService:
             canonical = await session.get(CanonicalRevision, version_id)
             if canonical is None or canonical.document_id != document_id:
                 raise KnowledgeAssetNotFound()
-            manifest = await CanonicalReader(self.session_factory, self.store).load_read_manifest(
-                canonical
-            )
             source = await session.get(SourceRevision, canonical.source_revision_id)
-            assert source is not None
+            if source is None or (source.knowledge_base_id, source.document_id) != (
+                base_id,
+                document_id,
+            ):
+                raise KnowledgeAssetNotFound()
             return await run_in_threadpool(
-                prepare_preview, self.store, manifest, source.source_mime_type
+                prepare_preview,
+                self.store,
+                original_reference(source, version_id),
+                source.source_mime_type,
             )
 
     async def get_asset(
