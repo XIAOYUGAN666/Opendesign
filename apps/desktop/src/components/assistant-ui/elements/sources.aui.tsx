@@ -84,12 +84,12 @@ const SourceIcon = forwardRef<
         ref={ref}
         data-slot="source-icon-fallback"
         className={cn(
-          "bg-muted flex size-3 shrink-0 items-center justify-center rounded-sm text-[10px] font-medium",
+          "inline-flex size-3 shrink-0 items-center justify-center",
           className,
         )}
         {...props}
       >
-        {domain?.charAt(0).toUpperCase() || "?"}
+        <Globe className="size-full" aria-hidden />
       </span>
     );
   }
@@ -186,7 +186,7 @@ export function SourcePreview({
           />
         }
       >
-        <Globe aria-hidden />
+        <SourceIcon url={href} />
         <span className="min-w-0 wrap-anywhere">{children}</span>
       </PreviewCard.Trigger>
       <PreviewCard.Portal>
@@ -202,9 +202,9 @@ export function SourcePreview({
               popupClassName,
             )}
           >
-            <Globe
+            <SourceIcon
+              url={href}
               className="size-4 shrink-0 text-muted-foreground"
-              aria-hidden
             />
             <span className="min-w-0 flex-1 wrap-anywhere text-muted-foreground">
               {href}

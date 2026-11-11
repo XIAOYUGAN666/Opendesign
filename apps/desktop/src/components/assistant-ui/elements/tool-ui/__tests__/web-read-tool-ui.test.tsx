@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   AuiConfig,
@@ -163,7 +163,7 @@ it.each([{ isError: true }, { incomplete: true }])(
     expect(screen.queryByText("没有找到匹配结果")).not.toBeInTheDocument();
   },
 );
-it("renders untrusted Markdown without HTML execution, unsafe links or remote assets", async () => {
+it("renders only the source favicon and blocks remote assets in untrusted Markdown", async () => {
   const content =
     '<script>alert(1)</script>\n<img src="https://evil.example/html.png">\n\n![外部图](https://evil.example/image.png)\n[坏链接](javascript:alert(1))\n[凭据](https://user:pass@evil.example/)\n[本地](file:///C:/secret)\n[好链接](https://docs.langchain.com/)';
   const { container } = render(
@@ -177,13 +177,24 @@ it("renders untrusted Markdown without HTML execution, unsafe links or remote as
   await open();
   expect(
     container.querySelector(
-      "script, img, iframe, video, audio, source, object, embed",
+      "script, img:not([data-slot='source-icon']), iframe, video, audio, source, object, embed",
     ),
   ).toBeNull();
   expect(
     screen.getAllByRole("link").map((link) => link.getAttribute("href")),
   ).toEqual(["https://docs.langchain.com/", "https://docs.langchain.com/"]);
   expect(screen.getByText("坏链接")).toBeVisible();
+  const icon = screen.getByRole("link", { name: "正文" }).querySelector("img");
+  expect(icon).toHaveAttribute(
+    "src",
+    "https://icons.duckduckgo.com/ip3/docs.langchain.com.ico",
+  );
+  fireEvent.error(icon!);
+  expect(
+    screen
+      .getByRole("link", { name: "正文" })
+      .querySelector('[data-slot="source-icon-fallback"] svg'),
+  ).toBeInTheDocument();
 });
 it("distinguishes empty search, EOF, and invalid/legacy evidence", async () => {
   const view = render(
