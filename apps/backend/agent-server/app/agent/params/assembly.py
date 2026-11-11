@@ -14,6 +14,7 @@ from app.agent.params.context_schema import create_context_schema_param
 from app.agent.params.coverage import validate_assembled_params
 from app.agent.params.memory import create_memory_param
 from app.agent.params.middleware import create_middleware_param
+from app.agent.params.middleware.tool_result_budget import create_tool_result_budget_middleware
 from app.agent.params.model import create_model_param
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.permissions import create_permissions_param
@@ -23,6 +24,7 @@ from app.agent.params.subagents import create_subagents_param
 from app.agent.params.subagents.knowledge_researcher.dependencies import KnowledgeSafeSummarization
 from app.agent.params.system_prompt import create_system_prompt_param
 from app.agent.params.tools import create_tools_param
+from app.agent.params.tools.result_read import create_result_reader
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
 from app.agent.run_context import EffectiveRunContext
 
@@ -88,7 +90,7 @@ def assemble_agent_params(
     model = create_model_param(model_environment=model_environment)
     params: dict[str, Any] = {
         "model": model,
-        "tools": tools,
+        "tools": [*tools, create_result_reader(backend_param)],
         "system_prompt": create_system_prompt_param(),
         "middleware": [
             RefreshingSkillsMiddleware(
@@ -99,6 +101,7 @@ def assemble_agent_params(
             ),
             FilesystemMiddleware(
                 backend=backend_param,
+                tool_token_limit_before_evict=None,
                 tools=_APPROVED_FILESYSTEM_TOOLS,
                 _permissions=create_permissions_param(
                     attachments=attachment_backend is not None
@@ -131,5 +134,6 @@ def assemble_agent_params(
         # filesystem middleware scrub/offload using that same selected model.
         filesystem_middleware = params["middleware"].pop(1)
         params["middleware"].append(filesystem_middleware)
+    params["middleware"].append(create_tool_result_budget_middleware(backend_param))
     validate_assembled_params(params)
     return params
