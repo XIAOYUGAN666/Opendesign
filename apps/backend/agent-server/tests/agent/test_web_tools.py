@@ -610,3 +610,37 @@ async def test_resumed_graph_revalidates_selected_model_before_generation(monkey
         await graph.ainvoke(Command(resume={"decisions": [{"type": "reject"}]}), config=config, context=AgentRuntimeContext(model="deepseek:deepseek-flash"))
     assert error.value.missing == ("DEEPSEEK_API_KEY",)
     assert model.i == 1 and not scope.started
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("url,append_body", [
+    ("https://example.com/tools", True),
+    ("https://example.com/tools", False),
+    ("https://example.com/settings.json", False),
+])
+async def test_fetch_handles_mintlify_envelope_before_character_pagination(url, append_body):
+    import hashlib
+    import json
+
+    import httpx
+    from pydantic import SecretStr
+    from app.agent.params.tools.client import DeepSeekWebClient, WebToolError
+    from app.agent.params.tools.environment import ToolEnvironment
+    from app.agent.params.tools.schemas import WebFetchInput
+
+    envelope = json.dumps({"docsConfig": {"title": "site" * 200}, "deployment": {}, "page": {}, "chunks": []})
+    body = "# Tools\n\nUseful documentation"
+    content = envelope + ("\n\n" + body if append_body else "")
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json={"title": "", "content": content}))
+    async with httpx.AsyncClient(transport=transport) as http:
+        client = DeepSeekWebClient(http, ToolEnvironment(deepseek_search_api_key=SecretStr("synthetic")))
+        request = WebFetchInput(url=url, start_char=2, max_chars=5)
+        if not append_body and not url.endswith(".json"):
+            with pytest.raises(WebToolError, match="extraction_failed"):
+                await client.fetch(request)
+            return
+        result = await client.fetch(request)
+        expected = body if append_body else envelope
+        assert result.content == expected[2:7]
+        assert result.total_chars == len(expected)
+        assert result.next_start_char == 7
+        assert result.content_sha256 == hashlib.sha256(expected.encode()).hexdigest()

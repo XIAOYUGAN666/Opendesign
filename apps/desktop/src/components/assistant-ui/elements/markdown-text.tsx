@@ -17,6 +17,7 @@ import { CheckIcon, CopyIcon } from "lucide-react";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { cn } from "@/lib/utils";
+import { SourcePreview } from "@/components/assistant-ui/elements/sources.aui";
 import { DesktopExternalLink } from "@/components/desktop-external-link";
 
 type MarkdownTextProps = Partial<TextMessagePartProps> & {
@@ -155,15 +156,37 @@ const defaultComponents = memoizeMarkdownComponents({
       {...props}
     />
   ),
-  a: ({ className, ...props }) => (
-    <DesktopExternalLink
-      className={cn(
-        "aui-md-a text-primary hover:text-primary/80 underline underline-offset-2",
-        className,
-      )}
-      {...props}
-    />
-  ),
+  a: ({ className, href, children, ...props }) => {
+    const url = href && URL.parse(href);
+    if (
+      href &&
+      url &&
+      ["http:", "https:"].includes(url.protocol) &&
+      !url.username &&
+      !url.password
+    ) {
+      return (
+        <SourcePreview
+          href={href}
+          className={cn("aui-md-a align-baseline", className)}
+        >
+          {children}
+        </SourcePreview>
+      );
+    }
+    return (
+      <DesktopExternalLink
+        href={href}
+        className={cn(
+          "aui-md-a text-primary hover:text-primary/80 underline underline-offset-2",
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </DesktopExternalLink>
+    );
+  },
   blockquote: ({ className, ...props }) => (
     <blockquote
       className={cn(

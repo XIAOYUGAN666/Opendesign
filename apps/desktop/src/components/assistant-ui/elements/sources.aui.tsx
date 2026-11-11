@@ -6,8 +6,10 @@ import {
   useCallback,
   useState,
   type ComponentProps,
+  type ReactNode,
 } from "react";
-import { FileTextIcon } from "lucide-react";
+import { ExternalLink, FileTextIcon, Globe } from "lucide-react";
+import { PreviewCard } from "@base-ui/react/preview-card";
 import { cva, type VariantProps } from "class-variance-authority";
 import type { SourceMessagePartComponent } from "@assistant-ui/react";
 import { cn } from "@/lib/utils";
@@ -97,6 +99,7 @@ const SourceIcon = forwardRef<
       data-slot="source-icon"
       src={src}
       alt=""
+      referrerPolicy="no-referrer"
       className={cn("size-3 shrink-0 rounded-sm", className)}
       onError={() => setErrorSrc(src)}
       {...(props as ComponentProps<"img">)}
@@ -153,6 +156,71 @@ function Source({
       rel={rel}
       {...props}
     />
+  );
+}
+
+export function SourcePreview({
+  href,
+  children,
+  actions,
+  popupClassName,
+  className,
+}: {
+  href: string;
+  children: ReactNode;
+  actions?: ReactNode;
+  popupClassName?: string;
+  className?: string;
+}) {
+  return (
+    <PreviewCard.Root>
+      <PreviewCard.Trigger
+        href={href}
+        render={
+          <Source
+            variant="ghost"
+            className={cn(
+              "max-w-full min-w-0 justify-start text-[var(--ds-link)] hover:text-[var(--ds-link)] hover:underline hover:decoration-dashed data-popup-open:underline data-popup-open:decoration-dashed",
+              className,
+            )}
+          />
+        }
+      >
+        <Globe aria-hidden />
+        <span className="min-w-0 wrap-anywhere">{children}</span>
+      </PreviewCard.Trigger>
+      <PreviewCard.Portal>
+        <PreviewCard.Positioner
+          side="bottom"
+          align="start"
+          sideOffset={4}
+          className="z-50"
+        >
+          <PreviewCard.Popup
+            className={cn(
+              "flex w-max max-w-[min(30rem,calc(100vw-24px))] items-center gap-2 rounded-lg border bg-[var(--ds-surface-overlay)] p-2 text-xs shadow-[var(--ds-shadow-overlay)]",
+              popupClassName,
+            )}
+          >
+            <Globe
+              className="size-4 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+            <span className="min-w-0 flex-1 wrap-anywhere text-muted-foreground">
+              {href}
+            </span>
+            {actions}
+            <Source
+              href={href}
+              variant="ghost"
+              className="shrink-0 text-foreground hover:text-[var(--ds-link)] hover:underline hover:decoration-dashed"
+            >
+              打开 <ExternalLink aria-hidden />
+            </Source>
+          </PreviewCard.Popup>
+        </PreviewCard.Positioner>
+      </PreviewCard.Portal>
+    </PreviewCard.Root>
   );
 }
 

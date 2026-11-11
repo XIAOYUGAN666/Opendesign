@@ -40,6 +40,19 @@ class WebToolError(RuntimeError):
         super().__init__(category)
 
 
+def _without_mintlify_envelope(content: str) -> str:
+    if not re.match(r'^\s*\{\s*"docsConfig"\s*:', content):
+        return content
+    candidate = content.lstrip()
+    try:
+        envelope, end = json.JSONDecoder().raw_decode(candidate)
+    except (ValueError, RecursionError):
+        return content
+    if not {"docsConfig", "deployment", "page", "chunks"}.issubset(envelope):
+        return content
+    return candidate[end:].lstrip("\r\n")
+
+
 class _FetchContentBudget:
     """Count the root content string while streaming; json.loads validates the document.
 
@@ -199,8 +212,13 @@ class DeepSeekWebClient:
             raise WebToolError("invalid_response", "known") from None
         if len(encoded) > self._environment.web_content_max_bytes:
             raise WebToolError("response_too_large", "known")
-        if not content:
+        # DeepSeek can prepend a Mintlify deployment envelope to the Markdown.
+        # Strip it before calculating the public offsets and content digest.
+        if not httpx.URL(request.url).path.lower().endswith(".json"):
+            content = _without_mintlify_envelope(content)
+        if not content.strip():
             raise WebToolError("extraction_failed", "known")
+        encoded = content.encode("utf-8")
         total = len(content)
         start = min(request.start_char, total)
         end = min(start + request.max_chars, total)

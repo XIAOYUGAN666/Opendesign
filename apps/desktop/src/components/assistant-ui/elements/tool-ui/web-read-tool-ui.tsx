@@ -1,18 +1,21 @@
 "use client";
 
-import { PreviewCard } from "@base-ui/react/preview-card";
 import {
   TextMessagePartProvider,
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
-import { Check, Copy, ExternalLink, Globe } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { DesktopExternalLink } from "@/components/desktop-external-link";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { parseWebReadArtifact } from "@/lib/agent-server/web-tool-contract";
 import { cn } from "@/lib/utils";
 import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
-import { Source } from "@/components/assistant-ui/elements/sources.aui";
+import {
+  Source,
+  SourceIcon,
+  SourcePreview,
+} from "@/components/assistant-ui/elements/sources.aui";
 import { SyntaxHighlighter } from "@/components/assistant-ui/elements/syntax-highlighter";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
@@ -106,7 +109,8 @@ const evidenceComponents = {
 
 function ReadSource({ title, url }: { title: string; url: string }) {
   const href = safeWebUrl(url);
-  if (!href) return <span>{title}</span>;
+  const label = title.trim() || url;
+  if (!href) return <span>{label}</span>;
   return (
     <div
       className={cn(
@@ -114,51 +118,13 @@ function ReadSource({ title, url }: { title: string; url: string }) {
         "flex min-w-0 items-center justify-between gap-2",
       )}
     >
-      <PreviewCard.Root>
-        <PreviewCard.Trigger
-          href={href}
-          render={
-            <Source
-              variant="ghost"
-              className="min-w-0 justify-start text-[var(--ds-link)] hover:text-[var(--ds-link)] hover:underline hover:decoration-dashed data-popup-open:underline data-popup-open:decoration-dashed"
-            />
-          }
-        >
-          <Globe aria-hidden />
-          <span className="wrap-anywhere">{title}</span>
-        </PreviewCard.Trigger>
-        <PreviewCard.Portal>
-          <PreviewCard.Positioner
-            side="bottom"
-            align="start"
-            sideOffset={4}
-            className="z-50"
-          >
-            <PreviewCard.Popup
-              className={cn(
-                styles.copyGroup,
-                "flex w-max max-w-[min(30rem,calc(100vw-24px))] items-center gap-2 rounded-lg border bg-[var(--ds-surface-overlay)] p-2 text-xs shadow-[var(--ds-shadow-overlay)]",
-              )}
-            >
-              <Globe
-                className="size-4 shrink-0 text-muted-foreground"
-                aria-hidden
-              />
-              <span className="min-w-0 flex-1 wrap-anywhere text-muted-foreground">
-                {href}
-              </span>
-              <CopyWebText text={href} subject="网址" />
-              <Source
-                href={href}
-                variant="ghost"
-                className="shrink-0 text-foreground hover:text-[var(--ds-link)] hover:underline hover:decoration-dashed"
-              >
-                打开 <ExternalLink aria-hidden />
-              </Source>
-            </PreviewCard.Popup>
-          </PreviewCard.Positioner>
-        </PreviewCard.Portal>
-      </PreviewCard.Root>
+      <SourcePreview
+        href={href}
+        popupClassName={styles.copyGroup}
+        actions={<CopyWebText text={href} subject="网址" />}
+      >
+        {label}
+      </SourcePreview>
       <CopyWebText text={href} subject="网址" />
     </div>
   );
@@ -196,7 +162,7 @@ function WebSources({
                   aria-label={title}
                   className="grid min-w-0 grid-cols-[auto_minmax(0,3fr)_minmax(0,5fr)] justify-start gap-2 font-normal"
                 >
-                  <Globe aria-hidden />
+                  <SourceIcon url={href} />
                   <SourceText>{title}</SourceText>
                   <SourceText className="text-code">{url}</SourceText>
                 </Source>
@@ -240,7 +206,6 @@ export const WebReadToolUI: ToolCallMessagePartComponent = (part) => {
 
   const body = result?.operation === "fetch" ? result : undefined;
   const format = body && readFormat(body.url, body.content, body.start_char);
-  const partial = body && (body.start_char > 0 || body.next_start_char != null);
   return (
     <ToolCallFrame
       part={part}
@@ -328,11 +293,10 @@ export const WebReadToolUI: ToolCallMessagePartComponent = (part) => {
                     )}
                   </div>
                 </section>
-                {partial && (
-                  <p className="text-xs text-muted-foreground">
-                    已读取正文的一部分
-                  </p>
-                )}
+                <p className="text-xs text-muted-foreground">
+                  字符 {String(body.start_char + 1)}–{String(body.end_char)} /{" "}
+                  {String(body.total_chars)}
+                </p>
               </>
             )}
           </div>

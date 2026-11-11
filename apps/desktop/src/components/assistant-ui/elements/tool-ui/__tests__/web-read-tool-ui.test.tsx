@@ -137,7 +137,7 @@ it("renders Markdown and copies the whole returned excerpt", async () => {
   const { container } = render(<Scope artifact={fetchArtifact} />);
   await user.click(screen.getByRole("button", { name: /网页/ }));
   expect(screen.getByText("Markdown")).toBeVisible();
-  expect(screen.getByText("已读取正文的一部分")).toBeVisible();
+  expect(screen.getByText(/字符 21–.* \/ 1000/)).toBeVisible();
   expect(screen.getByRole("link", { name: "官方链接" })).toHaveAttribute(
     "href",
     "https://docs.langchain.com/",
