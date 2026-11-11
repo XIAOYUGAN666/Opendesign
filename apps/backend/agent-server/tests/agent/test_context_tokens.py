@@ -3,7 +3,7 @@ import pytest
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
-from app.agent.params.middleware.context_tokens import estimate_context, compaction_trigger
+from app.agent.params.middleware.context_tokens import estimate_input_tokens, compaction_trigger
 from app.agent.params.model.catalog import MODEL_CAPACITIES, resolve_input_limit
 
 
@@ -19,7 +19,7 @@ def test_configured_model_limits_and_output_reserve():
     assert resolve_input_limit("custom:model", None) is None
 
 
-def test_context_estimate_classifies_each_sent_block_once():
+def test_budget_counts_sent_content_without_tool_artifacts():
     request = SimpleNamespace(
         model=SimpleNamespace(get_num_tokens=len),
         system_message=SystemMessage(content="system"),
@@ -31,11 +31,10 @@ def test_context_estimate_classifies_each_sent_block_once():
         tools=[{"type": "function", "function": {"name": "query", "parameters": {"type": "object"}}}],
         response_format=None,
     )
-    estimate = estimate_context(request)
-    assert estimate.system == len("system")
-    assert estimate.messages == len("questionanswer")
-    assert len("SEARCHRESULT") < estimate.tools < 500
-    assert estimate.total == estimate.system + estimate.messages + estimate.tools + estimate.other
+    estimate = estimate_input_tokens(request)
+    assert len("systemquestionanswerSEARCHRESULT") < estimate < 500
+    request.messages[2] = request.messages[2].model_copy(update={"artifact": None})
+    assert estimate_input_tokens(request) == estimate
 
 
 @pytest.mark.parametrize(("limit", "expected"), [(10000, 8500), (10001, 8501), (None, None)])

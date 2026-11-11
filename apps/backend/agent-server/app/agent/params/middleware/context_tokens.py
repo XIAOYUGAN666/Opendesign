@@ -1,19 +1,17 @@
-"""Estimate disjoint categories from a model request, never from stored history."""
+"""Budget model inputs and publish provider-reported usage."""
 
-import asyncio
 import json
-from dataclasses import dataclass
 
 from langchain.agents.middleware import AgentMiddleware, AgentState, ExtendedModelResponse, ModelRequest
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.runnables import RunnableBinding
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.config import get_config
 from langgraph.errors import GraphInterrupt
 from langgraph.graph.ui import push_ui_message
 from langgraph.types import Command
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, NonNegativeInt
 from pydantic.alias_generators import to_camel
 from typing_extensions import NotRequired
 
@@ -25,18 +23,6 @@ _unavailable_tokenizers: set[str] = set()
 
 def compaction_trigger(limit: int | None) -> int | None:
     return (limit * COMPACTION_THRESHOLD + 99) // 100 if limit is not None else None
-
-
-@dataclass(frozen=True)
-class ContextEstimate:
-    system: int
-    messages: int
-    tools: int
-    other: int
-
-    @property
-    def total(self) -> int:
-        return self.system + self.messages + self.tools + self.other
 
 
 def _model_settings(request: ModelRequest):
@@ -67,7 +53,7 @@ def request_input_limit(request: ModelRequest, model_id: str) -> int | None:
     return value if type(value) is int and value > 0 else None
 
 
-def estimate_context(request: ModelRequest) -> ContextEstimate:
+def estimate_input_tokens(request: ModelRequest) -> int:
     model = request.model
     while isinstance(model, RunnableBinding):
         model = model.bound
@@ -99,55 +85,39 @@ def estimate_context(request: ModelRequest) -> ContextEstimate:
         # Conservative UTF-8 estimate when no applicable tokenizer is available.
         return len(data.encode("utf-8"))
 
-    system = count(request.system_message.content) if request.system_message is not None else 0
-    messages = tools = 0
-    other = 3 * (len(request.messages) + int(request.system_message is not None))
+    total = 3 * (len(request.messages) + int(request.system_message is not None))
+    if request.system_message is not None:
+        total += count(request.system_message.content)
     for message in request.messages:
         if message is request.system_message:
             continue
-        if isinstance(message, SystemMessage) and message.additional_kwargs.get("lc_source") != "summarization":
-            system += count(message.content)
-        elif isinstance(message, ToolMessage):
-            tools += count(message.content) + count(message.tool_call_id)
-        else:
-            content = message.content
-            if isinstance(message, AIMessage):
-                # Native content blocks and tool_calls can represent the same call.
-                if isinstance(content, list):
-                    tool_blocks = [
-                        block for block in content
-                        if isinstance(block, dict) and block.get("type") in {"tool_use", "tool_call", "function_call"}
-                    ]
-                    content = [block for block in content if block not in tool_blocks]
-                else:
-                    tool_blocks = []
-                tools += count(message.tool_calls or tool_blocks)
-            messages += count(content)
+        content = message.content
+        if isinstance(message, ToolMessage):
+            total += count(message.tool_call_id)
+        elif isinstance(message, AIMessage):
+            # Native content blocks and tool_calls can represent the same call.
+            tool_blocks = []
+            if isinstance(content, list):
+                tool_blocks = [
+                    block for block in content
+                    if isinstance(block, dict) and block.get("type") in {"tool_use", "tool_call", "function_call"}
+                ]
+                content = [block for block in content if block not in tool_blocks]
+            total += count(message.tool_calls or tool_blocks)
+        total += count(content)
     for tool in request.tools:
         try:
             schema = convert_to_openai_tool(tool)
         except (TypeError, ValueError):
             schema = tool
-        tools += count(schema)
-    response_format = getattr(request, "response_format", None)
-    if response_format is not None:
+        total += count(schema)
+    response_format = request.response_format
+    if type(response_format).__name__ == "ToolStrategy":
+        total += count([spec.json_schema for spec in response_format.schema_specs])
+    else:
         schema_spec = getattr(response_format, "schema_spec", None)
-        if schema_spec is not None:
-            value = getattr(schema_spec, "json_schema", None)
-            if type(response_format).__name__ == "ToolStrategy":
-                tools += count([spec.json_schema for spec in response_format.schema_specs])
-            else:
-                other += count(value)
-        elif type(response_format).__name__ == "ToolStrategy":
-            tools += count([spec.json_schema for spec in response_format.schema_specs])
-    return ContextEstimate(system, messages, tools, other)
-
-
-class ContextTokenBreakdown(BaseModel):
-    system: int
-    messages: int
-    tools: int
-    other: int
+        total += count(getattr(schema_spec, "json_schema", None))
+    return total
 
 
 class ContextUsageRecord(BaseModel):
@@ -158,10 +128,10 @@ class ContextUsageRecord(BaseModel):
     request_sequence: int
     model_id: str
     context_window: int | None = None
-    effective_input_limit: int | None
-    compaction_threshold_percent: int = COMPACTION_THRESHOLD
-    estimated: ContextTokenBreakdown
-    reported_input_tokens: int | None = None
+    compaction_trigger_tokens: int | None
+    input_tokens: NonNegativeInt | None
+    output_tokens: NonNegativeInt | None
+    total_tokens: NonNegativeInt | None
 
 
 class ContextCompactionRecord(BaseModel):
@@ -211,27 +181,13 @@ class ContextUsageMiddleware(AgentMiddleware):
         model_id = config.get("metadata", {}).get("context.model", "")
         previous = request.state.get("context_usage", {})
         sequence = previous.get("requestSequence", 0) + 1
-        estimate = await asyncio.to_thread(estimate_context, request)
         run_id = str(self.effective.logical_run_id)
-        capacity = MODEL_CAPACITIES.get(model_id)
-        usage = ContextUsageRecord(
-            thread_id=thread_id, run_id=run_id,
-            branch_checkpoint_id=getattr(info, "checkpoint_id", None),
-            request_sequence=sequence, model_id=model_id,
-            context_window=capacity.context_window if capacity else None,
-            effective_input_limit=request_input_limit(request, model_id),
-            estimated=ContextTokenBreakdown(
-                system=estimate.system, messages=estimate.messages,
-                tools=estimate.tools, other=estimate.other,
-            ),
-        )
         summary = _summary_message(request.messages)
         prior_summary = (request.state.get("_summarization_event") or {}).get("summary_message")
         if summary == prior_summary:
             summary = None
 
         event_id = f"context:{thread_id}:{run_id}:{sequence}"
-        push_ui_message("context_usage", usage.model_dump(by_alias=True), id=event_id, state_key=None)
 
         def publish_compaction(*, failed: bool):
             if summary is None or not isinstance(summary.content, str):
@@ -252,10 +208,20 @@ class ContextUsageMiddleware(AgentMiddleware):
             raise
         publish_compaction(failed=False)
         actual = next((
-            item.usage_metadata.get("input_tokens")
+            item.usage_metadata
             for item in reversed(response.result)
-            if isinstance(item, AIMessage) and item.usage_metadata is not None
-        ), None)
-        final = usage.model_copy(update={"reported_input_tokens": actual}).model_dump(by_alias=True)
+            if isinstance(item, AIMessage)
+        ), None) or {}
+        capacity = MODEL_CAPACITIES.get(model_id)
+        final = ContextUsageRecord(
+            thread_id=thread_id, run_id=run_id,
+            branch_checkpoint_id=getattr(info, "checkpoint_id", None),
+            request_sequence=sequence, model_id=model_id,
+            context_window=capacity.context_window if capacity else None,
+            compaction_trigger_tokens=compaction_trigger(request_input_limit(request, model_id)),
+            input_tokens=actual.get("input_tokens"),
+            output_tokens=actual.get("output_tokens"),
+            total_tokens=actual.get("total_tokens"),
+        ).model_dump(by_alias=True)
         push_ui_message("context_usage", final, id=event_id, state_key=None)
         return ExtendedModelResponse(model_response=response, command=Command(update={"context_usage": final}))

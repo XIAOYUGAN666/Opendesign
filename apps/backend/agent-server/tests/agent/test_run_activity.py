@@ -69,9 +69,10 @@ async def test_context_usage_tracks_latest_root_request_and_reported_total():
     snapshot = (await graph.aget_state(cfg)).values["context_usage"]
     assert snapshot["threadId"] == str(ctx.thread_id)
     assert snapshot["requestSequence"] == 2
-    assert snapshot["reportedInputTokens"] == 240
-    assert snapshot["estimated"]["other"] < 240
-    assert snapshot["effectiveInputLimit"] == 922_000
+    assert (snapshot["inputTokens"], snapshot["outputTokens"], snapshot["totalTokens"]) == (240, 2, 242)
+    assert snapshot["contextWindow"] == 1_050_000
+    assert snapshot["compactionTriggerTokens"] == 783_700
+    assert "estimated" not in snapshot
 
 
 @pytest.mark.asyncio
@@ -103,7 +104,7 @@ async def test_context_compaction_recounts_actual_request_and_keeps_history():
     result = await graph.ainvoke({"messages": history}, config(ctx))
     summaries = [entry for entry in result["ui"] if entry["name"] == "context_compaction"]
     assert len(summaries) == 1 and "retained summary" in summaries[0]["props"]["summary"]
-    assert result["context_usage"]["estimated"]["messages"] < 8500
+    assert result["context_usage"]["totalTokens"] is None
     assert result["messages"][0].content == history[0].content
 
 

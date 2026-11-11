@@ -443,17 +443,6 @@
       "title": "ContextCompactionRecord",
       "type": "object"
     },
-    "ContextTokenBreakdown": {
-      "properties": {
-        "system": { "title": "System", "type": "integer" },
-        "messages": { "title": "Messages", "type": "integer" },
-        "tools": { "title": "Tools", "type": "integer" },
-        "other": { "title": "Other", "type": "integer" }
-      },
-      "required": ["system", "messages", "tools", "other"],
-      "title": "ContextTokenBreakdown",
-      "type": "object"
-    },
     "ContextUsageRecord": {
       "properties": {
         "threadId": { "title": "Threadid", "type": "string" },
@@ -470,20 +459,21 @@
           "default": null,
           "title": "Contextwindow"
         },
-        "effectiveInputLimit": {
+        "compactionTriggerTokens": {
           "anyOf": [{ "type": "integer" }, { "type": "null" }],
-          "title": "Effectiveinputlimit"
+          "title": "Compactiontriggertokens"
         },
-        "compactionThresholdPercent": {
-          "default": 85,
-          "title": "Compactionthresholdpercent",
-          "type": "integer"
+        "inputTokens": {
+          "anyOf": [{ "minimum": 0, "type": "integer" }, { "type": "null" }],
+          "title": "Inputtokens"
         },
-        "estimated": { "$ref": "#/$defs/ContextTokenBreakdown" },
-        "reportedInputTokens": {
-          "anyOf": [{ "type": "integer" }, { "type": "null" }],
-          "default": null,
-          "title": "Reportedinputtokens"
+        "outputTokens": {
+          "anyOf": [{ "minimum": 0, "type": "integer" }, { "type": "null" }],
+          "title": "Outputtokens"
+        },
+        "totalTokens": {
+          "anyOf": [{ "minimum": 0, "type": "integer" }, { "type": "null" }],
+          "title": "Totaltokens"
         }
       },
       "required": [
@@ -491,8 +481,10 @@
         "runId",
         "requestSequence",
         "modelId",
-        "effectiveInputLimit",
-        "estimated"
+        "compactionTriggerTokens",
+        "inputTokens",
+        "outputTokens",
+        "totalTokens"
       ],
       "title": "ContextUsageRecord",
       "type": "object"

@@ -12,7 +12,7 @@ from langgraph.config import get_config
 from langgraph.types import Command
 from typing_extensions import NotRequired
 
-from app.agent.params.middleware.context_tokens import estimate_context, request_input_limit
+from app.agent.params.middleware.context_tokens import estimate_input_tokens, request_input_limit
 from app.agent.params.tools.result_read import result_path
 
 
@@ -149,9 +149,9 @@ def create_tool_result_budget_middleware(backend):
         ]
         def count(content: str) -> int:
             sample = ToolMessage(content, tool_call_id="")
-            return estimate_context(request.override(
+            return estimate_input_tokens(request.override(
                 messages=[sample], tools=[], system_message=None, response_format=None,
-            )).tools
+            ))
 
         references = sum(
             isinstance(message, ToolMessage) and message.status != "error"
@@ -159,8 +159,8 @@ def create_tool_result_budget_middleware(backend):
             for message in active_messages
         )
         used = (await asyncio.to_thread(
-            estimate_context, request.override(messages=([summary] if summary is not None else []) + base_messages),
-        )).total
+            estimate_input_tokens, request.override(messages=([summary] if summary is not None else []) + base_messages),
+        ))
         envelope = _excerpt("", "0" * 64, 0, 0, len)
         used += references * (await asyncio.to_thread(count, envelope) + 24)
         budget = tool_batch_budget(limit, used) if limit is not None else 0

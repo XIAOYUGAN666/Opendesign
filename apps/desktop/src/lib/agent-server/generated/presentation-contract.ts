@@ -34,13 +34,10 @@ export type Branchcheckpointid2 = string | null;
 export type Requestsequence = number;
 export type Modelid = string;
 export type Contextwindow = number | null;
-export type Effectiveinputlimit = number | null;
-export type Compactionthresholdpercent = number;
-export type System = number;
-export type Messages = number;
-export type Tools = number;
-export type Other = number;
-export type Reportedinputtokens = number | null;
+export type Compactiontriggertokens = number | null;
+export type Inputtokens = number | null;
+export type Outputtokens = number | null;
+export type Totaltokens = number | null;
 export type Threadid3 = string;
 export type Runid1 = string;
 export type Requestsequence1 = number;
@@ -250,7 +247,7 @@ export type Name14 = string | null;
 export type Id14 = string | null;
 export type ToolCallId1 = string;
 export type Status1 = "success" | "error";
-export type Messages1 = (
+export type Messages = (
   | AIMessage
   | HumanMessage
   | ChatMessage
@@ -449,16 +446,10 @@ export interface ContextUsageRecord {
   requestSequence: Requestsequence;
   modelId: Modelid;
   contextWindow?: Contextwindow;
-  effectiveInputLimit: Effectiveinputlimit;
-  compactionThresholdPercent?: Compactionthresholdpercent;
-  estimated: ContextTokenBreakdown;
-  reportedInputTokens?: Reportedinputtokens;
-}
-export interface ContextTokenBreakdown {
-  system: System;
-  messages: Messages;
-  tools: Tools;
-  other: Other;
+  compactionTriggerTokens: Compactiontriggertokens;
+  inputTokens: Inputtokens;
+  outputTokens: Outputtokens;
+  totalTokens: Totaltokens;
 }
 export interface ContextCompactionRecord {
   threadId: Threadid3;
@@ -517,7 +508,7 @@ export interface TaskSessionTranscript {
   threadId: Threadid6;
   toolCallId: Toolcallid3;
   logicalRunId: Logicalrunid4;
-  messages: Messages1;
+  messages: Messages;
 }
 /**
  * Message from an AI.

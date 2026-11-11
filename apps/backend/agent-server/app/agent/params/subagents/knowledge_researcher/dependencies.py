@@ -263,7 +263,7 @@ class KnowledgeSafeSummarization(AgentMiddleware):
         from langgraph.config import get_config
 
         from app.agent.params.middleware.context_tokens import (
-            compaction_trigger, estimate_context, request_input_limit,
+            compaction_trigger, estimate_input_tokens, request_input_limit,
         )
 
         model_id = get_config().get("metadata", {}).get("context.model", "")
@@ -278,9 +278,9 @@ class KnowledgeSafeSummarization(AgentMiddleware):
         })
 
         def count(messages, *, tools=None):
-            return estimate_context(request.override(
+            return estimate_input_tokens(request.override(
                 system_message=None, messages=list(messages), tools=list(tools or ()),
-            )).total
+            ))
 
         return SummarizationMiddleware(
             model=summary_model, backend=self._runtime_backend,
@@ -291,10 +291,10 @@ class KnowledgeSafeSummarization(AgentMiddleware):
     async def awrap_model_call(self, request, handler):
         if self._runtime_backend is not None:
             from asyncio import to_thread
-            from app.agent.params.middleware.context_tokens import estimate_context
+            from app.agent.params.middleware.context_tokens import estimate_input_tokens
 
             # Provider tokenizers can perform cache I/O on their first use.
-            await to_thread(estimate_context, request)
+            await to_thread(estimate_input_tokens, request)
         safe = prepare_knowledge_compaction(request.messages)
         if self._runtime_backend is not None:
             from langchain_core.messages import AIMessage

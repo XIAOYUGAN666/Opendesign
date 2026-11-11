@@ -5,15 +5,11 @@ import { useChannel } from "@langchain/react";
 import type { ContextUsageRecord } from "@/lib/agent-server/generated/presentation-contract";
 import { parseContextUsage } from "@/lib/agent-server/context-usage-contract";
 import { ContextDisplay } from "./context-display";
+import { getBarColor, getUsagePercent } from "../utils/context-usage";
 import { formatTokenCount } from "../utils/tokens";
 
 const CUSTOM_CHANNEL = ["custom"] as const;
-const CATEGORIES = [
-  ["system", "系统指令", "bg-muted-foreground/55"],
-  ["messages", "对话消息", "bg-[var(--ds-link)]"],
-  ["tools", "工具上下文", "bg-[var(--ds-background-accent-purple-bolder)]"],
-  ["other", "其他开销", "bg-[var(--ds-background-accent-yellow-bolder)]"],
-] as const;
+const tokenNumber = new Intl.NumberFormat("zh-CN");
 
 function formatCapacity(tokens: number): string {
   if (tokens >= 1_000_000 && tokens < 1_100_000) return "1M";
@@ -24,47 +20,44 @@ function formatCapacity(tokens: number): string {
 }
 
 export function ContextUsageRing({ usage }: { usage: ContextUsageRecord }) {
-  const limit = usage.effectiveInputLimit;
-  if (!limit) return null;
-  const total = usage.reportedInputTokens ??
-    CATEGORIES.reduce((sum, [key]) => sum + usage.estimated[key], 0);
-  const percent = Math.round(total / limit * 1000) / 10;
-  const estimate = usage.reportedInputTokens == null ? "~" : "";
+  const {
+    contextWindow: capacity,
+    compactionTriggerTokens: trigger,
+    inputTokens,
+    outputTokens,
+    totalTokens,
+  } = usage;
+  if (!capacity || totalTokens == null) return null;
 
+  const percent = getUsagePercent(totalTokens, capacity);
   return (
     <ContextDisplay.Ring
-      modelContextWindow={limit}
-      usage={{ totalTokens: total }}
-      resetKey={usage.threadId}
+      modelContextWindow={capacity}
+      usage={{ totalTokens }}
+      resetKey={totalTokens === 0 ? `${usage.threadId}:zero` : usage.threadId}
       label="上下文用量"
       content={
         <div data-slot="context-usage-details" className="text-xs">
           <div className="flex justify-between gap-3 tabular-nums">
-            <span>上下文已用 {percent}%</span>
-            <span>
-              {estimate}{formatTokenCount(total).toUpperCase()}
-              {usage.contextWindow ? ` / ${formatCapacity(usage.contextWindow)}` : null}
-            </span>
+            <span>上下文已用 {Math.round(percent)}%</span>
+            <span>{tokenNumber.format(totalTokens)} / {formatCapacity(capacity)}</span>
           </div>
           <div data-slot="context-usage-track" className="bg-muted relative mt-2.5 flex h-1 overflow-hidden rounded-full">
-            {CATEGORIES.map(([key, , color]) => (
-              <span key={key} className={color + " shrink-0"}
-                style={{ width: `${usage.estimated[key] / limit * 100}%` }} />
-            ))}
-            <span data-slot="context-usage-threshold" aria-label="自动压缩阈值"
-              className="bg-foreground/75 absolute inset-y-0 w-px"
-              style={{ left: `${usage.compactionThresholdPercent ?? 85}%` }} />
+            <span className={getBarColor(percent)} style={{ width: `${percent}%` }} />
+            {trigger != null && (
+              <span data-slot="context-usage-threshold" aria-label="自动压缩阈值"
+                className="bg-foreground/75 absolute inset-y-0 w-px"
+                style={{ left: `${getUsagePercent(trigger, capacity)}%` }} />
+            )}
           </div>
-          <div className="mt-3 grid gap-1.5">
-            {CATEGORIES.map(([key, label, color]) => (
-              <div key={key} className="flex items-center justify-between gap-3 tabular-nums">
-                <span className="text-muted-foreground flex items-center gap-1.5">
-                  <span className={color + " size-2 rounded-sm"} />{label}
-                </span>
-                <span>~{formatTokenCount(usage.estimated[key]).toUpperCase()}</span>
-              </div>
-            ))}
-          </div>
+          <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 tabular-nums">
+            {inputTokens != null && (
+              <><dt className="text-muted-foreground">输入</dt><dd className="text-right">{tokenNumber.format(inputTokens)}</dd></>
+            )}
+            {outputTokens != null && (
+              <><dt className="text-muted-foreground">输出</dt><dd className="text-right">{tokenNumber.format(outputTokens)}</dd></>
+            )}
+          </dl>
         </div>
       }
     />
@@ -87,9 +80,7 @@ function RuntimeContextUsage({ stream }: { stream: Stream }) {
       const data = parseContextUsage(event.props);
       if (event.type !== "ui" || event.name !== "context_usage" ||
           !data || data.threadId !== stream.threadId) continue;
-      if (!latest || data.requestSequence > latest.requestSequence ||
-          (data.runId === latest.runId && data.requestSequence === latest.requestSequence &&
-           latest.reportedInputTokens == null && data.reportedInputTokens != null)) {
+      if (!latest || data.requestSequence > latest.requestSequence) {
         latest = data;
       }
     }
