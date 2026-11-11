@@ -258,6 +258,11 @@ export function MyAssistantProvider({ children }: PropsWithChildren) {
   const lifecycle = useAgentServerLifecycle();
   const api = useApiServerRuntime();
   const [selectionStore] = useState(createWorkspaceSelectionStore);
+  const [webEnabled, setWebEnabled] = useState(false);
+  const webAccess = useMemo<ComposerWebAccessState>(
+    () => ({ enabled: webEnabled, setEnabled: setWebEnabled }),
+    [webEnabled],
+  );
   const client = useMemo(() => {
     if (api.state.phase !== "ready") return null;
     try {
@@ -295,16 +300,18 @@ export function MyAssistantProvider({ children }: PropsWithChildren) {
           store={selectionStore}
           selectableWorkspaceIds={selectableWorkspaceIds}
         >
-          {lifecycle.state.phase === "ready" ? (
-            <ReadyAssistantRuntime
-              connection={lifecycle.state.connection}
-              selectionStore={selectionStore}
-            >
-              {children}
-            </ReadyAssistantRuntime>
-          ) : (
-            children
-          )}
+          <AgentWebAccessContext.Provider value={webAccess}>
+            {lifecycle.state.phase === "ready" ? (
+              <ReadyAssistantRuntime
+                connection={lifecycle.state.connection}
+                selectionStore={selectionStore}
+              >
+                {children}
+              </ReadyAssistantRuntime>
+            ) : (
+              children
+            )}
+          </AgentWebAccessContext.Provider>
         </WorkspaceSelectionProvider>
       </WorkspaceRuntimeContext.Provider>
     </AgentServerRuntimeContext.Provider>
@@ -365,25 +372,6 @@ function AgentModelSelectionProvider({ children }: PropsWithChildren) {
   const [persistedSelections, setPersistedSelections] = useState<
     Record<string, AgentModelSelection>
   >(readPersistedModelSelections);
-  const [webIntent, setWebIntent] = useState({
-    threadId: mainThreadId,
-    enabled: false,
-  });
-  // Reset on activation, including A → B → A, before descendants render.
-  // A local thread acquiring its remote ID is still the same activation.
-  if (webIntent.threadId !== mainThreadId) {
-    setWebIntent({ threadId: mainThreadId, enabled: false });
-  }
-  const webEnabled = webIntent.threadId === mainThreadId && webIntent.enabled;
-  const setWebEnabled = useCallback(
-    (enabled: boolean) => setWebIntent({ threadId: mainThreadId, enabled }),
-    [mainThreadId],
-  );
-  const webAccess = useMemo<ComposerWebAccessState>(
-    () => ({ enabled: webEnabled, setEnabled: setWebEnabled }),
-    [webEnabled, setWebEnabled],
-  );
-
   const threadId = activeThread?.id;
   const remoteId = activeThread?.remoteId;
   const selection =
@@ -433,9 +421,7 @@ function AgentModelSelectionProvider({ children }: PropsWithChildren) {
 
   return (
     <AgentModelSelectionContext.Provider value={contextValue}>
-      <AgentWebAccessContext.Provider value={webAccess}>
-        {children}
-      </AgentWebAccessContext.Provider>
+      {children}
     </AgentModelSelectionContext.Provider>
   );
 }

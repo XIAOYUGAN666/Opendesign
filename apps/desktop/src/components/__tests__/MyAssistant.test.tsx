@@ -320,6 +320,7 @@ function ComposerOptionsConsumer() {
     <>
       <output aria-label="联网意图">{String(webAccess.enabled)}</output>
       <button onClick={() => webAccess.setEnabled(true)}>启用联网</button>
+      <button onClick={() => webAccess.setEnabled(false)}>关闭联网</button>
       <button
         onClick={() =>
           setSelection({
@@ -440,7 +441,7 @@ describe("MyAssistant", () => {
     expect(setRunConfig).not.toHaveBeenCalled();
   });
 
-  it("test_thread_activation_resets_without_leaking_previous_true_or_resetting_on_remote_assignment", () => {
+  it("shares the web switch across existing and new threads until the app restarts", () => {
     const view = render(
       <MyAssistantProvider>
         <ComposerOptionsConsumer />
@@ -481,9 +482,24 @@ describe("MyAssistant", () => {
         </MyAssistantProvider>,
       );
       expect(webAccessRenders.length).toBeGreaterThan(0);
-      expect(webAccessRenders.every((enabled) => !enabled)).toBe(true);
-      expect(screen.getByLabelText("联网意图")).toHaveTextContent("false");
+      expect(webAccessRenders.every((enabled) => enabled)).toBe(true);
+      expect(screen.getByLabelText("联网意图")).toHaveTextContent("true");
     }
+    fireEvent.click(screen.getByText("关闭联网"));
+    mockAuiState = {
+      ...newThreadAuiState,
+      threads: {
+        ...newThreadAuiState.threads,
+        mainThreadId: "thread-b",
+        threadItems: [{ ...newThreadAuiState.threads.threadItems[0], id: "thread-b" }],
+      },
+    };
+    view.rerender(
+      <MyAssistantProvider>
+        <ComposerOptionsConsumer />
+      </MyAssistantProvider>,
+    );
+    expect(screen.getByLabelText("联网意图")).toHaveTextContent("false");
     fireEvent.click(screen.getByText("启用联网"));
     view.unmount();
     render(
