@@ -47,3 +47,35 @@ async def test_parallel_results_share_budget_and_keep_full_snapshots():
         {"result_ref": first["result_ref"], "position": 0}
     )
     assert denied == "result_unavailable"
+
+
+@pytest.mark.asyncio
+async def test_fetch_snapshot_keeps_source_and_continues_without_fetch():
+    backend = SnapshotBackend()
+    body = "甲🪵乙" * 300
+    message = ToolMessage(
+        body, tool_call_id="fetch", name="web_fetch",
+        artifact={"result": {
+            "operation": "fetch", "title": "文档", "url": "https://example.org/",
+            "content": body,
+        }},
+    )
+    [first] = await project_tool_results([message], 300, len, backend)
+    item = json.loads(first.content)
+    assert item["source"] == {"title": "文档", "url": "https://example.org/"}
+    assert item["content"] == body[:item["next_position"]]
+    reader = create_result_reader(backend)
+    remaining = await reader.ainvoke({
+        "type": "tool_call", "id": "read", "name": reader.name,
+        "args": {"result_ref": item["result_ref"], "position": item["next_position"]},
+    })
+    [tail] = await project_tool_results([remaining], 2500, len, backend)
+    last = json.loads(tail.content)
+    assert last["eof"] and last["next_position"] is None
+    assert item["content"] + last["content"] == body
+    assert len(backend.files) == 1
+    revised = await project_tool_results(
+        [message, remaining], 2500, len, backend, {"fetch": first.content},
+    )
+    assert revised[0].content == first.content
+    assert json.loads(revised[1].content)["position"] == item["next_position"]

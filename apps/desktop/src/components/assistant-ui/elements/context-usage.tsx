@@ -15,6 +15,14 @@ const CATEGORIES = [
   ["other", "其他开销", "bg-[var(--ds-background-accent-yellow-bolder)]"],
 ] as const;
 
+function formatCapacity(tokens: number): string {
+  if (tokens >= 1_000_000 && tokens < 1_100_000) return "1M";
+  if (tokens >= 1_000_000) {
+    return `${Math.round(tokens / 100_000) / 10}M`;
+  }
+  return formatTokenCount(tokens).toUpperCase();
+}
+
 export function ContextUsageRing({ usage }: { usage: ContextUsageRecord }) {
   const limit = usage.effectiveInputLimit;
   if (!limit) return null;
@@ -33,7 +41,10 @@ export function ContextUsageRing({ usage }: { usage: ContextUsageRecord }) {
         <div data-slot="context-usage-details" className="text-xs">
           <div className="flex justify-between gap-3 tabular-nums">
             <span>上下文已用 {percent}%</span>
-            <span>{estimate}{formatTokenCount(total)} / {formatTokenCount(limit)}</span>
+            <span>
+              {estimate}{formatTokenCount(total).toUpperCase()}
+              {usage.contextWindow ? ` / ${formatCapacity(usage.contextWindow)}` : null}
+            </span>
           </div>
           <div data-slot="context-usage-track" className="bg-muted relative mt-2.5 flex h-1 overflow-hidden rounded-full">
             {CATEGORIES.map(([key, , color]) => (
@@ -50,7 +61,7 @@ export function ContextUsageRing({ usage }: { usage: ContextUsageRecord }) {
                 <span className="text-muted-foreground flex items-center gap-1.5">
                   <span className={color + " size-2 rounded-sm"} />{label}
                 </span>
-                <span>~{formatTokenCount(usage.estimated[key])}</span>
+                <span>~{formatTokenCount(usage.estimated[key]).toUpperCase()}</span>
               </div>
             ))}
           </div>

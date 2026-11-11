@@ -1,13 +1,16 @@
 """Project model-facing tool results without replacing the saved conversation."""
 
+import asyncio
 import hashlib
 import json
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Annotated, Any
 
-from langchain.agents.middleware import ModelRequest, wrap_model_call
+from langchain.agents.middleware import AgentState, ExtendedModelResponse, ModelRequest, wrap_model_call
 from langchain_core.messages import BaseMessage, ToolMessage
 from langgraph.config import get_config
+from langgraph.types import Command
+from typing_extensions import NotRequired
 
 from app.agent.params.middleware.context_tokens import estimate_context, request_input_limit
 from app.agent.params.tools.result_read import result_path
@@ -22,19 +25,34 @@ def _json(data: Any) -> str:
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
-def _snapshot(message: ToolMessage) -> str | list:
+def _merge_projections(left: dict[str, str], right: dict[str, str]) -> dict[str, str]:
+    return {**left, **right}
+
+
+class ToolResultBudgetState(AgentState):
+    tool_result_projections: NotRequired[Annotated[dict[str, str], _merge_projections]]
+
+
+def _projection_key(message: ToolMessage) -> str:
+    return message.id or message.tool_call_id
+
+
+def _snapshot(message: ToolMessage) -> dict:
     artifact = message.artifact
     if message.name in {"web_search", "web_fetch"} and isinstance(artifact, dict):
         result = artifact.get("result")
         if isinstance(result, dict):
             if result.get("operation") == "fetch" and isinstance(result.get("content"), str):
-                return result["content"]
+                return {
+                    "content": result["content"],
+                    "source": {"title": result.get("title", ""), "url": result.get("url", "")},
+                }
             if result.get("operation") == "search" and isinstance(result.get("results"), list):
-                return result["results"]
-    return message.content if isinstance(message.content, str) else _json(message.content)
+                return {"content": _json(result["results"])}
+    return {"content": message.content if isinstance(message.content, str) else _json(message.content)}
 
 
-def _excerpt(data: str | list, reference: str, start: int, allowance: int, count) -> str:
+def _excerpt(data: str, reference: str, start: int, allowance: int, count, source=None) -> str:
     if start > len(data):
         return "result_position_invalid"
 
@@ -47,6 +65,7 @@ def _excerpt(data: str | list, reference: str, start: int, allowance: int, count
             "next_position": end if end < len(data) else None,
             "eof": end == len(data),
             "content": data[start:end],
+            **({"source": source} if source else {}),
         })
 
     low, high = start, len(data)
@@ -60,11 +79,14 @@ def _excerpt(data: str | list, reference: str, start: int, allowance: int, count
 
 
 async def project_tool_results(
-    messages: Sequence[BaseMessage], budget: int, count: Callable[[str], int], backend
+    messages: Sequence[BaseMessage], budget: int, count: Callable[[str], int], backend,
+    previous: dict[str, str] | None = None,
 ) -> list[BaseMessage]:
+    previous = previous or {}
     eligible = [
         message for message in messages
         if isinstance(message, ToolMessage) and message.status != "error"
+        and _projection_key(message) not in previous
     ]
     remaining = budget
     pending = len(eligible)
@@ -73,15 +95,20 @@ async def project_tool_results(
         if not isinstance(message, ToolMessage) or message.status == "error":
             projected.append(message)
             continue
+        if _projection_key(message) in previous:
+            projected.append(message.model_copy(update={"content": previous[_projection_key(message)]}))
+            continue
         share = remaining // pending
         pending -= 1
         if message.name == "read_tool_result" and isinstance(message.artifact, dict):
             ref = message.artifact["result_ref"]
             [result] = await backend.adownload_files([result_path(ref)])
-            content = (
-                _excerpt(json.loads(result.content), ref, message.artifact["position"], share, count)
-                if result.content is not None else "result_unavailable"
-            )
+            if result.content is None:
+                content = "result_unavailable"
+            else:
+                snapshot = json.loads(result.content)
+                content = _excerpt(snapshot["content"], ref, message.artifact["position"],
+                                   share, count, snapshot.get("source"))
         else:
             rendered = message.content if isinstance(message.content, str) else _json(message.content)
             if count(rendered) <= share:
@@ -89,32 +116,36 @@ async def project_tool_results(
                 projected.append(message)
                 continue
             data = _snapshot(message)
-            if isinstance(data, list) and any(count(_json(item)) > share // 2 for item in data):
-                # A single long structured row must remain readable even when
-                # it cannot fit in a request as a whole.
-                data = _json(data)
             snapshot = _json(data)
             ref = hashlib.sha256(f"{message.tool_call_id}\0{snapshot}".encode()).hexdigest()
             result = await backend.awrite(result_path(ref), snapshot)
             if result.error is not None:
                 raise RuntimeError("tool_result_storage_failed")
-            content = _excerpt(data, ref, 0, share, count)
+            content = _excerpt(data["content"], ref, 0, share, count, data.get("source"))
         remaining = max(0, remaining - count(content))
         projected.append(message.model_copy(update={"content": content}))
     return projected
 
 
 def create_tool_result_budget_middleware(backend):
-    @wrap_model_call
+    @wrap_model_call(state_schema=ToolResultBudgetState)
     async def project_results(request: ModelRequest, handler):
-        if not any(isinstance(message, ToolMessage) for message in request.messages):
+        compaction = request.state.get("_summarization_event") or {}
+        cutoff = compaction.get("cutoff_index")
+        summary = compaction.get("summary_message")
+        if type(cutoff) is not int or not 0 <= cutoff <= len(request.messages) or not isinstance(summary, BaseMessage):
+            cutoff = 0
+            summary = None
+        active_messages = request.messages[cutoff:]
+        if not any(isinstance(message, ToolMessage) for message in active_messages):
             return await handler(request)
         model_id = get_config().get("metadata", {}).get("context.model", "")
         limit = request_input_limit(request, model_id)
+        previous = request.state.get("tool_result_projections", {})
         base_messages = [
-            message.model_copy(update={"content": ""})
+            message.model_copy(update={"content": previous.get(_projection_key(message), "")})
             if isinstance(message, ToolMessage) and message.status != "error" else message
-            for message in request.messages
+            for message in active_messages
         ]
         def count(content: str) -> int:
             sample = ToolMessage(content, tool_call_id="")
@@ -122,15 +153,31 @@ def create_tool_result_budget_middleware(backend):
                 messages=[sample], tools=[], system_message=None, response_format=None,
             )).tools
 
-        envelope = _excerpt("", "0" * 64, 0, 0, count)
         references = sum(
             isinstance(message, ToolMessage) and message.status != "error"
-            for message in request.messages
+            and _projection_key(message) not in previous
+            for message in active_messages
         )
-        used = estimate_context(request.override(messages=base_messages)).total
-        used += references * (count(envelope) + 24)
+        used = (await asyncio.to_thread(
+            estimate_context, request.override(messages=([summary] if summary is not None else []) + base_messages),
+        )).total
+        envelope = _excerpt("", "0" * 64, 0, 0, len)
+        used += references * (await asyncio.to_thread(count, envelope) + 24)
         budget = tool_batch_budget(limit, used) if limit is not None else 0
-        messages = await project_tool_results(request.messages, budget, count, backend)
-        return await handler(request.override(messages=messages))
+        messages = await project_tool_results(active_messages, budget, count, backend, previous)
+        response = await handler(request.override(messages=[*request.messages[:cutoff], *messages]))
+        projections = {
+            _projection_key(projected): projected.content
+            for original, projected in zip(active_messages, messages, strict=True)
+            if isinstance(projected, ToolMessage)
+            and isinstance(projected.content, str)
+            and projected.content != original.content
+            and _projection_key(projected) not in previous
+        }
+        if not projections:
+            return response
+        return ExtendedModelResponse(
+            model_response=response, command=Command(update={"tool_result_projections": projections}),
+        )
 
     return project_results

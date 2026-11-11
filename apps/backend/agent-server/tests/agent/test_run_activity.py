@@ -75,6 +75,39 @@ async def test_context_usage_tracks_latest_root_request_and_reported_total():
 
 
 @pytest.mark.asyncio
+async def test_context_compaction_recounts_actual_request_and_keeps_history():
+    from deepagents.backends import StateBackend
+    from deepagents.middleware.filesystem import FilesystemMiddleware
+    from deepagents.middleware.summarization import create_summarization_middleware
+    from app.agent.params.middleware.context_tokens import ContextUsageMiddleware
+    from app.agent.params.subagents.knowledge_researcher.dependencies import KnowledgeSafeSummarization
+
+    ctx = authority()
+    backend = StateBackend()
+    model = Model(profile={"max_input_tokens": 10000}, responses=[AIMessage(content="retained summary")])
+    graph = create_agent(
+        model=model,
+        middleware=[
+            RunActivityMiddleware(effective_run_context=ctx),
+            FilesystemMiddleware(backend=backend, tools=["read_file"]),
+            KnowledgeSafeSummarization(create_summarization_middleware(model, backend), runtime_backend=backend),
+            ContextUsageMiddleware(ctx),
+        ],
+        checkpointer=InMemorySaver(),
+    )
+    history = [
+        HumanMessage(content="older " * 850),
+        AIMessage(content="historical " * 325),
+        HumanMessage(content="current instruction"),
+    ]
+    result = await graph.ainvoke({"messages": history}, config(ctx))
+    summaries = [entry for entry in result["ui"] if entry["name"] == "context_compaction"]
+    assert len(summaries) == 1 and "retained summary" in summaries[0]["props"]["summary"]
+    assert result["context_usage"]["estimated"]["messages"] < 8500
+    assert result["messages"][0].content == history[0].content
+
+
+@pytest.mark.asyncio
 async def test_start_persists_before_first_ai_and_failure_has_no_fake_message():
     ctx = authority()
     saver = InMemorySaver()

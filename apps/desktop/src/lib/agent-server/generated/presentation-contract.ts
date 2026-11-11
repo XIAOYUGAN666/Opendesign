@@ -33,6 +33,7 @@ export type Runid = string;
 export type Branchcheckpointid2 = string | null;
 export type Requestsequence = number;
 export type Modelid = string;
+export type Contextwindow = number | null;
 export type Effectiveinputlimit = number | null;
 export type Compactionthresholdpercent = number;
 export type System = number;
@@ -447,6 +448,7 @@ export interface ContextUsageRecord {
   branchCheckpointId?: Branchcheckpointid2;
   requestSequence: Requestsequence;
   modelId: Modelid;
+  contextWindow?: Contextwindow;
   effectiveInputLimit: Effectiveinputlimit;
   compactionThresholdPercent?: Compactionthresholdpercent;
   estimated: ContextTokenBreakdown;

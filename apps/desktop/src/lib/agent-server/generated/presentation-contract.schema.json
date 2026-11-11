@@ -465,6 +465,11 @@
         },
         "requestSequence": { "title": "Requestsequence", "type": "integer" },
         "modelId": { "title": "Modelid", "type": "string" },
+        "contextWindow": {
+          "anyOf": [{ "type": "integer" }, { "type": "null" }],
+          "default": null,
+          "title": "Contextwindow"
+        },
         "effectiveInputLimit": {
           "anyOf": [{ "type": "integer" }, { "type": "null" }],
           "title": "Effectiveinputlimit"

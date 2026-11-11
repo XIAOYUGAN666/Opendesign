@@ -20,7 +20,11 @@ def result_path(result_ref: str) -> str:
 def create_result_reader(backend):
     @tool("read_tool_result", args_schema=ResultReadInput, response_format="content_and_artifact")
     async def read_tool_result(result_ref: str, position: int = 0):
-        """Continue a saved tool result in this conversation at its next_position."""
+        """Continue a saved tool result in this conversation at its next_position.
+
+        Stop at EOF. If next_position equals position, there is no room to
+        advance in this context; do not repeat the same read in a loop.
+        """
         [result] = await backend.adownload_files([result_path(result_ref)])
         if result.content is None:
             return "result_unavailable", None

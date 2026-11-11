@@ -285,10 +285,16 @@ class KnowledgeSafeSummarization(AgentMiddleware):
         return SummarizationMiddleware(
             model=summary_model, backend=self._runtime_backend,
             trigger=("tokens", compaction_trigger(limit)), keep=("fraction", 0.1),
-            token_counter=count, trim_tokens_to_summarize=max(1, limit * 7 // 10),
+            token_counter=count, trim_tokens_to_summarize=max(1, limit * 9 // 10),
         )
 
     async def awrap_model_call(self, request, handler):
+        if self._runtime_backend is not None:
+            from asyncio import to_thread
+            from app.agent.params.middleware.context_tokens import estimate_context
+
+            # Provider tokenizers can perform cache I/O on their first use.
+            await to_thread(estimate_context, request)
         safe = prepare_knowledge_compaction(request.messages)
         if self._runtime_backend is not None:
             from langchain_core.messages import AIMessage

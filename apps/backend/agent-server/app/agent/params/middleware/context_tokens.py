@@ -1,5 +1,6 @@
 """Estimate disjoint categories from a model request, never from stored history."""
 
+import asyncio
 import json
 from dataclasses import dataclass
 
@@ -16,9 +17,10 @@ from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 from typing_extensions import NotRequired
 
-from app.agent.params.model.catalog import resolve_input_limit
+from app.agent.params.model.catalog import MODEL_CAPACITIES, resolve_input_limit
 
 COMPACTION_THRESHOLD = 85
+_unavailable_tokenizers: set[str] = set()
 
 
 def compaction_trigger(limit: int | None) -> int | None:
@@ -70,6 +72,7 @@ def estimate_context(request: ModelRequest) -> ContextEstimate:
     while isinstance(model, RunnableBinding):
         model = model.bound
     counter = getattr(model, "get_num_tokens", None)
+    encoding_key = getattr(model, "model_name", None)
     if isinstance(model, BaseChatModel) and not type(model).__module__.startswith("langchain_openai"):
         # The inherited tokenizer is GPT-2, not the active provider's tokenizer.
         counter = None
@@ -87,11 +90,12 @@ def estimate_context(request: ModelRequest) -> ContextEstimate:
         data = value if isinstance(value, str) else json.dumps(
             value, ensure_ascii=False, default=str, separators=(",", ":")
         )
-        if callable(counter):
+        if callable(counter) and encoding_key not in _unavailable_tokenizers:
             try:
                 return counter(data)
-            except (ImportError, KeyError, NotImplementedError, ValueError):
-                pass
+            except (ImportError, KeyError, NotImplementedError, ValueError, OSError):
+                if isinstance(encoding_key, str):
+                    _unavailable_tokenizers.add(encoding_key)
         # Conservative UTF-8 estimate when no applicable tokenizer is available.
         return len(data.encode("utf-8"))
 
@@ -153,6 +157,7 @@ class ContextUsageRecord(BaseModel):
     branch_checkpoint_id: str | None = None
     request_sequence: int
     model_id: str
+    context_window: int | None = None
     effective_input_limit: int | None
     compaction_threshold_percent: int = COMPACTION_THRESHOLD
     estimated: ContextTokenBreakdown
@@ -179,6 +184,15 @@ def _summary_message(messages):
     )
 
 
+def _summary_text(content: str) -> str:
+    start = content.find("<summary>\n")
+    end = content.rfind("\n</summary>")
+    if 0 <= start < end:
+        return content[start + len("<summary>\n"):end]
+    prefix = "Here is a summary of the conversation to date:\n\n"
+    return content.removeprefix(prefix)
+
+
 class ContextUsageMiddleware(AgentMiddleware):
     state_schema = ContextUsageState
 
@@ -197,12 +211,14 @@ class ContextUsageMiddleware(AgentMiddleware):
         model_id = config.get("metadata", {}).get("context.model", "")
         previous = request.state.get("context_usage", {})
         sequence = previous.get("requestSequence", 0) + 1
-        estimate = estimate_context(request)
+        estimate = await asyncio.to_thread(estimate_context, request)
         run_id = str(self.effective.logical_run_id)
+        capacity = MODEL_CAPACITIES.get(model_id)
         usage = ContextUsageRecord(
             thread_id=thread_id, run_id=run_id,
             branch_checkpoint_id=getattr(info, "checkpoint_id", None),
             request_sequence=sequence, model_id=model_id,
+            context_window=capacity.context_window if capacity else None,
             effective_input_limit=request_input_limit(request, model_id),
             estimated=ContextTokenBreakdown(
                 system=estimate.system, messages=estimate.messages,
@@ -222,7 +238,7 @@ class ContextUsageMiddleware(AgentMiddleware):
                 return
             record = ContextCompactionRecord(
                 thread_id=thread_id, run_id=run_id, request_sequence=sequence,
-                summary=summary.content, failed=failed,
+                summary=_summary_text(summary.content), failed=failed,
             )
             push_ui_message("context_compaction", record.model_dump(by_alias=True),
                             id=f"compact:{thread_id}:{run_id}:{sequence}")
