@@ -196,7 +196,23 @@ class DeepSeekWebClient:
                     validate_public_web_url(url)
                 except ValueError:
                     continue
-                results.append(WebSearchResultItem(title=title, url=url, snippet=summary[:1500], published_at=published_at))
+                site_name = row.get("site_name")
+                site_icon = row.get("site_icon")
+                short_snippet = row.get("snippet")
+                if isinstance(site_icon, str):
+                    try:
+                        validate_public_web_url(site_icon)
+                    except ValueError:
+                        site_icon = None
+                results.append(WebSearchResultItem(
+                    title=title,
+                    url=url,
+                    snippet=summary[:1500],
+                    published_at=published_at,
+                    site_name=site_name.strip()[:200] or None if isinstance(site_name, str) else None,
+                    site_icon=site_icon if isinstance(site_icon, str) else None,
+                    short_snippet=short_snippet.strip()[:1500] or None if isinstance(short_snippet, str) else None,
+                ))
             return WebSearchResult(query=request.query, results=results[:request.count], fetched_at=datetime.now(timezone.utc))
         except (KeyError, ValueError, TypeError, OverflowError):
             raise WebToolError("invalid_response", "known") from None

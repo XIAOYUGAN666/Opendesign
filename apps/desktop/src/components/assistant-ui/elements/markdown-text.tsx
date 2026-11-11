@@ -169,9 +169,7 @@ const defaultComponents = memoizeMarkdownComponents({
         <SourcePreview
           href={href}
           className={cn("aui-md-a align-baseline", className)}
-        >
-          {children}
-        </SourcePreview>
+        />
       );
     }
     return (

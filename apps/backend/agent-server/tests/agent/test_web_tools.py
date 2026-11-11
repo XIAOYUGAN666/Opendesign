@@ -21,7 +21,11 @@ async def test_async_tools_require_gate_and_preserve_artifact():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("name,args,payload", [
-    ("web_search", {"query": "official docs"}, {"results": [{"title": "Official", "url": "https://example.com/docs", "summary": "Evidence"}]}),
+    ("web_search", {"query": "official docs"}, {"results": [{
+        "title": "Official", "url": "https://example.com/docs", "summary": "Evidence",
+        "snippet": "Short excerpt", "site_name": "Example Docs",
+        "site_icon": "https://example.com/favicon.ico",
+    }]}),
     ("web_fetch", {"url": "https://example.com/docs"}, {"title": "Official", "content": "Evidence body"}),
 ])
 async def test_real_tools_in_official_graph_claim_before_http(monkeypatch, name, args, payload):
@@ -60,6 +64,12 @@ async def test_real_tools_in_official_graph_claim_before_http(monkeypatch, name,
     assert message.status == "success"
     assert message.artifact["kind"] == "web-read"
     assert message.artifact["result"]["operation"] == ("search" if name == "web_search" else "fetch")
+    if name == "web_search":
+        source = message.artifact["result"]["results"][0]
+        assert source["snippet"] == "Evidence"
+        assert source["short_snippet"] == "Short excerpt"
+        assert source["site_name"] == "Example Docs"
+        assert source["site_icon"] == "https://example.com/favicon.ico"
     assert len(calls) == 1
     replay = await graph.ainvoke(state)
     assert replay["messages"][-1].status == "error" and len(calls) == 1

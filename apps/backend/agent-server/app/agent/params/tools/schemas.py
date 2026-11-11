@@ -97,6 +97,9 @@ class WebSearchResultItem(_WebContract):
     url: str
     snippet: str = Field(max_length=1500)
     published_at: datetime | None = None
+    site_name: str | None = Field(default=None, max_length=200)
+    site_icon: str | None = Field(default=None, max_length=8192)
+    short_snippet: str | None = Field(default=None, max_length=1500)
 
     _public_url = field_validator("url")(validate_public_web_url)
 

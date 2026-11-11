@@ -295,6 +295,6 @@ Desktop `typecheck`、Jest（26 suites / 102 tests）、focused ESLint、全量 
 
 ## DeepSeek 内置联网工具
 
-桌面端的联网工具将搜索来源显示为单行图标、标题和网址。超长内容在停留后横向显示。搜索来源、读取网页的来源链接和聊天回答里的外链均使用站点图标，加载失败时显示地球图标。网页正文在限高区域内滚动，按 Markdown、JSON 或纯文本显示，可分别复制网址和本次返回的正文。正文底部列出当前字符范围和总字符数。DeepSeek 返回的 Mintlify 页面配置与正文连在一起时，抓取工具先分离正文，再计算字符范围。
+桌面端的联网工具将搜索来源显示为单行图标、标题和网址。超长内容在停留后横向显示。读取卡片和回答中的来源链接优先显示网页标题，缺失时依次使用站点名加路径和完整网址。悬浮卡片展示站点图标、站点名和复制、打开操作，下方按实际字段展示标题与短摘要，摘要过长时在区域内滚动。长摘要只随工具结果交给智能体。站点信息可由同一条回复中地址匹配的搜索结果补充。图标加载失败时显示地球图标。网页正文在限高区域内滚动，按 Markdown、JSON 或纯文本显示，可分别复制网址和本次返回的正文。正文底部列出当前字符范围和总字符数。DeepSeek 返回的 Mintlify 页面配置与正文连在一起时，抓取工具先分离正文，再计算字符范围。
 
 2026-11-07：已实现、部分验证。独立 Search/Fetch、冻结联网意图、现有三档审批和 typed 来源/正文 UI 已接通。确定性本地官方 HTTP/SDK 矩阵、浏览器来源/审批/取消审计及相关界面回归通过。标准 Playwright 全量为 145 passed / 3 failed / 5 skipped，剩余为未改动的引用交互与 Toast 用例，不能声称全量通过。按用户最新要求，收尾仅执行相关测试：Agent 337 passed，Desktop 七套 72 passed；live 组件 3 skipped。此前 Agent 全量为 1575 passed / 69 skipped / 3 setup errors（测试进程树捕获），不算全量通过。真实计费 Provider 和 Windows Tauri 尚未验收；Docker 后续复验因接口不可用未启动。证据：[工具](../apps/backend/agent-server/app/agent/params/tools/web.py)、[真实链路测试](../apps/backend/agent-server/tests/integration/test_web_tools_roundtrip.py)、[UI](../apps/desktop/src/components/assistant-ui/elements/tool-ui/web-read-tool-ui.tsx)、[原生清单](../apps/desktop/tests/e2e/web-search-tauri-checklist.md)。

@@ -3,18 +3,24 @@
 import {
   forwardRef,
   memo,
+  useMemo,
   useCallback,
   useState,
   type ComponentProps,
-  type ReactNode,
 } from "react";
-import { ExternalLink, FileTextIcon, Globe } from "lucide-react";
+import { Check, Copy, ExternalLink, FileTextIcon, Globe } from "lucide-react";
 import { PreviewCard } from "@base-ui/react/preview-card";
 import { cva, type VariantProps } from "class-variance-authority";
-import type { SourceMessagePartComponent } from "@assistant-ui/react";
+import {
+  useAuiState,
+  type SourceMessagePartComponent,
+} from "@assistant-ui/react";
 import { cn } from "@/lib/utils";
 import { DesktopExternalLink } from "@/components/desktop-external-link";
 import { Badge } from "@/components/ui/badge";
+import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
+import { parseWebReadArtifact } from "@/lib/agent-server/web-tool-contract";
 import { hostOf, safeHref } from "../utils/href";
 
 const sourceVariants = cva(
@@ -58,14 +64,25 @@ const SourceIcon = forwardRef<
   HTMLSpanElement,
   ComponentProps<"span"> & {
     url: string;
+    iconUrl?: string | null;
     faviconUrl?: ((domain: string) => string) | undefined;
   }
 >(function SourceIcon(
-  { url, className, faviconUrl = defaultFaviconUrl, ...props },
+  { url, iconUrl, className, faviconUrl = defaultFaviconUrl, ...props },
   ref,
 ) {
   const domain = hostOf(url);
-  const src = domain === undefined ? undefined : faviconUrl(domain);
+  const icon = iconUrl ? URL.parse(iconUrl) : null;
+  // Load provider icons only from the cited site's HTTPS origin.
+  const src =
+    icon?.protocol === "https:" &&
+    !icon.username &&
+    !icon.password &&
+    icon.origin === URL.parse(url)?.origin
+      ? icon.href
+      : domain === undefined
+        ? undefined
+        : faviconUrl(domain);
   const [errorSrc, setErrorSrc] = useState<string | undefined>(undefined);
   const hasError = src === undefined || errorSrc === src;
   const imageRef = useCallback(
@@ -159,19 +176,57 @@ function Source({
   );
 }
 
+function citationKey(href: string) {
+  const url = URL.parse(href);
+  if (!url) return href;
+  url.hash = "";
+  return url.href;
+}
+
 export function SourcePreview({
   href,
-  children,
-  actions,
-  popupClassName,
+  title,
   className,
 }: {
   href: string;
-  children: ReactNode;
-  actions?: ReactNode;
-  popupClassName?: string;
+  title?: string;
   className?: string;
 }) {
+  const parts = useAuiState((s) => s.message.parts);
+  const { isCopied, copyToClipboard } = useCopyToClipboard();
+  const metadata = useMemo(() => {
+    const key = citationKey(href);
+    let search;
+    let fetchedTitle;
+    for (const part of parts) {
+      if (
+        part.type !== "tool-call" ||
+        part.isError ||
+        (part.toolName !== "web_search" && part.toolName !== "web_fetch")
+      )
+        continue;
+      const result = parseWebReadArtifact(part.artifact)?.result;
+      if (result?.operation === "search") {
+        search =
+          result.results.find((item) => citationKey(item.url) === key) ??
+          search;
+      } else if (
+        result?.operation === "fetch" &&
+        citationKey(result.url) === key
+      ) {
+        fetchedTitle = result.title.trim() || fetchedTitle;
+      }
+    }
+    return { search, fetchedTitle };
+  }, [href, parts]);
+  const url = new URL(href);
+  const siteName = metadata.search?.site_name?.trim();
+  const pageTitle =
+    title?.trim() || metadata.fetchedTitle || metadata.search?.title.trim();
+  const snippet = metadata.search?.short_snippet?.trim();
+  const label =
+    pageTitle || (siteName ? siteName + " · " + url.pathname : href);
+  const iconUrl = metadata.search?.site_icon;
   return (
     <PreviewCard.Root>
       <PreviewCard.Trigger
@@ -186,8 +241,8 @@ export function SourcePreview({
           />
         }
       >
-        <SourceIcon url={href} />
-        <span className="min-w-0 wrap-anywhere">{children}</span>
+        <SourceIcon url={href} iconUrl={iconUrl} />
+        <span className="min-w-0 wrap-anywhere">{label}</span>
       </PreviewCard.Trigger>
       <PreviewCard.Portal>
         <PreviewCard.Positioner
@@ -197,26 +252,47 @@ export function SourcePreview({
           className="z-50"
         >
           <PreviewCard.Popup
-            className={cn(
-              "flex w-max max-w-[min(30rem,calc(100vw-24px))] items-center gap-2 rounded-lg border bg-[var(--ds-surface-overlay)] p-2 text-xs shadow-[var(--ds-shadow-overlay)]",
-              popupClassName,
-            )}
+            aria-label="来源链接预览"
+            data-slot="source-preview"
+            className="w-[min(23rem,calc(100vw-24px))] rounded-lg border bg-[var(--ds-surface-overlay)] text-xs shadow-[var(--ds-shadow-overlay)]"
           >
-            <SourceIcon
-              url={href}
-              className="size-4 shrink-0 text-muted-foreground"
-            />
-            <span className="min-w-0 flex-1 wrap-anywhere text-muted-foreground">
-              {href}
-            </span>
-            {actions}
-            <Source
-              href={href}
-              variant="ghost"
-              className="shrink-0 text-foreground hover:text-[var(--ds-link)] hover:underline hover:decoration-dashed"
-            >
-              打开 <ExternalLink aria-hidden />
-            </Source>
+            <div className="flex items-center gap-2 px-3 py-1.5">
+              <SourceIcon url={href} iconUrl={iconUrl} className="size-4" />
+              <span className="min-w-0 flex-1 wrap-anywhere text-muted-foreground">
+                {siteName || url.hostname}
+              </span>
+              <TooltipIconButton
+                tooltip={isCopied ? "已复制网址" : "复制网址"}
+                onClick={() => copyToClipboard(href)}
+              >
+                {isCopied ? <Check aria-hidden /> : <Copy aria-hidden />}
+              </TooltipIconButton>
+              <Source
+                href={href}
+                variant="ghost"
+                className="shrink-0 text-foreground hover:text-[var(--ds-link)] hover:underline hover:decoration-dashed"
+              >
+                打开 <ExternalLink aria-hidden />
+              </Source>
+            </div>
+            <div className="grid gap-1 border-t p-3 wrap-anywhere">
+              {pageTitle && (
+                <strong className="font-semibold">{pageTitle}</strong>
+              )}
+              {snippet && (
+                <div
+                  role="region"
+                  aria-label="短摘要"
+                  tabIndex={0}
+                  className="max-h-16 overflow-y-auto overscroll-contain text-muted-foreground"
+                >
+                  {snippet}
+                </div>
+              )}
+              {!pageTitle && !snippet && (
+                <span className="text-muted-foreground">{href}</span>
+              )}
+            </div>
           </PreviewCard.Popup>
         </PreviewCard.Positioner>
       </PreviewCard.Portal>

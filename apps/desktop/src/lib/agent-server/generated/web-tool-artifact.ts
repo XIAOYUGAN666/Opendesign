@@ -80,6 +80,9 @@ export type Title = string;
 export type Url = string;
 export type Snippet = string;
 export type PublishedAt = string | null;
+export type SiteName = string | null;
+export type SiteIcon = string | null;
+export type ShortSnippet = string | null;
 export type FetchedAt = string;
 export type Operation1 = "fetch";
 export type Url1 = string;
@@ -108,6 +111,9 @@ export interface WebSearchResultItem {
   url: Url;
   snippet: Snippet;
   published_at?: PublishedAt;
+  site_name?: SiteName;
+  site_icon?: SiteIcon;
+  short_snippet?: ShortSnippet;
 }
 export interface WebFetchResult {
   operation?: Operation1;

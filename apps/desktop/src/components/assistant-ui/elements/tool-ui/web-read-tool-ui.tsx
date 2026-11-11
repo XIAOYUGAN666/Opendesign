@@ -118,13 +118,7 @@ function ReadSource({ title, url }: { title: string; url: string }) {
         "flex min-w-0 items-center justify-between gap-2",
       )}
     >
-      <SourcePreview
-        href={href}
-        popupClassName={styles.copyGroup}
-        actions={<CopyWebText text={href} subject="网址" />}
-      >
-        {label}
-      </SourcePreview>
+      <SourcePreview href={href} title={title} />
       <CopyWebText text={href} subject="网址" />
     </div>
   );
@@ -133,7 +127,11 @@ function ReadSource({ title, url }: { title: string; url: string }) {
 function WebSources({
   sources,
 }: {
-  sources: ReadonlyArray<{ title: string; url: string }>;
+  sources: ReadonlyArray<{
+    title: string;
+    url: string;
+    site_icon?: string | null;
+  }>;
 }) {
   if (!sources.length)
     return <p className="text-xs text-muted-foreground">没有找到匹配结果</p>;
@@ -145,7 +143,7 @@ function WebSources({
       className={scrollRegion}
     >
       <ul>
-        {sources.map(({ title, url }, index) => {
+        {sources.map(({ title, url, site_icon }, index) => {
           const href = safeWebUrl(url);
           return (
             <li
@@ -162,7 +160,7 @@ function WebSources({
                   aria-label={title}
                   className="grid min-w-0 grid-cols-[auto_minmax(0,3fr)_minmax(0,5fr)] justify-start gap-2 font-normal"
                 >
-                  <SourceIcon url={href} />
+                  <SourceIcon url={href} iconUrl={site_icon} />
                   <SourceText>{title}</SourceText>
                   <SourceText className="text-code">{url}</SourceText>
                 </Source>

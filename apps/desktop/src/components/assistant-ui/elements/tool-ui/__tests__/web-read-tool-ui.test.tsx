@@ -11,6 +11,7 @@ import {
   fromThreadMessageLike,
 } from "@assistant-ui/react";
 import { WebReadToolUI } from "@/components/assistant-ui/elements/tool-ui/web-read-tool-ui";
+import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
 import type { WebReadArtifactV1 } from "@/lib/agent-server/generated/web-tool-artifact";
 
 const config = AuiConfig({
@@ -60,7 +61,7 @@ const fetchArtifact: WebReadArtifactV1 = {
 function Message() {
   return (
     <MessagePrimitive.Root>
-      <MessagePrimitive.Parts />
+      <MessagePrimitive.Parts components={{ Text: MarkdownText }} />
     </MessagePrimitive.Root>
   );
 }
@@ -69,16 +70,33 @@ function Scope({
   isError = false,
   incomplete = false,
   result = "模型可见摘要",
+  precedingSearch,
+  answer,
 }: {
   artifact?: unknown;
   isError?: boolean;
   incomplete?: boolean;
   result?: string;
+  precedingSearch?: WebReadArtifactV1;
+  answer?: string;
 }) {
   const message = fromThreadMessageLike(
     {
       role: "assistant",
       content: [
+        ...(precedingSearch
+          ? [
+              {
+                type: "tool-call" as const,
+                toolName: "web_search",
+                toolCallId: "search-call",
+                args: {},
+                argsText: "{}",
+                result: "搜索完成",
+                artifact: precedingSearch,
+              },
+            ]
+          : []),
         {
           type: "tool-call",
           toolName: artifact === search ? "web_search" : "web_fetch",
@@ -98,6 +116,7 @@ function Scope({
               }
             : {}),
         },
+        ...(answer ? [{ type: "text" as const, text: answer }] : []),
       ],
     },
     "message",
@@ -117,6 +136,39 @@ function Scope({
     </AssistantRuntimeProvider>
   );
 }
+
+it("uses the matching page title and falls back to site plus path or URL", async () => {
+  const evidence: WebReadArtifactV1 = {
+    ...search,
+    result: {
+      operation: "search",
+      query: "文档",
+      fetched_at: fetchedAt,
+      results: [
+        {
+          title: "",
+          site_name: "LangChain Docs",
+          url: "https://docs.langchain.com/agents",
+          snippet: "短摘要",
+        },
+      ],
+    },
+  };
+  render(
+    <Scope
+      artifact={fetchArtifact}
+      precedingSearch={evidence}
+      answer="[模型写的链接](https://docs.langchain.com/) [无标题](https://docs.langchain.com/agents#tools) [无来源信息](https://example.org/reference)"
+    />,
+  );
+  expect(await screen.findByRole("link", { name: "正文" })).toBeVisible();
+  expect(
+    screen.getByRole("link", { name: "LangChain Docs · /agents" }),
+  ).toHaveAttribute("href", "https://docs.langchain.com/agents#tools");
+  expect(
+    screen.getByRole("link", { name: "https://example.org/reference" }),
+  ).toBeVisible();
+});
 async function open() {
   await userEvent.setup().click(screen.getByRole("button", { name: /网页/ }));
 }
