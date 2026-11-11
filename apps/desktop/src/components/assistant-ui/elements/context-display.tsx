@@ -105,9 +105,10 @@ function ContextDisplayContent({
     <TooltipContent
       side={side}
       sideOffset={8}
+      hideArrow
       data-slot="context-display-popover"
       className={cn(
-        "bg-popover text-popover-foreground block w-56 border p-3 text-left [&_[data-slot=tooltip-arrow]]:hidden",
+        "bg-popover text-popover-foreground block w-64 max-w-[calc(100vw-1.5rem)] rounded-[var(--ds-radius-large)] border p-3 text-left shadow-[var(--ds-shadow-overlay)]",
         className,
       )}
     >

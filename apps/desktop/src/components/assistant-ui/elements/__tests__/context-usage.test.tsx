@@ -6,15 +6,15 @@ it("shows the last reported total and only input and output details", async () =
   render(<ContextUsageRing usage={{
     threadId: "thread", runId: "run", requestSequence: 1, modelId: "test:model",
     contextWindow: 1050000, compactionTriggerTokens: 783700,
-    inputTokens: 41400, outputTokens: 16500, totalTokens: 57900,
+    inputTokens: 90335, outputTokens: 32, totalTokens: 90367,
   }} />);
   fireEvent.focus(screen.getByRole("button", { name: "上下文用量" }));
-  expect(await screen.findByText("上下文已用 6%")).toBeVisible();
-  expect(screen.getByText("57,900 / 1M")).toBeVisible();
+  expect(await screen.findByText("上下文已用")).toHaveTextContent("上下文已用 9%");
+  expect(screen.getByText("~90.4K / 1M")).toBeVisible();
   expect(screen.getByText("输入")).toBeVisible();
-  expect(screen.getByText("41,400")).toBeVisible();
+  expect(screen.getByText("~90.3K")).toBeVisible();
   expect(screen.getByText("输出")).toBeVisible();
-  expect(screen.getByText("16,500")).toBeVisible();
+  expect(screen.getByText("~0.0K")).toBeVisible();
   expect(screen.getAllByRole("term")).toHaveLength(2);
   expect(screen.getByLabelText("自动压缩阈值")).toBeVisible();
 });
