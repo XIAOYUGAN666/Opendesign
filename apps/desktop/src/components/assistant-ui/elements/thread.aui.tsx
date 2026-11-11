@@ -142,6 +142,7 @@ export type ThreadComponents = {
   TranscriptFooter?: ElementType | undefined;
   TranscriptFooterProps?: object;
   ComposerActionBarLeading?: ComponentType | undefined;
+  ComposerContextUsage?: ComponentType | undefined;
   ComposerCancel?: ComponentType | undefined;
   ViewportFooterInteraction?: ElementType | undefined;
   ViewportFooterInteractionProps?: object;
@@ -396,6 +397,7 @@ const ThreadRoot: FC<
     TranscriptFooter,
     TranscriptFooterProps,
     ComposerActionBarLeading,
+    ComposerContextUsage,
     ViewportFooterInteraction = Fragment,
     ViewportFooterInteractionProps,
   } = useContext(ThreadComponentsContext);
@@ -513,6 +515,7 @@ const ThreadRoot: FC<
                       webAccess={webAccess}
                       sendDisabledReason={sendDisabledReason}
                       actionBarLeading={ComposerActionBarLeading}
+                      contextUsage={ComposerContextUsage}
                       footer={ComposerFooterComponent}
                     />
                   </EmptyState>
@@ -527,6 +530,7 @@ const ThreadRoot: FC<
                       webAccess={webAccess}
                       sendDisabledReason={sendDisabledReason}
                       actionBarLeading={ComposerActionBarLeading}
+                      contextUsage={ComposerContextUsage}
                     />
                   </>
                 </AuiIf>
@@ -714,6 +718,7 @@ const Composer: FC<
     webAccess?: ComposerWebAccessState;
     sendDisabledReason?: string;
     actionBarLeading?: ComponentType;
+    contextUsage?: ComponentType | undefined;
     footer?: ComponentType;
   }
 > = ({
@@ -722,6 +727,7 @@ const Composer: FC<
   webAccess,
   sendDisabledReason,
   actionBarLeading,
+  contextUsage,
   footer: Footer,
   ...references
 }) => {
@@ -786,6 +792,7 @@ const Composer: FC<
               webAccess={webAccess}
               sendDisabledReason={sendDisabledReason}
               actionBarLeading={actionBarLeading}
+              contextUsage={contextUsage}
             />
           </ComposerPrimitive.AttachmentDropzone>
         </ComposerPrimitive.Root>
@@ -800,11 +807,13 @@ const ComposerAction: FC<{
   webAccess?: ComposerWebAccessState;
   sendDisabledReason?: string;
   actionBarLeading?: ComponentType;
+  contextUsage?: ComponentType | undefined;
 }> = ({
   modelSelection,
   webAccess,
   sendDisabledReason,
   actionBarLeading: ActionBarLeading,
+  contextUsage: ContextUsage,
 }) => {
   const canSend = useAuiState((s) => s.composer.canSend);
   const { ComposerCancel = ComposerCancelButton } = useContext(ThreadComponentsContext);
@@ -823,6 +832,7 @@ const ComposerAction: FC<{
         {ActionBarLeading ? <ActionBarLeading /> : null}
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        {ContextUsage ? <ContextUsage /> : null}
         {modelSelection ? (
           <ComposerModelSelector modelSelection={modelSelection} />
         ) : null}

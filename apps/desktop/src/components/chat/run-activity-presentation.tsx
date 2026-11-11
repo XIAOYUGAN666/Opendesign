@@ -5,6 +5,9 @@ import {
 } from "@/components/assistant-ui/elements/tool-ui/tool-group-presentation";
 import { ToolUIContextProvider } from "@/components/assistant-ui/elements/tool-ui/tool-ui-context";
 import { ToolFallbackRouter } from "@/components/assistant-ui/elements/tool-ui/tool-fallback-router";
+import { ContextCompaction } from "@/components/assistant-ui/elements/tool-ui/context-compaction";
+import { ComposerContextUsage } from "@/components/assistant-ui/elements/context-usage";
+import { parseContextCompaction } from "@/lib/agent-server/context-usage-contract";
 
 import {
   createContext,
@@ -140,6 +143,15 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
   const ui = input?.ui ?? rootUi;
   const stream = useLangChainStream();
   const threadId = input?.threadId ?? stream?.threadId;
+  const compactions = useMemo(() => {
+    if (input || !threadId) return [];
+    return ui.flatMap((item) => {
+      const entry = item as { name?: unknown; props?: unknown } | null;
+      if (entry?.name !== "context_compaction") return [];
+      const record = parseContextCompaction(entry.props);
+      return record?.threadId === threadId ? [record] : [];
+    });
+  }, [input, threadId, ui]);
   const messages = useAuiState((state) => state.thread.messages);
   const runtimeRunning = useAuiState((state) => state.thread.isRunning);
   const runtimeLoading = useAuiState((state) => state.thread.isLoading);
@@ -415,6 +427,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
       messages,
       lastUserIndex,
       latestRun,
+      compactions,
     };
   }, [
     records,
@@ -428,6 +441,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
     messages,
     lastUserIndex,
     latestRun,
+    compactions,
   ]);
 }
 type Facts = ReturnType<typeof useDerivedRunFacts>;
@@ -763,7 +777,17 @@ function ActivityFrame({
             : undefined
           : formatRunElapsed(elapsed)
       }
-      entries={entries}
+      entries={[
+        ...facts.compactions
+          .filter((record) => record.runId === run.logicalRunId)
+          .map((record) => ({
+            id: `compaction:${record.requestSequence}`,
+            kind: "tool" as const,
+            label: "压缩上下文",
+            content: <ContextCompaction record={record} />,
+          })),
+        ...entries,
+      ]}
       attention={
         hasRequestError(facts) &&
         run === facts.latestRun &&
@@ -951,12 +975,13 @@ export function ChatTranscript({
   const shared = useMemo(
     () => ({
       ...components,
+      ComposerContextUsage: activityInput ? undefined : ComposerContextUsage,
       UserMessage: RootUserMessage,
       AssistantMessage: RootAssistantMessage,
       UserMessageProps: { disclosure, externallyOwnedToolCallIds },
       AssistantMessageProps: { disclosure, externallyOwnedToolCallIds },
     }),
-    [components, disclosure, externallyOwnedToolCallIds],
+    [activityInput, components, disclosure, externallyOwnedToolCallIds],
   );
   return (
     <RunActivityFactsProvider input={activityInput}>
