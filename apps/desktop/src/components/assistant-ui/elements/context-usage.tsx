@@ -15,6 +15,7 @@ const tokenCountInK = new Intl.NumberFormat("zh-CN", {
 });
 
 function formatUsage(tokens: number): string {
+  if (tokens > 0 && tokens < 100) return "<0.1K";
   return `~${tokenCountInK.format(tokens / 1_000)}K`;
 }
 

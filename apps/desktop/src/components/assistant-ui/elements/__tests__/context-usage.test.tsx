@@ -14,7 +14,7 @@ it("shows the last reported total and only input and output details", async () =
   expect(screen.getByText("输入")).toBeVisible();
   expect(screen.getByText("~90.3K")).toBeVisible();
   expect(screen.getByText("输出")).toBeVisible();
-  expect(screen.getByText("~0.0K")).toBeVisible();
+  expect(screen.getByText("<0.1K")).toBeVisible();
   expect(screen.getAllByRole("term")).toHaveLength(2);
   expect(screen.getByLabelText("自动压缩阈值")).toBeVisible();
 });
