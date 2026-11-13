@@ -1,6 +1,6 @@
 # ADR 0014: Manage the Rhino Bridge and Provider with Tauri and Yak
 
-- Status: Accepted
+- Status: Superseded by [ADR 0019](0019-use-agent-owned-plugin-runtime.md)
 - Date: 2026-09-20
 - Scope: Rhino 8 Windows plug-in delivery, Bridge authentication, Provider and Agent attachment lifecycle
 

@@ -128,3 +128,4 @@ Git 保存历史。应从工作树删除过时、重复和已完成的任务文�
 - [docs/architecture/plugin-delivery.md](architecture/plugin-delivery.md)
 
 - [docs/architecture/adr/0018-use-gated-model-independent-web-tools.md](architecture/adr/0018-use-gated-model-independent-web-tools.md)
+- [docs/architecture/adr/0019-use-agent-owned-plugin-runtime.md](architecture/adr/0019-use-agent-owned-plugin-runtime.md)

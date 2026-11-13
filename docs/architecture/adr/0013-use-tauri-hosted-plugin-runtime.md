@@ -1,6 +1,6 @@
 # ADR 0013: Use a Tauri-hosted plugin runtime
 
-- Status: Accepted
+- Status: Superseded by [ADR 0019](0019-use-agent-owned-plugin-runtime.md)
 - Date: 2026-09-12
 - Scope: Desktop plugin delivery, connector lifecycle and Agent MCP attachment
 
