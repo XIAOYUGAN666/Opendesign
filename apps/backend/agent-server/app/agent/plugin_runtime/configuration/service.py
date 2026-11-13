@@ -1,0 +1,45 @@
+"""Single-writer preference service shared by runtime and management."""
+
+from pathlib import Path
+from threading import RLock
+from types import MappingProxyType
+
+from .model import (
+    PreferenceReceipt,
+    PreferenceSnapshot,
+    PreferenceTarget,
+    PreferenceValue,
+    validate_preference,
+)
+from .store import PreferenceStore
+
+
+class PreferenceService:
+    def __init__(self, path: Path):
+        self.store = PreferenceStore(path)
+        self._snapshot = self.store.read()
+        self._lock = RLock()
+
+    def read(self) -> PreferenceSnapshot:
+        with self._lock:
+            return self._snapshot
+
+    def save_preference(
+        self, target: PreferenceTarget, patch: PreferenceValue | None, expected_version: int
+    ) -> PreferenceReceipt:
+        validate_preference(target, patch)
+        with self._lock:
+            current = self._snapshot
+            if expected_version != current.version:
+                raise ValueError("configurationConflict")
+            if current.values.get(target) == patch:
+                return PreferenceReceipt(current.version, patch)
+            values = dict(current.values)
+            if patch is None:
+                values.pop(target)
+            else:
+                values[target] = patch
+            next_snapshot = PreferenceSnapshot(current.version + 1, MappingProxyType(values))
+            self.store.write(next_snapshot)
+            self._snapshot = next_snapshot
+            return PreferenceReceipt(next_snapshot.version, patch)

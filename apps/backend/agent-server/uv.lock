@@ -23,6 +23,7 @@ name = "agent-server"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "cryptography" },
     { name = "deepagents" },
     { name = "e2b" },
     { name = "fastmcp" },
@@ -53,6 +54,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = "==50.0.1" },
     { name = "deepagents", specifier = "==0.7.18" },
     { name = "e2b", specifier = "==2.46.4" },
     { name = "fastmcp", specifier = "==4.0.3" },
