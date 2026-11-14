@@ -134,6 +134,51 @@ it("saves a secret without connecting, verifying or exposing its value", async (
   expect(consumed).not.toHaveBeenCalled();
 });
 
+it("shows a signed plugin's successful diagnostic in the settings dialog", async () => {
+  const user = userEvent.setup();
+  const { client } = host();
+  client.getConfiguration.mockResolvedValue({
+    ...configuration,
+    diagnosticsAvailable: true,
+    secretSlots: [{ ...slot, configured: true }],
+  });
+  const diagnose = jest.fn(async () => ({
+    type: "completed" as const,
+    message: "Service 查询成功。",
+  }));
+  render(
+    <PluginConfigurationPanel
+      plugin={plugin}
+      client={{ ...client, diagnose } as unknown as PluginClient}
+      initialIntent={null}
+      onInitialIntentConsumed={jest.fn()}
+    />,
+  );
+  await user.click(
+    await screen.findByRole("button", { name: /Dlubal API Key/ }),
+  );
+  await user.click(screen.getByRole("button", { name: "保存" }));
+  expect(await screen.findByText("Service 查询成功。")).toBeVisible();
+  expect(diagnose).toHaveBeenCalledWith(plugin.packageId);
+  expect(client.setSecret).not.toHaveBeenCalled();
+});
+
+it("reloads the settings capability after an update even when preference revision is unchanged", async () => {
+  const { client } = host();
+  const renderPanel = (pluginVersion: string) => (
+    <PluginConfigurationPanel
+      client={client as unknown as PluginClient}
+      plugin={{ ...plugin, pluginVersion }}
+      initialIntent={null}
+      onInitialIntentConsumed={jest.fn()}
+    />
+  );
+  const { rerender } = render(renderPanel("0.1.4"));
+  await waitFor(() => expect(client.getConfiguration).toHaveBeenCalledTimes(1));
+  rerender(renderPanel("0.1.5"));
+  await waitFor(() => expect(client.getConfiguration).toHaveBeenCalledTimes(2));
+});
+
 it("leaves connection state unchanged when the credential write is refused", async () => {
   const user = userEvent.setup();
   const { client, current } = host();

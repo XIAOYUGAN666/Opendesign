@@ -121,6 +121,7 @@ export function PluginConfigurationPanel(props: Props) {
   const [identity, setIdentity] = useState({
     client: props.client,
     packageId: props.plugin.packageId,
+    version: props.plugin.pluginVersion,
     revision: props.plugin.revision,
     confirmedRevision: props.plugin.revision,
     generation: 0,
@@ -128,11 +129,13 @@ export function PluginConfigurationPanel(props: Props) {
   if (
     identity.client !== props.client ||
     identity.packageId !== props.plugin.packageId ||
+    identity.version !== props.plugin.pluginVersion ||
     (!pending && props.plugin.revision > identity.confirmedRevision)
   ) {
     setIdentity({
       client: props.client,
       packageId: props.plugin.packageId,
+      version: props.plugin.pluginVersion,
       revision: props.plugin.revision,
       confirmedRevision: props.plugin.revision,
       generation: identity.generation + 1,
@@ -433,10 +436,18 @@ function ConfigurationContent({
           timeout: undefined,
         });
       }
-      if (valid(captured) && current.configuration.diagnosticsAvailable && client.diagnose) {
-        const diagnostic = await client.diagnose(plugin.packageId).catch(() => null);
-        if (valid(captured) && diagnostic?.type === "failed") {
-          setNotice(diagnostic.message || "设置已保存。插件暂时无法完成本机准备。");
+      if (
+        valid(captured) &&
+        current.configuration.diagnosticsAvailable &&
+        client.diagnose
+      ) {
+        const diagnostic = await client
+          .diagnose(plugin.packageId)
+          .catch(() => null);
+        if (valid(captured) && diagnostic?.message) {
+          setNotice(diagnostic.message);
+        } else if (valid(captured) && diagnostic?.type === "failed") {
+          setNotice("设置已保存。插件暂时无法完成本机准备。");
         } else if (valid(captured) && !diagnostic) {
           setNotice("设置已保存，暂时无法读取本机诊断。");
         }

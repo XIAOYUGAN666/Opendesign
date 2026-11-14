@@ -198,6 +198,9 @@ Agent 路径相对 `apps/backend/agent-server/`，Desktop 路径相对 `apps/des
 
 ### 任务 7 实测记录
 
+- 正式包诊断已完成。官方市场序号 10（插件仓库 `5fe0b6b0245022570f79120592adfd3099f68ece`）发布 Rhino 0.1.21 和 Dlubal RFEM 0.1.5。两个档案的发行签名与匿名下载摘要均已核对。真实 Windows Tauri 从已安装页进入插件详情，刷新市场并分别点「更新」，两包均完成本机组件准备。Rhino 设置弹窗在应用关闭时显示「请启动 Rhino」，在启动但 Bridge 未加载时显示「Bridge 尚未加载」，随后显示「已连接 Rhino 8，Bridge 握手成功。」RFEM 设置弹窗将 Key 留空并沿用本机已保存凭据，仅执行一次只读 Service 查询，显示「已连接 RFEM 6.14.0013.249，dlubal.api 2.14.13，Service 查询成功。」两条诊断均走签名包内设置入口。
+- Desktop 设置随安装版本变化重新读取能力，显示包返回的成功及失败消息。Rhino 更新后第一次打开设置曾命中旧配置，重载后完成原生诊断验收，版本变化的刷新由 Desktop 回归固定。临时构建、匿名下载副本、签名审查副本和测试进程已清理。OpenDesign 的两包缓存仅保留本次最新版，Rhino 外部 Yak 的既有版本目录由 Yak 管理。
+
 - 使用真实 Windows Tauri 和临时签名包，组件准备期间通过 WebView 原生管理请求取消。状态回执与详情读回均为 `cancelled`。继续沿用同一操作 ID，设置脚本确认 `reconcile=True` 后完成。首次启用重试另经故障注入，确认不进入文件准备或设置脚本。原生设置弹窗已显示临时签名包返回的本机诊断。
 - GPT-6 Luna 的真实聊天在 `/mcp` 显示包、Server、就绪状态及 `task7_read`，可从原浮层返回。同一聊天产生一项真实待审批，通过 Tauri IPC 调用现有结束任务接口，回读 `ended` 并核对请求 ID 相同。本次结束任务使用原生 HTTP 路径验收。
 - 正式包诊断在真实 Windows Tauri 中复核了官方市场序号 9 安装的 Rhino 0.1.20 与 Dlubal RFEM 0.1.4。两个详情配置均返回 `diagnosticsAvailable: false`，现有管理接口返回 `type: unsupported`。正式签名清单只声明设置入口的命令及参数。下一次正式包验收需要包内实现并声明诊断、更新发行校验、重新签名和批准发布。旧的通用诊断通过临时签名包验收，设置凭据链路通过匿名管道及声明槽位的自动回归验证。
