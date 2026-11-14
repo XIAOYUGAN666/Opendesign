@@ -199,6 +199,12 @@ Agent 路径相对 `apps/backend/agent-server/`，Desktop 路径相对 `apps/des
 
 ### 任务 7 实测记录
 
+- 并发补验使用真实 Windows Tauri、GPT-6 Luna 和受控签名包的标准 stdio 工具。普通聊天仍在生成时，更新 1.0.0 → 2.0.0 在 21.1 ms 内受理，更新完成，聊天也完成原回复。等待审批时更新在 22.2 ms 内受理并完成；原聊天点「允许一次」后，旧工具未派发，产生普通错误 `toolBindingUnavailable`，聊天继续生成正文。工具已派发时卸载在 13.2 ms 内受理，包入口立即执行卸载，随后首次卸载返回 `pluginOperationFailed.uninstall`；仍在运行的 Windows stdio 子进程持有包内可执行文件。释放受控工具后，原聊天收到真实成功结果，原卸载操作重试完成。这组证据验证了独立受理、旧调用失效及原聊天继续，已派发时一次卸载完成未通过。
+
+- UAC 补测在当前 Windows 用户和安全桌面设置下通过产品安装流触发真实 `runas`。临时签名包的 `prepare` 脚本确认自己具有管理员身份并通过固定 PID 的管道返回，操作完成。两次触发均未保留可供选择「否」的弹窗；因此未取得用户拒绝、取消残留及取消后重试的证据。
+
+- 公网 OAuth 前置核对涵盖主仓库与独立插件仓库的 GitHub environments、部署列表及发行工作流。现有 `plugin-signing`、Rhino／RFEM 发行环境可用于现有发布链，未找到 OAuth 测试部署或身份。签名工作流可验证候选及签署受审阅的制品，实际发行与市场索引发布由单独操作执行。公开 HTTPS、测试身份及对应签名包可用后才能走真实浏览器授权；模拟 HTTPS 的三条注册回归已单独记录。
+
 - 开关阶段补验使用真实 Tauri WebView 的生产 IPC、Agent Server 配置接口和临时签名包 `task7-tools-final`。每类开、关各一次，8 次保存均成功。插件、Skill、MCP Server、工具分别耗时 13.3／14.5、12.1／12.0、13.8／14.1、13.4／12.6 ms（关闭／开启）。每类请求内市场与发行验签、压缩包摘要、操作日志扫描、技能正文读取、MCP 初始化及就绪等待调用均为 0。旧全量发布入口已移除，配置请求写入偏好并返回版本。插件与 MCP Server 一共发起 4 次后台刷新，开启时各产生一次 MCP 初始化和工具发现。一次插件关闭的后台工作在 HTTP 响应开始前已执行一次安装记录枚举，其他请求均为 0。最后回执版本 12，与同一 Thread 的下一次 GPT-6 Luna Run 准入版本 12 一致。
 
 - 旧数据隔离补验使用真实 Windows Tauri、独立 Agent Server 状态目录和临时 PostgreSQL。临时目录中预置退役 Host 的 `plugins/installations.jsonl`、`plugins/local-packages/packages.jsonl` 及带唯一标记的独立 Skill 文件。正式市场显示 Rhino、Dlubal RFEM 和组合包，三者均无安装版本；技能目录为空，实际 GPT-6 Luna 聊天完成且当前 Thread 的 MCP 列表为空。原生 IPC 读取退役 Host 与独立技能路由均返回 404。合成记录与真实用户安装隔离。
