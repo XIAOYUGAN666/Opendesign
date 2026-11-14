@@ -1,0 +1,119 @@
+import asyncio
+import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import pytest
+
+from app.agent.plugin_runtime.mcp.session_pool import ServerBinding, ThreadSessionPool
+from app.agent.plugin_runtime.mcp.oauth import AuthorizationFlow, choose_registration
+from app.agent.plugin_runtime.mcp.oauth import InstallationAuthorization, LoopbackCallback
+from app.agent.plugin_runtime.admission.run_scope import validate_tool_dispatch
+from app.agent.plugin_runtime.mcp.declaration import validate_servers
+from app.agent.plugin_runtime.mcp.transport import connect_stdio
+from app.agent.plugin_runtime.package.trust import digest
+
+
+@pytest.mark.asyncio
+async def test_stale_mcp_start_does_not_publish_tools():
+    ready = asyncio.Event()
+
+    @asynccontextmanager
+    async def connect(_):
+        await ready.wait()
+        yield {"read": object()}
+
+    pool = ThreadSessionPool(connect)
+    server = ServerBinding("install", "1.0.0", "docs", "anonymous")
+    await pool.prepare("thread", (server,))
+    await pool.prepare("thread", ())
+    ready.set()
+    await asyncio.sleep(0)
+    assert pool.read_thread_status("thread") == {}
+    await pool.close()
+
+
+def test_oauth_callback_rejects_prior_installation():
+    flow = AuthorizationFlow.create("old", "docs", "https://example.org/mcp", "https://example.org")
+    with pytest.raises(ValueError, match="staleAuthorization"):
+        flow.validate_callback("new", flow.state, flow.issuer)
+
+
+def test_registration_priority():
+    assert choose_registration("pre", True, True) == "provided"
+    assert choose_registration(None, True, True) == "cimd"
+    assert choose_registration(None, False, True) == "dcr"
+
+
+@pytest.mark.asyncio
+async def test_loopback_callback_and_installation_owned_storage():
+    import httpx
+    from mcp.shared.auth import OAuthToken
+
+    async with LoopbackCallback("/callback/docs") as callback, httpx.AsyncClient(trust_env=False) as client:
+        assert (await client.get(callback.url, params={"code": "test", "state": "opaque"})).status_code == 200
+        assert (await callback.wait()).code == "test"
+    values = {}
+    callbacks = (values.get, values.__setitem__, lambda key: values.pop(key, None))
+    first = InstallationAuthorization("one", "docs", "https://example.org/mcp", "account", *callbacks)
+    second = InstallationAuthorization("two", "docs", "https://example.org/mcp", "account", *callbacks)
+    token = OAuthToken(access_token="fixture", token_type="Bearer")
+    await first.set_tokens(token)
+    assert (await first.get_tokens()).access_token == "fixture"
+    assert await second.get_tokens() is None
+    first.clear()
+    with pytest.raises(ValueError, match="staleAuthorization"):
+        await first.set_tokens(token)
+    assert not values
+
+
+def test_remote_declaration_rejects_auth_headers_and_local_urls():
+    manifest = {"extensions": {"ai.opendesign.desktop": {"remoteMcp": {"docs": {"type": "none"}}}}}
+    entry = {"type": "streamable-http", "url": "https://example.org/mcp"}
+    assert "docs" in validate_servers(manifest, {"mcpServers": {"docs": entry}})
+    with pytest.raises(ValueError, match="invalidMcpHeaders"):
+        validate_servers(manifest, {"mcpServers": {"docs": {**entry, "headers": {"Authorization": "fixture"}}}})
+    with pytest.raises(ValueError, match="invalidMcpUrl"):
+        validate_servers(manifest, {"mcpServers": {"docs": {**entry, "url": "https://127.0.0.1/mcp"}}})
+
+
+def test_pending_tool_rejected_after_package_version_change():
+    old = ServerBinding("install", "1.0.0", "docs", "anonymous")
+    new = ServerBinding("install", "2.0.0", "docs", "anonymous")
+    with pytest.raises(ValueError, match="toolBindingUnavailable"):
+        validate_tool_dispatch(old, "schema", new, "schema")
+
+
+@pytest.mark.asyncio
+async def test_real_stdio_initialize_discover_call_and_close():
+    executable = Path(sys.executable).resolve()
+    script = (
+        "from mcp.server.mcpserver import MCPServer\n"
+        "server=MCPServer('test')\n"
+        "@server.tool()\n"
+        "def read() -> str:\n"
+        "    return 'real stdio'\n"
+        "server.run()\n"
+    )
+    async with connect_stdio(
+        executable.parent, "./" + executable.name, ["-c", script],
+        digest(executable.read_bytes()),
+    ) as tools:
+        result = await tools["read"].call({})
+        assert not result.is_error
+        assert result.content[0].text == "real stdio"
+
+
+@pytest.mark.asyncio
+async def test_thread_subscription_expiry_respects_pending_approval():
+    now = [0]
+    pool = ThreadSessionPool(None, idle_seconds=60, clock=lambda: now[0])
+    pool.subscribe_thread("thread", "window")
+    pool.retain("thread")
+    now[0] = 100
+    pool.reap()
+    assert "thread" in pool.threads
+    pool.release("thread")
+    now[0] = 160
+    pool.reap()
+    assert "thread" not in pool.threads

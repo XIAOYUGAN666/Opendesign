@@ -11,12 +11,29 @@ from threading import RLock, Thread
 from time import monotonic
 from uuid import uuid4
 
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+
 from ..configuration.store import atomic_write
 from ..package.manifest import package_path
 from ..package.trust import digest, read_json
 
 MAX_MESSAGE_BYTES = 64 * 1024
 _OPERATIONS_LOCK = RLock()
+
+
+class SetupRequestWire(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    protocolVersion: Literal[1] = 1
+    operationId: str
+    executionId: str
+    packageVersion: str
+    stepId: str
+    reconcile: bool = False
+    selectionRequestId: str | None = None
+    optionId: str | None = None
 
 
 def run_setup_step(
@@ -147,17 +164,12 @@ class SetupRequest:
     option_id: str | None = None
 
     def payload(self) -> dict:
-        result = {
-            "protocolVersion": 1,
-            "operationId": self.operation_id,
-            "executionId": self.execution_id,
-            "packageVersion": self.package_version,
-            "stepId": self.step_id,
-            "reconcile": self.reconcile,
-        }
-        if self.selection_request_id is not None:
-            result.update(selectionRequestId=self.selection_request_id, optionId=self.option_id)
-        return result
+        return SetupRequestWire(
+            operationId=self.operation_id, executionId=self.execution_id,
+            packageVersion=self.package_version, stepId=self.step_id,
+            reconcile=self.reconcile, selectionRequestId=self.selection_request_id,
+            optionId=self.option_id,
+        ).model_dump(exclude_none=True)
 
 
 def parse_setup_result(

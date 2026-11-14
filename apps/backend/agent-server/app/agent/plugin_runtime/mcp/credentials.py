@@ -37,15 +37,20 @@ def _store():
         ctypes.POINTER(ctypes.POINTER(_Credential)),
     )
     store.CredDeleteW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD)
+    store.CredWriteW.argtypes = (ctypes.POINTER(_Credential), wintypes.DWORD)
     store.CredFree.argtypes = (ctypes.c_void_p,)
     store.CredFree.restype = None
     return store
 
 
 def read_slot(source: str, package: str, field: str) -> bytes | None:
+    return read_target(slot_target(source, package, field))
+
+
+def read_target(target: str) -> bytes | None:
     store = _store()
     credential = ctypes.POINTER(_Credential)()
-    if not store.CredReadW(slot_target(source, package, field), 1, 0, ctypes.byref(credential)):
+    if not store.CredReadW(target, 1, 0, ctypes.byref(credential)):
         if ctypes.get_last_error() == 1168:
             return None
         raise OSError("credentialReadFailed")
@@ -57,7 +62,24 @@ def read_slot(source: str, package: str, field: str) -> bytes | None:
 
 
 def delete_slot(source: str, package: str, field: str) -> None:
+    delete_target(slot_target(source, package, field))
+
+
+def delete_target(target: str) -> None:
     store = _store()
-    if not store.CredDeleteW(slot_target(source, package, field), 1, 0):
+    if not store.CredDeleteW(target, 1, 0):
         if ctypes.get_last_error() != 1168:
             raise OSError("credentialDeleteFailed")
+
+
+def write_target(target: str, value: bytes) -> None:
+    store = _store()
+    secret = ctypes.create_string_buffer(value)
+    credential = _Credential(
+        type=1, target=target, size=len(value), blob=ctypes.addressof(secret), persist=2,
+    )
+    try:
+        if not store.CredWriteW(ctypes.byref(credential), 0):
+            raise OSError("credentialWriteFailed")
+    finally:
+        ctypes.memset(ctypes.addressof(secret), 0, len(secret))

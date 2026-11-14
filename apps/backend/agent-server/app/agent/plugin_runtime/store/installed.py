@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import asdict, dataclass
+from pathlib import Path
 from uuid import uuid4
 
 from ..configuration.store import atomic_write
@@ -21,14 +22,33 @@ class InstalledStore:
         self.layout = layout
 
     def read_current(self, release: MarketRelease) -> InstalledPackage | None:
+        package = self._read(self.layout.package_record(release))
+        if package is not None and (
+            package.release.marketplace, package.release.package_id
+        ) != (release.marketplace, release.package_id):
+            raise ValueError("invalidInstallation")
+        return package
+
+    @staticmethod
+    def _read(path: Path) -> InstalledPackage | None:
         try:
-            data = json.loads(self.layout.package_record(release).read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return None
         current = MarketRelease(**data["release"])
-        if (current.marketplace, current.package_id) != (release.marketplace, release.package_id):
-            raise ValueError("invalidInstallation")
         return InstalledPackage(data["installation_id"], current, data["initial_enable_version"])
+
+    def available_packages(self) -> tuple[InstalledPackage, ...]:
+        packages = []
+        for path in sorted((self.layout.root / "installed").glob("*/*.json")):
+            if path.name.endswith(".replacement.json"):
+                continue
+            package = self._read(path)
+            if package is not None and self.layout.package_record(package.release) == path:
+                available = self.read_available(package.release)
+                if available is not None:
+                    packages.append(available)
+        return tuple(packages)
 
     def write(self, package: InstalledPackage) -> None:
         atomic_write(self.layout.package_record(package.release), json.dumps(asdict(package)))
