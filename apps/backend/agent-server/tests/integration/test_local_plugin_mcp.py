@@ -145,3 +145,62 @@ async def test_thread_subscription_expiry_respects_pending_approval():
     now[0] = 160
     pool.reap()
     assert "thread" not in pool.threads
+
+
+@pytest.mark.asyncio
+async def test_two_threads_reuse_and_release_independent_stdio_sessions():
+    executable = Path(sys.executable).resolve()
+    checksum = digest(executable.read_bytes())
+    script = (
+        "import os\n"
+        "from mcp.server.mcpserver import MCPServer\n"
+        "server=MCPServer('test')\n"
+        "@server.tool()\n"
+        "def process_id() -> int:\n"
+        "    return os.getpid()\n"
+        "server.run()\n"
+    )
+    now = [0]
+    connections = []
+
+    @asynccontextmanager
+    async def connect(binding):
+        connections.append(binding)
+        async with connect_stdio(executable.parent, "./" + executable.name, ["-c", script], checksum) as tools:
+            yield tools
+
+    pool = ThreadSessionPool(connect, idle_seconds=60, clock=lambda: now[0])
+    binding = ServerBinding("install", "1.0.0", "docs", "", "example@official")
+
+    async def get_process_id(thread):
+        status = await pool.wait_for(thread, {binding})
+        tool = status[binding]["tools"]["process_id"]
+        result = await pool.call(thread, binding, "process_id", tool.fingerprint, {})
+        return result.content[0].text
+
+    try:
+        pool.subscribe_thread("first", "window")
+        pool.subscribe_thread("second", "window")
+        await pool.prepare("first", (binding,))
+        await pool.prepare("second", (binding,))
+        first, second = await asyncio.gather(get_process_id("first"), get_process_id("second"))
+        assert first != second
+        pool.unsubscribe_thread("first", "window")
+        now[0] = 15
+        pool.subscribe_thread("first", "window")
+        await pool.prepare("first", (binding,))
+        assert await get_process_id("first") == first
+        assert len(connections) == 2
+
+        pool.unsubscribe_thread("first", "window")
+        pool.subscribe_thread("second", "window", ttl=120)
+        now[0] = 75
+        pool.reap()
+        assert "first" not in pool.threads
+        assert await get_process_id("second") == second
+        pool.subscribe_thread("first", "window")
+        await pool.prepare("first", (binding,))
+        assert await get_process_id("first") != first
+        assert len(connections) == 3
+    finally:
+        await pool.close()
