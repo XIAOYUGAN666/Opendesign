@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -38,7 +39,16 @@ def read_json(raw: bytes) -> dict:
             result[name] = value
         return result
 
-    value = json.loads(raw, object_pairs_hook=pairs)
+    def reject_nonfinite(_value):
+        raise ValueError("invalidJsonNumber")
+
+    def finite_float(value):
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError("invalidJsonNumber")
+        return number
+
+    value = json.loads(raw, object_pairs_hook=pairs, parse_constant=reject_nonfinite, parse_float=finite_float)
     if not isinstance(value, dict):
         raise ValueError("invalidJsonObject")
     return value
