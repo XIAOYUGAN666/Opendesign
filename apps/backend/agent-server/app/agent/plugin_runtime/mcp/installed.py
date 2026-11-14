@@ -1,5 +1,6 @@
 """Resolve package-owned MCP declarations from the current installation."""
 
+import asyncio
 from contextlib import asynccontextmanager
 
 import httpx2
@@ -25,7 +26,7 @@ def resolve_servers(layout, packages, preferences):
 
 @asynccontextmanager
 async def connect_installed_server(layout, package, binding, oauth):
-    metadata = installed_metadata(layout, package)
+    metadata = await asyncio.to_thread(installed_metadata, layout, package)
     declaration = metadata.servers[binding.server]
     if declaration["type"] == "streamable-http":
         extension = metadata.manifest.get("extensions", {}).get("ai.opendesign.desktop", {})
@@ -39,12 +40,18 @@ async def connect_installed_server(layout, package, binding, oauth):
                 yield tools
         return
 
-    release = package.release
+    env = await asyncio.to_thread(_stdio_environment, layout, package.release, metadata, binding.server)
+    command = declaration["command"]
+    async with connect_stdio(metadata.root, command, declaration.get("args", []), metadata.files[command[2:]], env) as tools:
+        yield tools
+
+
+def _stdio_environment(layout, release, metadata, server):
     data = layout.package_data(release)
     data.mkdir(parents=True, exist_ok=True)
     env = {"PLUGIN_DATA": str(data)}
     extension = metadata.manifest.get("extensions", {}).get("ai.opendesign.desktop", {})
-    slots = extension.get("credentialEnvironment", {}).get(binding.server, {})
+    slots = extension.get("credentialEnvironment", {}).get(server, {})
     declared_slots = {
         item["fieldId"] for item in metadata.manifest.get("extensions", {})
         .get("io.github.xiaoyugan666.native", {}).get("secretSlots", [])
@@ -56,6 +63,4 @@ async def connect_installed_server(layout, package, binding, oauth):
         value = read_slot(OFFICIAL_REPOSITORY_IDENTITY, release.package_id, field)
         if value is not None:
             env[variable] = value.decode("utf-8")
-    command = declaration["command"]
-    async with connect_stdio(metadata.root, command, declaration.get("args", []), metadata.files[command[2:]], env) as tools:
-        yield tools
+    return env

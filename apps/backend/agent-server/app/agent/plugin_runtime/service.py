@@ -46,7 +46,8 @@ class PluginRuntime:
 
     @asynccontextmanager
     async def _connect(self, binding):
-        package = next((item for item in self.installed.available_packages()
+        packages = await asyncio.to_thread(self.installed.available_packages)
+        package = next((item for item in packages
                         if item.installation_id == binding.installation_id and item.release.version == binding.version), None)
         if package is None:
             raise ValueError("installationUnavailable")
@@ -59,10 +60,11 @@ class PluginRuntime:
             await self.refresh_thread(thread_id)
 
     async def refresh_thread(self, thread_id: str) -> None:
-        bindings: tuple[ServerBinding, ...] = self.resolve_servers(
-            self.installed.available_packages(), self.preferences.read(), thread_id
-        )
+        bindings: tuple[ServerBinding, ...] = await asyncio.to_thread(self._bindings, thread_id)
         await self.sessions.prepare(thread_id, bindings)
+
+    def _bindings(self, thread_id):
+        return tuple(self.resolve_servers(self.installed.available_packages(), self.preferences.read(), thread_id))
 
     def refresh_loaded_threads(self) -> None:
         if self._refresh_task is not None:
@@ -90,8 +92,8 @@ class PluginRuntime:
 
     async def admit(self, thread_id: str, references: tuple[str, ...] = ()):
         preferences = self.preferences.read()
-        packages = self.installed.available_packages()
-        bindings = tuple(self.resolve_servers(packages, preferences, thread_id))
+        packages = await asyncio.to_thread(self.installed.available_packages)
+        bindings = await asyncio.to_thread(lambda: tuple(self.resolve_servers(packages, preferences, thread_id)))
         await self.sessions.prepare(thread_id, bindings)
         return await capture_run_scope(
             self.sessions, thread_id, preferences.version, references, preferences.values,

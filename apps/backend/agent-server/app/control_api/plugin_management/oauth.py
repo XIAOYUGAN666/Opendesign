@@ -1,5 +1,7 @@
 """Authorize one installed remote MCP server."""
 
+import asyncio
+
 from app.agent.plugin_runtime.package.installed import installed_metadata
 
 from .common import _runtime
@@ -7,10 +9,10 @@ from .common import _runtime
 
 async def authorize_server(request):
     runtime = _runtime(request)
-    item = runtime.operations.current(request.path_params["pluginId"])
+    item = await asyncio.to_thread(runtime.operations.current, request.path_params["pluginId"])
     if item is None:
         return None
-    metadata = installed_metadata(runtime.layout, item)
+    metadata = await asyncio.to_thread(installed_metadata, runtime.layout, item)
     server_id = request.path_params["serverId"]
     server = metadata.servers.get(server_id)
     extension = metadata.manifest.get("extensions", {}).get("ai.opendesign.desktop", {})

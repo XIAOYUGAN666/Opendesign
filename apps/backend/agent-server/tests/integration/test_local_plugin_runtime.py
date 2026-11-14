@@ -200,3 +200,42 @@ def test_recover_files_after_install_record_write_failed(tmp_path, monkeypatch):
     fresh = InstallCommitter(InstalledStore(layout), preferences)
     assert fresh.recover_committed_files(release).release == release
     assert preferences.read().version == 0
+
+@pytest.mark.asyncio
+async def test_market_refresh_and_install_start_allow_async_io(tmp_path, monkeypatch):
+    from blockbuster import BlockBuster
+    from app.agent.plugin_runtime import marketplace
+
+    runtime = PluginRuntime(tmp_path)
+    commit = "a" * 40
+    release = MarketRelease("official", "example", "1.0.0", 1, digest(b"fixture"),
+                            f"https://github.com/{marketplace._REPOSITORY}/releases/download/v1/example.zip")
+
+    async def market_bytes(_, url):
+        return canonical_bytes({"sha": commit}) if url.endswith("/main") else b"fixture"
+
+    def accept_catalog(*_):
+        runtime.market.replace(1, (release,), {"example": "1.0.0"})
+
+    async def run_fixture(*_):
+        return None
+
+    monkeypatch.setattr(marketplace, "_market_bytes", market_bytes)
+    monkeypatch.setattr(runtime.market, "refresh", accept_catalog)
+    monkeypatch.setattr(runtime.operations, "_run", run_fixture)
+    app = Starlette(routes=routes)
+    app.state.local_plugin_runtime = runtime
+    monkeypatch.setenv("AGENT_SERVER_URL", "http://localhost:9000")
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "test-ui")
+    guard = BlockBuster("app")
+    guard.activate()
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                     base_url="http://localhost:9000",
+                                     headers={"authorization": "Bearer test-ui"}) as client:
+            assert (await client.post("/plugin-runtime/catalog/refresh")).status_code == 200
+            response = await client.post("/plugin-runtime/packages/example/operations", json={"action": "install"})
+            assert response.status_code == 200
+    finally:
+        guard.deactivate()
+        await runtime.close()

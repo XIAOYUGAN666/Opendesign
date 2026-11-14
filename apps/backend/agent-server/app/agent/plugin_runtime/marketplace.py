@@ -1,5 +1,6 @@
 """Version selection from the most recent verified official market."""
 
+import asyncio
 import json
 import re
 from collections.abc import Iterable, Mapping
@@ -46,7 +47,10 @@ async def refresh_official_market(
         if error.response.status_code == 404:
             raise ValueError("marketplaceNotPublished") from error
         raise
-    index.refresh(raw, PublisherTrust.official(), now)
+    def commit_snapshot():
+        index.refresh(raw, PublisherTrust.official(), now)
+
+    await asyncio.to_thread(commit_snapshot)
     return commit
 
 

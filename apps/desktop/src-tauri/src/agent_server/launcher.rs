@@ -71,6 +71,8 @@ pub fn development_agent_server_command(
             "--config",
             "langgraph.json",
             "--no-browser",
+            "--no-reload",
+            "--allow-blocking",
             "--host",
             "127.0.0.1",
             "--port",
@@ -90,7 +92,7 @@ fn development_agent_server_command_with_config(
 ) -> Result<AgentServerCommand, AgentServerInternalError> {
     let (cwd, test_config) = resolve_agent_server_launch_paths()?;
     let state_dir = cwd.join(".langgraph_api");
-    let mut args = Vec::with_capacity(13);
+    let mut args = Vec::with_capacity(14);
     args.extend(
         ["-m", "langgraph_cli", "dev", "--config"]
             .into_iter()
@@ -103,9 +105,16 @@ fn development_agent_server_command_with_config(
             .unwrap_or_else(|| "langgraph.json".to_string()),
     );
     args.extend(
-        ["--no-browser", "--host", "127.0.0.1", "--port"]
-            .into_iter()
-            .map(str::to_string),
+        [
+            "--no-browser",
+            "--no-reload",
+            "--allow-blocking",
+            "--host",
+            "127.0.0.1",
+            "--port",
+        ]
+        .into_iter()
+        .map(str::to_string),
     );
     args.push(port.to_string());
     Ok(AgentServerCommand {
@@ -682,23 +691,23 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn development_command_uses_the_official_cli_reload_default() {
+    fn development_command_does_not_reload_during_package_installation() {
         let command = development_agent_server_command(2024, None);
 
-        assert!(!command
+        assert!(command
             .args
             .iter()
             .any(|argument| argument == "--no-reload"));
     }
 
     #[test]
-    fn configured_development_command_uses_the_official_cli_reload_default() {
+    fn configured_development_command_does_not_reload_during_package_installation() {
         let config =
             super::super::types::AgentServerStartContext::for_test(None).launch_config(2024);
         let command = super::development_agent_server_command_with_config(2024, &config)
             .expect("configured development command");
         assert_eq!(&command.args[..3], ["-m", "langgraph_cli", "dev"]);
-        assert!(!command
+        assert!(command
             .args
             .iter()
             .any(|argument| argument == "--no-reload"));

@@ -119,7 +119,7 @@ pnpm run test:e2e
 pnpm run test:e2e:browser
 ```
 
-插件与技能目录的 focused 门禁：`pnpm test -- --runInBand src/components/plugins`、`pnpm run check:plugin-contracts` 与 `pnpm run check:skill-contracts`。Rust 从 `apps/desktop/src-tauri` 运行 `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test` 和 `cargo check`；Agent 从 `apps/backend/agent-server` 运行 `uv run python scripts/export_skill_runtime_openapi.py --check` 及技能 runtime 的 focused pytest。浏览器 fixture 只验证布局和交互；安装、原生 folder picker、显式信任、Host/Agent 同步、重启持久化须另在真实 Tauri WebView 验收。`pnpm tauri build --no-bundle` 只验证可执行文件构建，不代表 Windows installer 已打包或真实 Agent 在生产部署可启动。
+插件与技能目录的定向门禁使用 `pnpm test -- --runInBand src/components/plugins`、`pnpm run check:plugin-contracts` 和 Agent 的 `uv run --frozen python -m pytest -q tests/integration/test_local_plugin_runtime.py`。原生验收在 Windows 从桌面目录运行 `pnpm tauri dev --no-watch`，用 Tauri MCP 打开插件页、安装官方签名包并从聊天调用工具。通过 `/mcp` 读取当前聊天状态。暖态开关测量在真实 WebView 上从提交设置请求计时到解析 Agent 保存回执，安装、冷启动及聊天调用分别取证。原生 RFEM Service 结果见 [RFEM 验收清单](../../apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md)。
 
 - Jest/Testing Library 测试就近放在 `src/**/__tests__/`，覆盖 Root Layout、Typography CSS contract、`(chat)` nested/parallel layouts、conversation/sidepanel pages、global/chat leaves、`MyAssistant`、next-themes、lifecycle client/hook 和官方组件组合。
 - `next build` 必须生成 `out/index.html`、`out/_next/` 与本地 `.woff2`；`out/` 不得保留 Google Fonts 运行时 URL。

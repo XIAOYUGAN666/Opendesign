@@ -1,10 +1,12 @@
 """Fetch an official archive into a transaction-owned file."""
 
+import asyncio
 import hashlib
 import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import anyio
 import httpx
 
 from ..marketplace import OFFICIAL_REPOSITORY_IDENTITY
@@ -18,7 +20,7 @@ async def download_archive(client: httpx.AsyncClient, release: MarketRelease, ta
     url = httpx.URL(release.archive_url)
     if url.host != "github.com" or not url.path.startswith(f"/{repository}/releases/download/"):
         raise ValueError("invalidArchiveSource")
-    target.parent.mkdir(parents=True, exist_ok=True)
+    await asyncio.to_thread(target.parent.mkdir, parents=True, exist_ok=True)
     checksum = hashlib.sha256()
     try:
         for _ in range(4):
@@ -33,19 +35,19 @@ async def download_archive(client: httpx.AsyncClient, release: MarketRelease, ta
                     continue
                 response.raise_for_status()
                 count = 0
-                with target.open("xb") as stream:
+                async with await anyio.open_file(target, "xb") as stream:
                     async for block in response.aiter_bytes(256 * 1024):
                         count += len(block)
                         if count > _MAX_ARCHIVE_BYTES:
                             raise ValueError("archiveTooLarge")
                         checksum.update(block)
-                        stream.write(block)
-                    stream.flush()
-                    os.fsync(stream.fileno())
+                        await stream.write(block)
+                    await stream.flush()
+                    await asyncio.to_thread(os.fsync, stream.wrapped.fileno())
                 if f"sha256:{checksum.hexdigest()}" != release.archive_digest:
                     raise ValueError("archiveDigestMismatch")
                 return
         raise ValueError("invalidArchiveSource")
     except BaseException:
-        target.unlink(missing_ok=True)
+        await asyncio.to_thread(target.unlink, missing_ok=True)
         raise

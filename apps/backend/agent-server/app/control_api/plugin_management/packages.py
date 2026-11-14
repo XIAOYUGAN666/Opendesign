@@ -1,5 +1,6 @@
 """Plugin installation and management operation routes."""
 
+import asyncio
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -42,7 +43,9 @@ def _operation_view(record):
 async def operations(request):
     body = await _body(request, OperationRequest)
     runtime = _runtime(request)
-    return _operation_view(runtime.operations.start(request.path_params["pluginId"], body.action, body.version, body.previewId))
+    return _operation_view(await runtime.operations.start(
+        request.path_params["pluginId"], body.action, body.version, body.previewId,
+    ))
 
 
 async def preview(request):
@@ -50,7 +53,7 @@ async def preview(request):
 
 
 async def operation(request):
-    return _operation_view(_runtime(request).operations.read(request.path_params["operationId"]))
+    return _operation_view(await asyncio.to_thread(_runtime(request).operations.read, request.path_params["operationId"]))
 
 
 async def action(request):
@@ -58,5 +61,5 @@ async def action(request):
     manager = _runtime(request).operations
     identity = request.path_params["operationId"]
     if body.action == "cancel":
-        return _operation_view(manager.cancel(identity))
-    return _operation_view(manager.resume(identity, body.selectionRequestId, body.optionId))
+        return _operation_view(await manager.cancel(identity))
+    return _operation_view(await manager.resume(identity, body.selectionRequestId, body.optionId))

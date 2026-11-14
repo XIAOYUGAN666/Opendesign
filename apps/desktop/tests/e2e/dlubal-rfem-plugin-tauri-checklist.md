@@ -1,5 +1,13 @@
 # Dlubal RFEM native plugin acceptance
 
+## Agent Server 插件运行时原生验收（2026-11-14）
+
+在真实 Windows Tauri WebView 打开「插件」，从官方市场安装 Dlubal RFEM 0.1.4。安装结果显示本机构建 6.14.0013.249 与 `dlubal.api` 2.14.13，组件完成准备。通过现有配置接口确认 Windows 中已有凭据，未更新该槽位。
+
+在绑定了项目的聊天中，`/mcp` 显示 RFEM 就绪，Agent 发现 7 项工具。通过 `@Dlubal RFEM` 实际调用一次 `get_rfem_application_info`，工具返回 `softwareUnavailable`，未重试。这次通过了签名安装、读取凭据配置及 MCP 发现，Service 查询未通过。未调用其他 RFEM 工具、读取模型、写入或计算。
+
+以下原生记录属于旧 Host。
+
 ## 统一目录 UI 原生复验（2026-11-03）
 
 使用独立 app identifier/private data、UUID 临时 PostgreSQL 数据库、真实 API/Agent child 和当前生产静态导出；未接管用户的 Desktop。数据库连接仅从 API Server 本机 `.env` 在 helper 内存中派生，不打印凭据、不迁移业务库。下列结果不继承历史工程验收。

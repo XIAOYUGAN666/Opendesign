@@ -50,12 +50,17 @@ async def _session_tools(reader, writer):
                 task.cancel()
 
 
-@asynccontextmanager
-async def connect_stdio(root: Path, command: str, args: list[str], checksum: str, env=None):
+def _verified_entry(root: Path, command: str, checksum: str) -> Path:
     root = root.resolve(strict=True)
     entry = root.joinpath(*package_path(command.removeprefix("./"))).resolve(strict=True)
     if not entry.is_relative_to(root) or digest(entry.read_bytes()) != checksum:
         raise ValueError("invalidMcpCommand")
+    return entry
+
+
+@asynccontextmanager
+async def connect_stdio(root: Path, command: str, args: list[str], checksum: str, env=None):
+    entry = await asyncio.to_thread(_verified_entry, root, command, checksum)
     params = StdioServerParameters(command=str(entry), args=args, cwd=root, env=env)
     async with stdio_client(params) as (reader, writer):
         async with _session_tools(reader, writer) as tools:

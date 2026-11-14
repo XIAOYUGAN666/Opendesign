@@ -1,5 +1,6 @@
 """Official market, installed catalog and signed presentation resources."""
 
+import asyncio
 import base64
 import mimetypes
 from time import time
@@ -43,19 +44,21 @@ def _project(runtime):
 
 
 async def catalog(request):
-    return _project(_runtime(request))
+    return await asyncio.to_thread(_project, _runtime(request))
 
 
 async def refresh(request):
     runtime = _runtime(request)
     async with httpx.AsyncClient(timeout=15) as client:
         await refresh_official_market(runtime.market, client, int(time()))
-    return _project(runtime)
+    return await asyncio.to_thread(_project, runtime)
 
 
 async def package(request):
-    plugin_id = request.path_params["pluginId"]
-    runtime = _runtime(request)
+    return await asyncio.to_thread(_package, _runtime(request), request.path_params["pluginId"])
+
+
+def _package(runtime, plugin_id):
     item = next((item for item in _project(runtime)["packages"] if item["id"] == plugin_id), None)
     latest = runtime.operations.latest(plugin_id)
     if item is not None and latest is not None:
@@ -64,13 +67,16 @@ async def package(request):
 
 
 async def asset(request):
-    runtime = _runtime(request)
-    item = runtime.operations.current(request.path_params["pluginId"])
+    return await asyncio.to_thread(_asset, _runtime(request), request.path_params["pluginId"],
+                                   request.path_params["assetId"])
+
+
+def _asset(runtime, plugin_id, role):
+    item = runtime.operations.current(plugin_id)
     if item is None:
         return None
     metadata = installed_metadata(runtime.layout, item)
     interface = metadata.manifest.get("extensions", {}).get("com.openai", {}).get("interface", {})
-    role = request.path_params["assetId"]
     path = interface.get(role)
     if role not in {"composerIcon", "logo", "composerIconDark", "logoDark"} or not isinstance(path, str):
         return None

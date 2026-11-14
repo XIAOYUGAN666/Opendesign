@@ -1,5 +1,7 @@
 """Installed plugin skill inventory and preview."""
 
+import asyncio
+
 from app.agent.plugin_runtime.package.installed import installed_metadata
 from app.agent.plugin_runtime.skills.resolve import resolve_skill
 
@@ -7,10 +9,12 @@ from .common import _runtime
 
 
 async def skills(request):
-    runtime = _runtime(request)
+    return await asyncio.to_thread(_skills, _runtime(request), request.path_params.get("skillId"))
+
+
+def _skills(runtime, requested):
     preferences = runtime.preferences.read()
     output = []
-    requested = request.path_params.get("skillId")
     for item in runtime.installed.available_packages():
         release = item.release
         package_enabled = preferences.values.get(("plugin", release.marketplace, release.package_id), False)

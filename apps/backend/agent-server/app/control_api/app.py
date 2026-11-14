@@ -82,7 +82,7 @@ async def _lifespan(app: Starlette) -> AsyncIterator[None]:
     reconciler_task: asyncio.Task[None] | None = None
     app.state.sandbox_reconciler_task = None
     try:
-        local_plugin_runtime = PluginRuntime(_agent_state_dir(os.environ))
+        local_plugin_runtime = await asyncio.to_thread(PluginRuntime, _agent_state_dir(os.environ))
         app.state.local_plugin_runtime = local_plugin_runtime
         get_plugin_runtime_composition().local_runtime = local_plugin_runtime
         local_plugin_runtime.start()

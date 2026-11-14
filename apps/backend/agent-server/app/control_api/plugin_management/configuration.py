@@ -32,18 +32,18 @@ class PreferenceSaved(BaseModel):
 async def configuration(request):
     plugin_id = request.path_params["pluginId"]
     runtime = _runtime(request)
-    installed = runtime.operations.current(plugin_id)
+    installed = await asyncio.to_thread(runtime.operations.current, plugin_id)
     if installed is None:
         return None
     release = installed.release
     identity = f"{plugin_id}@{release.marketplace}"
     enabled = ("plugin", release.marketplace, plugin_id)
-    metadata = installed_metadata(runtime.layout, installed)
+    metadata = await asyncio.to_thread(installed_metadata, runtime.layout, installed)
     native = metadata.manifest.get("extensions", {}).get("io.github.xiaoyugan666.native", {})
     if request.method == "PATCH":
         body = await _body(request, ConfigurationPatch | OrdinaryConfigurationPatch)
         if isinstance(body, OrdinaryConfigurationPatch):
-            schema = runtime.package_settings.schema(metadata)
+            schema = await asyncio.to_thread(runtime.package_settings.schema, metadata)
             ordinary = runtime.package_settings.ordinary_schema(schema, {slot["fieldId"] for slot in native.get("secretSlots", [])})
             revision = await asyncio.to_thread(runtime.package_settings.save, runtime.layout.package_data(release),
                                                ordinary, body.values, body.expectedRevision)
@@ -71,7 +71,7 @@ async def configuration(request):
             runtime.refresh_loaded_threads()
         return PreferenceSaved(version=receipt.version, value=receipt.value).model_dump()
     snapshot = runtime.preferences.read()
-    schema = runtime.package_settings.schema(metadata)
+    schema = await asyncio.to_thread(runtime.package_settings.schema, metadata)
     secret_slots = []
     for slot in native.get("secretSlots", []):
         field = slot["fieldId"]
@@ -89,10 +89,10 @@ async def configuration(request):
 
 async def server_preferences(request):
     runtime = _runtime(request)
-    package = runtime.operations.current(request.path_params["pluginId"])
+    package = await asyncio.to_thread(runtime.operations.current, request.path_params["pluginId"])
     if package is None:
         return None
-    metadata = installed_metadata(runtime.layout, package)
+    metadata = await asyncio.to_thread(installed_metadata, runtime.layout, package)
     release = package.release
     plugin_id = f"{release.package_id}@{release.marketplace}"
     preferences = runtime.preferences.read()
