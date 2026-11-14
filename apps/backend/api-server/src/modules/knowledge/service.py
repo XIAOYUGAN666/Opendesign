@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 from io import BytesIO
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any, Literal, Protocol
@@ -18,6 +20,7 @@ from starlette.concurrency import run_in_threadpool
 
 from src.modules.knowledge.artifacts.store import (
     ArtifactIds,
+    ArtifactReference,
     ArtifactStore,
     ArtifactStoreError,
     StagedSource,
@@ -71,6 +74,7 @@ from src.modules.knowledge.ingestion.sources.url import (
     UrlSourceError,
     UrlSourceRouter,
 )
+from src.modules.knowledge.ingestion.stages.coverage import unverified_pdf_page_gaps
 from src.modules.knowledge.management import (
     AdmissionChanged,
     admit_chunk_mutation,
@@ -84,6 +88,7 @@ from src.modules.knowledge.models import (
     CanonicalRevision,
     IndexGeneration,
     KnowledgeBase,
+    KnowledgeDeletionJob,
     KnowledgeDocument,
     KnowledgeGenerationCatalog,
     KnowledgeIngestionJob,
@@ -96,6 +101,7 @@ from src.modules.knowledge.representation.canonical import CanonicalReader, Cano
 from src.modules.knowledge.representation.formats import FORMATS
 from src.modules.knowledge.schemas import (
     DeletionView,
+    DocumentDeletionView,
     KnowledgeBaseCreate,
     KnowledgeBaseDetailView,
     KnowledgeBaseOrderCommand,
@@ -126,8 +132,45 @@ from src.modules.knowledge.schemas import (
 )
 
 
+@lru_cache(maxsize=128)
+def _verified_blank_pages(
+    store: ArtifactStore, reference: ArtifactReference, pages: tuple[int, ...]
+) -> bool:
+    with store.open_verified(reference) as stream:
+        return not unverified_pdf_page_gaps(stream, pages)
+
+
+async def _has_document_coverage_gap(
+    store: ArtifactStore, source: SourceRevision | None, version_id: UUID, gaps: list[str]
+) -> bool:
+    prefix = f"{version_id}:"
+    attributed = [gap.removeprefix(prefix) for gap in gaps if gap.startswith(prefix)]
+    if not attributed:
+        return False
+    if (
+        source is None
+        or source.source_mime_type != "application/pdf"
+        or source.size_bytes > store.max_source_bytes
+    ):
+        return True
+    pages: list[int] = []
+    for gap in attributed:
+        match = re.fullmatch(r"source_page_missing:([1-9][0-9]{0,4})", gap)
+        if match is None:
+            return True
+        pages.append(int(match[1]))
+    try:
+        return not await run_in_threadpool(
+            _verified_blank_pages, store, original_reference(source, version_id), tuple(pages)
+        )
+    except (ArtifactStoreError, OSError, ValueError):
+        return True
+
+
 class KnowledgeEnqueuer(Protocol):
     async def enqueue(self, job_id: UUID) -> None: ...
+
+    async def enqueue_deletion(self, job_id: UUID) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,8 +208,16 @@ class KnowledgeService:
         base = await self._get_base_row(session, base_id)
         if base.state != KnowledgeBaseState.ACTIVE:
             raise KnowledgeBaseNotWritable(base_id)
-        document = await self._get_document_row(session, base_id, document_id)
-        if document.state in {
+        is_delete_batch = (
+            command.get("scope") == "document_batch" and command.get("action") == "delete"
+        )
+        if is_delete_batch:
+            document = await session.get(KnowledgeDocument, document_id)
+            if document is None or document.knowledge_base_id != base_id:
+                raise KnowledgeDocumentNotFound()
+        else:
+            document = await self._get_document_row(session, base_id, document_id)
+        if not is_delete_batch and document.state in {
             DocumentState.DELETING,
             DocumentState.DELETE_FAILED,
             DocumentState.DELETED,
@@ -355,6 +406,8 @@ class KnowledgeService:
     async def submit_document_batch(
         self, base_id: UUID, command: KnowledgeDocumentBatchCommand, key: UUID
     ) -> KnowledgeOperationView:
+        if command.action == "delete":
+            return await self._submit_document_deletions(base_id, command, key)
         if self.worker is None:
             raise KnowledgeIngestionConfigurationRequired()
         async with self.session_factory.begin() as session:
@@ -403,6 +456,81 @@ class KnowledgeService:
             view = self._operation_view(operation)
         if view.state in {"queued", "running"}:
             await self._enqueue(view.operation_id)
+        return view
+
+    async def _submit_document_deletions(
+        self, base_id: UUID, command: KnowledgeDocumentBatchCommand, key: UUID
+    ) -> KnowledgeOperationView:
+        deletion = self._deletion_coordinator()
+        worker = self.worker
+        if worker is None:
+            raise KnowledgeIngestionConfigurationRequired()
+        pending: list[UUID] = []
+        async with self.session_factory.begin() as session:
+            await session.get(KnowledgeGenerationCatalog, 1, with_for_update=True)
+            prior = await session.scalar(
+                select(KnowledgeMutation).where(
+                    KnowledgeMutation.knowledge_base_id == base_id,
+                    KnowledgeMutation.idempotency_key == key,
+                )
+            )
+            anchor = (
+                prior.document_id
+                if prior
+                else await session.scalar(
+                    select(KnowledgeDocument.id)
+                    .where(
+                        KnowledgeDocument.knowledge_base_id == base_id,
+                        KnowledgeDocument.id.in_(
+                            [target.document_id for target in command.targets]
+                        ),
+                    )
+                    .order_by(KnowledgeDocument.id)
+                    .limit(1)
+                )
+            )
+            if anchor is None:
+                raise KnowledgeDocumentNotFound()
+            operation, replay = await self._metadata_receipt(
+                session,
+                base_id,
+                anchor,
+                key,
+                {"scope": "document_batch", **command.model_dump(mode="json")},
+            )
+            if not replay:
+                items = []
+                jobs = []
+                for target in sorted(command.targets, key=lambda value: value.document_id):
+                    try:
+                        async with session.begin_nested():
+                            job_id = await deletion.admit_in_transaction(
+                                session, base_id, target.document_id, target.expected_revision
+                            )
+                    except (KnowledgeDocumentNotFound, KnowledgeRevisionConflict):
+                        items.append(
+                            {
+                                "target_id": str(target.document_id),
+                                "state": "conflict",
+                                "reason": "revision_conflict",
+                            }
+                        )
+                    else:
+                        items.append({"target_id": str(target.document_id), "state": "applied"})
+                        jobs.append(str(job_id))
+                operation.result_json = {"items": items, "deletionJobs": jobs}
+                operation.state = (
+                    "applied" if len(jobs) == len(items) else "partial" if jobs else "conflict"
+                )
+            for raw in (operation.result_json or {}).get("deletionJobs", ()):
+                job = await session.get(KnowledgeDeletionJob, UUID(raw))
+                if job is not None and (
+                    job.state == "deleting" or (not replay and job.state == "delete_failed")
+                ):
+                    pending.append(job.id)
+            view = self._operation_view(operation)
+        for job_id in pending:
+            await worker.enqueue_deletion(job_id)
         return view
 
     async def _admit_visibility_batch(
@@ -522,26 +650,15 @@ class KnowledgeService:
                                     or document.revision != target.expected_revision
                                 ):
                                     raise KnowledgeRevisionConflict()
-                            if command.action == "delete":
-                                deletion = (
-                                    await self._deletion_coordinator().request_document_delete(
-                                        base_id,
-                                        target.document_id,
-                                        expected_revision=target.expected_revision,
-                                    )
-                                )
-                                if deletion.state != "deleted":
-                                    state, reason = "failed", "delete_incomplete"
+                            info = await self.get_document(base_id, target.document_id)
+                            if not info.versions:
+                                state, reason = "failed", "source_unavailable"
                             else:
-                                info = await self.get_document(base_id, target.document_id)
-                                if not info.versions:
-                                    state, reason = "failed", "source_unavailable"
-                                else:
-                                    await self.get_download(
-                                        base_id,
-                                        target.document_id,
-                                        info.current_version_id or info.versions[0].id,
-                                    )
+                                await self.get_download(
+                                    base_id,
+                                    target.document_id,
+                                    info.current_version_id or info.versions[0].id,
+                                )
                     except KnowledgeRevisionConflict:
                         state, reason = "conflict", "revision_conflict"
                     except Exception:  # noqa: BLE001 -- per-target safe failure; never expose provider details.
@@ -903,9 +1020,34 @@ class KnowledgeService:
         return self.deletion_coordinator
 
     async def delete_document(self, knowledge_base_id: UUID, document_id: UUID) -> DeletionView:
-        return await self._deletion_coordinator().request_document_delete(
-            knowledge_base_id, document_id
-        )
+        deletion = self._deletion_coordinator()
+        if self.worker is None:
+            return await deletion.request_document_delete(knowledge_base_id, document_id)
+        result = await deletion.admit_document(knowledge_base_id, document_id)
+        if result.state != "deleted":
+            await self.worker.enqueue_deletion(result.id)
+        return result
+
+    async def list_document_deletions(self, base_id: UUID) -> list[DocumentDeletionView]:
+        async with self.session_factory() as session:
+            await self._get_base_row(session, base_id)
+            rows = (
+                await session.execute(
+                    select(KnowledgeDeletionJob, KnowledgeDocument.display_name)
+                    .join(
+                        KnowledgeDocument, KnowledgeDocument.id == KnowledgeDeletionJob.document_id
+                    )
+                    .where(KnowledgeDeletionJob.knowledge_base_id == base_id)
+                    .order_by(KnowledgeDeletionJob.created_at.desc(), KnowledgeDeletionJob.id)
+                )
+            ).all()
+            return [
+                DocumentDeletionView(
+                    document_id=job.document_id, display_name=name, state=job.state
+                )
+                for job, name in rows
+                if job.document_id is not None
+            ]
 
     async def delete_base(self, knowledge_base_id: UUID) -> DeletionView:
         return await self._deletion_coordinator().request_knowledge_base_delete(knowledge_base_id)
@@ -1119,34 +1261,35 @@ class KnowledgeService:
         store = self.store
         source_adapter = LocalFileSource(store)
         outcomes: list[KnowledgeIngestionView] = []
-        for selection in request.files:
-            job_key = uuid5(request.idempotency_key, f"local-file:{selection.ordinal}")
-            existing = await self._find_ingestion_by_key(knowledge_base_id, job_key)
-            if existing is not None:
-                outcomes.append(existing)
-                if existing.stage == IngestionStage.SOURCE_PREPARED:
-                    await self._enqueue(existing.id)
-                continue
-            job_id = uuid4()
-            try:
-                staged = source_adapter.stage(job_id, selection.selected_path)
-            except LocalFileSourceError as error:
-                outcomes.append(
-                    await self._record_rejected_local_file(
-                        knowledge_base_id,
-                        job_id,
-                        job_key,
-                        source_adapter.safe_display_name(selection.selected_path),
-                        error.category,
+        try:
+            for selection in request.files:
+                job_key = uuid5(request.idempotency_key, f"local-file:{selection.ordinal}")
+                existing = await self._find_ingestion_by_key(knowledge_base_id, job_key)
+                if existing is not None:
+                    outcomes.append(existing)
+                    continue
+                job_id = uuid4()
+                try:
+                    staged = source_adapter.stage(job_id, selection.selected_path)
+                except LocalFileSourceError as error:
+                    outcomes.append(
+                        await self._record_rejected_local_file(
+                            knowledge_base_id,
+                            job_id,
+                            job_key,
+                            source_adapter.safe_display_name(selection.selected_path),
+                            error.category,
+                        )
                     )
+                    continue
+                accepted = await self._commit_staged_local_file(
+                    knowledge_base_id, job_id, job_key, staged, store
                 )
-                continue
-            accepted = await self._commit_staged_local_file(
-                knowledge_base_id, job_id, job_key, staged, store
-            )
-            outcomes.append(accepted)
-            if accepted.stage == IngestionStage.SOURCE_PREPARED:
-                await self._enqueue(accepted.id)
+                outcomes.append(accepted)
+        finally:
+            for accepted in outcomes:
+                if accepted.stage == IngestionStage.SOURCE_PREPARED:
+                    await self._enqueue(accepted.id)
         return tuple(outcomes)
 
     async def accept_url(
@@ -1262,15 +1405,52 @@ class KnowledgeService:
             if item.checkpoint_json.get("retryKey") == str(idempotency_key):
                 return self._ingestion_view(item)
             saved_batches = item.provider_request_ids_json.get("mineru")
+            recoverable_normalization = (
+                item.stage == IngestionStage.TERMINAL_FAILED
+                and item.safe_error_category == KnowledgeErrorCategory.MINERU_OUTPUT_UNSUPPORTED
+                and isinstance(item.checkpoint_json.get("mineruArtifactManifestSha256"), str)
+            )
             recoverable_archive = (
                 item.stage == IngestionStage.TERMINAL_FAILED
-                and item.safe_error_category == KnowledgeErrorCategory.MINERU_OUTPUT_INVALID
+                and (
+                    item.safe_error_category == KnowledgeErrorCategory.MINERU_OUTPUT_INVALID
+                    or (
+                        item.safe_error_category == KnowledgeErrorCategory.MINERU_PARSE_FAILED
+                        and item.source_kind == SourceKind.LOCAL_FILE
+                        and item.display_name.lower().endswith(".pdf")
+                    )
+                )
                 and item.source_revision_id is not None
                 and item.candidate_canonical_id is not None
                 and isinstance(saved_batches, dict)
                 and bool(saved_batches)
             )
-            if not recoverable_archive and item.stage not in {
+            raw_resume = item.checkpoint_json.get("resumeStage")
+            recoverable_index = (
+                item.stage == IngestionStage.TERMINAL_FAILED
+                and item.safe_error_category == KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED
+                and raw_resume
+                in {
+                    IngestionStage.CHUNKED,
+                    IngestionStage.QDRANT_STAGED,
+                    IngestionStage.COVERAGE_VERIFIED,
+                }
+                and item.candidate_canonical_id is not None
+            )
+            if recoverable_index:
+                canonical = await session.get(CanonicalRevision, item.candidate_canonical_id)
+                if canonical is None or (
+                    canonical.document_id != item.document_id
+                    or canonical.source_revision_id != item.source_revision_id
+                ):
+                    raise KnowledgeIngestionStateMismatch()
+                try:
+                    await CanonicalReader(self.session_factory, self.store).load_manifest(canonical)
+                except (ArtifactStoreError, OSError, ValueError):
+                    raise KnowledgeIngestionStateMismatch() from None
+            if not (
+                recoverable_archive or recoverable_normalization or recoverable_index
+            ) and item.stage not in {
                 IngestionStage.RETRYABLE_FAILED,
                 IngestionStage.ACTION_REQUIRED,
                 IngestionStage.CANCELED,
@@ -1278,11 +1458,10 @@ class KnowledgeService:
                 raise KnowledgeIngestionStateMismatch()
             # An explicit retry may revalidate the same immutable vendor result.
             # The parse stage checks every saved batch/source identity again.
-            raw_resume = (
-                IngestionStage.MINERU_PROCESSING
-                if recoverable_archive
-                else item.checkpoint_json.get("resumeStage")
-            )
+            if recoverable_normalization:
+                raw_resume = IngestionStage.ARTIFACTS_SAVED
+            elif recoverable_archive:
+                raw_resume = IngestionStage.MINERU_PROCESSING
             try:
                 resume = IngestionStage(str(raw_resume))
             except ValueError:
@@ -1605,7 +1784,9 @@ class KnowledgeService:
             select(KnowledgeDocument).where(
                 KnowledgeDocument.id == document_id,
                 KnowledgeDocument.knowledge_base_id == base_id,
-                KnowledgeDocument.state != DocumentState.DELETED,
+                KnowledgeDocument.state.not_in(
+                    (DocumentState.DELETING, DocumentState.DELETE_FAILED, DocumentState.DELETED)
+                ),
             )
         )
         if item is None:
@@ -1621,7 +1802,13 @@ class KnowledgeService:
                     select(KnowledgeDocument)
                     .where(
                         KnowledgeDocument.knowledge_base_id == base_id,
-                        KnowledgeDocument.state != DocumentState.DELETED,
+                        KnowledgeDocument.state.not_in(
+                            (
+                                DocumentState.DELETING,
+                                DocumentState.DELETE_FAILED,
+                                DocumentState.DELETED,
+                            )
+                        ),
                     )
                     .order_by(KnowledgeDocument.created_at, KnowledgeDocument.id)
                 )
@@ -1658,7 +1845,9 @@ class KnowledgeService:
                     ),
                 ).where(
                     KnowledgeDocument.knowledge_base_id == item.id,
-                    KnowledgeDocument.state != DocumentState.DELETED,
+                    KnowledgeDocument.state.not_in(
+                        (DocumentState.DELETING, DocumentState.DELETE_FAILED, DocumentState.DELETED)
+                    ),
                 )
             )
         ).one()
@@ -1705,8 +1894,8 @@ class KnowledgeService:
                 session, version
             )
             chunk_count = len(metadata.blocks)
-            coverage = await session.scalar(
-                select(IndexGeneration.manifest_json["coverage"].as_string())
+            manifest = await session.scalar(
+                select(IndexGeneration.manifest_json)
                 .join(
                     KnowledgeGenerationCatalog,
                     KnowledgeGenerationCatalog.current_generation_id == IndexGeneration.id,
@@ -1718,13 +1907,14 @@ class KnowledgeService:
                     ),
                 )
             )
-            index_coverage = (
-                "unverified"
-                if coverage not in {"complete", "partial"} or metadata.inventory_status == "unknown"
-                else "partial"
-                if coverage == "partial" or metadata.inventory_status == "partial"
-                else "complete"
-            )
+            if manifest is None or metadata.inventory_status == "unknown":
+                index_coverage = "unverified"
+            elif metadata.inventory_status == "partial" or await _has_document_coverage_gap(
+                self.store, source, version.id, manifest["coverage_gaps"]
+            ):
+                index_coverage = "partial"
+            else:
+                index_coverage = "complete"
         job = await session.scalar(
             select(KnowledgeIngestionJob)
             .where(
@@ -1757,10 +1947,10 @@ class KnowledgeService:
         self, session: AsyncSession, item: CanonicalRevision
     ) -> KnowledgeDocumentVersionView:
         reader = CanonicalReader(self.session_factory, self.store)
-        manifest = await reader.load_manifest(item)
+        manifest = await reader.load_read_manifest(item)
         source = await session.get(SourceRevision, item.source_revision_id)
         assert source is not None
-        bodies = tuple(reader.read_body(record) for record in manifest.blocks)
+        browse = await reader.load_browse_metadata(session, item)
         return KnowledgeDocumentVersionView(
             id=item.id,
             version_number=item.revision_number,
@@ -1773,8 +1963,8 @@ class KnowledgeService:
             source_size_bytes=source.size_bytes,
             segmented=None,
             segment_count=None,
-            block_count=len(bodies),
-            chunk_count=sum(not body.deleted for body in bodies),
+            block_count=len(manifest.blocks),
+            chunk_count=len(browse.blocks),
             point_count=None,
             publish_state=await canonical_publication_state(session, item),
             created_at=item.created_at,

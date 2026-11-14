@@ -7,7 +7,7 @@ OpenDesign 的 application-global 知识库需要同时保存可审计的业务�
 ## Decision
 
 - api-server 是唯一可以调用 Qdrant 的应用 owner；未来 Agent 检索必须通过 api-server 的窄、只读 contract，Agent Server 不持有 Qdrant credential 或 client。
-- 使用 application-global generation，每个物理 generation collection 承载该代可见全局 canonical 集合；不按知识库建 collection。读取和删除必须同时限制 `knowledge_base_id` tenant 与 generation，当前发布代由 PostgreSQL catalog 决定。
+- 使用共享的文档修订 collection。PostgreSQL catalog 决定当前可见 canonical 修订，检索和词频统计同时限定知识库、配置和这些修订。文档删除按知识库和文档清理所有历史点。普通上传批量写入目标修订，目录版本只承担逻辑发布和回滚。
 - 2026-11-06 amendment（用户批准的结构/视觉双通道重建）：使用北京云 `text-embedding-v4` 2048 维和 `qwen3-vl-embedding` 2560 维 Cosine named spaces，Qdrant 1.20+ server native multilingual BM25 与 exact fields；删除 FastEmbed、本机模型和旧 provider 兼容路径。模型、编码或 schema 变化创建新 generation，不能混写。
 - PostgreSQL 拥有 knowledge catalog、source/canonical/global-generation、ingestion job、catalog publication 与 deletion journal；`API_SERVER_DATA_DIR/knowledge` artifact store 拥有 byte-for-byte source 和完整 MinerU ZIP、解包与派生产物。
 - Qdrant point 是可重建的 derived retrieval index，不保存 source/ZIP bytes，也不是 catalog 或 publication 的事实源。collection schema 不匹配时 fail closed；provider、model、dimension 或 normalization 改变时必须明确 re-embed，不能在同一 named vector 下混写不兼容向量。

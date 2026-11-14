@@ -12,6 +12,7 @@ from uuid import UUID
 
 from src.modules.knowledge.integrations.mineru import (
     MinerUArtifactSet,
+    MinerUProviderError,
     MinerUStatus,
     MinerUSubmission,
     SourceSegmentInput,
@@ -67,10 +68,18 @@ class RerankBatch:
 class MinerUPort(Protocol):
     async def submit_file(self, segment: SourceSegmentInput) -> MinerUSubmission: ...
 
+    async def submit_files(
+        self, segments: tuple[SourceSegmentInput, ...]
+    ) -> tuple[MinerUSubmission, ...]: ...
+
     async def poll(self, submission: MinerUSubmission) -> MinerUStatus: ...
 
+    async def poll_batch(
+        self, submissions: tuple[MinerUSubmission, ...]
+    ) -> dict[str, MinerUStatus | MinerUProviderError]: ...
+
     async def save_all(
-        self, submission: MinerUSubmission, destination: Path
+        self, submission: MinerUSubmission, destination: Path, *, status: MinerUStatus | None = None
     ) -> MinerUArtifactSet: ...
 
 
@@ -99,10 +108,6 @@ class VectorStorePort(Protocol):
     async def ensure_generation(
         self, *, generation_id: UUID, profile: RepresentationProfile
     ) -> None: ...
-
-    async def read_reusable_embeddings(
-        self, manifest: RepresentationManifest, *, generation_id: UUID
-    ) -> EmbeddingBatch | None: ...
 
     async def upsert_representations(
         self, manifest: RepresentationManifest, embeddings: EmbeddingBatch, *, generation_id: UUID

@@ -7,12 +7,13 @@ these calls. This class neither claims work nor owns another durable journal.
 from __future__ import annotations
 
 import asyncio
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from pydantic import Field
 from sqlalchemy import func, or_, select, true, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import load_only
 
 from src.modules.knowledge import crud
 from src.modules.knowledge.artifacts.manifest import (
@@ -52,6 +53,7 @@ from src.modules.knowledge.models import (
 from src.modules.knowledge.representation.builder import (
     RepresentationBuilder,
     load_representation_manifest,
+    read_representation_metadata,
 )
 from src.modules.knowledge.representation.canonical import CanonicalReader, _reference
 from src.modules.knowledge.representation.types import (
@@ -64,6 +66,10 @@ from src.modules.knowledge.schemas import KnowledgeDocumentBatchCommand, Knowled
 
 
 class GenerationConflict(OperationCheckpointConflict):
+    pass
+
+
+class _IncompleteIndex(GenerationConflict):
     pass
 
 
@@ -106,6 +112,7 @@ def representation_partitions(
 def _pending_manifest(reservation: GenerationReservation) -> GenerationManifest:
     return GenerationManifest(
         generation_id=reservation.generation_id,
+        index_layout=reservation.index_layout,
         profile=reservation.profile,
         high_water_mark=reservation.high_water_mark,
         canonical_revisions=tuple(
@@ -122,14 +129,24 @@ def _pending_manifest(reservation: GenerationReservation) -> GenerationManifest:
         else None,
         coverage="partial",
         coverage_gaps=("index_pending",),
-        asset_refs=reservation.asset_refs,
+        asset_refs=(),
     )
 
 
 def _require_manifest(reservation: GenerationReservation, manifest: GenerationManifest) -> None:
-    expected = reservation.ready_manifest or _pending_manifest(reservation)
-    if manifest != expected and manifest != _pending_manifest(reservation):
+    if manifest == _pending_manifest(reservation):
+        return
+    if (
+        reservation.ready_manifest_sha256 is None
+        or manifest.sha256 != reservation.ready_manifest_sha256
+    ):
         raise GenerationConflict("generation checkpoint manifest mismatch")
+
+
+def _retired_reservation(reservation: GenerationReservation) -> GenerationReservation:
+    # A retired writer needs ownership, partition attempts and its representation
+    # receipts for recovery. The published asset closure belongs to IndexGeneration.
+    return reservation.model_copy(update={"ready_manifest_sha256": None})
 
 
 class MembershipAdmission(PrivateArtifactModel):
@@ -347,6 +364,7 @@ async def assert_reservation_current(
     reservation: GenerationReservation,
     *,
     lock_owners: bool = False,
+    staging: bool = False,
 ) -> None:
     require_processable_operation(loaded)
     if (
@@ -354,22 +372,30 @@ async def assert_reservation_current(
         or loaded.operation.candidate_canonical_id != reservation.candidate_canonical_id
     ):
         raise GenerationConflict("operation attempt changed")
+    independent = staging and reservation.can_stage_independently
     catalog = await session.get(
         KnowledgeGenerationCatalog, 1, with_for_update=lock_owners, populate_existing=lock_owners
     )
-    if (
-        catalog is None
-        or catalog.revision != reservation.expected_catalog_revision
-        or catalog.high_water_mark != reservation.high_water_mark
+    if catalog is None or (
+        not independent
+        and (
+            catalog.revision != reservation.expected_catalog_revision
+            or catalog.high_water_mark != reservation.high_water_mark
+        )
     ):
         raise GenerationConflict("catalog revision or mutation watermark changed")
-    for base_id in sorted({x.knowledge_base_id for x in reservation.canonical_map}):
+    mapping = tuple(
+        entry
+        for entry in reservation.canonical_map
+        if not independent or entry.canonical_revision_id == reservation.candidate_canonical_id
+    )
+    for base_id in sorted({x.knowledge_base_id for x in mapping}):
         base = await session.get(
             KnowledgeBase, base_id, with_for_update=lock_owners, populate_existing=lock_owners
         )
         if base is None:
             raise GenerationConflict("generation base unavailable")
-    for entry in sorted(reservation.canonical_map, key=lambda x: x.document_id):
+    for entry in sorted(mapping, key=lambda x: x.document_id):
         document = await session.get(
             KnowledgeDocument,
             entry.document_id,
@@ -378,7 +404,7 @@ async def assert_reservation_current(
         )
         if document is None or document.knowledge_base_id != entry.knowledge_base_id:
             raise GenerationConflict("generation document unavailable")
-    for entry in sorted(reservation.canonical_map, key=lambda x: x.canonical_revision_id):
+    for entry in sorted(mapping, key=lambda x: x.canonical_revision_id):
         canonical = await session.get(
             CanonicalRevision,
             entry.canonical_revision_id,
@@ -396,9 +422,11 @@ async def assert_reservation_current(
             or canonical.manifest_sha256 != entry.manifest_sha256
         ):
             raise GenerationConflict("frozen canonical ownership changed")
-    current_visibility = await capture_member_visibility(session, reservation.canonical_map)
+    current_visibility = await capture_member_visibility(session, mapping)
     if {m.canonical_revision_id: m.visibility_key for m in current_visibility} != {
-        m.canonical_revision_id: m.visibility_key for m in reservation.member_visibility
+        m.canonical_revision_id: m.visibility_key
+        for m in reservation.member_visibility
+        if not independent or m.canonical_revision_id == reservation.candidate_canonical_id
     }:
         raise GenerationConflict("generation visibility changed")
     if reservation.operation_kind == "content":
@@ -481,6 +509,7 @@ class GenerationCoordinator:
             previous = checkpoint.generation_reservation
             if (
                 previous is not None
+                and previous.index_layout is not None
                 and previous.candidate_canonical_id == canonical.id
                 and previous.profile == profile
                 and previous.attempt_token == loaded.attempt_token
@@ -505,6 +534,13 @@ class GenerationCoordinator:
                             .where(
                                 GenerationCanonicalRevision.generation_id
                                 == catalog.current_generation_id,
+                                CanonicalRevision.document_id.not_in(
+                                    select(KnowledgeDocument.id).where(
+                                        KnowledgeDocument.state.in_(
+                                            ("deleting", "delete_failed", "deleted")
+                                        )
+                                    )
+                                ),
                             )
                         )
                     ).all()
@@ -532,6 +568,7 @@ class GenerationCoordinator:
                 visibility = await capture_member_visibility(session, frozen)
                 reservation = GenerationReservation(
                     generation_id=uuid4(),
+                    index_layout="document-revisions-v1",
                     attempt_token=loaded.attempt_token,
                     changed_document_id=canonical.document_id,
                     candidate_canonical_id=canonical.id,
@@ -544,6 +581,7 @@ class GenerationCoordinator:
                         m.canonical_revision_id for m in visibility if m.index_eligible
                     ),
                 )
+                reservation = await self._inherit_index(session, catalog, reservation, previous)
                 await assert_reservation_current(session, loaded, reservation)
                 checkpoint = checkpoint.model_copy(
                     update={
@@ -564,13 +602,13 @@ class GenerationCoordinator:
                         ),
                         "generation_reservation": reservation,
                         "generation_history": (
-                            *checkpoint.generation_history,
-                            *((previous,) if previous else ()),
+                            *map(_retired_reservation, checkpoint.generation_history),
+                            *((_retired_reservation(previous),) if previous else ()),
                         ),
                     }
                 )
                 write_operation_checkpoint(loaded.operation, checkpoint)
-        return await self._materialize_reservation(operation_id, reservation)
+        return _pending_manifest(reservation)
 
     async def prepare_membership(
         self, *, operation_id: UUID, profile: RepresentationProfile
@@ -601,7 +639,14 @@ class GenerationCoordinator:
                         )
                         .where(
                             GenerationCanonicalRevision.generation_id
-                            == catalog.current_generation_id
+                            == catalog.current_generation_id,
+                            CanonicalRevision.document_id.not_in(
+                                select(KnowledgeDocument.id).where(
+                                    KnowledgeDocument.state.in_(
+                                        ("deleting", "delete_failed", "deleted")
+                                    )
+                                )
+                            ),
                         )
                     )
                 ).all()
@@ -628,6 +673,7 @@ class GenerationCoordinator:
             previous = loaded.checkpoint.generation_reservation
             if (
                 previous is not None
+                and previous.index_layout is not None
                 and previous.operation_kind == kind
                 and previous.profile == profile
                 and previous.canonical_map == frozen
@@ -640,6 +686,7 @@ class GenerationCoordinator:
             else:
                 reservation = GenerationReservation(
                     generation_id=uuid4(),
+                    index_layout="document-revisions-v1",
                     operation_kind=kind,
                     attempt_token=loaded.attempt_token,
                     changed_document_id=None,
@@ -653,6 +700,7 @@ class GenerationCoordinator:
                         m.canonical_revision_id for m in visibility if m.index_eligible
                     ),
                 )
+                reservation = await self._inherit_index(session, catalog, reservation, previous)
                 await assert_reservation_current(session, loaded, reservation)
                 write_operation_checkpoint(
                     loaded.operation,
@@ -660,37 +708,81 @@ class GenerationCoordinator:
                         update={
                             "generation_reservation": reservation,
                             "generation_history": (
-                                *loaded.checkpoint.generation_history,
-                                *((previous,) if previous else ()),
+                                *map(_retired_reservation, loaded.checkpoint.generation_history),
+                                *((_retired_reservation(previous),) if previous else ()),
                             ),
                         }
                     ),
                 )
-        return await self._materialize_reservation(operation_id, reservation)
+        return _pending_manifest(reservation)
 
-    async def _materialize_reservation(
-        self, operation_id: UUID, reservation: GenerationReservation
-    ) -> GenerationManifest:
-        # Reservation UUID/full map are durable before any derived artifact work.
-        if not reservation.asset_refs:
-            assets: list[GenerationArtifact] = []
-            for entry in reservation.canonical_map:
-                canonical = await self._canonical(entry)
-                manifest = await self.reader.load_manifest(canonical)
-                assets.extend(manifest.artifacts)
-                assets.append(
-                    GenerationArtifact(
-                        knowledge_base_id=entry.knowledge_base_id,
-                        document_id=entry.document_id,
-                        version_id=entry.canonical_revision_id,
-                        relative_path="manifests/canonical.json",
-                        sha256=manifest.sha256,
-                        size_bytes=len(manifest.to_bytes()),
-                    )
+    async def _inherit_index(
+        self,
+        session: AsyncSession,
+        catalog: KnowledgeGenerationCatalog,
+        reservation: GenerationReservation,
+        previous: GenerationReservation | None,
+    ) -> GenerationReservation:
+        parent = await self._published_generation(session, catalog, reservation)
+        indexed = set(reservation.indexed_canonical_revision_ids)
+        eligible = set(parent.indexed_canonical_revision_ids) if parent else set()
+        accepted = (
+            {
+                (entry.source_revision_id, entry.canonical_revision_id)
+                for entry in parent.canonical_revisions
+            }
+            if parent
+            else set()
+        )
+        inherited = frozenset(
+            entry.canonical_revision_id
+            for entry in reservation.canonical_map
+            if (entry.source_revision_id, entry.canonical_revision_id) in accepted
+            and (
+                entry.canonical_revision_id not in indexed
+                or entry.canonical_revision_id in eligible
+            )
+        )
+        working = indexed - inherited
+        own_refs: tuple[GenerationArtifact, ...] = ()
+        partitions: tuple[PartitionCheckpoint, ...] = ()
+        index_prepared = not working
+        if (
+            previous is not None
+            and previous.index_layout == reservation.index_layout
+            and previous.profile == reservation.profile
+            and previous.candidate_canonical_id == reservation.candidate_canonical_id
+        ):
+            # Physical IDs are stable for the same profile and canonical input.
+            # A different catalog head only replaces the metadata publication.
+            own_refs = tuple(
+                ref for ref in previous.representation_manifests if ref.version_id in working
+            )
+            index_prepared = previous.index_prepared and working <= {
+                ref.version_id for ref in own_refs
+            }
+            partitions = tuple(
+                p.model_copy(
+                    update={
+                        "coverage": p.coverage.model_copy(
+                            update={"generation_id": reservation.generation_id}
+                        )
+                        if p.coverage is not None
+                        else None,
+                    }
                 )
-            reservation = reservation.model_copy(update={"asset_refs": tuple(assets)})
-            await self._save(operation_id, reservation)
-        return reservation.ready_manifest or _pending_manifest(reservation)
+                for p in previous.partitions
+                if p.canonical_revision_id in working
+            )
+        return reservation.model_copy(
+            update={
+                "inherited_canonical_ids": inherited,
+                "representation_manifests": own_refs,
+                "partitions": partitions,
+                "index_prepared": index_prepared,
+                "representations_prepared": {ref.version_id for ref in own_refs} == working,
+            }
+        )
 
     async def _canonical(self, entry: FrozenCanonical) -> CanonicalRevision:
         async with self.sessions() as session:
@@ -702,19 +794,29 @@ class GenerationCoordinator:
     async def _load(
         self, operation_id: UUID, manifest: GenerationManifest
     ) -> GenerationReservation:
+        _, reservation = await self._load_effect_context(operation_id, manifest)
+        return reservation
+
+    async def _load_effect_context(
+        self, operation_id: UUID, manifest: GenerationManifest
+    ) -> tuple[OperationCheckpoint, GenerationReservation]:
         async with self.sessions() as session:
             loaded = await load_operation_checkpoint(session, operation_id)
             reservation = loaded.checkpoint.generation_reservation
             if reservation is None:
                 raise GenerationConflict("generation reservation unavailable")
             _require_manifest(reservation, manifest)
-            await assert_reservation_current(session, loaded, reservation)
+            await assert_reservation_current(session, loaded, reservation, staging=True)
             await self._authorize_effect(session, loaded, reservation)
-            return reservation
+            return loaded, reservation
 
     @staticmethod
     async def _authorize_effect(
-        session: AsyncSession, loaded: OperationCheckpoint, reservation: GenerationReservation
+        session: AsyncSession,
+        loaded: OperationCheckpoint,
+        reservation: GenerationReservation,
+        *,
+        reservation_json: dict[str, Any] | None = None,
     ) -> None:
         """Authorize from one final READ COMMITTED statement after all scope reads.
 
@@ -740,19 +842,28 @@ class GenerationCoordinator:
                 KnowledgeGenerationCatalog.id == 1,
             )
         )
+        encoded = (
+            reservation.model_dump(mode="json") if reservation_json is None else reservation_json
+        )
         if isinstance(operation, KnowledgeIngestionJob):
-            statement = statement.where(
+            statement = statement.options(
+                load_only(
+                    KnowledgeIngestionJob.generation,
+                    KnowledgeIngestionJob.candidate_canonical_id,
+                    KnowledgeIngestionJob.source_revision_id,
+                    KnowledgeIngestionJob.stage,
+                    KnowledgeIngestionJob.cancel_requested_at,
+                )
+            ).where(
                 KnowledgeIngestionJob.source_revision_id == operation.source_revision_id,
-                KnowledgeIngestionJob.checkpoint_json["generation_reservation"]
-                == reservation.model_dump(mode="json"),
+                KnowledgeIngestionJob.checkpoint_json["generation_reservation"] == encoded,
             )
         else:
             statement = statement.where(
                 KnowledgeMutation.command_json == operation.command_json,
                 KnowledgeMutation.command_sha256 == operation.command_sha256,
                 KnowledgeMutation.expected_canonical_id == operation.expected_canonical_id,
-                KnowledgeMutation.result_json["checkpoint"]["generation_reservation"]
-                == reservation.model_dump(mode="json"),
+                KnowledgeMutation.result_json["checkpoint"]["generation_reservation"] == encoded,
             )
             if reservation.operation_kind != "content":
                 metadata = operation.result_json or {}
@@ -819,6 +930,24 @@ class GenerationCoordinator:
                     else KnowledgeMutation.result_json["items"].is_(None),
                     matching_targets.scalar_subquery() == len(admission.document_revisions),
                 )
+        if reservation.can_stage_independently:
+            target = next(
+                member
+                for member in reservation.member_visibility
+                if member.canonical_revision_id == reservation.candidate_canonical_id
+            )
+            statement = statement.where(
+                select(KnowledgeDocument.id)
+                .join(KnowledgeBase, KnowledgeBase.id == KnowledgeDocument.knowledge_base_id)
+                .where(
+                    KnowledgeDocument.id == target.document_id,
+                    KnowledgeDocument.knowledge_base_id == target.knowledge_base_id,
+                    KnowledgeDocument.enabled == target.enabled,
+                    KnowledgeDocument.state.in_(("active", "processing", "failed")),
+                    KnowledgeBase.state == "active",
+                )
+                .exists()
+            )
         row = (
             await session.execute(statement.execution_options(populate_existing=True))
         ).one_or_none()
@@ -836,8 +965,13 @@ class GenerationCoordinator:
         if (
             attempt_token != reservation.attempt_token
             or current.candidate_canonical_id != reservation.candidate_canonical_id
-            or revision != reservation.expected_catalog_revision
-            or high_water_mark != reservation.high_water_mark
+            or (
+                not reservation.can_stage_independently
+                and (
+                    revision != reservation.expected_catalog_revision
+                    or high_water_mark != reservation.high_water_mark
+                )
+            )
         ):
             raise GenerationConflict("operation attempt or catalog changed before effect")
 
@@ -851,7 +985,7 @@ class GenerationCoordinator:
                 or current.attempt_token != reservation.attempt_token
             ):
                 raise GenerationConflict("generation attempt changed")
-            await assert_reservation_current(session, loaded, reservation)
+            await assert_reservation_current(session, loaded, reservation, staging=True)
             write_operation_checkpoint(
                 loaded.operation,
                 loaded.checkpoint.model_copy(update={"generation_reservation": reservation}),
@@ -864,24 +998,22 @@ class GenerationCoordinator:
         if not reservation.representations_prepared:
             await self.prepare_representations(operation_id=operation_id, manifest=manifest)
             reservation = await self._load(operation_id, manifest)
-        # A global snapshot is one integrity boundary. Check *every* canonical
-        # before the first partition effect, even if the corrupt document sorts last.
-        published = await self._published_generation(reservation)
-        previous_assets = set(published.asset_refs) if published else set()
-        reusable_versions = {
-            ref.version_id for ref in reservation.representation_manifests if ref in previous_assets
-        }
-        for entry in reservation.canonical_map:
-            await self.reader.load_manifest(await self._canonical(entry))
-        if not reservation.index_prepared:
+        working = (
+            set(reservation.indexed_canonical_revision_ids) - reservation.inherited_canonical_ids
+        )
+        if working:
+            for entry in reservation.canonical_map:
+                if entry.canonical_revision_id in working:
+                    await self.reader.load_manifest(await self._canonical(entry))
             await self._load(operation_id, manifest)
             await self.indexing.store.ensure_generation(
                 generation_id=reservation.generation_id, profile=reservation.profile
             )
+        if not reservation.index_prepared:
             reservation = reservation.model_copy(update={"index_prepared": True})
             await self._save(operation_id, reservation)
         for entry in reservation.canonical_map:
-            if entry.canonical_revision_id not in reservation.indexed_canonical_revision_ids:
+            if entry.canonical_revision_id not in working:
                 continue
             representations = await self._representation(entry, reservation)
             for ordinal, partition in enumerate(representation_partitions(representations)):
@@ -917,6 +1049,9 @@ class GenerationCoordinator:
                     or progress.expected_representation_ids != expected
                 ):
                     raise GenerationConflict("partition input or manifest changed")
+                if progress.coverage is not None:
+                    self._validate_coverage(reservation, progress, progress.coverage)
+                    continue
                 cached = progress.attempts[-1].cache_record if progress.attempts else None
                 if cached is None:
                     # Always use a new attempt after an unrecorded write; no orphan discovery.
@@ -931,27 +1066,29 @@ class GenerationCoordinator:
                 attempt = progress.attempts[-1]
                 if cached is not None and cached.operation_id != operation_id:
                     raise GenerationConflict("cache record operation scope mismatch")
-                await self._load(operation_id, manifest)
+                effect, effect_reservation = await self._load_effect_context(operation_id, manifest)
+                effect_json = effect_reservation.model_dump(mode="json")
 
-                async def request_guard() -> None:
-                    await self._load(operation_id, manifest)
+                async def request_guard(
+                    operation: OperationCheckpoint = effect,
+                    intent: GenerationReservation = effect_reservation,
+                    encoded_intent: dict[str, Any] = effect_json,
+                ) -> None:
+                    # The immutable partition intent is already validated. Refresh
+                    # the owners and compare the current durable reservation in SQL
+                    # without transferring and parsing the full checkpoint again.
+                    async with self.sessions() as session:
+                        await assert_reservation_current(session, operation, intent, staging=True)
+                        await self._authorize_effect(
+                            session, operation, intent, reservation_json=encoded_intent
+                        )
 
-                reusable = None
-                if (
-                    cached is None
-                    and published is not None
-                    and entry.canonical_revision_id in reusable_versions
-                ):
-                    reusable = await self.indexing.store.read_reusable_embeddings(
-                        partition, generation_id=published.generation_id
-                    )
                 embedded = await self.embedding.embed(
                     operation_id,
                     attempt.batch_name,
                     partition,
                     cached=cached,
                     guard=request_guard,
-                    reusable=reusable,
                 )
                 progress = progress.model_copy(
                     update={
@@ -964,14 +1101,8 @@ class GenerationCoordinator:
                 reservation = self._partition(reservation, progress)
                 await self._save(operation_id, reservation)
                 await self._load(operation_id, manifest)
-                coverage = await (
-                    self.indexing.verify(
-                        partition, embedded.batch, generation_id=reservation.generation_id
-                    )
-                    if progress.coverage
-                    else self.indexing.index(
-                        partition, embedded.batch, generation_id=reservation.generation_id
-                    )
+                coverage = await self.indexing.index(
+                    partition, embedded.batch, generation_id=reservation.generation_id
                 )
                 self._validate_coverage(reservation, progress, coverage)
                 progress = progress.model_copy(update={"coverage": coverage})
@@ -984,33 +1115,15 @@ class GenerationCoordinator:
     ) -> tuple[GenerationArtifact, ...]:
         """Certify actual A2 output for CHUNKED; index consumes these same receipts."""
         reservation = await self._load(operation_id, manifest)
-        for entry in reservation.canonical_map:
-            await self.reader.load_manifest(await self._canonical(entry))
         refs = list(reservation.representation_manifests)
-        published = (
-            await self._published_generation(reservation)
-            if not reservation.representations_prepared
-            else None
+        working = (
+            set(reservation.indexed_canonical_revision_ids) - reservation.inherited_canonical_ids
         )
-        relative_path = f"representations/{reservation.profile.sha256}/manifest.json"
-        prior_refs = {
-            ref.version_id: ref
-            for ref in (published.asset_refs if published else ())
-            if ref.relative_path == relative_path
-        }
         for entry in reservation.canonical_map:
-            if entry.canonical_revision_id not in reservation.indexed_canonical_revision_ids:
+            if entry.canonical_revision_id not in working:
                 continue
             if any(r.version_id == entry.canonical_revision_id for r in refs):
                 await self._representation(entry, reservation)
-                continue
-            if (known := prior_refs.get(entry.canonical_revision_id)) is not None:
-                refs.append(known)
-                reservation = reservation.model_copy(
-                    update={"representation_manifests": tuple(refs)}
-                )
-                await self._representation(entry, reservation)
-                await self._save(operation_id, reservation)
                 continue
             for historical in await self._history(operation_id, reservation, entry):
                 known = next(
@@ -1049,24 +1162,29 @@ class GenerationCoordinator:
             await self._save(operation_id, reservation)
         return reservation.representation_manifests
 
+    @staticmethod
     async def _published_generation(
-        self, reservation: GenerationReservation
+        session: AsyncSession,
+        catalog: KnowledgeGenerationCatalog,
+        reservation: GenerationReservation,
     ) -> GenerationManifest | None:
-        async with self.sessions() as session:
-            catalog = await session.get(KnowledgeGenerationCatalog, 1)
-            if (
-                catalog is None
-                or catalog.revision != reservation.expected_catalog_revision
-                or catalog.current_generation_id is None
-            ):
-                return None
-            row = await session.get(IndexGeneration, catalog.current_generation_id)
-            if row is None or row.state != "published":
-                raise GenerationConflict("published generation receipt unavailable")
-            manifest = GenerationManifest.model_validate(row.manifest_json)
-            if manifest.generation_id != row.id or manifest.sha256 != row.manifest_sha256:
-                raise GenerationConflict("published generation receipt identity mismatch")
-        return manifest if manifest.profile == reservation.profile else None
+        if (
+            catalog.current_generation_id is None
+            or catalog.revision != reservation.expected_catalog_revision
+        ):
+            return None
+        row = await session.get(IndexGeneration, catalog.current_generation_id)
+        if row is None or row.state != "published":
+            raise GenerationConflict("published generation receipt unavailable")
+        manifest = GenerationManifest.model_validate(row.manifest_json)
+        if manifest.generation_id != row.id or manifest.sha256 != row.manifest_sha256:
+            raise GenerationConflict("published generation receipt identity mismatch")
+        if (
+            manifest.profile == reservation.profile
+            and manifest.index_layout == reservation.index_layout
+        ):
+            return manifest
+        return None
 
     async def _history(
         self, operation_id: UUID, reservation: GenerationReservation, entry: FrozenCanonical
@@ -1111,7 +1229,11 @@ class GenerationCoordinator:
         return None
 
     async def _representation(
-        self, entry: FrozenCanonical, reservation: GenerationReservation
+        self,
+        entry: FrozenCanonical,
+        reservation: GenerationReservation,
+        *,
+        verify_inputs: bool = True,
     ) -> RepresentationManifest:
         ref = next(
             (
@@ -1132,14 +1254,22 @@ class GenerationCoordinator:
         def read() -> RepresentationManifest:
             with self.store.open_verified(_reference(ref)) as stream:
                 data = stream.read(8_000_001)
-            value = load_representation_manifest(self.store, data)
+            value = (
+                load_representation_manifest(self.store, data)
+                if verify_inputs
+                else read_representation_metadata(data)
+            )
             if (
-                value.to_bytes() != data
-                or value.canonical_revision_id != entry.canonical_revision_id
+                value.canonical_revision_id != entry.canonical_revision_id
                 or value.source_revision_id != entry.source_revision_id
                 or value.profile != reservation.profile
             ):
                 raise GenerationConflict("representation receipt identity mismatch")
+            verified_text = {
+                unit.content_reference
+                for unit in value.units
+                if unit.representation_kind in {"text", "navigation"}
+            }
             for asset in value.artifacts:
                 if (asset.knowledge_base_id, asset.document_id, asset.version_id) != (
                     entry.knowledge_base_id,
@@ -1147,8 +1277,9 @@ class GenerationCoordinator:
                     entry.canonical_revision_id,
                 ):
                     raise GenerationConflict("representation asset ownership mismatch")
-                with self.store.open_verified(_reference(asset)):
-                    pass
+                if verify_inputs and asset not in verified_text:
+                    with self.store.open_verified(_reference(asset)):
+                        pass
             return value
 
         return await asyncio.to_thread(read)
@@ -1183,6 +1314,43 @@ class GenerationCoordinator:
         ):
             raise GenerationConflict("index coverage scope or attribution mismatch")
 
+    async def finalize_index(
+        self, *, operation_id: UUID, manifest: GenerationManifest
+    ) -> GenerationManifest:
+        """Seal a staged index using the scoped, verified partition receipts."""
+        reservation = await self._load(operation_id, manifest)
+        if reservation.ready_manifest_sha256 is not None:
+            async with self.sessions() as session:
+                row = await session.get(IndexGeneration, reservation.generation_id)
+                if (
+                    row is None
+                    or row.state != "ready"
+                    or row.manifest_sha256 != reservation.ready_manifest_sha256
+                ):
+                    raise GenerationConflict("sealed index receipt unavailable")
+                ready = GenerationManifest.model_validate(row.manifest_json)
+            if (
+                ready.generation_id != reservation.generation_id
+                or ready.sha256 != reservation.ready_manifest_sha256
+            ):
+                raise GenerationConflict("sealed index receipt changed")
+            return ready
+        if reservation.index_prepared and all(
+            p.coverage is not None for p in reservation.partitions
+        ):
+            coverage = tuple(p.coverage for p in reservation.partitions if p.coverage is not None)
+            try:
+                return await self.mark_ready(
+                    operation_id=operation_id, manifest=manifest, coverage=coverage
+                )
+            except _IncompleteIndex:
+                pass
+        # A staged job may have been rebased onto a partially built generation.
+        coverage = await self.index(operation_id=operation_id, manifest=manifest)
+        return await self.mark_ready(
+            operation_id=operation_id, manifest=manifest, coverage=coverage
+        )
+
     async def mark_ready(
         self,
         *,
@@ -1191,20 +1359,60 @@ class GenerationCoordinator:
         coverage: tuple[IndexCoverage, ...],
     ) -> GenerationManifest:
         reservation = await self._load(operation_id, manifest)
+        async with self.sessions() as session:
+            loaded = await load_operation_checkpoint(session, operation_id)
+            await assert_reservation_current(session, loaded, reservation)
         if not reservation.index_prepared:
             raise GenerationConflict("generation index preparation is not acknowledged")
         if tuple(p.coverage for p in reservation.partitions) != coverage:
             raise GenerationConflict("index coverage checkpoint mismatch")
-        assets = list(reservation.asset_refs)
+        assets: list[GenerationArtifact] = []
         gaps: list[str] = []
         expected_partitions = []
+        if reservation.inherited_canonical_ids:
+            async with self.sessions() as session:
+                catalog = await session.get(KnowledgeGenerationCatalog, 1)
+                parent = (
+                    await self._published_generation(session, catalog, reservation)
+                    if catalog is not None
+                    else None
+                )
+            if parent is None:
+                raise GenerationConflict("inherited index publication unavailable")
+            eligible = set(reservation.indexed_canonical_revision_ids)
+            inherited = eligible & reservation.inherited_canonical_ids
+            assets.extend(
+                ref
+                for ref in parent.asset_refs
+                if ref.version_id in reservation.inherited_canonical_ids
+                and (
+                    ref.version_id in inherited
+                    or not ref.relative_path.startswith("representations/")
+                )
+            )
+            prefixes = {str(member) for member in inherited}
+            gaps.extend(gap for gap in parent.coverage_gaps if gap.partition(":")[0] in prefixes)
         for entry in reservation.canonical_map:
+            if entry.canonical_revision_id in reservation.inherited_canonical_ids:
+                continue
             canonical = await self._canonical(entry)
-            # Whole canonical closure is verified again before association/sealing.
-            await self.reader.load_manifest(canonical)
+            # Indexing verifies inputs. Publication independently verifies every
+            # file; sealing reconciles immutable metadata and Qdrant receipts.
+            canonical_manifest = await self.reader.load_read_manifest(canonical)
+            assets.extend(canonical_manifest.artifacts)
+            assets.append(
+                GenerationArtifact(
+                    knowledge_base_id=entry.knowledge_base_id,
+                    document_id=entry.document_id,
+                    version_id=entry.canonical_revision_id,
+                    relative_path="manifests/canonical.json",
+                    sha256=canonical_manifest.sha256,
+                    size_bytes=len(canonical_manifest.to_bytes()),
+                )
+            )
             if entry.canonical_revision_id not in reservation.indexed_canonical_revision_ids:
                 continue
-            representations = await self._representation(entry, reservation)
+            representations = await self._representation(entry, reservation, verify_inputs=False)
             gaps.extend(
                 f"{entry.canonical_revision_id}:{gap}" for gap in representations.coverage_gaps
             )
@@ -1217,8 +1425,8 @@ class GenerationCoordinator:
                 sha256=representations.sha256,
                 size_bytes=len(representations.to_bytes()),
             )
-            with self.store.open_verified(_reference(ref)):
-                pass
+            if ref not in reservation.representation_manifests:
+                raise GenerationConflict("representation manifest address changed")
             assets.append(ref)
             for ordinal, partition in enumerate(representation_partitions(representations)):
                 progress = next(
@@ -1230,16 +1438,15 @@ class GenerationCoordinator:
                     ),
                     None,
                 )
-                if (
-                    progress is None
-                    or progress.coverage is None
-                    or progress.manifest_sha256 != partition.sha256
-                ):
+                if progress is None or progress.coverage is None:
+                    raise _IncompleteIndex("generation partition is unverified")
+                if progress.manifest_sha256 != partition.sha256:
                     raise GenerationConflict("generation partition is unverified")
                 self._validate_coverage(reservation, progress, progress.coverage)
                 expected_partitions.append((entry.canonical_revision_id, ordinal))
                 gaps.extend(
-                    f"{key}:{value}" for key, value in sorted(progress.coverage.failures.items())
+                    f"{entry.canonical_revision_id}:{key}:{value}"
+                    for key, value in sorted(progress.coverage.failures.items())
                 )
         if set(expected_partitions) != {
             (p.canonical_revision_id, p.ordinal) for p in reservation.partitions
@@ -1316,7 +1523,7 @@ class GenerationCoordinator:
                 loaded.checkpoint.model_copy(
                     update={
                         "generation_reservation": reservation.model_copy(
-                            update={"ready_manifest": final}
+                            update={"ready_manifest_sha256": final.sha256}
                         )
                     }
                 ),

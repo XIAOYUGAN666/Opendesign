@@ -57,6 +57,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SidebarTitle } from "./sidebar-title";
 import {
   ThreadItemLoader,
   formatThreadTime,
@@ -181,9 +182,7 @@ function GroupThreadItem({
             ) : (
               <span aria-hidden="true" className="size-4 shrink-0 block" />
             )}
-            <span className="min-w-0 flex-1 truncate text-left">
-              <ThreadListItemPrimitive.Title fallback={threadTitle} />
-            </span>
+            <SidebarTitle>{threadTitle}</SidebarTitle>
           </TooltipTrigger>
           <TooltipContent
             side="right"

@@ -203,7 +203,7 @@ def test_large_page_uses_scoped_content_assets(postgres_url, tmp_path, monkeypat
     body = "<table><tr><td>" + "content " * 10000 + "</td></tr></table>"
 
     class LargeTables(_SuccessfulMinerU):
-        async def save_all(self, submission, destination):
+        async def save_all(self, submission, destination, *, status=None):
             self.saves += 1
             destination.mkdir(parents=True)
             archive = destination / "tables.zip"

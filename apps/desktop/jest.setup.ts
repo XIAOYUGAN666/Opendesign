@@ -1,4 +1,17 @@
 import "@testing-library/jest-dom";
+Object.defineProperty(window, "matchMedia", {
+  configurable: true,
+  writable: true,
+  value: jest.fn().mockImplementation((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
+    addListener: jest.fn(),
+    removeListener: jest.fn(),
+    dispatchEvent: jest.fn(),
+  })),
+});
 import { cleanup } from "@testing-library/react";
 import React, { act } from "react";
 import type {

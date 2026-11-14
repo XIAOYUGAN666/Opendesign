@@ -8,17 +8,20 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import aiohttp
 import httpx
 import pytest
 from pydantic import SecretStr
 
 import src.modules.knowledge.integrations.mineru as mineru_module
 from src.modules.knowledge.enums import KnowledgeErrorCategory
-from src.modules.knowledge.ingestion.sources.url import AioHttpPinnedTransport
+from src.modules.knowledge.ingestion.sources.url import AioHttpPinnedTransport, HttpHop
+from src.modules.knowledge.integrations.concurrency import ConcurrencyLimitedMinerU
 from src.modules.knowledge.integrations.mineru import (
     MinerUClient,
     MinerUProviderError,
     MinerUState,
+    MinerUStatus,
     MinerUSubmission,
     SourceSegmentInput,
 )
@@ -103,6 +106,102 @@ def _batch_done() -> httpx.Response:
 
 
 @pytest.mark.asyncio
+async def test_batch_submission_and_poll_use_one_provider_call_and_keep_item_results(
+    tmp_path: Path,
+) -> None:
+    sources = (
+        SourceSegmentInput(tmp_path / "part-1.pdf", "one"),
+        SourceSegmentInput(tmp_path / "part-2.pdf", "two"),
+    )
+    submissions = []
+    polls = []
+
+    def submit(group: tuple[SourceSegmentInput, ...]) -> str:
+        submissions.append(group)
+        return "batch-safe"
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        polls.append(request.url.path)
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": {
+                    "batch_id": "batch-safe",
+                    "extract_result": [
+                        {"data_id": "two", "state": "failed", "err_msg": "invalid document"},
+                        {
+                            "data_id": "one",
+                            "state": "done",
+                            "full_zip_url": "https://cdn-mineru.openxlab.org.cn/result.zip",
+                        },
+                    ],
+                },
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as api:
+        client = MinerUClient(SecretStr("secret"), api=api, batch_submitter=submit)
+        accepted = await client.submit_files(sources)
+        results = await client.poll_batch(accepted)
+    assert submissions == [sources]
+    assert accepted == (
+        MinerUSubmission("one", "batch-safe"),
+        MinerUSubmission("two", "batch-safe"),
+    )
+    assert len(polls) == 1
+    assert (
+        isinstance(results["one"], MinerUStatus) and results["one"].state is MinerUState.SUCCEEDED
+    )
+    assert isinstance(results["two"], MinerUProviderError)
+    assert results["two"].category is KnowledgeErrorCategory.MINERU_PARSE_FAILED
+
+
+@pytest.mark.asyncio
+async def test_concurrent_jobs_share_mineru_submission_and_poll(tmp_path: Path) -> None:
+    submitted = []
+    calls = 0
+
+    def submit(group):
+        submitted.append(group)
+        return "batch-safe"
+
+    async def respond(_request):
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0)
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": {
+                    "batch_id": "batch-safe",
+                    "extract_result": [
+                        {"data_id": "first", "state": "running", "progress": 10},
+                        {"data_id": "second", "state": "running", "progress": 40},
+                    ],
+                },
+            },
+        )
+
+    sources = (
+        SourceSegmentInput(tmp_path / "first.pdf", "first"),
+        SourceSegmentInput(tmp_path / "second.pdf", "second"),
+    )
+    api = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    client = ConcurrencyLimitedMinerU(
+        MinerUClient(SecretStr("secret"), api=api, batch_submitter=submit), limit=2
+    )
+    try:
+        receipts = await asyncio.gather(*(client.submit_file(source) for source in sources))
+        statuses = await asyncio.gather(*(client.poll(receipt) for receipt in receipts))
+    finally:
+        await client.close()
+    assert submitted == [sources]
+    assert calls == 1 and [status.progress for status in statuses] == [10, 40]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("status_code", "category"),
     [
@@ -131,6 +230,45 @@ async def test_http_failures_map_once_without_raw_response(
     assert raised.value.category is category
     assert raised.value.retry_after_seconds == (7 if status_code == 429 else None)
     assert "provider-private-response" not in repr(raised.value)
+
+
+@pytest.mark.asyncio
+async def test_batch_poll_reads_extracted_page_progress() -> None:
+    raw = {
+        "data_id": "data-safe",
+        "state": "running",
+        "extract_progress": {"extracted_pages": 116, "total_pages": 117},
+    }
+    response = httpx.Response(
+        200, json={"code": 0, "data": {"batch_id": "batch-safe", "extract_result": [raw]}}
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: response)) as api:
+        client = MinerUClient(SecretStr("secret"), api=api)
+        status = await client.poll(MinerUSubmission("data-safe", "batch-safe"))
+    assert status == MinerUStatus(MinerUState.PROCESSING, 99)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("message", "category", "resubmit"),
+    [
+        ("parsing failed, please try again later", KnowledgeErrorCategory.MINERU_UNAVAILABLE, True),
+        ("invalid document", KnowledgeErrorCategory.MINERU_PARSE_FAILED, False),
+    ],
+)
+async def test_batch_poll_preserves_distinction_between_transient_and_permanent_failure(
+    message: str, category: KnowledgeErrorCategory, resubmit: bool
+) -> None:
+    raw = {"data_id": "data-safe", "state": "failed", "err_msg": message}
+    response = httpx.Response(
+        200, json={"code": 0, "data": {"batch_id": "batch-safe", "extract_result": [raw]}}
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: response)) as api:
+        client = MinerUClient(SecretStr("secret"), api=api)
+        with pytest.raises(MinerUProviderError) as raised:
+            await client.poll(MinerUSubmission("data-safe", "batch-safe"))
+    assert raised.value.category is category
+    assert raised.value.resubmit is resubmit
 
 
 @pytest.mark.asyncio
@@ -184,6 +322,30 @@ async def test_save_all_removes_partial_archive_after_transport_failure(tmp_path
     await client.close()
     assert raised.value.category is KnowledgeErrorCategory.MINERU_UNAVAILABLE
     assert not list((tmp_path / "output").glob("raw-result.*"))
+
+
+@pytest.mark.asyncio
+async def test_pinned_download_truncation_is_retryable(tmp_path: Path) -> None:
+    class TruncatedResponse:
+        hop = HttpHop(status=200, headers={})
+
+        async def iter_bytes(self) -> AsyncIterator[bytes]:
+            yield b"PK\x03\x04partial"
+            raise aiohttp.ClientPayloadError("synthetic truncated archive")
+
+        async def close(self) -> None:
+            pass
+
+    class TruncatedTransport:
+        async def open(self, url: SecretStr, approved_addresses: tuple[str, ...]):
+            return TruncatedResponse()
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: _batch_done())) as api:
+        client = MinerUClient(SecretStr("secret"), api=api, artifact_transport=TruncatedTransport())
+        with pytest.raises(MinerUProviderError) as raised:
+            await client.save_all(MinerUSubmission("data-safe", "batch-safe"), tmp_path)
+    assert raised.value.category is KnowledgeErrorCategory.MINERU_UNAVAILABLE
+    assert not list(tmp_path.iterdir())
 
 
 def _valid_zip() -> bytes:

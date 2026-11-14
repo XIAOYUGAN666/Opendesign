@@ -264,6 +264,34 @@ async def test_batches_limit_count_and_retries_are_bounded() -> None:
         await api.close()
 
 
+async def test_text_token_limit_applies_per_row_and_keeps_batch_full() -> None:
+    sizes = []
+
+    def respond(request):
+        texts = json.loads(request.content)["input"]["texts"]
+        sizes.append(len(texts))
+        return httpx.Response(
+            200,
+            json={
+                "output": {
+                    "embeddings": [
+                        {"text_index": i, "embedding": [0.1] * 2048} for i in range(len(texts))
+                    ]
+                }
+            },
+        )
+
+    api = provider(respond)
+    try:
+        result = await api.embed_text(
+            tuple(EmbeddingInput(str(i), text="木" * 1000) for i in range(11)), query=False
+        )
+        assert len(result.vectors) == 11
+        assert sizes == [10, 1]
+    finally:
+        await api.close()
+
+
 @pytest.mark.parametrize(
     "status,category",
     [(401, "provider_auth_failed"), (429, "provider_rate_limited"), (503, "provider_unavailable")],
@@ -293,6 +321,28 @@ async def test_cancellation_propagates() -> None:
     try:
         with pytest.raises(asyncio.CancelledError):
             await api.embed_text((EmbeddingInput("a", text="A"),), query=False)
+    finally:
+        await api.close()
+
+
+async def test_exhausted_model_quota_is_distinguished_and_suppresses_repeat_requests() -> None:
+    calls = []
+
+    def respond(request):
+        calls.append(json.loads(request.content)["model"])
+        return httpx.Response(403, json={"code": "AllocationQuota.FreeTierOnly"})
+
+    api = provider(respond)
+    try:
+        items = tuple(EmbeddingInput(str(i), text="A") for i in range(21))
+        text = await api.embed_text(items, query=False)
+        assert text.failures == dict.fromkeys(
+            (item.id for item in items), "provider_quota_exhausted"
+        )
+        await api.embed_text(items[:1], query=True)
+        visual = await api.embed_visual((EmbeddingInput("v", text="figure"),), query=True)
+        assert visual.failures == {"v": "provider_quota_exhausted"}
+        assert calls == ["text-embedding-v4", "qwen3-vl-embedding"]
     finally:
         await api.close()
 
@@ -482,6 +532,54 @@ async def test_visual_query_and_document_use_same_official_default_payload() -> 
         )
     finally:
         await api.close()
+
+
+@pytest.mark.parametrize(
+    ("reject_large_group", "expected_sizes"),
+    [(False, [10, 1]), (True, [10, 5, 5, 1])],
+)
+async def test_visual_batches_preserve_per_image_identity(reject_large_group, expected_sizes):
+    sizes = []
+    guard_calls = 0
+    image = png()
+
+    async def guard():
+        nonlocal guard_calls
+        guard_calls += 1
+
+    def respond(request):
+        payload = json.loads(request.content)
+        count = len(payload["input"]["contents"])
+        sizes.append(count)
+        assert payload["parameters"]["enable_fusion"] is False
+        if reject_large_group and count == 10:
+            return httpx.Response(400)
+        return httpx.Response(
+            200,
+            json={
+                "output": {
+                    "embeddings": [
+                        {"index": index, "embedding": [float(index)] * 2560}
+                        for index in reversed(range(count))
+                    ]
+                }
+            },
+        )
+
+    api = provider(respond)
+    try:
+        result = await api.embed_visual(
+            tuple(EmbeddingInput(str(i), image=image, mime_type="image/png") for i in range(11)),
+            query=False,
+            guard=guard,
+        )
+    finally:
+        await api.close()
+    assert sizes == expected_sizes and guard_calls == len(sizes)
+    assert result.failures == {}
+    assert [result.vectors[str(i)][0] for i in range(11)] == (
+        [*range(5), *range(5), 0] if reject_large_group else [*range(10), 0]
+    )
 
 
 async def test_rerank_extra_index_invalidates_whole_batch() -> None:

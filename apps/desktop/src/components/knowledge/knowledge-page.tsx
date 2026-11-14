@@ -13,6 +13,7 @@ import { KnowledgeFormDialog } from "./catalog/knowledge-form-dialog";
 import { KnowledgeEmptyState } from "./catalog/knowledge-empty-state";
 import { KnowledgeHeader } from "./detail/knowledge-header";
 import { DocumentTable } from "./detail/document-table";
+import { notifyDocumentDeletion } from "./detail/document-deletions";
 import { SourceDialog } from "./ingestion/source-dialog";
 import { DeleteDialog } from "./shared/delete-dialog";
 import { DocumentReader } from "./reader/document-reader";
@@ -115,17 +116,28 @@ function KnowledgeContent() {
     if (!baseId && viewport.current)
       viewport.current.scrollTop = scroll.current;
   }, [baseId]);
+  const deletionMonitor = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    deletionMonitor.current = controller;
+    return () => controller.abort();
+  }, [client]);
+
   const feedback = useCallback(
-    async (label: string, action: () => Promise<void | boolean>) => {
+    async (
+      label: string,
+      action: () => Promise<void | boolean>,
+      successTitle?: string,
+    ) => {
       const id = crypto.randomUUID();
       toast.add({ id, title: `${label}中…`, type: "loading", timeout: 0 });
       try {
         const completed = await action();
         toast.update(id, {
-          title: completed === false ? "已取消" : `${label}成功`,
+          title:
+            completed === false ? "已取消" : (successTitle ?? `${label}成功`),
           type: completed === false ? "info" : "success",
-          timeout: 0,
-          data: { autoDismiss: true },
+          timeout: undefined,
         });
       } catch (error) {
         toast.update(id, {
@@ -141,6 +153,31 @@ function KnowledgeContent() {
     },
     [],
   );
+  function trackDeletion(ids: string[]) {
+    const signal = deletionMonitor.current?.signal;
+    if (client && baseId && signal)
+      void notifyDocumentDeletion({
+        client,
+        baseId,
+        documentIds: new Set(ids),
+        signal,
+        onRetry: deleteDocument,
+      });
+  }
+
+  function deleteDocument(id: string): Promise<void> {
+    return feedback(
+      "删除文档",
+      async () => {
+        const result = await detail.deleteDocument(id);
+        trackDeletion([id]);
+        if (result.state === "delete_failed")
+          throw new Error("Deletion incomplete");
+      },
+      "删除请求已受理",
+    );
+  }
+
   const base = detail.base?.id === baseId ? detail.base : null;
   const detailTimedOut = detail.error?.category === "requestTimeout";
   const selectedDocument = base?.documents.find(
@@ -345,8 +382,7 @@ function KnowledgeContent() {
                       toast.add({
                         title: "文件已接收，开始处理",
                         type: "info",
-                        timeout: 0,
-                        data: { autoDismiss: true },
+                        timeout: undefined,
                       });
                     }
                   }}
@@ -361,8 +397,7 @@ function KnowledgeContent() {
                     toast.add({
                       title: "来源已接收，开始处理",
                       type: "info",
-                      timeout: 0,
-                      data: { autoDismiss: true },
+                      timeout: undefined,
                     });
                   }}
                 />
@@ -378,37 +413,42 @@ function KnowledgeContent() {
                   },
                 )
               }
-              onDelete={(id) =>
-                feedback("删除文档", async () => {
-                  const result = await detail.deleteDocument(id);
-                  if (result.state !== "deleted")
-                    throw new Error("Deletion incomplete");
-                })
-              }
+              onDelete={deleteDocument}
               onDownload={(document) =>
                 feedback("下载", () => download(document))
               }
               onBatch={(command) =>
-                feedback("批量操作", async () => {
-                  const result = await detail.batchDocuments(command);
-                  if (command.action === "download")
-                    for (const item of result.items ?? []) {
-                      if (item.state === "applied") {
-                        const document = base.documents.find(
-                          (document) => document.id === item.targetId,
-                        );
-                        if (document) await download(document);
+                feedback(
+                  "批量操作",
+                  async () => {
+                    const result = await detail.batchDocuments(command);
+                    if (command.action === "delete")
+                      trackDeletion(
+                        (result.items ?? [])
+                          .filter((item) => item.state === "applied")
+                          .map((item) => item.targetId),
+                      );
+                    if (command.action === "download")
+                      for (const item of result.items ?? []) {
+                        if (item.state === "applied") {
+                          const document = base.documents.find(
+                            (document) => document.id === item.targetId,
+                          );
+                          if (document) await download(document);
+                        }
                       }
+                    if (result.state !== "applied") {
+                      throw new PartialOperation(
+                        (result.items ?? []).filter(
+                          (item) =>
+                            item.state === "failed" ||
+                            item.state === "conflict",
+                        ).length,
+                      );
                     }
-                  if (result.state !== "applied") {
-                    throw new PartialOperation(
-                      (result.items ?? []).filter(
-                        (item) =>
-                          item.state === "failed" || item.state === "conflict",
-                      ).length,
-                    );
-                  }
-                })
+                  },
+                  command.action === "delete" ? "删除请求已受理" : undefined,
+                )
               }
               onInfo={detail.loadInfo}
               onCancel={(id) =>

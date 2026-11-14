@@ -109,6 +109,10 @@ class ResearchService:
                 raise ValueError("generation identity mismatch")
         except ValueError:
             raise KnowledgeSearchFailure("artifact_unavailable") from None
+        if manifest.index_layout is None:
+            raise KnowledgeSearchFailure(
+                "retrieval_unavailable" if current else "research_context_stale"
+            )
         return manifest
 
     async def _project(

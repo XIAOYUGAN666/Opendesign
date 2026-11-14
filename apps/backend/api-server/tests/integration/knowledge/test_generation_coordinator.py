@@ -267,7 +267,55 @@ def test_full_snapshot_reservation_ready_and_same_transaction_publication(databa
                 assert (
                     await session.get(KnowledgeGenerationCatalog, 1)
                 ).current_generation_id == final.generation_id
-            assert len(vectors.points[final.generation_id]) >= 2
+            assert len(vectors.points[final.generation_id]) == 1
+        finally:
+            await engine.dispose()
+
+    run(exercise())
+
+
+def test_concurrent_upload_rebases_catalog_without_rewriting_verified_partitions(
+    database, tmp_path
+):
+    from src.modules.knowledge.generation import GenerationConflict
+
+    async def exercise():
+        engine, factory, store, provider, vectors, coordinator = await fixture(database, tmp_path)
+        try:
+            base = uuid4()
+            original, original_revision = await candidate(factory, store, base=base)
+            first = await ready(coordinator, original, original_revision)
+            await publish(factory, store, original, first)
+            job_a, revision_a = await candidate(factory, store, base=base)
+            job_b, revision_b = await candidate(factory, store, base=base)
+
+            async def prepare(job, revision):
+                return await coordinator.prepare(
+                    operation_id=job.id,
+                    source_revision_id=revision.source_revision_id,
+                    canonical_revision_id=revision.id,
+                    profile=first.profile,
+                )
+
+            pending = await prepare(job_b, revision_b)
+            added = await ready(coordinator, job_a, revision_a)
+            await publish(factory, store, job_a, added)
+            coverage = await coordinator.index(operation_id=job_b.id, manifest=pending)
+            assert {item.canonical_revision_id for item in coverage} == {revision_b.id}
+            effects = (vectors.upserts, provider.calls)
+            with pytest.raises(GenerationConflict):
+                await coordinator.mark_ready(
+                    operation_id=job_b.id, manifest=pending, coverage=coverage
+                )
+            rebased = await prepare(job_b, revision_b)
+            final = await coordinator.finalize_index(operation_id=job_b.id, manifest=rebased)
+            assert (vectors.upserts, provider.calls) == effects
+            assert set(final.indexed_canonical_revision_ids) == {
+                original_revision.id,
+                revision_a.id,
+                revision_b.id,
+            }
+            await publish(factory, store, job_b, final)
         finally:
             await engine.dispose()
 
@@ -422,6 +470,13 @@ def test_after_upsert_crash_reuses_trusted_batch_without_provider(database, tmp_
             monkeypatch.setattr(vectors, "upsert_representations", index)
             coverage = await coordinator.index(operation_id=job.id, manifest=manifest)
             assert provider.calls == calls and vectors.upserts == 2
+
+            async def unexpected_readback(*args, **kwargs):
+                pytest.fail("recovery must reuse already acknowledged partition coverage")
+
+            with monkeypatch.context() as patch:
+                patch.setattr(vectors, "verify_representations", unexpected_readback)
+                assert await coordinator.index(operation_id=job.id, manifest=manifest) == coverage
             final = await coordinator.mark_ready(
                 operation_id=job.id, manifest=manifest, coverage=coverage
             )
@@ -436,7 +491,7 @@ def test_after_upsert_crash_reuses_trusted_batch_without_provider(database, tmp_
 
 
 @pytest.mark.parametrize("invalidation", ["watermark", "catalog", "base", "document", "attempt"])
-def test_global_other_owner_reservation_and_scope_invalidation_before_effect(
+def test_staging_is_independent_but_publication_obeys_catalog_fence(
     database, tmp_path, invalidation
 ):
     from src.modules.knowledge.generation import GenerationConflict
@@ -475,9 +530,17 @@ def test_global_other_owner_reservation_and_scope_invalidation_before_effect(
                 else:
                     (await session.get(KnowledgeIngestionJob, job_b.id)).generation = uuid4()
             calls, upserts = provider.calls, vectors.upserts
-            with pytest.raises(GenerationConflict):
-                await coordinator.index(operation_id=job_b.id, manifest=pending)
-            assert (provider.calls, vectors.upserts) == (calls, upserts)
+            if invalidation == "attempt":
+                with pytest.raises(GenerationConflict):
+                    await coordinator.index(operation_id=job_b.id, manifest=pending)
+                assert (provider.calls, vectors.upserts) == (calls, upserts)
+            else:
+                coverage = await coordinator.index(operation_id=job_b.id, manifest=pending)
+                assert {item.canonical_revision_id for item in coverage} == {can_b.id}
+                with pytest.raises(GenerationConflict):
+                    await coordinator.mark_ready(
+                        operation_id=job_b.id, manifest=pending, coverage=coverage
+                    )
             async with factory() as session:
                 assert await session.get(IndexGeneration, pending.generation_id) is None
         finally:
@@ -592,7 +655,7 @@ def test_ready_and_publish_refuse_untrusted_receipts_and_refs(database, tmp_path
     run(exercise())
 
 
-def test_global_canonical_corruption_is_fatal_before_any_partition_effect(database, tmp_path):
+def test_new_upload_does_not_reread_unrelated_published_canonical(database, tmp_path):
     async def exercise():
         engine, factory, store, provider, vectors, coordinator = await fixture(database, tmp_path)
         try:
@@ -606,16 +669,10 @@ def test_global_canonical_corruption_is_fatal_before_any_partition_effect(databa
                 canonical_revision_id=can_b.id,
                 profile=published.profile,
             )
-            async with factory() as session:
-                reservation = (
-                    await load_operation_checkpoint(session, job_b.id)
-                ).checkpoint.generation_reservation
-            last = reservation.canonical_map[-1]
             artifact = next(
                 a
-                for a in reservation.asset_refs
-                if a.version_id == last.canonical_revision_id
-                and a.relative_path.startswith("canonical/")
+                for a in published.asset_refs
+                if a.version_id == can_a.id and a.relative_path.startswith("canonical/")
             )
             path = _filesystem_path(
                 store.version_root(
@@ -628,9 +685,11 @@ def test_global_canonical_corruption_is_fatal_before_any_partition_effect(databa
             path.chmod(0o600)
             path.write_bytes(b"corrupt last canonical body")
             calls, upserts = provider.calls, vectors.upserts
+            coverage = await coordinator.index(operation_id=job_b.id, manifest=pending)
+            assert {item.canonical_revision_id for item in coverage} == {can_b.id}
+            assert provider.calls == calls + 1 and vectors.upserts == upserts + 1
             with pytest.raises((RuntimeError, ValueError)):
-                await coordinator.index(operation_id=job_b.id, manifest=pending)
-            assert (provider.calls, vectors.upserts) == (calls, upserts)
+                await coordinator.reader.load_manifest(can_a)
         finally:
             await engine.dispose()
 
@@ -809,7 +868,7 @@ def test_ready_transaction_rollback_and_original_pg_sealing_remain_atomic(
                 ).all()
                 assert (
                     await load_operation_checkpoint(session, job.id)
-                ).checkpoint.generation_reservation.ready_manifest is None
+                ).checkpoint.generation_reservation.ready_manifest_sha256 is None
             final = await coordinator.mark_ready(
                 operation_id=job.id, manifest=pending, coverage=coverage
             )
@@ -1172,6 +1231,59 @@ def test_explicit_rollback_does_not_relax_watermark_scope_or_intent(
                 assert (
                     await load_operation_checkpoint(session, operation.id)
                 ).checkpoint.publication_receipt is None
+        finally:
+            await engine.dispose()
+
+    run(exercise())
+
+
+def test_document_coverage_uses_its_own_revision_gaps(database, tmp_path):
+    from src.modules.knowledge.models import CanonicalBrowseProjection, GenerationCanonicalRevision
+    from src.modules.knowledge.service import KnowledgeService
+
+    async def exercise():
+        engine, sessions, store, _, _, coordinator = await fixture(database, tmp_path)
+        service = KnowledgeService(sessions, store)
+        base_id = uuid4()
+        try:
+            healthy_job, healthy = await candidate(sessions, store, base=base_id)
+            await publish(
+                sessions, store, healthy_job, await ready(coordinator, healthy_job, healthy)
+            )
+            partial_job, partial = await candidate(sessions, store, base=base_id)
+            final = await ready(coordinator, partial_job, partial)
+            await publish(sessions, store, partial_job, final)
+            await service.list_documents(base_id)
+            # Use a synthetic catalog receipt matching a mixed-coverage generation.
+            # The generic binary fixture itself has no page rendering for either document.
+            gaps = tuple(gap for gap in final.coverage_gaps if gap.startswith(f"{partial.id}:"))
+            assert gaps
+            mixed = final.model_copy(update={"generation_id": uuid4(), "coverage_gaps": gaps})
+            async with sessions.begin() as session:
+                generation = IndexGeneration(
+                    id=mixed.generation_id,
+                    manifest_json=mixed.model_dump(mode="json"),
+                    manifest_sha256=mixed.sha256,
+                    state="building",
+                )
+                session.add(generation)
+                await session.flush()
+                for canonical in (healthy, partial):
+                    session.add(
+                        GenerationCanonicalRevision(
+                            generation_id=mixed.generation_id,
+                            canonical_revision_id=canonical.id,
+                            source_revision_id=canonical.source_revision_id,
+                            document_id=canonical.document_id,
+                        )
+                    )
+                    projection = await session.get(CanonicalBrowseProjection, canonical.id)
+                    projection.payload = {**projection.payload, "inventory_status": "verified"}
+                catalog = await session.get(KnowledgeGenerationCatalog, 1)
+                generation.state = "published"
+                catalog.current_generation_id = mixed.generation_id
+            docs = {doc.id: doc.index_coverage for doc in await service.list_documents(base_id)}
+            assert docs == {healthy.document_id: "complete", partial.document_id: "partial"}
         finally:
             await engine.dispose()
 

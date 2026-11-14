@@ -22,8 +22,8 @@ test("workspace edits retain the bound chat and survive reload", async ({
     .waitFor();
 
   await page.mouse.move(900, 100);
-  // Object actions remain visible without hover under the shared ADS policy.
-  await expect(action).toHaveCSS("opacity", "1");
+  // Sidebar reading is an explicit exception to always-visible object actions.
+  await expect(action).toHaveCSS("opacity", "0");
   await region
     .getByRole("button", { name: "目录编辑验收", exact: true })
     .hover();

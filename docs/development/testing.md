@@ -4,6 +4,15 @@
 
 API `uv run --frozen python scripts/export_knowledge_openapi.py --check` 与 Desktop `pnpm run check:knowledge-contracts` 检查同源合同。分类/修订/资产 tests 位于 API `tests/unit/modules/knowledge`、`tests/integration/knowledge`，只操作临时 PostgreSQL/artifact/vector double。DDL 为 0010；开发清理工具默认 dry-run，`--execute` 只清理已核定 knowledge 数据、不备份，保护 Workspace、附件及外部原件。
 
+文档增量删除的实存储试验在一次性 PostgreSQL 数据库及独立 Qdrant 容器中运行。为 `tests/compatibility/knowledge/test_incremental_deletion_live.py` 提供 `API_SERVER_TEST_ADMIN_URL` 和 `KNOWLEDGE_DELETION_TEST_QDRANT_URL`。历史对照组使用改动前的 checkout。当前测试也测量最后一份文档发布，并核对只写一次目标文档。合成语料固定删除最后发布的一个文档，其余文档分别为 1 份和 8 份。逻辑时延到新检索上下文确认排除目标为止，完成时延相加计算受理及后台清理，排除试验探针耗时。
+
+| 剩余文档 | 旧版逻辑 / 完成（毫秒） | 增量逻辑 / 完成（毫秒） | 旧版 / 增量新 collection | 旧版 / 增量向量写入批次 |
+| --- | --- | --- | --- | --- |
+| 1 | 171.3 / 10657.8 | 103.3 / 341.6 | 1 / 0 | 1 / 0 |
+| 8 | 148.9 / 21929.0 | 103.2 / 442.6 | 1 / 0 | 8 / 0 |
+
+2026-11-12 各组合执行一次。两版均未调用嵌入服务，旧版复用了已有向量。增量链路对目标库、文档和索引代执行一次精确计数，两种规模均验证归零及剩余文档的关键词和文本向量召回。测量涵盖合成索引，生产文档和大规模负载另行验收。
+
 Desktop `pnpm run test:e2e:knowledge` 覆盖摄取、状态、拖动、筛选、全文阅读和编辑；共享合成 fixture 不含敏感数据。知识 Jest 检查合同、目标独立、迟到响应和内容安全。Native `cargo test --test knowledge_commands` 与 knowledge unit ports 不代替真实 Windows 对话框/保存验收。
 
 2026-11-02 核验结果按证据层分别记录：

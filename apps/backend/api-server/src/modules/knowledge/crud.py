@@ -13,6 +13,7 @@ from src.modules.knowledge.models import (
     CanonicalRevision,
     GenerationCanonicalRevision,
     IndexGeneration,
+    KnowledgeDocument,
     KnowledgeGenerationCatalog,
 )
 
@@ -50,7 +51,12 @@ async def current_canonical(session: AsyncSession, document_id: UUID) -> Canonic
             KnowledgeGenerationCatalog.current_generation_id
             == GenerationCanonicalRevision.generation_id,
         )
-        .where(KnowledgeGenerationCatalog.id == 1, CanonicalRevision.document_id == document_id)
+        .join(KnowledgeDocument, KnowledgeDocument.id == CanonicalRevision.document_id)
+        .where(
+            KnowledgeGenerationCatalog.id == 1,
+            CanonicalRevision.document_id == document_id,
+            KnowledgeDocument.state.not_in(("deleting", "delete_failed", "deleted")),
+        )
     )
     return result
 

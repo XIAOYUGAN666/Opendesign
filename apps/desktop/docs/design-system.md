@@ -37,6 +37,8 @@ next-themes 是唯一 Light／Dark／System 主题 owner。页面、Portal、菜
 
 选中、hover、pressed、focus-visible、invalid、disabled 和 read-only 分别表达，焦点可以和选中同时存在。更多菜单和拖柄使用各自独立命中区、可访问名称和键盘路径；不隐藏唯一操作入口。
 
+侧边栏项目名与会话标题采用用户指定的局部例外：长标题以末尾渐隐代替省略号，指针进入标题后按 40 px/s 阅读，末尾最多 24 px 平滑减速并停留，指针进入该行即显示更多操作，不等待阅读结束；离开整行复位，不循环。短标题同样悬停即显示操作。该阅读时长取决于溢出距离，不套用普通 hover 的短过渡时间。键盘焦点进入行时直接显示操作，触屏保留可见入口，减少动态效果时直接定位末尾。复用 shadcn Sidebar/Menu 的行为，跨项目名与会话行共享 `components/chat/sidebar-title.tsx`，不改变任何业务状态。浏览器回归见 `tests/e2e/sidebar-title.spec.ts`；Windows WebView 的本次视觉验收仍待执行。
+
 ## Typography
 
 界面与代码字体使用 [官方字体方案](design-system-foundations.md#typography)，本地资产及许可从同一入口加载。正文、说明、标题、数字和代码使用 Foundations 的实际角色；不在页面恢复旧字体或另定 13px／19px 体系。HTML heading 层级与视觉字号分别选择。
@@ -81,10 +83,11 @@ next-themes 是唯一 Light／Dark／System 主题 owner。页面、Portal、菜
 
 全应用共享一个 Toaster 和同一个公开 manager，宿主在 Root Layout 主题内；页面不重复挂 Provider。位置为已批准的中上方适配，其他生命周期、类型、动作、分组和可访问性继续遵守官方指导。
 
-- info／success 只有确认适合短通知时才显式 `data.autoDismiss: true`；前台阅读时间 8 秒，hover／focus 暂停并离开后重新给予完整时间。
-- warning／error／loading 持续显示，不用原先 3.5／3.6／6 秒的消退计时承载重要结果。
+- 行为沿 shadcn Base Toast：不覆盖 Provider 默认 timeout／limit，不建立分组队列、计时适配器或滚动通知列表。当前安装版本默认为 5 秒、同时显示 3 条；hover／focus／窗口失焦的暂停与恢复由 Base UI 原生 store 负责，离开后不擅自重置阅读时间。
+- `timeout: 0` 是调用者明确要求常驻的官方 API；Loading 由原生 Promise／type 机制等待结果，确认完成后用 `timeout: undefined` 恢复 Provider 默认计时。重要错误需要常驻时由实际业务 owner 显式传 0，不按类型全局拦截。
 - 同一操作使用稳定 id 更新；迟到响应先核对当前适用身份，不能更新另一对象。进度变成功等待权威回执；部分完成、失败及未知保持真实含义。
-- default／bold 分组，关闭、展开和前后台计时由同一 Base UI owner 管理。具体公开 timeout 同值歧义和 API 边界见 Components，不再包一套通知 store 或 scheduler。
+- 使用官方测高、堆叠索引、位移、缩放、展开、退出和滑动状态；每条可见通知都有自己的原生 Close。超出显示数量的通知沿官方 `data-limited`／`inert` 处理，不自行删除或把所有历史消息展开成滚动列表。F6 与减少动态效果分别验证。
+- 只把 ADS Flag Appearance 的外观、Sonner 的分类与可选 Description 用于 Base Toast；不移植 Flag 的不可关闭模式、分组或 8 秒计时策略。标准状态表面采用成功绿、警告黄、错误红，信息／进行中使用官方 neutral.bold 及对应 inverse。Default／Success／Info／Warning／Error／Promise 仍沿 Base UI 公共 API，Promise 通过同一 id 更新状态。首行图标、body 标题和关闭入口对齐，说明与动作沿标题左边缘排列。位置只提供 Top Center；官方底部堆叠的运动方向相应镜像到顶部，不改其生命周期。详见 [Components](design-system-components.md#feedback)。
 
 审批明确目标、动作、范围和当前适用状态。使用[官方 ApprovalCard](https://www.assistant-ui.com/elements/approval-card)，按官方 registry 命令导入；通过公开的 `title`、`subtitle`、`command`、label 和三个 decision callback 接回当前 LangGraph 审批 owner。卡片占用 Composer 区域，保留可浏览的对话，不使用全屏 modal、遮罩或额外的结束任务、稍后处理、关闭／重开和批量提交按钮。单项直接提交；同批多项逐项选择，选齐后沿既有协议一次有序提交。Escape 不隐式作出任何决定。
 

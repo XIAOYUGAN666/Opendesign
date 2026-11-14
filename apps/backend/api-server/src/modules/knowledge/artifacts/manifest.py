@@ -33,12 +33,12 @@ class PrivateArtifactModel(BaseModel):
 
     def model_post_init(self, __context: Any, /) -> None:
         for name, value in self.__dict__.items():
-            object.__setattr__(self, name, copy.deepcopy(value))
+            object.__setattr__(self, name, _snapshot_value(value))
 
     def __getattribute__(self, name: str) -> Any:
         value = super().__getattribute__(name)
         if not name.startswith("_") and name in type(self).model_fields:
-            return copy.deepcopy(value)
+            return _snapshot_value(value)
         return value
 
     def __repr_args__(self) -> list[tuple[str | None, Any]]:
@@ -61,6 +61,20 @@ class PrivateArtifactModel(BaseModel):
     @property
     def sha256(self) -> str:
         return hashlib.sha256(self.to_bytes()).hexdigest()
+
+
+def _snapshot_value(value: Any) -> Any:
+    # Nested private models already defend their mutable fields. The remaining
+    # listed models contain only frozen scalar fields. Copying these recursively
+    # on every partition receipt access scales with the entire staged index.
+    if isinstance(
+        value,
+        (PrivateArtifactModel, GenerationArtifact, GenerationSource, RepresentationProfile, UUID),
+    ):
+        return value
+    if isinstance(value, tuple):
+        return tuple(_snapshot_value(item) for item in value)
+    return copy.deepcopy(value)
 
 
 class GenerationSource(BaseModel):
@@ -233,6 +247,9 @@ def validate_generation_members(
 class GenerationManifest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     generation_id: UUID
+    index_layout: Literal["document-revisions-v1"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     profile: RepresentationProfile
     high_water_mark: int = Field(ge=0)
     canonical_revisions: tuple[GenerationSource, ...]
@@ -264,13 +281,13 @@ class GenerationManifest(BaseModel):
             raise ValueError("partial coverage must identify gaps")
         if self.coverage == "complete" and self.coverage_gaps:
             raise ValueError("complete coverage cannot contain gaps")
+        owners = {
+            (m.knowledge_base_id, m.document_id, m.canonical_revision_id)
+            for m in self.member_visibility
+        }
         for ref in self.asset_refs:
             validate_relative_path(PurePosixPath(ref.relative_path))
-            if not any(
-                (m.knowledge_base_id, m.document_id, m.canonical_revision_id)
-                == (ref.knowledge_base_id, ref.document_id, ref.version_id)
-                for m in self.member_visibility
-            ):
+            if (ref.knowledge_base_id, ref.document_id, ref.version_id) not in owners:
                 raise ValueError("generation asset escaped member ownership")
         if len(set(self.asset_refs)) != len(self.asset_refs):
             raise ValueError("duplicate asset reference")

@@ -107,12 +107,15 @@ class KnowledgeWorker:
     async def enqueue(self, job_id: UUID) -> None:
         await self._schedule(_Work("operation", job_id))
 
+    async def enqueue_deletion(self, job_id: UUID) -> None:
+        await self._schedule(_Work("deletion", job_id))
+
     async def _schedule(self, work: _Work, *, internal: bool = False) -> None:
         async with self._schedule_lock:
             if self._stopped or (not self._accepting and not internal):
                 raise RuntimeError("knowledge worker is not accepting jobs")
             if work in self._scheduled:
-                if work.kind == "operation":
+                if work.kind in {"operation", "deletion"}:
                     self._reschedule_requested.add(work)
                 return
             self._scheduled.add(work)
@@ -198,6 +201,13 @@ class KnowledgeWorker:
                             await self.deletion_runner(work.identifier)
                         except Exception:  # noqa: BLE001 -- the deletion owner persists its safe journal outcome.
                             logger.error("Knowledge deletion recovery failed")
+                    async with self._schedule_lock:
+                        self._scheduled.discard(work)
+                        notified = work in self._reschedule_requested
+                        self._reschedule_requested.discard(work)
+                        released = True
+                    if notified and self._accepting:
+                        await self._schedule(work)
                     continue
                 job_id = work.identifier
                 assert job_id is not None

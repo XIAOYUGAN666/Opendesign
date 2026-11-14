@@ -138,6 +138,26 @@ export function useKnowledgeDetail(
     },
     [client, knowledgeBaseId],
   );
+  const removeAdmitted = useCallback(
+    (ids: readonly string[]) => {
+      const removed = new Set(ids);
+      setSnapshot((current) => {
+        if (current?.identity !== identity || !current.base) return current;
+        const documents = current.base.documents.filter(
+          (item) => !removed.has(item.id),
+        );
+        return {
+          ...current,
+          base: {
+            ...current.base,
+            documents,
+            documentCount: documents.length,
+          },
+        };
+      });
+    },
+    [identity],
+  );
   const deleteDocument = useCallback(
     async (documentId: string) => {
       if (!client || !knowledgeBaseId)
@@ -146,10 +166,13 @@ export function useKnowledgeDetail(
         knowledgeBaseId,
         documentId,
       );
-      if (activeIdentity.current === identity) await reload();
+      if (activeIdentity.current === identity) {
+        removeAdmitted([documentId]);
+        await reload();
+      }
       return deletion;
     },
-    [client, knowledgeBaseId, reload, identity],
+    [client, knowledgeBaseId, reload, identity, removeAdmitted],
   );
 
   const patchDocument = useCallback(
@@ -241,7 +264,16 @@ export function useKnowledgeDetail(
               throw error;
           }
         }
-        if (activeIdentity.current === identity) await reload();
+        if (activeIdentity.current === identity) {
+          if (command.action === "delete") {
+            removeAdmitted(
+              (result.items ?? [])
+                .filter((item) => item.state === "applied")
+                .map((item) => item.targetId),
+            );
+          }
+          await reload();
+        }
         return result;
       } finally {
         ids.forEach((id) => {
@@ -252,7 +284,7 @@ export function useKnowledgeDetail(
           setPendingById(new Map(pendingRef.current));
       }
     },
-    [client, knowledgeBaseId, reload, identity],
+    [client, knowledgeBaseId, reload, identity, removeAdmitted],
   );
   const loadInfo = useCallback(
     async (id: string, signal?: AbortSignal) => {

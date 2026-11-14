@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+from collections import defaultdict
 from collections.abc import Sequence
 from io import BytesIO
 from pathlib import PurePosixPath
@@ -214,17 +215,19 @@ def reconcile_canonical_bodies(bodies: tuple[CanonicalBody, ...]) -> tuple[Canon
     parsed or substring-subtracted. Only a complete unchanged group may restore
     that aggregate to current semantics; trusted independent fragments survive.
     """
+    continuations: dict[UUID, list[CanonicalBody]] = defaultdict(list)
+    for body in bodies:
+        parent = body.block.parent_block_id
+        if parent is not None and body.block.sub_type in {
+            "cross_page_table_continuation",
+            "cross_page_text_continuation",
+        }:
+            continuations[parent].append(body)
     result = []
     for body in bodies:
         block = body.block
         if block.source_aggregate is not None and block.fragment_semantics == "aggregate":
-            children = tuple(
-                b
-                for b in bodies
-                if b.block.parent_block_id == block.block_id
-                and b.block.sub_type
-                in {"cross_page_table_continuation", "cross_page_text_continuation"}
-            )
+            children = continuations.get(block.block_id, [])
             complete = (
                 body.enabled
                 and not body.deleted
@@ -307,7 +310,10 @@ class CanonicalReader:
         )
         if data != manifest.to_bytes():
             raise ValueError("canonical manifest encoding mismatch")
+        body_paths = {record.body.relative_path for record in manifest.blocks}
         for asset in manifest.artifacts:
+            if asset.relative_path in body_paths:
+                continue  # read_body verifies the same reference and its decoded content.
             with self._store.open_verified(_reference(asset)) as source:
                 # open_verified measures the whole file, even for large provenance assets.
                 source.read(1)
@@ -565,6 +571,7 @@ class CanonicalWriter:
             canonical_revision_id,
         )
         records: list[GenerationArtifact] = []
+        recorded: set[GenerationArtifact] = set()
         for reference in (source_reference, *assets):
             if (reference.ids.knowledge_base_id, reference.ids.document_id) != (
                 ids.knowledge_base_id,
@@ -578,8 +585,9 @@ class CanonicalWriter:
             if (record.sha256, record.size_bytes) != (reference.sha256, reference.size_bytes):
                 raise ValueError("canonical input changed during copy")
             measured = generation_artifact(self._store.reference(ids, record))
-            if measured not in records:
+            if measured not in recorded:
                 records.append(measured)
+                recorded.add(measured)
         body_records = []
         blocks = reconcile_canonical_bodies(blocks)
         for body in blocks:

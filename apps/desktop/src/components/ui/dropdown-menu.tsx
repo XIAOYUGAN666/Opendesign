@@ -24,12 +24,13 @@ function DropdownMenuContent({
   alignOffset = 0,
   side = "bottom",
   sideOffset = 4,
+  collisionAvoidance,
   className,
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<
     MenuPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset"
+    "align" | "alignOffset" | "side" | "sideOffset" | "collisionAvoidance"
   >) {
   const menuLayer = useOverlayMenuLayer();
   return (
@@ -41,6 +42,7 @@ function DropdownMenuContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
+        collisionAvoidance={collisionAvoidance}
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
@@ -94,7 +96,7 @@ function DropdownMenuItem({
       data-inset={inset}
       data-variant={variant}
       className={cn(
-        "group/dropdown-menu-item relative flex cursor-default items-center gap-1.5 rounded-[var(--ds-radius-medium)] px-1.5 py-1 text-sm outline-hidden select-none focus:bg-[var(--ds-background-neutral-subtle-hovered)] focus:text-[var(--ds-text)] not-data-[variant=destructive]:focus:**:text-accent-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive",
+        "group/dropdown-menu-item relative flex w-full cursor-default items-center gap-1.5 rounded-[var(--ds-radius-medium)] px-1.5 py-1 text-sm outline-hidden select-none focus:bg-[var(--ds-background-neutral-subtle-hovered)] focus:text-[var(--ds-text)] not-data-[variant=destructive]:focus:**:text-accent-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive",
         className,
       )}
       {...props}
@@ -130,11 +132,20 @@ function DropdownMenuSubTrigger({
   );
 }
 
+// Leave one spacing unit past the parent panel's padded trigger.
+function getSubmenuOffset(insetCount = 1) {
+  const rootStyle = getComputedStyle(document.documentElement);
+  const rem = Number.parseFloat(rootStyle.getPropertyValue("--ds-space-050"));
+  const rootFontSize = Number.parseFloat(rootStyle.fontSize);
+  return (insetCount + 1) * (Number.isFinite(rem) ? rem : 0.25) *
+    (Number.isFinite(rootFontSize) ? rootFontSize : 16);
+}
+
 function DropdownMenuSubContent({
   align = "start",
   alignOffset = -3,
   side = "right",
-  sideOffset = 0,
+  sideOffset = () => getSubmenuOffset(),
   className,
   ...props
 }: React.ComponentProps<typeof DropdownMenuContent>) {
@@ -159,9 +170,11 @@ function DropdownMenuCheckboxItem({
   children,
   checked,
   inset,
+  indicator = "check",
   ...props
 }: MenuPrimitive.CheckboxItem.Props & {
   inset?: boolean;
+  indicator?: "check" | "switch";
 }) {
   return (
     <MenuPrimitive.CheckboxItem
@@ -169,20 +182,31 @@ function DropdownMenuCheckboxItem({
       data-inset={inset}
       className={cn(
         "relative flex cursor-default items-center gap-1.5 rounded-[var(--ds-radius-medium)] py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-[var(--ds-background-neutral-subtle-hovered)] focus:text-[var(--ds-text)] focus:**:text-accent-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        indicator === "switch" && "group pr-1.5",
         className,
       )}
       checked={checked}
       {...props}
     >
-      <span
-        className="pointer-events-none absolute right-2 flex items-center justify-center"
-        data-slot="dropdown-menu-checkbox-item-indicator"
-      >
-        <MenuPrimitive.CheckboxItemIndicator>
-          <CheckIcon />
-        </MenuPrimitive.CheckboxItemIndicator>
-      </span>
+      {indicator === "check" && (
+        <span
+          className="pointer-events-none absolute right-2 flex items-center justify-center"
+          data-slot="dropdown-menu-checkbox-item-indicator"
+        >
+          <MenuPrimitive.CheckboxItemIndicator>
+            <CheckIcon />
+          </MenuPrimitive.CheckboxItemIndicator>
+        </span>
+      )}
       {children}
+      {indicator === "switch" && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none ml-auto flex h-4 w-7 shrink-0 items-center rounded-full bg-[var(--ds-background-neutral-bold)] px-0.5 group-aria-checked:bg-[var(--ds-background-success-bold)]"
+        >
+          <span className="size-3 rounded-full bg-[var(--ds-icon-inverse)] transition-transform group-aria-checked:translate-x-3 motion-reduce:transition-none" />
+        </span>
+      )}
     </MenuPrimitive.CheckboxItem>
   );
 }
@@ -272,4 +296,5 @@ export {
   DropdownMenuSub,
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
+  getSubmenuOffset,
 };

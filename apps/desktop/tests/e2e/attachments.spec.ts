@@ -78,7 +78,9 @@ test("official picker uploads, file-only send keeps opaque ID and history downlo
     .getByRole("button", { name: "添加附件和功能", exact: true })
     .click();
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("menuitem", { name: "上传附件", exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: "上传和添加文件", exact: true })
+    .click();
   await (
     await chooser
   ).setFiles({ name: "说明.txt", mimeType: "text/plain", buffer: bytes });

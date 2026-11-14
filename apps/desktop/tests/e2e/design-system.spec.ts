@@ -2,6 +2,264 @@ import type { Locator } from "@playwright/test";
 import { test, expect } from "./fixtures/design-system";
 
 for (const dark of [false, true]) {
+  for (const [type, intent, inverse] of [
+    ["success", "success", "inverse"],
+    ["info", "neutral", "inverse"],
+    ["warning", "warning", "warning-inverse"],
+    ["error", "danger", "inverse"],
+    ["loading", "neutral", "inverse"],
+  ]) {
+    test(`typed feedback uses ADS appearance and aligned content (${type}, ${dark ? "dark" : "light"})`, async ({
+      page,
+      mountCase,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await mountCase("feedback");
+      await page.evaluate(
+        (value) => document.documentElement.classList.toggle("dark", value),
+        dark,
+      );
+      await page
+        .getByRole("button", { name: `普通 ${type}`, exact: true })
+        .click();
+      const toast = page
+        .locator('[data-slot="toast"]')
+        .filter({ hasText: `状态 ${type}` });
+      await expect(toast).toBeVisible();
+      const colors = await toast.evaluate(
+        (el, tokens) => {
+          const probe = document.createElement("span");
+          el.append(probe);
+          const resolve = (
+            property: "color" | "backgroundColor",
+            token: string,
+          ) => {
+            probe.style[property] = `var(${token})`;
+            return getComputedStyle(probe)[property];
+          };
+          const result = {
+            background: getComputedStyle(el).backgroundColor,
+            expectedBackground: resolve(
+              "backgroundColor",
+              `--ds-background-${tokens.intent}-bold`,
+            ),
+            border: getComputedStyle(el).borderTopColor,
+            expectedBorder: "rgba(0, 0, 0, 0)",
+            icon: getComputedStyle(
+              el.querySelector('[data-slot="toast-icon"] svg')!,
+            ).color,
+            expectedIcon: resolve("color", `--ds-icon-${tokens.inverse}`),
+          };
+          probe.remove();
+          return result;
+        },
+        { intent, inverse },
+      );
+      expect(colors.background).toBe(colors.expectedBackground);
+      expect(colors.border).toBe(colors.expectedBorder);
+      expect(colors.icon).toBe(colors.expectedIcon);
+      const [icon, title, close, description] = await Promise.all([
+        toast.locator('[data-slot="toast-icon"]').boundingBox(),
+        toast.locator('[data-slot="toast-title"]').boundingBox(),
+        toast.locator('[data-slot="toast-close"]').boundingBox(),
+        toast.locator('[data-slot="toast-description"]').boundingBox(),
+      ]);
+      expect(
+        Math.abs(icon!.y + icon!.height / 2 - (title!.y + title!.height / 2)),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(close!.y + close!.height / 2 - (title!.y + title!.height / 2)),
+      ).toBeLessThanOrEqual(1);
+      expect(description!.x).toBe(title!.x);
+      const action = await toast
+        .getByRole("button", { name: "查看详情" })
+        .boundingBox();
+      expect(action!.x).toBe(title!.x);
+      expect(
+        await contrast(toast, '[data-slot="toast-title"]'),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        await contrast(toast, '[data-slot="toast-description"]'),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        await contrast(toast, '[data-slot="toast-icon"] svg'),
+      ).toBeGreaterThanOrEqual(3);
+      expect(await contrast(toast, "button")).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+}
+
+for (const dark of [false, true]) {
+  test(`feedback wraps inside a narrow window (${dark ? "dark" : "light"})`, async ({
+    page,
+    mountCase,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 320, height: 600 });
+    await mountCase("feedback");
+    await page.evaluate(
+      (value) => document.documentElement.classList.toggle("dark", value),
+      dark,
+    );
+    await page.getByRole("button", { name: "普通 error", exact: true }).click();
+    const toast = page
+      .locator('[data-slot="toast"]')
+      .filter({ hasText: "状态 error" });
+    await expect(toast).toBeVisible();
+    const bounds = await toast.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return {
+        left: box.left,
+        right: box.right,
+        scroll: el.scrollWidth,
+        width: el.clientWidth,
+      };
+    });
+    expect(bounds.left).toBeGreaterThanOrEqual(16);
+    expect(bounds.right).toBeLessThanOrEqual(304);
+    expect(bounds.scroll).toBeLessThanOrEqual(bounds.width);
+    await expect(
+      toast.getByRole("button", { name: "查看详情" }),
+    ).toBeInViewport();
+    // Base UI exposes Close to assistive technology when the stack is engaged.
+    await toast.hover();
+    await expect(
+      toast.getByRole("button", { name: "Close toast" }),
+    ).toBeInViewport();
+    await toast.screenshot({ path: testInfo.outputPath("toast-narrow.png") });
+  });
+}
+
+test("native stack limits eighteen notifications and each visible Close targets its own toast", async ({
+  page,
+  mountCase,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mountCase("feedback");
+  await page.getByRole("button", { name: "连续显示十八条通知" }).click();
+  const viewport = page.locator('[data-slot="toast-viewport"]').last();
+  const visible = viewport.locator(
+    '[data-slot="toast"]:not([data-limited]):not([data-ending-style])',
+  );
+  await expect(visible).toHaveCount(3);
+  const front = viewport.locator('[data-stack-position="front"]');
+  await front.hover();
+  await expect(viewport).toHaveAttribute("data-expanded", "");
+  await expect(
+    visible.getByRole("button", { name: "Close toast" }),
+  ).toHaveCount(3);
+  const middle = viewport.locator('[data-slot="toast"]').filter({
+    has: page.getByRole("heading", {
+      name: "更新启用状态成功 17",
+      exact: true,
+    }),
+  });
+  await middle.getByRole("button", { name: "Close toast" }).click();
+  await expect(middle).toHaveCount(0);
+  await expect(visible).toHaveCount(3);
+  for (const index of [18, 16, 15]) {
+    await expect(
+      visible.filter({
+        has: page.getByRole("heading", {
+          name: `更新启用状态成功 ${index}`,
+          exact: true,
+        }),
+      }),
+    ).toHaveCount(1);
+  }
+  expect(await viewport.evaluate((el) => getComputedStyle(el).overflowY)).toBe(
+    "visible",
+  );
+  await expect(
+    viewport.locator('[data-slot="toast"][data-limited]'),
+  ).toHaveCount(14);
+});
+
+test("official stack interpolates transforms smoothly on expansion", async ({
+  page,
+  mountCase,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await mountCase("feedback");
+  await page.getByRole("button", { name: "显示通知组" }).click();
+  const viewport = page.locator('[data-slot="toast-viewport"]').last();
+  const front = viewport.locator('[data-stack-position="front"]');
+  const second = viewport.locator('[data-stack-position="second"]');
+  await expect(front).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+  await expect(second).toHaveCSS(
+    "transition-property",
+    "transform, opacity, height",
+  );
+  await expect(second).toHaveCSS(
+    "transition-timing-function",
+    "cubic-bezier(0.22, 1, 0.36, 1), ease, ease",
+  );
+  const collapsed = await second.evaluate(
+    (el) => new DOMMatrix(getComputedStyle(el).transform).m42,
+  );
+  await front.hover();
+  const frames = await second.evaluate(async (el) => {
+    const values: number[] = [];
+    for (let index = 0; index < 18; index++) {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => resolve()),
+      );
+      values.push(new DOMMatrix(getComputedStyle(el).transform).m42);
+    }
+    return values;
+  });
+  expect(
+    new Set(frames.map((value) => Math.round(value * 100))).size,
+  ).toBeGreaterThan(2);
+  expect(frames.at(-1)!).toBeGreaterThan(collapsed + 1);
+  for (let index = 1; index < frames.length; index++)
+    expect(frames[index]).toBeGreaterThanOrEqual(frames[index - 1] - 0.1);
+});
+
+test("notifications of different heights resize without observer errors", async ({
+  page,
+  mountCase,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await mountCase("feedback");
+  await page.getByRole("button", { name: "显示成功" }).click();
+  await page.getByRole("button", { name: "显示重要通知" }).click();
+  const front = page.locator('[data-stack-position="front"]');
+  await front.hover();
+  await expect(front).toHaveAttribute("data-expanded", "");
+  await page.mouse.move(0, 500);
+  await expect(front).not.toHaveAttribute("data-expanded", "");
+  await front.evaluate(async (node) => {
+    await Promise.allSettled(
+      node.getAnimations().map((animation) => animation.finished),
+    );
+  });
+  const second = page.locator('[data-stack-position="second"]');
+  const heights = await second.evaluate((node) => ({
+    root: node.clientHeight,
+    content: node.querySelector('[data-slot="toast-content"]')!.clientHeight,
+  }));
+  expect(heights.content).toBeLessThan(heights.root);
+  expect(
+    errors.filter((message) => message.includes("ResizeObserver loop")),
+  ).toEqual([]);
+});
+
+test("native toast motion honors reduced-motion preferences", async ({
+  page,
+  mountCase,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mountCase("feedback");
+  await page.getByRole("button", { name: "显示通知组" }).click();
+  const viewport = page.locator('[data-slot="toast-viewport"]').last();
+  await expect(viewport.locator('[data-stack-position="front"]')).toHaveCSS(
+    "transition-property",
+    "none",
+  );
+});
+
+for (const dark of [false, true]) {
   for (const width of [320, 1280]) {
     test(`page and transcript loading use text-free skeletons (${dark ? "dark" : "light"}, ${width}px)`, async ({
       page,
@@ -212,7 +470,7 @@ for (const dark of [false, true]) {
         '[data-slot="toast-title"]',
         '[data-slot="toast-description"]',
         'button[data-slot="toast-action"]',
-        'button:not([data-slot="toast-action"])',
+        'button:not([data-slot="toast-action"]):not([data-slot="toast-close"])',
       ]) {
         await expect(toast.locator(selector)).toBeVisible();
         expect(
@@ -525,24 +783,25 @@ test("manual tabs and nested dialog Select retain keyboard and portal behavior",
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "打开弹窗" })).toBeFocused();
 });
-test("notification group unfolds on hover and focus and folds again", async ({
+test("native notification stack unfolds on hover and keyboard focus and folds again", async ({
   page,
   mountCase,
 }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await mountCase("feedback");
   await page.getByRole("button", { name: "显示通知组" }).click();
-  const group = page.getByRole("group", { name: "可关闭通知" });
-  const front = group.locator('[data-stack-position="front"]');
-  const second = group.locator('[data-stack-position="second"]');
-  const background = group.locator('[data-stack-position="background"]');
+  const viewport = page.locator('[data-slot="toast-viewport"]').last();
+  const front = viewport.locator('[data-stack-position="front"]');
+  const second = viewport.locator('[data-stack-position="second"]');
+  const background = viewport.locator('[data-stack-position="background"]');
+  const backgroundContent = background.locator('[data-slot="toast-content"]');
   await expect(front).toContainText("最新消息");
-  await expect(background).toBeHidden();
+  await expect(backgroundContent).toHaveCSS("opacity", "0");
   await front.hover();
-  await expect(background).toBeVisible();
+  await expect(backgroundContent).toHaveCSS("opacity", "1");
   const positions = await Promise.all(
     [front, second, background].map((item) => item.boundingBox()),
   );
-  expect(positions.every(Boolean)).toBe(true);
   expect(positions[1]!.y).toBeGreaterThanOrEqual(
     positions[0]!.y + positions[0]!.height,
   );
@@ -550,17 +809,19 @@ test("notification group unfolds on hover and focus and folds again", async ({
     positions[1]!.y + positions[1]!.height,
   );
   await page.mouse.move(0, 400);
-  await expect(background).toBeHidden();
+  await expect(backgroundContent).toHaveCSS("opacity", "0");
   await page.getByRole("button", { name: "显示通知组" }).focus();
   await page.keyboard.press("F6");
+  await expect(viewport).toBeFocused();
+  await expect(backgroundContent).toHaveCSS("opacity", "1");
   await expect(
-    page.locator('[data-slot="toast-viewport"]').last(),
-  ).toBeFocused();
-  await expect(background).toBeVisible();
+    viewport.getByRole("button", { name: "Close toast" }),
+  ).toHaveCount(3);
   await page.keyboard.press("Shift+Tab");
   await expect(page.getByRole("button", { name: "显示通知组" })).toBeFocused();
-  await expect(background).toBeHidden();
+  await expect(backgroundContent).toHaveCSS("opacity", "0");
 });
+
 for (const dark of [false, true]) {
   test(`feedback descriptions preserve contrast (${dark ? "dark" : "light"})`, async ({
     page,

@@ -51,7 +51,7 @@ class _SuccessfulMinerU:
     async def poll(self, submission):
         return MinerUStatus(MinerUState.SUCCEEDED, 100)
 
-    async def save_all(self, submission, destination):
+    async def save_all(self, submission, destination, *, status=None):
         self.saves += 1
         destination.mkdir(parents=True)
         archive = destination / "result.zip"
@@ -217,7 +217,7 @@ def test_native_family_upload_reaches_canonical_and_index(
             self.submissions += 1
             return MinerUSubmission(segment.data_id, "verified-format")
 
-        async def save_all(self, submission, destination):
+        async def save_all(self, submission, destination, *, status=None):
             destination.mkdir(parents=True)
             archive = destination / "result.zip"
             with zipfile.ZipFile(archive, "w") as target:

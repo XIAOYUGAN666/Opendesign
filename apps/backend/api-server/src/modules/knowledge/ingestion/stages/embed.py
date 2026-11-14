@@ -238,7 +238,6 @@ class EmbeddingStage:
         *,
         guard: RequestGuard,
         cached: EmbeddingCacheRecord | None = None,
-        reusable: EmbeddingBatch | None = None,
     ) -> EmbeddingStageResult:
         if not callable(guard):
             raise TypeError("embedding operation request guard required")
@@ -250,13 +249,6 @@ class EmbeddingStage:
             batch = await asyncio.to_thread(self.cache.load, cached, manifest)
             return EmbeddingStageResult(batch, cached, True)
         await asyncio.to_thread(self.cache.require_unused, operation_id, batch_name)
-        if reusable is not None:
-            validate_representation_embeddings(manifest, reusable)
-            await guard()
-            record = await asyncio.to_thread(
-                self.cache.write, operation_id, batch_name, manifest, reusable
-            )
-            return EmbeddingStageResult(reusable, record, True)
         vectors: dict[str, tuple[float, ...]] = {}
         failures: dict[str, str] = {}
         observations: list[ProviderObservation] = []

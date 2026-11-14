@@ -8,6 +8,8 @@ import io
 import json
 import math
 import re
+from collections import deque
+from time import monotonic
 from typing import Any, cast
 
 import httpx
@@ -40,6 +42,7 @@ class BailianProvider:
         self._base = f"https://{workspace_id}.cn-beijing.maas.aliyuncs.com/api/v1"
         self._client = client or httpx.AsyncClient(timeout=60, trust_env=False)
         self._retry_delay = retry_delay
+        self._quota_retry_at: dict[str, float] = {}
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -48,6 +51,8 @@ class BailianProvider:
         self, path: str, payload: dict[str, Any], *, guard: RequestGuard | None = None
     ) -> tuple[dict[str, Any] | None, str | None, ProviderObservation]:
         model = payload["model"]
+        if self._quota_retry_at.get(model, 0) > monotonic():
+            return None, "provider_quota_exhausted", ProviderObservation(model)
         encoded = self._serialize(payload)
         if len(encoded) > PROFILE.max_request_bytes:
             return None, "provider_input_too_large", ProviderObservation(model)
@@ -82,6 +87,21 @@ class BailianProvider:
                             self._observation(model, attempt, None),
                         )
                 status = response.status_code
+                if status == 403:
+                    try:
+                        error = response.json()
+                    except ValueError:
+                        error = None
+                    if (
+                        isinstance(error, dict)
+                        and error.get("code") == "AllocationQuota.FreeTierOnly"
+                    ):
+                        self._quota_retry_at[model] = monotonic() + 60
+                        return (
+                            None,
+                            "provider_quota_exhausted",
+                            self._observation(model, attempt, None),
+                        )
                 category = (
                     "provider_auth_failed"
                     if status in (401, 403)
@@ -275,25 +295,38 @@ class BailianProvider:
                 failures[item.id] = error
             else:
                 pending.append(item)
-        # Visual requests are individual: this bounds payload bytes and avoids mixed-modality failures.
-        batches: list[tuple[EmbeddingInput, ...]] = []
+        batches: deque[tuple[EmbeddingInput, ...]] = deque()
         current: list[EmbeddingInput] = []
         size = 0
         for item in pending:
-            item_size = self._token_bound(item)
-            if current and (visual or len(current) >= 10 or size + item_size > 8192):
+            if visual:
+                # Base64 has a known wire size. Allow space for per-item keys and
+                # the request envelope; _post also checks the exact encoded size.
+                item_size = 4 * ((len(item.image) + 2) // 3) + 64 if item.image else 0
+                boundary = (
+                    item.image is None
+                    or (current and current[0].image is None)
+                    or size + item_size > PROFILE.max_request_bytes - 512
+                )
+            else:
+                # The provider's 8192-token limit applies to each input row.
+                # Only split the batch for the request's JSON byte envelope.
+                item_size = len(self._serialize({"text": item.text}))
+                boundary = size + item_size > PROFILE.max_request_bytes - 512
+            if current and (len(current) >= 10 or boundary):
                 batches.append(tuple(current))
                 current, size = [], 0
             current.append(item)
             size += item_size
         if current:
             batches.append(tuple(current))
-        for batch in batches:
+        while batches:
+            batch = batches.popleft()
             if visual:
                 payload = {
                     "model": PROFILE.visual_model,
                     "input": {"contents": [self._content(i) for i in batch]},
-                    "parameters": {"dimension": PROFILE.visual_dimensions},
+                    "parameters": {"dimension": PROFILE.visual_dimensions, "enable_fusion": False},
                 }
                 path = "/services/embeddings/multimodal-embedding/multimodal-embedding"
             else:
@@ -308,6 +341,13 @@ class BailianProvider:
                 path = "/services/embeddings/text-embedding/text-embedding"
             data, error, observed = await self._post(path, payload, guard=guard)
             observation = self._merge(observation, observed)
+            if visual and len(batch) > 1 and error == "provider_request_invalid":
+                # The provider may reject a high-resolution group on input budget.
+                # Preserve independent identity and retry only the rejected group.
+                middle = len(batch) // 2
+                batches.appendleft(batch[middle:])
+                batches.appendleft(batch[:middle])
+                continue
             result, failed = self._collect(
                 batch,
                 data,

@@ -17,9 +17,16 @@ from src.modules.knowledge.artifacts.manifest import (
     GenerationArtifact,
     generation_artifact,
 )
-from src.modules.knowledge.artifacts.store import ArtifactReference, ArtifactStore
+from src.modules.knowledge.artifacts.store import (
+    ArtifactReference,
+    ArtifactStore,
+    ArtifactStoreError,
+)
 from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunker
-from src.modules.knowledge.ingestion.stages.coverage import inventory_pdf_pages, source_page_gaps
+from src.modules.knowledge.ingestion.stages.coverage import (
+    source_page_gaps,
+    unverified_pdf_page_gaps,
+)
 from src.modules.knowledge.models import CanonicalRevision, SourceRevision
 from src.modules.knowledge.representation.canonical import CanonicalReader, _reference
 from src.modules.knowledge.representation.pages import (
@@ -33,7 +40,11 @@ from src.modules.knowledge.representation.types import (
     RepresentationUnit,
 )
 from src.modules.knowledge.retrieval.contracts import PageLocation, SourceLocation, UnknownLocation
-from src.modules.knowledge.retrieval.profile import RepresentationProfile, canonical_json_bytes
+from src.modules.knowledge.retrieval.profile import (
+    RepresentationProfile,
+    canonical_json_bytes,
+    text_payload_nfd_bytes,
+)
 
 RepresentationKind = Literal["text", "page_visual", "region_visual", "navigation"]
 
@@ -152,6 +163,8 @@ class RepresentationBuilder:
         artifacts: dict[str, GenerationArtifact] = {}
         units: list[RepresentationUnit] = []
         gaps = list(canonical.inventory.gaps)
+        legacy_page_gaps: tuple[str, ...] = ()
+        legacy_gap_offset = 0
         all_bodies = {b.block.block_id: b for b in bodies}
         effective: dict[UUID, bool] = {}
         for body in bodies:
@@ -261,9 +274,9 @@ class RepresentationBuilder:
             return uuid5(canonical.canonical_revision_id, address)
 
         if source.source_mime_type == "application/pdf":
-            with self._store.open_verified(_reference(canonical.source)) as stream:
-                data = stream.read(self._store.max_source_bytes + 1)
-            inventory = inventory_pdf_pages(data, max_bytes=self._store.max_source_bytes)
+            renderer = PageRenderer(self._store, render_version=profile.page_render_version)
+            prepared = renderer.prepare_pdf(source, _reference(canonical.source), ids=ids)
+            inventory = prepared.pages
             invalid_locations = {
                 b.block.block_id
                 for b in bodies
@@ -281,9 +294,12 @@ class RepresentationBuilder:
             )
             if set(declared) != set(inventory):
                 gaps.append("source_inventory_incomplete")
-            for missing in source_page_gaps(inventory, tuple(b.block for b in bodies)):
-                gaps.append(f"source_page_missing:{missing}")
-            renderer = PageRenderer(self._store, render_version=profile.page_render_version)
+            missing = source_page_gaps(inventory, tuple(b.block for b in bodies))
+            unverified = unverified_pdf_page_gaps(BytesIO(prepared.data), missing)
+            if unverified != missing:
+                legacy_gap_offset = len(gaps)
+                legacy_page_gaps = tuple(f"source_page_missing:{page}" for page in missing)
+            gaps.extend(f"source_page_missing:{page}" for page in unverified)
             removed = tuple(
                 b
                 for b in bodies
@@ -325,9 +341,7 @@ class RepresentationBuilder:
                     if b.location.kind == "page" and b.location.region is not None
                 )
                 try:
-                    rendered = renderer.render_page(
-                        source, _reference(canonical.source), ids=ids, page=page, masks=masks
-                    )
+                    rendered = renderer.render_prepared_page(prepared, page=page, masks=masks)
                 except PageRenderingError:
                     gaps.append(
                         f"page_mask_unavailable:{page}"
@@ -345,13 +359,6 @@ class RepresentationBuilder:
                 )
                 with self._store.open_verified(_reference(rendered.reference)) as stream:
                     png = stream.read()
-                page_bodies = tuple(
-                    b.block.block_id
-                    for b in active
-                    if b.location.kind == "page"
-                    and b.location.physical_page == page
-                    and b.source_pixels_current
-                )
                 add(
                     entity_id=entity(f"page/{page}"),
                     entity_kind="page",
@@ -404,6 +411,7 @@ class RepresentationBuilder:
                     exact={"section_path": section},
                 )
 
+        text_ordinal = 0
         for chunk in chunks:
             related = tuple(by_id[block_id] for block_id in chunk.block_ids)
             first = related[0]
@@ -443,17 +451,26 @@ class RepresentationBuilder:
                     if b.location.kind == "page" and b.block.block_id not in invalid_locations
                 ),
             }
-            add(
-                entity_id=entity_id,
-                entity_kind="block",
-                kind="text",
-                ordinal=chunk.ordinal,
-                body_ids=chunk.block_ids,
-                location=location,
-                parent=parent,
-                data=chunk.content.encode(),
-                exact=exact,
+            # Complete table rows and formulas remain intact in canonical
+            # evidence. Only their search representations need the hard cap.
+            texts = (
+                chunker.split_text(chunk.content)
+                if text_payload_nfd_bytes(chunk.content) > profile.text_payload_byte_budget
+                else (chunk.content,)
             )
+            for text in texts:
+                add(
+                    entity_id=entity_id,
+                    entity_kind="block",
+                    kind="text",
+                    ordinal=text_ordinal,
+                    body_ids=chunk.block_ids,
+                    location=location,
+                    parent=parent,
+                    data=text.encode(),
+                    exact=exact,
+                )
+                text_ordinal += 1
 
         for body in active:
             if body.block.type not in {"image", "chart", "table", "formula", "equation"}:
@@ -552,9 +569,28 @@ class RepresentationBuilder:
             coverage="partial" if unique_gaps else "complete",
             coverage_gaps=unique_gaps,
         )
-        record = self._store.write_immutable(ids, path, BytesIO(result.to_bytes()))
-        with self._store.open_verified(self._store.reference(ids, record)) as stream:
+        expected = result.to_bytes()
+        try:
+            record = self._store.write_immutable(ids, path, BytesIO(expected))
+            reference = self._store.reference(ids, record)
+        except ArtifactStoreError:
+            if not legacy_page_gaps:
+                raise
+            # A previous build may have written the same receipt before saving
+            # its checkpoint. Reproduce its exact bytes before accepting it.
+            legacy_gaps = tuple(
+                dict.fromkeys(
+                    (*gaps[:legacy_gap_offset], *legacy_page_gaps, *gaps[legacy_gap_offset:])
+                )
+            )
+            expected = result.model_copy(
+                update={"coverage": "partial", "coverage_gaps": legacy_gaps}
+            ).to_bytes()
+            reference = ArtifactReference(
+                ids, path, len(expected), hashlib.sha256(expected).hexdigest()
+            )
+        with self._store.open_verified(reference) as stream:
             stored = load_representation_manifest(self._store, stream.read(8_000_001))
-        if stored.to_bytes() != result.to_bytes():
+        if stored.to_bytes() != expected:
             raise ValueError("representation manifest reuse mismatch")
         return stored

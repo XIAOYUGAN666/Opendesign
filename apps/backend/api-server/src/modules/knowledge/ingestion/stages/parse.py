@@ -4,8 +4,9 @@ import asyncio
 import json
 import shutil
 import time
+from collections import defaultdict
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path, PurePosixPath
@@ -40,7 +41,7 @@ from src.modules.knowledge.integrations.mineru import (
     SourceSegmentInput,
 )
 from src.modules.knowledge.models import KnowledgeIngestionJob
-from src.modules.knowledge.provider_policy import ARCHIVE_POLICY
+from src.modules.knowledge.provider_policy import ARCHIVE_POLICY, MINERU_POLICY
 
 
 class MinerUStageError(RuntimeError):
@@ -62,13 +63,17 @@ class MinerUParseStage:
         store: ArtifactStore,
         mineru: MinerUPort,
         *,
-        max_polls: int = 120,
+        max_polls: int | None = None,
         poll_interval_seconds: float = 2.0,
         deadline_seconds: float = 600.0,
         sleeper: Callable[[float], Awaitable[None]] = asyncio.sleep,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        if max_polls < 1 or poll_interval_seconds < 0 or deadline_seconds <= 0:
+        if (
+            (max_polls is not None and max_polls < 1)
+            or poll_interval_seconds < 0
+            or deadline_seconds <= 0
+        ):
             raise ValueError("poll budget must be positive")
         self.session_factory = session_factory
         self.store = store
@@ -133,7 +138,9 @@ class MinerUParseStage:
         if job.stage == IngestionStage.ARTIFACTS_SAVED:
             if set(submissions) != expected_data_ids:
                 raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
-            return self._restored_result(job, ids, expected_data_ids=expected_data_ids)
+            return await asyncio.to_thread(
+                self._restored_result, job, ids, expected_data_ids=expected_data_ids
+            )
         if job.stage not in {
             IngestionStage.SOURCE_PREPARED,
             IngestionStage.MINERU_SUBMITTED,
@@ -146,27 +153,56 @@ class MinerUParseStage:
             raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
         all_records: list[ArtifactRecord] = []
         try:
+            stored_routes = job.provider_models_json.get("mineru_segment_routes", {})
+            routes = {
+                source.data_id: stored_routes.get(source.data_id, source.model)
+                if isinstance(stored_routes, dict)
+                else source.model
+                for source in sources
+            }
+            await self._submit_pending(
+                job,
+                tuple(source for source in sources if source.data_id not in submissions),
+                submissions,
+            )
+            saved = await asyncio.to_thread(self._restore_segments, job, ids, submissions)
+            pending = tuple(source for source in sources if source.data_id not in saved)
+            while pending:
+                groups: dict[str, list[MinerUSubmission]] = defaultdict(list)
+                for source in pending:
+                    submission = submissions[source.data_id]
+                    groups[submission.batch_id].append(submission)
+                outcomes = {}
+                for batch in groups.values():
+                    outcomes.update(await self._wait_batch(job, tuple(batch)))
+                fallback = []
+                failure = None
+                for source in pending:
+                    data_id = source.data_id
+                    outcome = outcomes[data_id]
+                    if isinstance(outcome, MinerUStatus):
+                        await self._load(job_id, job.generation)
+                        submission = submissions[data_id]
+                        records = await self._save_segment(
+                            job_id, ids, submission, source.model == "html", status=outcome
+                        )
+                        await self._persist_segment(job, submission, records)
+                        saved[data_id] = records
+                    elif (
+                        outcome.resubmit
+                        and routes[data_id] == "vlm"
+                        and source.path.suffix.lower() == ".pdf"
+                    ):
+                        routes[data_id] = "pipeline"
+                        fallback.append(replace(source, model="pipeline"))
+                    else:
+                        failure = outcome if failure is None else failure
+                if failure is not None:
+                    raise failure
+                pending = tuple(fallback)
+                await self._submit_pending(job, pending, submissions)
             for source in sources:
-                await self._load(job_id, job.generation)
-                data_id = source.data_id
-                submission = submissions.get(data_id)
-                if submission is None:
-                    submission = await self.mineru.submit_file(source)
-                    if submission.data_id != data_id:
-                        raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
-                    submissions[data_id] = submission
-                    await self._persist_submitted(
-                        job_id, submissions, job.generation, model=source.model
-                    )
-                await self._wait(job_id, submission, job.generation)
-                await self._load(job_id, job.generation)
-                records = await self._save_segment(
-                    job_id,
-                    ids,
-                    submission,
-                    source.model == "html",
-                )
-                all_records.extend(records)
+                all_records.extend(saved[source.data_id])
             if set(submissions) != expected_data_ids:
                 raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
             manifest = ArtifactManifest(tuple(all_records))
@@ -190,22 +226,89 @@ class MinerUParseStage:
             await self._persist_failure(job_id, category, job.generation)
             raise MinerUStageError(category) from None
 
-    async def _wait(
-        self, job_id: UUID, submission: MinerUSubmission, generation: UUID
-    ) -> MinerUStatus:
+    async def _submit_pending(
+        self,
+        job: KnowledgeIngestionJob,
+        sources: tuple[SourceSegmentInput, ...],
+        submissions: dict[str, MinerUSubmission],
+    ) -> None:
+        by_model: dict[str, list[SourceSegmentInput]] = defaultdict(list)
+        for source in sources:
+            by_model[source.model].append(source)
+        for model, items in by_model.items():
+            cap = MINERU_POLICY.max_batch_files
+            for offset in range(0, len(items), cap):
+                await self._load(job.id, job.generation)
+                group = tuple(items[offset : offset + cap])
+                accepted = (
+                    (await self.mineru.submit_file(group[0]),)
+                    if len(group) == 1
+                    else await self.mineru.submit_files(group)
+                )
+                data_ids = tuple(source.data_id for source in group)
+                if (
+                    tuple(item.data_id for item in accepted) != data_ids
+                    or len({item.batch_id for item in accepted}) != 1
+                ):
+                    raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
+                submissions.update((item.data_id, item) for item in accepted)
+                await self._persist_submitted(
+                    job.id, submissions, job.generation, model=model, data_ids=data_ids
+                )
+
+    async def _wait_batch(
+        self, job: KnowledgeIngestionJob, submissions: tuple[MinerUSubmission, ...]
+    ) -> dict[str, MinerUStatus | MinerUProviderError]:
+        outcomes: dict[str, MinerUStatus | MinerUProviderError] = {}
+        last_progress: dict[str, tuple[MinerUState, int, float]] = {}
         deadline = self.clock() + self.deadline_seconds
-        for _ in range(self.max_polls):
-            if self.clock() >= deadline:
-                break
-            await self._load(job_id, generation)
-            status = await self.mineru.poll(submission)
-            if status.state is MinerUState.SUCCEEDED:
-                return status
-            await self._persist_processing(job_id, status.progress, generation)
+        polls = 0
+        while self.clock() < deadline and (self.max_polls is None or polls < self.max_polls):
+            polls += 1
+            await self._load(job.id, job.generation)
+            pending = tuple(item for item in submissions if item.data_id not in outcomes)
+            result: dict[str, MinerUStatus | MinerUProviderError]
+            if len(pending) == 1:
+                item = pending[0]
+                try:
+                    result = {item.data_id: await self.mineru.poll(item)}
+                except MinerUProviderError as error:
+                    result = {item.data_id: error}
+            else:
+                result = await self.mineru.poll_batch(pending)
+            if set(result) != {item.data_id for item in pending}:
+                raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
+            for data_id, status in result.items():
+                if isinstance(status, MinerUProviderError) or status.state is MinerUState.SUCCEEDED:
+                    outcomes[data_id] = status
+                else:
+                    previous = last_progress.get(data_id)
+                    if previous is None or previous[:2] != (status.state, status.progress):
+                        last_progress[data_id] = (status.state, status.progress, self.clock())
+            if len(outcomes) == len(submissions):
+                return outcomes
+            progress = sum(
+                status.progress if isinstance(status, MinerUStatus) else 0
+                for status in result.values()
+            ) // len(result)
+            await self._persist_processing(job.id, progress, job.generation)
             if self.poll_interval_seconds:
                 jitter = self._jitter.uniform(0, min(1.0, self.poll_interval_seconds * 0.25))
                 await self.sleeper(self.poll_interval_seconds + jitter)
-        raise MinerUProviderError(KnowledgeErrorCategory.MINERU_UNAVAILABLE)
+        for item in submissions:
+            if item.data_id not in outcomes:
+                last = last_progress.get(item.data_id)
+                # A queue wait should keep its provider receipt. Only a batch
+                # with no parsing progress for a sustained period may reroute.
+                stalled = (
+                    last is not None
+                    and last[0] is MinerUState.PROCESSING
+                    and self.clock() - last[2] >= 90
+                )
+                outcomes[item.data_id] = MinerUProviderError(
+                    KnowledgeErrorCategory.MINERU_UNAVAILABLE, resubmit=stalled
+                )
+        return outcomes
 
     async def _save_segment(
         self,
@@ -213,9 +316,11 @@ class MinerUParseStage:
         ids: ArtifactIds,
         submission: MinerUSubmission,
         is_webpage: bool,
+        *,
+        status: MinerUStatus,
     ) -> tuple[ArtifactRecord, ...]:
         work = self.store.root / "staging" / str(job_id) / f"mineru-{uuid4().hex}"
-        artifact_set = await self.mineru.save_all(submission, work / "download")
+        artifact_set = await self.mineru.save_all(submission, work / "download", status=status)
         extracted = work / "extracted"
         extracted_records = SafeArchiveExtractor(self.store.root, ARCHIVE_POLICY).extract(
             artifact_set.raw_archive, extracted
@@ -321,15 +426,20 @@ class MinerUParseStage:
         generation: UUID,
         *,
         model: str,
+        data_ids: tuple[str, ...],
     ) -> None:
         async with self.session_factory.begin() as session:
             job = await self._locked_job(session, job_id, generation)
             job.provider_request_ids_json = {
                 "mineru": {key: value.private_checkpoint() for key, value in submissions.items()}
             }
+            route = "MinerU-HTML" if model == "html" else model
+            routes = dict(job.provider_models_json.get("mineru_segment_routes", {}))
+            routes.update(dict.fromkeys(data_ids, model))
             job.provider_models_json = {
                 "mineru": "official-precision-api-v4",
-                "mineru_route": "MinerU-HTML" if model == "html" else "vlm",
+                "mineru_route": route if len(set(routes.values())) <= 1 else "mixed",
+                "mineru_segment_routes": routes,
             }
             loaded = await load_operation_checkpoint(session, job_id)
             write_operation_checkpoint(
@@ -365,7 +475,7 @@ class MinerUParseStage:
             job.stage = IngestionStage.ARTIFACTS_SAVED
             job.progress = 60
             job.checkpoint_json = {
-                **job.checkpoint_json,
+                **{k: v for k, v in job.checkpoint_json.items() if k != "mineruSavedSegments"},
                 "mineruArtifactManifestSha256": manifest_sha256,
                 "mineruArtifacts": [record.as_json() for record in records],
             }
@@ -388,6 +498,61 @@ class MinerUParseStage:
                 ),
             )
             job.safe_error_category = None
+
+    async def _persist_segment(
+        self,
+        job: KnowledgeIngestionJob,
+        submission: MinerUSubmission,
+        records: tuple[ArtifactRecord, ...],
+    ) -> None:
+        async with self.session_factory.begin() as session:
+            current = await self._locked_job(session, job.id, job.generation)
+            saved = current.checkpoint_json.get("mineruSavedSegments", {})
+            current.checkpoint_json = {
+                **current.checkpoint_json,
+                "mineruSavedSegments": {
+                    **saved,
+                    submission.data_id: {
+                        "batchId": submission.batch_id,
+                        "records": [record.as_json() for record in records],
+                    },
+                },
+            }
+
+    def _restore_segments(
+        self,
+        job: KnowledgeIngestionJob,
+        ids: ArtifactIds,
+        submissions: dict[str, MinerUSubmission],
+    ) -> dict[str, tuple[ArtifactRecord, ...]]:
+        restored = {}
+        try:
+            saved = job.checkpoint_json.get("mineruSavedSegments", {})
+            if not isinstance(saved, dict):
+                raise TypeError("invalid saved parser segment")
+            for data_id, value in saved.items():
+                if (
+                    not isinstance(value, dict)
+                    or value.get("batchId") != submissions[data_id].batch_id
+                ):
+                    raise ValueError("saved parser segment batch changed")
+                records = self._records_from_json(value["records"])
+                prefix = PurePosixPath("mineru") / data_id
+                paths = {record.relative_path for record in records}
+                if (
+                    len(paths) != len(records)
+                    or prefix / "raw-result.zip" not in paths
+                    or len(paths) < 2
+                    or any(not path.is_relative_to(prefix) for path in paths)
+                ):
+                    raise ValueError("saved parser segment scope changed")
+                for record in records:
+                    with self.store.open_verified(self.store.reference(ids, record)):
+                        pass
+                restored[data_id] = records
+        except (ArtifactStoreError, ArtifactPathError, KeyError, TypeError, ValueError):
+            raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED) from None
+        return restored
 
     async def _persist_failure(
         self, job_id: UUID, category: KnowledgeErrorCategory, generation: UUID | None = None
@@ -477,6 +642,25 @@ class MinerUParseStage:
             raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
         return ids
 
+    @staticmethod
+    def _records_from_json(raw_records: object) -> tuple[ArtifactRecord, ...]:
+        if not isinstance(raw_records, list):
+            raise TypeError
+        records = []
+        for value in raw_records:
+            if not isinstance(value, dict):
+                raise TypeError
+            records.append(
+                ArtifactRecord(
+                    PurePosixPath(str(value["relativePath"])),
+                    str(value["mediaType"]),
+                    str(value["sourceStage"]),
+                    int(value["sizeBytes"]),
+                    str(value["sha256"]),
+                )
+            )
+        return tuple(records)
+
     def _restored_result(
         self, job: KnowledgeIngestionJob, ids: ArtifactIds, *, expected_data_ids: frozenset[str]
     ) -> MinerUStageResult:
@@ -488,19 +672,8 @@ class MinerUParseStage:
             or not isinstance(raw_records, list)
         ):
             raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
-        records: list[ArtifactRecord] = []
         try:
-            for value in raw_records:
-                if not isinstance(value, dict):
-                    raise TypeError
-                record = ArtifactRecord(
-                    PurePosixPath(str(value["relativePath"])),
-                    str(value["mediaType"]),
-                    str(value["sourceStage"]),
-                    int(value["sizeBytes"]),
-                    str(value["sha256"]),
-                )
-                records.append(record)
+            records = self._records_from_json(raw_records)
             manifest_record = next(
                 item
                 for item in records

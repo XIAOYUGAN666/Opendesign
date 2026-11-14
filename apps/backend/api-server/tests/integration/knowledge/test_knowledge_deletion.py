@@ -95,23 +95,41 @@ def test_document_deletion_journals_scope_and_finishes_all_stores(postgres_url, 
         try:
             a, ca, _ = await ingested(parts, tmp_path)
             b, cb, _ = await ingested(parts, tmp_path, 1)
+            async with factory() as session:
+                generation = (
+                    await session.get(KnowledgeGenerationCatalog, 1)
+                ).current_generation_id
+            existing_collections = set(vectors.points)
+            survivor_points = {
+                generation_id: {
+                    key: vectors.points[generation_id][key]
+                    for key, scope in owners.items()
+                    if scope[1] == b.document_id
+                }
+                for generation_id, owners in vectors.scopes.items()
+            }
             result = await parts[8].delete_document(a.knowledge_base_id, a.document_id)
+            assert set(vectors.points) == existing_collections
+            assert all(
+                vectors.points[generation_id][key] == point
+                for generation_id, points in survivor_points.items()
+                for key, point in points.items()
+            )
             assert result.state == "deleted"
             async with factory() as session:
                 catalog = await session.get(KnowledgeGenerationCatalog, 1)
-                assert catalog.high_water_mark == 1 and catalog.revision == 3
+                assert catalog.high_water_mark == 1 and catalog.revision == 2
+                assert catalog.current_generation_id == generation
                 assert await current_canonical(session, a.document_id) is None
                 assert (await current_canonical(session, b.document_id)).id == cb.id
                 assert (await session.get(KnowledgeDocument, a.document_id)).revision == 2
                 journal = await session.get(KnowledgeDeletionJob, result.id)
                 assert journal.writes_blocked and journal.qdrant_deleted
                 assert journal.artifacts_deleted and journal.metadata_finalized
-                removal = await session.get(
-                    KnowledgeMutation, UUID(journal.checkpoint_json["catalogMutationId"])
-                )
-                assert removal.state == "applied" and removal.candidate_canonical_id is None
-                for g in map(UUID, journal.checkpoint_json["generationIds"]):
-                    assert (await session.get(IndexGeneration, g)).state == "failed"
+                assert "catalogMutationId" not in journal.checkpoint_json
+                assert generation in {
+                    UUID(value) for value in journal.checkpoint_json["generationIds"]
+                }
             assert not store.version_root(
                 ArtifactIds(a.knowledge_base_id, a.document_id, ca.id)
             ).exists()
@@ -166,13 +184,13 @@ def test_failed_document_deletion_resumes_same_journal_without_repeating_complet
                     and not failed.metadata_finalized
                 )
                 assert failed.qdrant_deleted == (failure == "artifacts")
-                assert failed.checkpoint_json["pruneComplete"]
+                assert failed.checkpoint_json["claimsDrained"]
             assert (
                 await deletion.request_document_delete(job.knowledge_base_id, job.document_id)
             ).state == "deleted"
             async with factory() as session:
                 catalog = await session.get(KnowledgeGenerationCatalog, 1)
-                assert catalog.revision == 2 and catalog.high_water_mark == 1
+                assert catalog.revision == 1 and catalog.high_water_mark == 1
                 assert (await session.get(KnowledgeDocument, job.document_id)).revision == 2
                 assert (await session.get(KnowledgeDeletionJob, first.id)).attempt == 2
             assert len(vectors.deletions) == 1
@@ -305,9 +323,8 @@ class Crash(BaseException):
 @pytest.mark.parametrize(
     "boundary",
     [
-        "_prune",
         "_enumerate",
-        "_invalidate_generations",
+        "_mark_checkpoint",
         "qdrant_deleted",
         "artifacts_deleted",
         "_finalize",
@@ -341,7 +358,7 @@ def test_durable_deletion_boundaries_resume_without_another_watermark_or_prune(
             assert (await deletion.resume(receipt.id)).state == "deleted"
             async with factory() as session:
                 catalog = await session.get(KnowledgeGenerationCatalog, 1)
-                assert catalog.revision == 2 and catalog.high_water_mark == 1
+                assert catalog.revision == 1 and catalog.high_water_mark == 1
                 assert (await session.get(KnowledgeDocument, job.document_id)).revision == 2
         finally:
             await engine.dispose()
@@ -402,7 +419,7 @@ def test_concurrent_delete_requests_replay_one_journal_and_receipt(postgres_url,
             async with factory() as session:
                 assert len((await session.scalars(select(KnowledgeDeletionJob))).all()) == 1
                 catalog = await session.get(KnowledgeGenerationCatalog, 1)
-                assert catalog.high_water_mark == 1 and catalog.revision == 2
+                assert catalog.high_water_mark == 1 and catalog.revision == 1
         finally:
             await engine.dispose()
 
@@ -596,7 +613,7 @@ def test_actual_owner_transactions_rollback_prune_or_finalization_atomically(
         engine, factory = parts[:2]
         observer = None
         try:
-            job, canonical, _ = await ingested(parts, tmp_path)
+            job, _, _ = await ingested(parts, tmp_path)
             if boundary == "publication_transaction":
                 original = deletion.publication.publish_generation_in_transaction
 
@@ -623,7 +640,10 @@ def test_actual_owner_transactions_rollback_prune_or_finalization_atomically(
                 observer = fail_finalization
                 event.listen(engine.sync_engine, "before_cursor_execute", observer)
             with pytest.raises(Crash):
-                await deletion.request_document_delete(job.knowledge_base_id, job.document_id)
+                if boundary == "publication_transaction":
+                    await deletion.request_knowledge_base_delete(job.knowledge_base_id)
+                else:
+                    await deletion.request_document_delete(job.knowledge_base_id, job.document_id)
             if observer is not None:
                 event.remove(engine.sync_engine, "before_cursor_execute", observer)
                 observer = None
@@ -634,7 +654,7 @@ def test_actual_owner_transactions_rollback_prune_or_finalization_atomically(
                 if boundary == "publication_transaction":
                     assert (
                         catalog.revision == 1
-                        and (await current_canonical(session, job.document_id)).id == canonical.id
+                        and await current_canonical(session, job.document_id) is None
                     )
                     removal = await session.get(
                         KnowledgeMutation, UUID(journal.checkpoint_json["catalogMutationId"])
@@ -646,7 +666,7 @@ def test_actual_owner_transactions_rollback_prune_or_finalization_atomically(
                     )
                 else:
                     assert (
-                        catalog.revision == 2
+                        catalog.revision == 1
                         and journal.qdrant_deleted
                         and journal.artifacts_deleted
                     )
@@ -656,7 +676,8 @@ def test_actual_owner_transactions_rollback_prune_or_finalization_atomically(
             assert (await deletion.resume(journal.id)).state == "deleted"
             async with factory() as session:
                 catalog = await session.get(KnowledgeGenerationCatalog, 1)
-                assert catalog.revision == 2 and catalog.high_water_mark == 1
+                assert catalog.revision == (2 if boundary == "publication_transaction" else 1)
+                assert catalog.high_water_mark == 1
         finally:
             if observer is not None:
                 event.remove(engine.sync_engine, "before_cursor_execute", observer)
@@ -754,6 +775,100 @@ def test_overlapping_document_and_base_cleanup_replay_both_journals(
             barrier.abort()
             if tasks:
                 await asyncio.gather(*tasks, return_exceptions=True)
+            await engine.dispose()
+
+    run(exercise())
+
+
+def test_batch_admission_revokes_all_targets_before_cleanup_and_retries_failed_item(
+    postgres_url,
+    tmp_path,
+):
+    from src.modules.knowledge.exceptions import KnowledgeDocumentNotFound
+    from src.modules.knowledge.schemas import KnowledgeDocumentBatchCommand, KnowledgeDocumentTarget
+    from tests.integration.knowledge.test_generation_coordinator import candidate, publish, ready
+
+    command.upgrade(config(postgres_url), "head")
+
+    async def exercise():
+        parts, deletion, vectors = await deletion_setup(postgres_url, tmp_path)
+        engine, factory, store = parts[:3]
+        scheduled = []
+
+        class Queue:
+            async def enqueue_deletion(self, job_id):
+                scheduled.append(job_id)
+
+        service = replace(parts[8], worker=Queue())
+        try:
+            base_id = uuid4()
+            documents = []
+            for ordinal in range(2):
+                job, canonical = await candidate(
+                    factory, store, base=base_id, text=f"text {ordinal}"
+                )
+                generation = await ready(parts[9].coordinator, job, canonical)
+                await publish(factory, store, job, generation)
+                documents.append(canonical.document_id)
+            failed_id = uuid4()
+            async with factory.begin() as session:
+                session.add(
+                    KnowledgeDocument(
+                        id=failed_id,
+                        knowledge_base_id=base_id,
+                        source_kind="local_file",
+                        source_identity_sha256="b" * 64,
+                        display_name="failed.pdf",
+                        state="failed",
+                    )
+                )
+            documents.append(failed_id)
+            command_body = KnowledgeDocumentBatchCommand(
+                action="delete",
+                targets=tuple(
+                    KnowledgeDocumentTarget(document_id=id, expected_revision=1) for id in documents
+                ),
+            )
+            key = uuid4()
+            upserts = vectors.upserts
+            batch = await service.submit_document_batch(base_id, command_body, key)
+            assert batch.state == "applied" and len(batch.items) == 3
+            assert {item.target_id for item in batch.items} == set(documents)
+            assert len(scheduled) == 3 and not vectors.deletions
+            assert (await service.submit_document_batch(base_id, command_body, key)) == batch
+            assert set(scheduled[:3]) == set(scheduled[3:])
+            receipts = await service.list_document_deletions(base_id)
+            assert {item.state for item in receipts} == {"deleting"}
+            assert (await service.get_base(base_id)).documents == ()
+            for identifier in documents:
+                with pytest.raises(KnowledgeDocumentNotFound):
+                    await service.get_document(base_id, identifier)
+            async with factory() as session:
+                target = await session.scalar(
+                    select(KnowledgeDeletionJob).where(
+                        KnowledgeDeletionJob.document_id == documents[0]
+                    )
+                )
+            assert target is not None
+            vectors.fail_delete = True
+            assert (await deletion.resume(target.id)).state == "delete_failed"
+            for job_id in set(scheduled) - {target.id}:
+                assert (await deletion.resume(job_id)).state == "deleted"
+            assert (await service.delete_document(base_id, documents[0])).state == "deleting"
+            assert scheduled[-1] == target.id
+            assert (await deletion.resume(target.id)).state == "deleted"
+            assert {item.state for item in await service.list_document_deletions(base_id)} == {
+                "deleted"
+            }
+            assert vectors.upserts == upserts
+            assert (await service.get_base(base_id)).state == "active"
+            replacement, canonical = await candidate(
+                factory, store, base=base_id, text="replacement"
+            )
+            new = await ready(parts[9].coordinator, replacement, canonical)
+            assert new.indexed_canonical_revision_ids == (canonical.id,)
+            await publish(factory, store, replacement, new)
+        finally:
             await engine.dispose()
 
     run(exercise())

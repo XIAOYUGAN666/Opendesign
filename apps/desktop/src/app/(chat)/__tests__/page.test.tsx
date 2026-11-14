@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { MyAssistant, useAgentServerRuntime } from "@/components/MyAssistant";
+import { useApiServerRuntime } from "@/components/api-server-provider";
 import ChatPage from "@/app/(chat)/page";
 
 jest.mock("@/components/MyAssistant", () => ({
@@ -11,12 +12,24 @@ jest.mock("@/components/MyAssistant", () => ({
 const mockUseRuntime = jest.mocked(useAgentServerRuntime);
 const mockMyAssistant = jest.mocked(MyAssistant);
 const retry = jest.fn(async () => undefined);
+jest.mock("@/components/api-server-provider", () => ({
+  useApiServerRuntime: jest.fn(),
+}));
+const retryApi = jest.fn(async () => undefined);
 
 describe("Chat page", () => {
   beforeEach(() => {
     mockUseRuntime.mockReset();
     mockMyAssistant.mockClear();
     retry.mockClear();
+    retryApi.mockReset().mockResolvedValue(undefined);
+    jest.mocked(useApiServerRuntime).mockReturnValue({
+      state: {
+        phase: "failed",
+        error: { category: "serverExited", retryable: true },
+      },
+      retry: retryApi,
+    });
   });
 
   test.each([
@@ -111,6 +124,27 @@ describe("Chat page", () => {
       expect(button).not.toBeInTheDocument();
     }
   });
+
+  test.each([false, true])(
+    "retries the failed API before Agent reconciliation (API failure: %s)",
+    async (apiFails) => {
+      if (apiFails) retryApi.mockRejectedValueOnce(new Error());
+      mockUseRuntime.mockReturnValue({
+        state: {
+          phase: "failed",
+          error: { category: "runtimeReconciliationFailed", retryable: true },
+        },
+        retry,
+      });
+
+      render(<ChatPage />);
+      fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+      expect(retryApi).toHaveBeenCalledTimes(1);
+      expect(retry).not.toHaveBeenCalled();
+      if (!apiFails)
+        await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+    },
+  );
 
   test("passes the validated connection to MyAssistant", () => {
     mockUseRuntime.mockReturnValue({

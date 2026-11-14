@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -46,6 +47,7 @@ from src.modules.knowledge.ingestion.checkpoints import (
     write_operation_checkpoint,
 )
 from src.modules.knowledge.ingestion.errors import PipelineStageFailure
+from src.modules.knowledge.ingestion.stages.chunk import ChunkingError
 from src.modules.knowledge.ingestion.stages.coverage import inventory_pdf_pages, source_page_gaps
 from src.modules.knowledge.ingestion.stages.embed import EmbeddingRecoveryCache
 from src.modules.knowledge.ingestion.stages.normalize import (
@@ -89,6 +91,8 @@ from src.modules.knowledge.retrieval.contracts import (
     SourceLocation,
 )
 from src.modules.knowledge.retrieval.profile import RepresentationProfile
+
+logger = logging.getLogger(__name__)
 
 _TERMINAL = frozenset(
     {
@@ -225,10 +229,7 @@ class DefaultPipelineStageRunner:
             await self.coordinator.index(operation_id=job.id, manifest=pending)
             await self._advance(job, IngestionStage.QDRANT_STAGED, 90)
         elif job.stage in {IngestionStage.QDRANT_STAGED, IngestionStage.COVERAGE_VERIFIED}:
-            coverage = await self.coordinator.index(operation_id=job.id, manifest=pending)
-            final = await self.coordinator.mark_ready(
-                operation_id=job.id, manifest=pending, coverage=coverage
-            )
+            final = await self.coordinator.finalize_index(operation_id=job.id, manifest=pending)
             if job.stage == IngestionStage.QDRANT_STAGED:
                 await self._advance(job, IngestionStage.COVERAGE_VERIFIED, 95)
                 return
@@ -299,7 +300,9 @@ class DefaultPipelineStageRunner:
         pages: tuple[int, ...] = ()
         source_image = None
         if capability.family == "pdf":
-            pages = inventory_pdf_pages(original, max_bytes=self.store.max_source_bytes)
+            pages = await asyncio.to_thread(
+                inventory_pdf_pages, original, max_bytes=self.store.max_source_bytes
+            )
             inventory = SourceInventory(
                 objects=tuple(
                     SourceObject(
@@ -318,12 +321,11 @@ class DefaultPipelineStageRunner:
                 size_bytes=reference.size_bytes,
                 sha256=reference.sha256,
             )
-        inputs = self.artifacts.load(job, loaded.checkpoint)
-        blocks = (
-            MinerUNormalizer(job.candidate_canonical_id, inputs.assets, source_image=source_image)
-            .normalize(inputs.representations)
-            .blocks
+        inputs = await asyncio.to_thread(self.artifacts.load, job, loaded.checkpoint)
+        normalizer = MinerUNormalizer(
+            job.candidate_canonical_id, inputs.assets, source_image=source_image
         )
+        blocks = (await asyncio.to_thread(normalizer.normalize, inputs.representations)).blocks
         if not blocks:
             raise PipelineStageFailure(
                 KnowledgeErrorCategory.MINERU_OUTPUT_INVALID, retryable=False
@@ -524,6 +526,13 @@ class KnowledgePipeline:
                     )
                     return
                 except OperationCheckpointConflict:
+                    # A real cancellation or newer attempt wins inside _failure.
+                    await self._failure(
+                        job,
+                        PipelineStageFailure(
+                            KnowledgeErrorCategory.INGESTION_INTERRUPTED, retryable=True
+                        ),
+                    )
                     return
                 except (PipelineStageFailure, MinerUStageError) as error:
                     failure = (
@@ -556,6 +565,14 @@ class KnowledgePipeline:
                 except MinerUNormalizationError as error:
                     await self._failure(job, PipelineStageFailure(error.category, retryable=False))
                     return
+                except ChunkingError:
+                    await self._failure(
+                        job,
+                        PipelineStageFailure(
+                            KnowledgeErrorCategory.COVERAGE_INCOMPLETE, retryable=True
+                        ),
+                    )
+                    return
                 except (ArtifactStoreError, OSError, ValueError, GenerationNotReady):
                     await self._failure(
                         job,
@@ -564,7 +581,23 @@ class KnowledgePipeline:
                         ),
                     )
                     return
-            raise RuntimeError("ingestion exceeded durable stage budget")
+                except Exception as error:  # noqa: BLE001 -- persist an owned, safe retry outcome.
+                    logger.error(
+                        "Knowledge ingestion interrupted at %s (%s)",
+                        job.stage.value,
+                        type(error).__name__,
+                    )
+                    await self._failure(
+                        job,
+                        PipelineStageFailure(
+                            KnowledgeErrorCategory.INGESTION_INTERRUPTED, retryable=True
+                        ),
+                    )
+                    return
+            await self._failure(
+                job,
+                PipelineStageFailure(KnowledgeErrorCategory.INGESTION_INTERRUPTED, retryable=True),
+            )
 
     async def _failure(self, job: PipelineJob, error: PipelineStageFailure) -> None:
         async with self.session_factory.begin() as session:

@@ -46,6 +46,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SidebarTitle } from "./sidebar-title";
 
 export type WorkspaceEditActions = {
   readonly onRenameWorkspace?: (id: string, name: string) => Promise<unknown>;
@@ -152,9 +153,7 @@ export function WorkspaceGroupHeader({
           ) : (
             <FolderClosed aria-hidden="true" />
           )}
-          <span className="min-w-0 flex-1 truncate text-left">
-            {group.label}
-          </span>
+          <SidebarTitle>{group.label}</SidebarTitle>
         </TooltipTrigger>
         {workspace && (
           <TooltipContent

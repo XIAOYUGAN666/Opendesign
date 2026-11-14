@@ -146,17 +146,21 @@ class NormalizedBlock(BaseModel):
 
 
 def is_empty_source_text(block: NormalizedBlock) -> bool:
-    """Only an actually empty MinerU text item, never an unsupported boundary."""
-    return (
-        block.type == "text"
-        and block.text in (None, "")
-        and not block.asset_refs
-        and not block.captions
-        and not block.footnotes
-        and block.raw_block.get("type") == "text"
-        and block.raw_block.get("text") == ""
-        and set(block.raw_block) <= {"type", "text", "page_idx", "page_index", "bbox", "page_size"}
-    )
+    """Recognize empty provider layouts without dropping unknown content."""
+    if block.text not in (None, "") or block.asset_refs or block.captions or block.footnotes:
+        return False
+    raw = block.raw_block
+    if raw.get("type") != block.type:
+        return False
+    fields = set(raw) - {"type", "page_idx", "page_index", "bbox", "page_size"}
+    if block.type == "text":
+        return fields == {"text"} and raw.get("text") == ""
+    if fields != {"content"}:
+        return False
+    content = raw.get("content")
+    if block.type == "paragraph":
+        return content == {"paragraph_content": []}
+    return block.type == "index" and content == {"list_items": [], "list_type": "text_list"}
 
 
 class SegmentRepresentation(BaseModel):
@@ -258,6 +262,11 @@ class MinerUNormalizer:
                             (representation.segment_id, continuation_ordinal)
                         ]
                         owner = candidates_by_location[(representation.segment_id, owner_ordinal)]
+                        if (
+                            continuation.pointer not in draft_indices
+                            and owner.pointer not in draft_indices
+                        ):
+                            continue
                         continuation_index = draft_indices[continuation.pointer]
                         owner_index = draft_indices[owner.pointer]
                     except KeyError:
@@ -341,11 +350,16 @@ class MinerUNormalizer:
         )
         overlaps: list[OverlapObservation] = []
         for candidate in candidates:
-            if candidate in owners:
+            if candidate.pointer in draft_indices:
                 continue
             canonical = owner_ids.get(candidate.dedupe_key)
-            if canonical is None or candidate.original_page is None:
+            if candidate.original_page is None:
                 raise MinerUNormalizationError(KnowledgeErrorCategory.MINERU_OUTPUT_UNSUPPORTED)
+            if canonical is None:
+                # Context pages can yield different blocks across segments.
+                # Their raw output is retained, but only the owning segment
+                # contributes canonical blocks and verifiable links.
+                continue
             overlaps.append(
                 OverlapObservation(
                     source_pointer=candidate.pointer,

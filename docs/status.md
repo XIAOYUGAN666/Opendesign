@@ -111,7 +111,7 @@ Agent 广泛定向运行有 547 passed、1 个 Windows 子进程超时；full py
 | Business API | 已实现并接通 | `apps/backend/api-server/`、Alembic `0006` head、PostgreSQL integration、API/Tauri smoke | 已覆盖 Workspace 与 Phase 3 Workspace sync；user/account/RBAC、Approval Card 仍缺失，permission profile 由 Agent Server 所有 |
 | Knowledge Desktop UI | 已实现、部分验证 | 静态 `/knowledge`、typed client/hooks、文档覆盖状态、原文定位和知识 task 证据卡 | Tauri MCP 已连接新构建并通过原生 picker 提交单份手册。完整问答、撤销呈现与格式族闭环待原生验收 |
 | Knowledge ingestion pipeline | 已实现、部分验证 | source/canonical/generation、云 MinerU/百炼、结构与视觉表示、原子发布/恢复/删除 | 16 个扩展名通过隔离入库矩阵，Tauri MCP 验证格式 policy。真实手册的桌面入库和检索交付待验收 |
-| Knowledge Qdrant index | 部分实现 | 全局 generation collection、2048/2560 dense、native multilingual BM25/exact、bounded write/readback/delete | 旧三向量 schema 已退役；当前物理 generation primitive 与产品发布分开验收 |
+| Knowledge Qdrant index | 部分实现 | 共享文档修订 collection、2048/2560 dense、native multilingual BM25/exact、按文档批量写入和回读 | PostgreSQL 发布目录决定可见修订；真实语料的处理时延须单独验收 |
 | Agent Knowledge retrieval | 部分验证 | Agent internal API 支持 research context、精确读取、分页、验证取图和多阶段召回/重排。固定 Luna 子图接入三工具并返回可验证证据包 | 合成测试验证父子视觉交付、摘要隔离和发布前撤销，真实桌面业务待验收 |
 | Phase 3 offline Workspace execution | 部分实现 | Thread task/overlay API、Agent lazy backend/reconciler、Desktop selected-Thread readiness；API/Agent/Desktop deterministic tests | 缺少本轮真实 PostgreSQL、完整离线 Workspace 执行与 Tauri WebView 验收；有效测量 policy 未配置；无 host fallback |
 | Phase 5 Full Access online generation | 部分实现 | Agent transition/recovery tests、live offline+online E2B（先前 lifecycle）、permission E2E、Phase 5 real Tauri checklist；2026-09-24 当前 Thread task 真实 E2B 完成清理与网络姿态验收 | Full Access 仅是在线 E2B 与已注册工具范围；新 Thread-scoped 在线完成清理已过真实 E2B；完整 profile transition 与真实 Tauri 未复验；approval presentation 由 Phase 6 提供 |
@@ -125,6 +125,8 @@ Agent 广泛定向运行有 547 passed、1 个 Windows 子进程超时；full py
 ## Knowledge 结构与视觉重建当前边界（部分实现）
 
 API Server 已实现 source/canonical/global-generation 写入主线、完整原始产物保留、结构正文与页面/区域视觉表示、北京云 embedding、Qdrant 1.20+ native multilingual BM25 与 exact fields、原子发布和 journaled deletion。当前源码移除了旧 snapshot 表、固定三向量 provider 和旧查询 owner；没有本机模型、旧 schema decoder 或备用旧检索路径。职责和实际代码、测试入口见 [API 架构](../apps/backend/api-server/docs/architecture.md)。
+
+单份和批量文档删除在受理提交后即时退出访问范围，后台沿原索引代按文档清理，清理进度可查并可按失败文档重试。隔离 PostgreSQL 与 Qdrant 对照实测见[验证说明](development/testing.md)。覆盖状态按文档修订归属缺口。
 
 representation manifest 通过 scoped artifact 引用绑定完整正文，避免整本文字重复内嵌突破 metadata 上限；使用前检查完整文件 SHA 和 input digest。当前 profile 同时限制 token、UTF-8 envelope 和请求批次，完整公式/表格行不截断。dense 或索引项不可用时记录明确 coverage gap，不能把 partial 表述为 complete。修改、禁用、删除后的来源像素也必须经过有效内容检查。
 

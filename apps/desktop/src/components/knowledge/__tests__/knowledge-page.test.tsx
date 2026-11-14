@@ -120,8 +120,7 @@ test("a library command updates its loading notification only after confirmed co
       id,
       expect.objectContaining({
         type: "success",
-        timeout: 0,
-        data: { autoDismiss: true },
+        timeout: undefined,
       }),
     ),
   );

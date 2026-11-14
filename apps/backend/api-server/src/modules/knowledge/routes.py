@@ -10,6 +10,7 @@ from src.infrastructure.auth.principals import Principal, require_public_princip
 from src.interfaces.api.dependencies import get_knowledge_service
 from src.modules.knowledge.schemas import (
     DeletionView,
+    DocumentDeletionView,
     EmptyKnowledgeCommand,
     KnowledgeBaseCreate,
     KnowledgeBaseDetailView,
@@ -265,6 +266,19 @@ async def list_recoverable_knowledge_ingestions(
 ) -> list[KnowledgeIngestionView]:
     del principal
     return await service.list_recoverable_ingestions(knowledge_base_id)
+
+
+@router.get(
+    "/knowledge-bases/{knowledge_base_id}/document-deletions",
+    response_model=list[DocumentDeletionView],
+)
+async def list_document_deletions(
+    knowledge_base_id: UUID,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+    principal: Annotated[Principal, Depends(require_public_principal)],
+) -> list[DocumentDeletionView]:
+    del principal
+    return await service.list_document_deletions(knowledge_base_id)
 
 
 @router.get(

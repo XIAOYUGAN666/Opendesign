@@ -12,7 +12,12 @@ import {
   type ReactNode,
 } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { CheckIcon, ChevronDownIcon } from "lucide-react";
+import {
+  BrainIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   Popover,
@@ -28,8 +33,14 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
-import { RadioGroup } from "@base-ui/react/radio-group";
-import { Radio } from "@base-ui/react/radio";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+  getSubmenuOffset,
+} from "@/components/ui/dropdown-menu";
 
 export type ModelSelectorEffortOption = {
   id: string;
@@ -436,6 +447,7 @@ function ModelSelectorContent({
   ...props
 }: ModelSelectorContentProps) {
   const { value } = useModelSelectorContext();
+  const [highlightedModel, setHighlightedModel] = useState<string>();
   const { side: renderedSide, popupRef } = useLazyFlipSide();
   const unfiltered =
     searchable === false || (!searchable && children === undefined);
@@ -456,14 +468,18 @@ function ModelSelectorContent({
       <Command
         className="bg-transparent"
         shouldFilter={!unfiltered}
-        {...(value !== undefined ? { defaultValue: value } : {})}
+        value={highlightedModel ?? value ?? ""}
+        onValueChange={setHighlightedModel}
       >
         {unfiltered && <ModelSelectorFocusAnchor />}
         {children ?? (
           <>
             {searchable && <ModelSelectorSearch />}
             <ModelSelectorList />
-            <ModelSelectorEffort />
+            <ModelSelectorEffort
+              onPointerEnter={() => setHighlightedModel("")}
+              onFocus={() => setHighlightedModel("")}
+            />
           </>
         )}
       </Command>
@@ -613,82 +629,81 @@ export type ModelSelectorEffortProps = ComponentPropsWithoutRef<"div"> & {
 };
 
 function ModelSelectorEffort({
-  label = "Thinking",
+  label = "思考强度",
   className,
   onKeyDown,
   onKeyDownCapture,
   ...props
 }: ModelSelectorEffortProps) {
   const { efforts, effort, setEffort } = useModelSelectorEfforts();
+  const selectedEffort = efforts?.find((option) => option.id === effort);
 
   if (!efforts?.length) return null;
 
   return (
     <div
       data-slot="model-selector-effort"
-      className={cn(
-        "flex cursor-default items-center justify-between gap-3 border-t px-3 py-2",
-        className,
-      )}
-      onKeyDownCapture={(e) => {
-        onKeyDownCapture?.(e);
-        if (e.defaultPrevented) return;
-        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-        // Base UI's RadioGroup composite claims vertical arrows for roving
-        // focus (orientation "both", not configurable), so intercept them in
-        // capture and hand the keypress to cmdk: the model list owns vertical
-        // navigation, and cmdk's Enter is inert while a radio has focus.
-        onKeyDown?.(e);
-        if (e.defaultPrevented) return;
-        const input = e.currentTarget
-          .closest("[cmdk-root]")
-          ?.querySelector<HTMLInputElement>("[cmdk-input]");
-        if (!input) return;
-        e.preventDefault();
-        e.stopPropagation();
-        input.focus();
-        input.dispatchEvent(new KeyboardEvent("keydown", e.nativeEvent));
-      }}
+      className={cn("border-t p-1", className)}
+      onKeyDownCapture={onKeyDownCapture}
       onKeyDown={(e) => {
-        if (e.key === "ArrowUp" || e.key === "ArrowDown") return;
         onKeyDown?.(e);
-        if (e.defaultPrevented) return;
-        // Base UI's radio composite ignores Home/End and cmdk's Command
-        // root would claim them to jump the model list; move radio focus
-        // here so only the radiogroup reacts.
-        if (e.key === "Home" || e.key === "End") {
-          e.preventDefault();
+        // The nested menu owns its keyboard events, including those bubbling
+        // through its portal. Do not let cmdk also navigate or select a model.
+        if (
+          e.key !== "Escape" ||
+          (e.target as HTMLElement).closest('[role="menu"]')
+        ) {
           e.stopPropagation();
-          const radios = Array.from(
-            e.currentTarget.querySelectorAll<HTMLElement>(
-              '[role="radio"]:not([data-disabled])',
-            ),
-          );
-          (e.key === "Home" ? radios[0] : radios[radios.length - 1])?.focus();
         }
       }}
       {...props}
     >
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <RadioGroup
-        value={effort ?? ""}
-        onValueChange={setEffort}
-        aria-label={typeof label === "string" ? label : "Reasoning effort"}
-        className="flex items-center gap-0.5"
-      >
-        {efforts.map((option) => (
-          <Radio.Root
-            key={option.id}
-            value={option.id}
-            className={cn(
-              "focus-visible:ring-ring/50 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer rounded-md px-2 py-1 text-xs transition-colors outline-none focus-visible:ring-1",
-              "data-checked:bg-accent data-checked:text-accent-foreground data-checked:font-medium",
-            )}
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger
+          data-slot="model-selector-effort-trigger"
+          openOnHover
+          className="hover:bg-(--ds-background-neutral-hovered) focus-visible:bg-(--ds-background-neutral-hovered) data-popup-open:bg-(--ds-background-neutral-hovered) flex w-full cursor-default items-center gap-2 rounded-lg py-2 ps-3 pe-3 text-sm outline-none"
+        >
+          <BrainIcon aria-hidden="true" className="size-3.5 shrink-0" />
+          <span>{label}</span>
+          <span className="text-muted-foreground ms-auto">
+            {selectedEffort?.name}
+          </span>
+          <ChevronRightIcon
+            aria-hidden="true"
+            className="text-muted-foreground size-4 shrink-0"
+          />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          data-slot="model-selector-effort-content"
+          aria-label={typeof label === "string" ? label : "Reasoning effort"}
+          side="right"
+          align="end"
+          sideOffset={() => getSubmenuOffset(2)}
+          collisionAvoidance={{
+            side: "flip",
+            align: "shift",
+            fallbackAxisSide: "start",
+          }}
+          className="w-36"
+        >
+          <DropdownMenuRadioGroup
+            value={effort ?? ""}
+            onValueChange={setEffort}
           >
-            {option.name}
-          </Radio.Root>
-        ))}
-      </RadioGroup>
+            {efforts.map((option) => (
+              <DropdownMenuRadioItem
+                key={option.id}
+                value={option.id}
+                closeOnClick
+                className="focus:bg-(--ds-background-neutral-hovered) py-2 ps-3"
+              >
+                {option.name}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }
@@ -697,12 +712,12 @@ export type ModelSelectorProps = Omit<ModelSelectorRootProps, "children"> &
   VariantProps<typeof modelSelectorTriggerVariants> & {
     /** Render a search input above the model list. */
     searchable?: boolean;
-  /** Alignment of the dropdown relative to the trigger. Use `"end"` when the
-   * trigger sits at the right edge of its container. */
-  align?: ModelSelectorContentProps["align"];
-  /** Preferred popup side. Use `"top"` for a Composer attached to the bottom
-   * of the conversation, while still allowing collision handling. */
-  side?: ModelSelectorContentProps["side"];
+    /** Alignment of the dropdown relative to the trigger. Use `"end"` when the
+     * trigger sits at the right edge of its container. */
+    align?: ModelSelectorContentProps["align"];
+    /** Preferred popup side. Use `"top"` for a Composer attached to the bottom
+     * of the conversation, while still allowing collision handling. */
+    side?: ModelSelectorContentProps["side"];
     className?: string;
     contentClassName?: string;
   };

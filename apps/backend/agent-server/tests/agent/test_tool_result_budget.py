@@ -21,6 +21,27 @@ class SnapshotBackend:
 
 
 @pytest.mark.asyncio
+async def test_private_multimodal_tool_result_stays_structured_and_out_of_snapshot_storage():
+    backend = SnapshotBackend()
+    image = ToolMessage(
+        [
+            {"type": "text", "text": "Authorized knowledge evidence"},
+            {"type": "image", "base64": "dGVzdA==" * 300, "mime_type": "image/png"},
+        ],
+        tool_call_id="visual",
+        name="task",
+    )
+    ordinary = ToolMessage("文字" * 300, tool_call_id="ordinary", name="search")
+    first, second = await project_tool_results(
+        [image, ordinary], 350, len, backend, {"visual": "prior text projection"}
+    )
+    assert first is image
+    assert json.loads(second.content)["next_position"] is not None
+    assert len(backend.files) == 1
+    assert all(b"dGVzdA==" not in data for data in backend.files.values())
+
+
+@pytest.mark.asyncio
 async def test_parallel_results_share_budget_and_keep_full_snapshots():
     backend = SnapshotBackend()
     messages = [

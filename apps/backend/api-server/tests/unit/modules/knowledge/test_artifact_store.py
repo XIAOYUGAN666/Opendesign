@@ -27,6 +27,21 @@ def test_delete_reserved_embedding_batches_preserves_other_partition(tmp_path):
     store.delete_reserved_embedding_batches(operation, ("a",))
 
 
+def test_document_cleanup_can_preserve_shared_job_embedding_batches(tmp_path):
+    store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024)
+    operation = uuid4()
+    job = store.root / "staging" / str(operation)
+    cache = job / "embedding-batches"
+    cache.mkdir(parents=True)
+    (cache / "target.json").write_bytes(b"target cache")
+    (cache / "survivor.json").write_bytes(b"survivor cache")
+    (job / "source.pdf").write_bytes(b"managed staging")
+    store.delete_reserved_embedding_batches(operation, ("target",))
+    store.discard_job_staging(operation, preserve_embedding_batches=True)
+    store.require_job_staging_absent(operation, preserve_embedding_batches=True)
+    assert {file.name for file in cache.iterdir()} == {"survivor.json"}
+
+
 def test_reserved_embedding_delete_rejects_invalid_names_and_non_regular_target(tmp_path):
     store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024)
     operation = uuid4()

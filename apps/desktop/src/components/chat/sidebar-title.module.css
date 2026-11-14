@@ -1,0 +1,50 @@
+.viewport {
+  display: block;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: clip !important;
+  white-space: nowrap;
+}
+
+.text {
+  display: block;
+  width: max-content;
+}
+
+.viewport[data-overflow="true"] {
+  mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
+}
+
+.viewport[data-overflow="true"][data-phase="reading"] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 12px,
+    black calc(100% - 24px),
+    transparent
+  );
+}
+
+.viewport[data-overflow="true"][data-phase="complete"] {
+  mask-image: linear-gradient(to right, transparent, black 12px);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :global([data-sidebar="menu-item"]):has(.viewport)
+    :global([data-sidebar="menu-action"]) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  :global([data-sidebar="menu-item"]):has(.viewport):hover
+    :global([data-sidebar="menu-action"]),
+  :global([data-sidebar="menu-item"]):has(.viewport):focus-within
+    :global([data-sidebar="menu-action"]),
+  :global([data-sidebar="menu-item"]):has(.viewport)
+    :global([data-sidebar="menu-action"][data-popup-open]) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}

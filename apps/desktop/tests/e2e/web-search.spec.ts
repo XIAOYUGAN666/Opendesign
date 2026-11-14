@@ -85,13 +85,15 @@ test("real grouped menu, upload activation, approval and edit submission", async
   });
   await start(page);
   await page.getByRole("button", { name: "添加附件和功能" }).click();
-  await expect(page.getByText("功能", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("menuitem", { name: "Skills", exact: true }),
+  ).toBeVisible();
   const checkbox = page.getByRole("menuitemcheckbox", { name: "联网搜索" });
   await expect(checkbox).toHaveAttribute("aria-checked", "false");
   await checkbox.click();
   await expect(checkbox).toBeVisible();
   await expect(checkbox).toHaveAttribute("aria-checked", "true");
-  const upload = page.getByRole("menuitem", { name: "上传附件" });
+  const upload = page.getByRole("menuitem", { name: "上传和添加文件" });
   if (await upload.count()) {
     const picker = page.waitForEvent("filechooser");
     await upload.click();

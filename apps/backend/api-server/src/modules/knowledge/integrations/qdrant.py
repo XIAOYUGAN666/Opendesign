@@ -1,4 +1,4 @@
-"""Generation-scoped Qdrant adapter; PostgreSQL owns generation allocation/publication."""
+"""Shared Qdrant storage for immutable document revisions."""
 
 from __future__ import annotations
 
@@ -45,14 +45,13 @@ class RecallPoint:
     score: float | None = field(default=None, compare=False)
 
 
-def generation_collection(generation_id: UUID) -> str:
-    if not isinstance(generation_id, UUID):
-        raise TypeError("generation identity must be allocated")
-    return f"knowledge_generation_{generation_id.hex}"
+REVISION_COLLECTION = "knowledge_document_revisions_v1"
 
 
-def representation_point_id(generation_id: UUID, representation_id: UUID) -> UUID:
-    return uuid5(generation_id, str(representation_id))
+def representation_point_id(
+    canonical_id: UUID, representation_id: UUID, profile_sha256: str
+) -> UUID:
+    return uuid5(canonical_id, f"{profile_sha256}/{representation_id}")
 
 
 _PAYLOAD_INDEXES: dict[str, Any] = {
@@ -65,7 +64,6 @@ _PAYLOAD_INDEXES: dict[str, Any] = {
             "document_id",
             "source_revision_id",
             "canonical_revision_id",
-            "generation_id",
             "representation_id",
             "entity_id",
             "parent_entity_id",
@@ -194,7 +192,7 @@ def _vector_semantics(vector: models.VectorParams) -> dict[str, Any]:
 
 def _expected_physical_schema(profile: RepresentationProfile) -> dict[str, Any]:
     return {
-        "version": "generation-preparation-v1",
+        "version": "document-revisions-v1",
         "vectors": {
             key: _vector_semantics(value) for key, value in _expected_vectors(profile).items()
         },
@@ -211,26 +209,22 @@ def _expected_physical_schema(profile: RepresentationProfile) -> dict[str, Any]:
     }
 
 
-def _preparation_metadata(generation_id: UUID, profile: RepresentationProfile) -> dict[str, Any]:
+def _preparation_metadata(profile: RepresentationProfile) -> dict[str, Any]:
     expected = _expected_physical_schema(profile)
     return {
-        "generation_preparation": {
-            "generation_id": str(generation_id),
-            "profile_sha256": profile.sha256,
+        "document_revision_index": {
             "schema_version": expected["version"],
             "schema_sha256": hashlib.sha256(canonical_json_bytes(expected)).hexdigest(),
         }
     }
 
 
-def _schema(
-    info: Any, profile: RepresentationProfile, generation_id: UUID, *, incomplete: bool = False
-) -> None:
+def _schema(info: Any, profile: RepresentationProfile, *, incomplete: bool = False) -> None:
     expected = _expected_physical_schema(profile)
     vectors = info.config.params.vectors
     hnsw = info.config.hnsw_config
     valid = (
-        info.config.metadata == _preparation_metadata(generation_id, profile)
+        info.config.metadata == _preparation_metadata(profile)
         and isinstance(vectors, dict)
         and set(vectors) == set(expected["vectors"])
         and not info.config.params.sparse_vectors
@@ -266,16 +260,14 @@ def _completed(result: Any) -> None:
         raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_WRITE_FAILED)
 
 
-def generation_scope(
+def knowledge_scope(
     knowledge_base_id: UUID,
-    generation_id: UUID,
     *,
     document_id: UUID | None = None,
     effective: bool | None = True,
 ) -> models.Filter:
     values: dict[str, Any] = {
         "knowledge_base_id": str(knowledge_base_id),
-        "generation_id": str(generation_id),
     }
     if effective is not None:
         values["effective"] = effective
@@ -289,9 +281,7 @@ def generation_scope(
     )
 
 
-def _payload(
-    manifest: RepresentationManifest, unit: RepresentationUnit, generation_id: UUID
-) -> dict[str, Any]:
+def _payload(manifest: RepresentationManifest, unit: RepresentationUnit) -> dict[str, Any]:
     ref = unit.content_reference
     location = unit.location
     payload: dict[str, Any] = {
@@ -299,7 +289,6 @@ def _payload(
         "document_id": str(ref.document_id),
         "source_revision_id": str(manifest.source_revision_id),
         "canonical_revision_id": str(manifest.canonical_revision_id),
-        "generation_id": str(generation_id),
         "profile_sha256": manifest.profile.sha256,
         "representation_id": str(unit.representation_id),
         "entity_id": str(unit.entity_id),
@@ -340,12 +329,14 @@ def _exact_location(location: SourceLocation) -> dict[str, str | int]:
 
 
 def _points(
-    manifest: RepresentationManifest, batch: EmbeddingBatch, generation_id: UUID
+    manifest: RepresentationManifest, batch: EmbeddingBatch
 ) -> tuple[models.PointStruct, ...]:
     validate_representation_embeddings(manifest, batch)
     return tuple(
         models.PointStruct(
-            id=representation_point_id(generation_id, u.representation_id),
+            id=representation_point_id(
+                manifest.canonical_revision_id, u.representation_id, manifest.profile.sha256
+            ),
             vector={
                 representation_vector_space(u, manifest.profile)[0]: list(
                     batch.vectors[str(u.representation_id)]
@@ -353,7 +344,7 @@ def _points(
             }
             if str(u.representation_id) in batch.vectors
             else {},
-            payload=_payload(manifest, u, generation_id),
+            payload=_payload(manifest, u),
         )
         for u in manifest.units
         if str(u.representation_id) in batch.vectors or u.searchable_text is not None
@@ -371,11 +362,10 @@ def _point_json_bytes(point: models.PointStruct) -> int:
 def _bounded_points(
     manifest: RepresentationManifest,
     batch: EmbeddingBatch,
-    generation_id: UUID,
 ) -> tuple[tuple[models.PointStruct, ...], dict[str, str]]:
     failures = dict(batch.failures)
     accepted: list[models.PointStruct] = []
-    for point in _points(manifest, batch, generation_id):
+    for point in _points(manifest, batch):
         if _point_json_bytes(point) <= QDRANT_WRITE_POLICY.max_point_json_bytes:
             accepted.append(point)
             continue
@@ -415,10 +405,12 @@ def _batches(points: tuple[models.PointStruct, ...]) -> tuple[tuple[models.Point
 
 
 class QdrantKnowledgeStore:
-    def __init__(self, client: Any) -> None:
+    def __init__(self, client: Any, *, collection_name: str = REVISION_COLLECTION) -> None:
         self.client = client
+        self.collection_name = collection_name
+        self._preparation = asyncio.Lock()
         self._writers = asyncio.Semaphore(QDRANT_WRITE_POLICY.max_parallel_writes)
-        self._profiles: dict[UUID, str] = {}
+        self._profiles: set[str] = set()
 
     async def recall(
         self,
@@ -436,9 +428,9 @@ class QdrantKnowledgeStore:
             return ()
         if not 1 <= limit <= 200 or not re.fullmatch(r"[0-9a-f]{64}", profile_sha256):
             raise ValueError("invalid recall scope or limit")
-        corpus = generation_scope(base_id, generation_id)
+        scope = knowledge_scope(base_id)
         conditions = [
-            *(corpus.must or []),
+            *(scope.must or []),
             models.FieldCondition(
                 key="profile_sha256", match=models.MatchValue(value=profile_sha256)
             ),
@@ -447,6 +439,7 @@ class QdrantKnowledgeStore:
                 match=models.MatchAny(any=[str(value) for value in canonical_ids]),
             ),
         ]
+        corpus = models.Filter(must=conditions.copy())
         location_fields = _exact_location(location) if location is not None else {}
         conditions.extend(
             models.FieldCondition(key=key, match=models.MatchValue(value=value))
@@ -483,14 +476,13 @@ class QdrantKnowledgeStore:
             using = branch
         fields = [
             "knowledge_base_id",
-            "generation_id",
             "profile_sha256",
             "canonical_revision_id",
             "representation_id",
             "effective",
         ]
         response = await self.client.query_points(
-            generation_collection(generation_id),
+            self.collection_name,
             query=needle,
             using=using,
             query_filter=models.Filter(must=conditions),
@@ -508,12 +500,11 @@ class QdrantKnowledgeStore:
                 representation_id = UUID(payload["representation_id"])
                 if (
                     payload["knowledge_base_id"] != str(base_id)
-                    or payload["generation_id"] != str(generation_id)
                     or payload["profile_sha256"] != profile_sha256
                     or payload["effective"] is not True
                     or canonical_id not in allowed
                     or str(point.id)
-                    != str(representation_point_id(generation_id, representation_id))
+                    != str(representation_point_id(canonical_id, representation_id, profile_sha256))
                 ):
                     raise ValueError("recall result escaped scope")
             except (KeyError, TypeError, ValueError, AttributeError):
@@ -544,18 +535,21 @@ class QdrantKnowledgeStore:
         self, generation_id: UUID, profile: RepresentationProfile
     ) -> None:
         try:
-            info = await self.client.get_collection(generation_collection(generation_id))
+            info = await self.client.get_collection(self.collection_name)
         except Exception:  # noqa: BLE001 -- SDK transport inputs remain private.
             raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE) from None
-        _schema(info, profile, generation_id)
+        _schema(info, profile)
 
     async def ensure_generation(
         self, *, generation_id: UUID, profile: RepresentationProfile
     ) -> None:
-        name = generation_collection(generation_id)
-        if generation_id in self._profiles and self._profiles[generation_id] != profile.sha256:
-            raise ValueError("allocated generation profile changed")
-        self._profiles.pop(generation_id, None)
+        async with self._preparation:
+            if profile.sha256 not in self._profiles:
+                await self._ensure_collection(profile)
+                self._profiles.add(profile.sha256)
+
+    async def _ensure_collection(self, profile: RepresentationProfile) -> None:
+        name = self.collection_name
         try:
             if not await self.client.collection_exists(name):
                 await self.client.create_collection(
@@ -563,12 +557,12 @@ class QdrantKnowledgeStore:
                     vectors_config=_expected_vectors(profile),
                     shard_number=1,
                     hnsw_config=models.HnswConfigDiff(m=0),
-                    metadata=_preparation_metadata(generation_id, profile),
+                    metadata=_preparation_metadata(profile),
                 )
             info = await self.client.get_collection(name)
             # Only atomically marked owned preparation can be resumed. Validate
             # every present setting before completing any missing step.
-            _schema(info, profile, generation_id, incomplete=True)
+            _schema(info, profile, incomplete=True)
             for field, schema in _PAYLOAD_INDEXES.items():
                 if field not in info.payload_schema:
                     _completed(
@@ -580,101 +574,28 @@ class QdrantKnowledgeStore:
                 collection_name=name, hnsw_config=models.HnswConfigDiff(m=_HNSW_M)
             ):
                 raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_WRITE_FAILED)
-            _schema(await self.client.get_collection(name), profile, generation_id)
-            self._profiles[generation_id] = profile.sha256
+            _schema(await self.client.get_collection(name), profile)
         except QdrantIntegrationError:
             raise
         except Exception:  # noqa: BLE001 -- provider transport details stay private.
             raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE) from None
 
-    def _ready(self, manifest: RepresentationManifest, generation_id: UUID) -> None:
-        if self._profiles.get(generation_id) != manifest.profile.sha256:
+    def _ready(self, manifest: RepresentationManifest) -> None:
+        if manifest.profile.sha256 not in self._profiles:
             raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH)
-
-    async def read_reusable_embeddings(
-        self, manifest: RepresentationManifest, *, generation_id: UUID
-    ) -> EmbeddingBatch | None:
-        if not 1 <= len(manifest.units) <= 64:
-            raise ValueError("published vector reuse requires a bounded partition")
-        expected = {
-            str(representation_point_id(generation_id, unit.representation_id)): unit
-            for unit in manifest.units
-        }
-        source = manifest.units[0].content_reference
-        scope = generation_scope(
-            source.knowledge_base_id, generation_id, document_id=source.document_id
-        )
-        conditions = [
-            *(scope.must or []),
-            models.HasIdCondition(has_id=list(expected)),
-            models.FieldCondition(
-                key="canonical_revision_id",
-                match=models.MatchValue(value=str(manifest.canonical_revision_id)),
-            ),
-            models.FieldCondition(
-                key="profile_sha256", match=models.MatchValue(value=manifest.profile.sha256)
-            ),
-        ]
-        try:
-            await self.verify_generation_for_recall(generation_id, manifest.profile)
-            rows, offset = await self.client.scroll(
-                generation_collection(generation_id),
-                scroll_filter=models.Filter(must=conditions),
-                limit=len(expected) + 1,
-                with_payload=True,
-                with_vectors=True,
-            )
-        except Exception:  # noqa: BLE001 -- the failed lookup is not reusable evidence.
-            return None
-        if (
-            offset is not None
-            or len(rows) != len(expected)
-            or {str(row.id) for row in rows} != set(expected)
-        ):
-            return None
-        vectors: dict[str, tuple[float, ...]] = {}
-        for row in rows:
-            unit = expected[str(row.id)]
-            slot, dimensions = representation_vector_space(unit, manifest.profile)
-            if row.payload != _payload(manifest, unit, generation_id):
-                return None
-            if not isinstance(row.vector, dict) or set(row.vector) != {slot}:
-                return None
-            values = row.vector[slot]
-            if (
-                not isinstance(values, list)
-                or len(values) != dimensions
-                or not all(
-                    isinstance(value, (int, float)) and math.isfinite(value) for value in values
-                )
-                or not any(values)
-            ):
-                return None
-            vectors[str(unit.representation_id)] = tuple(values)
-        return EmbeddingBatch(
-            vectors,
-            {},
-            (),
-            {str(unit.representation_id): unit.input_sha256 for unit in manifest.units},
-            manifest.profile.sha256,
-            manifest.canonical_revision_id,
-            manifest.sha256,
-        )
 
     async def upsert_representations(
         self, manifest: RepresentationManifest, embeddings: EmbeddingBatch, *, generation_id: UUID
     ) -> IndexCoverage:
-        self._ready(manifest, generation_id)
-        points, _ = _bounded_points(manifest, embeddings, generation_id)
+        self._ready(manifest)
+        points, _ = _bounded_points(manifest, embeddings)
         batches = _batches(points)
 
         async def write(batch: tuple[models.PointStruct, ...]) -> None:
             async with self._writers:
                 try:
                     _completed(
-                        await self.client.upsert(
-                            generation_collection(generation_id), list(batch), wait=True
-                        )
+                        await self.client.upsert(self.collection_name, list(batch), wait=True)
                     )
                 except QdrantIntegrationError:
                     raise
@@ -718,13 +639,13 @@ class QdrantKnowledgeStore:
     async def verify_representations(
         self, manifest: RepresentationManifest, embeddings: EmbeddingBatch, *, generation_id: UUID
     ) -> IndexCoverage:
-        self._ready(manifest, generation_id)
-        points, failures = _bounded_points(manifest, embeddings, generation_id)
+        self._ready(manifest)
+        points, failures = _bounded_points(manifest, embeddings)
         indexed: list[UUID] = []
         for batch in _batches(points):
             try:
                 rows = await self.client.retrieve(
-                    generation_collection(generation_id),
+                    self.collection_name,
                     [p.id for p in batch],
                     with_payload=True,
                     with_vectors=True,
@@ -791,18 +712,15 @@ class QdrantKnowledgeStore:
         if len(set(generation_ids)) != len(generation_ids):
             raise ValueError("duplicate allocated generation scope")
         try:
-            for generation in generation_ids:
-                name = generation_collection(generation)
-                if not await self.client.collection_exists(name):
-                    continue
-                scope = generation_scope(
-                    knowledge_base_id, generation, document_id=document_id, effective=None
-                )
-                _completed(
-                    await self.client.delete(name, models.FilterSelector(filter=scope), wait=True)
-                )
-                if (await self.client.count(name, count_filter=scope, exact=True)).count != 0:
-                    raise QdrantIntegrationError(KnowledgeErrorCategory.DELETE_INCOMPLETE)
+            name = self.collection_name
+            if not await self.client.collection_exists(name):
+                return
+            scope = knowledge_scope(knowledge_base_id, document_id=document_id, effective=None)
+            _completed(
+                await self.client.delete(name, models.FilterSelector(filter=scope), wait=True)
+            )
+            if (await self.client.count(name, count_filter=scope, exact=True)).count != 0:
+                raise QdrantIntegrationError(KnowledgeErrorCategory.DELETE_INCOMPLETE)
         except QdrantIntegrationError:
             raise
         except Exception:  # noqa: BLE001 -- provider transport details stay private.

@@ -12,7 +12,11 @@ from langgraph.config import get_config
 from langgraph.types import Command
 from typing_extensions import NotRequired
 
-from app.agent.params.middleware.context_tokens import estimate_input_tokens, request_input_limit
+from app.agent.params.middleware.context_tokens import (
+    estimate_input_tokens,
+    is_media_content_block,
+    request_input_limit,
+)
 from app.agent.params.tools.result_read import result_path
 
 
@@ -35,6 +39,12 @@ class ToolResultBudgetState(AgentState):
 
 def _projection_key(message: ToolMessage) -> str:
     return message.id or message.tool_call_id
+
+
+def _has_media(message: BaseMessage) -> bool:
+    return isinstance(message.content, list) and any(
+        is_media_content_block(block) for block in message.content
+    )
 
 
 def _snapshot(message: ToolMessage) -> dict:
@@ -87,12 +97,13 @@ async def project_tool_results(
         message for message in messages
         if isinstance(message, ToolMessage) and message.status != "error"
         and _projection_key(message) not in previous
+        and not _has_media(message)
     ]
     remaining = budget
     pending = len(eligible)
     projected: list[BaseMessage] = []
     for message in messages:
-        if not isinstance(message, ToolMessage) or message.status == "error":
+        if not isinstance(message, ToolMessage) or message.status == "error" or _has_media(message):
             projected.append(message)
             continue
         if _projection_key(message) in previous:
@@ -144,7 +155,8 @@ def create_tool_result_budget_middleware(backend):
         previous = request.state.get("tool_result_projections", {})
         base_messages = [
             message.model_copy(update={"content": previous.get(_projection_key(message), "")})
-            if isinstance(message, ToolMessage) and message.status != "error" else message
+            if isinstance(message, ToolMessage) and message.status != "error"
+            and not _has_media(message) else message
             for message in active_messages
         ]
         def count(content: str) -> int:
@@ -156,6 +168,7 @@ def create_tool_result_budget_middleware(backend):
         references = sum(
             isinstance(message, ToolMessage) and message.status != "error"
             and _projection_key(message) not in previous
+            and not _has_media(message)
             for message in active_messages
         )
         used = (await asyncio.to_thread(

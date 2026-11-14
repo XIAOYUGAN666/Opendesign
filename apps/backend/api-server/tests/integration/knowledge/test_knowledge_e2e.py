@@ -23,7 +23,7 @@ from tests.integration.knowledge.test_knowledge_management_api import published_
 
 
 class _SyntheticMinerU(_SuccessfulMinerU):
-    async def save_all(self, submission, destination):
+    async def save_all(self, submission, destination, *, status=None):
         self.saves += 1
         destination.mkdir(parents=True)
         archive = destination / "synthetic-result.zip"

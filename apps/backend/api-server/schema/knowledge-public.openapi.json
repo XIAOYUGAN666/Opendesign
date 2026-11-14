@@ -112,6 +112,30 @@
         "title": "DeletionView",
         "type": "object"
       },
+      "DocumentDeletionView": {
+        "additionalProperties": false,
+        "properties": {
+          "displayName": {
+            "title": "Displayname",
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "title": "Documentid",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DeletionState"
+          }
+        },
+        "required": [
+          "documentId",
+          "displayName",
+          "state"
+        ],
+        "title": "DocumentDeletionView",
+        "type": "object"
+      },
       "DocumentLocation": {
         "additionalProperties": false,
         "properties": {
@@ -1676,6 +1700,7 @@
           "mineru_output_invalid",
           "mineru_output_unsupported",
           "artifact_integrity_failed",
+          "ingestion_interrupted",
           "visual_embedding_failed",
           "qdrant_unavailable",
           "qdrant_schema_mismatch",
@@ -3467,6 +3492,118 @@
           }
         ],
         "summary": "Document Batch",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/v1/knowledge-bases/{knowledge_base_id}/document-deletions": {
+      "get": {
+        "operationId": "list_document_deletions_api_v1_knowledge_bases__knowledge_base_id__document_deletions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "knowledge_base_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Knowledge Base Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentDeletionView"
+                  },
+                  "title": "Response List Document Deletions Api V1 Knowledge Bases  Knowledge Base Id  Document Deletions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Document Deletions",
         "tags": [
           "knowledge"
         ]

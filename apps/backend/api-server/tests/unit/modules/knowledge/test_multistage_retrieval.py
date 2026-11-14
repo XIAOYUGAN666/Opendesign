@@ -5,7 +5,7 @@ import pytest
 from qdrant_client import models
 
 from src.modules.knowledge.composition import EmbeddingBatch
-from src.modules.knowledge.integrations.qdrant import QdrantKnowledgeStore, generation_scope
+from src.modules.knowledge.integrations.qdrant import QdrantKnowledgeStore
 from src.modules.knowledge.retrieval.contracts import PageLocation
 from src.modules.knowledge.retrieval.coordinator import _representation_bodies, _rerank_excerpt
 from src.modules.knowledge.retrieval.profile import (
@@ -50,8 +50,11 @@ async def test_bm25_uses_full_bounded_chunk_not_excerpt():
     _, params = calls[0]
     assert params["using"] == "search_text"
     assert params["query"] == models.TextQuery(text="胶合木 计算")
-    assert params["search_params"].idf.corpus == generation_scope(base, generation)
+    corpus = {
+        condition.key: condition.match for condition in params["search_params"].idf.corpus.must
+    }
     filters = {condition.key: condition.match for condition in params["query_filter"].must}
+    assert corpus == {key: match for key, match in filters.items() if key != "physical_page"}
     assert filters["physical_page"].value == 24
     assert filters["canonical_revision_id"].any == [str(canonical)]
     assert filters["knowledge_base_id"].value == str(base)

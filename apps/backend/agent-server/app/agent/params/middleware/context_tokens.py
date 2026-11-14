@@ -21,6 +21,13 @@ COMPACTION_THRESHOLD = 85
 _unavailable_tokenizers: set[str] = set()
 
 
+def is_media_content_block(block: object) -> bool:
+    kind = block.get("type") if isinstance(block, dict) else None
+    return isinstance(kind, str) and kind in {
+        "image", "image_url", "input_image", "audio", "video", "file"
+    }
+
+
 def compaction_trigger(limit: int | None) -> int | None:
     return (limit * COMPACTION_THRESHOLD + 99) // 100 if limit is not None else None
 
@@ -68,9 +75,7 @@ def estimate_input_tokens(request: ModelRequest) -> int:
             return 0
         if isinstance(value, list):
             return sum(
-                1024 if isinstance(block, dict) and block.get("type") in {
-                    "image", "image_url", "input_image", "audio", "video", "file"
-                } else count(block)
+                1024 if is_media_content_block(block) else count(block)
                 for block in value
             )
         data = value if isinstance(value, str) else json.dumps(

@@ -4,13 +4,19 @@ from dataclasses import dataclass
 from typing import Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import select
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.knowledge.artifacts.manifest import (
     GenerationArtifact,
-    GenerationManifest,
     GenerationMemberVisibility,
     PrivateArtifactModel,
     validate_generation_members,
@@ -91,6 +97,8 @@ class PartitionCheckpoint(PrivateArtifactModel):
 
 class GenerationReservation(PrivateArtifactModel):
     generation_id: UUID
+    index_layout: Literal["document-revisions-v1"] | None = None
+    inherited_canonical_ids: frozenset[UUID] = frozenset()
     attempt_token: UUID
     operation_kind: Literal["content", "visibility", "catalog_remove"] = "content"
     changed_document_id: UUID | None
@@ -101,12 +109,24 @@ class GenerationReservation(PrivateArtifactModel):
     canonical_map: tuple[FrozenCanonical, ...] = Field(max_length=100_000)
     member_visibility: tuple[GenerationMemberVisibility, ...]
     indexed_canonical_revision_ids: tuple[UUID, ...]
-    asset_refs: tuple[GenerationArtifact, ...] = ()
     partitions: tuple[PartitionCheckpoint, ...] = ()
     index_prepared: bool = False
     representations_prepared: bool = False
     representation_manifests: tuple[GenerationArtifact, ...] = ()
-    ready_manifest: GenerationManifest | None = None
+    ready_manifest_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+    @field_serializer("inherited_canonical_ids", when_used="json")
+    def serialize_inherited_canonical_ids(self, ids: frozenset[UUID]) -> list[str]:
+        return sorted(map(str, ids))
+
+    @property
+    def can_stage_independently(self) -> bool:
+        return (
+            self.index_layout is not None
+            and self.operation_kind == "content"
+            and set(self.indexed_canonical_revision_ids) - self.inherited_canonical_ids
+            <= {self.candidate_canonical_id}
+        )
 
     @model_validator(mode="after")
     def unique_mapping(self) -> Self:
@@ -131,9 +151,15 @@ class GenerationReservation(PrivateArtifactModel):
             for r in self.representation_manifests
         ):
             raise ValueError("representation receipt scope mismatch")
-        if self.representations_prepared and {
-            r.version_id for r in self.representation_manifests
-        } != set(self.indexed_canonical_revision_ids):
+        if not self.inherited_canonical_ids <= {
+            e.canonical_revision_id for e in self.canonical_map
+        }:
+            raise ValueError("inherited member escaped generation")
+        if (
+            self.representations_prepared
+            and {r.version_id for r in self.representation_manifests}
+            != set(self.indexed_canonical_revision_ids) - self.inherited_canonical_ids
+        ):
             raise ValueError("representation receipts must cover indexed members exactly")
         for entry in self.canonical_map:
             if not any(
@@ -150,9 +176,11 @@ class GenerationReservation(PrivateArtifactModel):
         if len(keys) != len(set(keys)):
             raise ValueError("duplicate generation partition")
         for partition in self.partitions:
-            if partition.canonical_revision_id not in {
-                x for x in self.indexed_canonical_revision_ids
-            }:
+            if (
+                partition.canonical_revision_id
+                not in {x for x in self.indexed_canonical_revision_ids}
+                - self.inherited_canonical_ids
+            ):
                 raise ValueError("partition escaped generation")
             for attempt in partition.attempts:
                 record = attempt.cache_record
@@ -340,10 +368,35 @@ async def relevant_generation_reservations(
     Caller establishes its deletion admission/HWM boundary before enumeration.
     """
     result: list[tuple[UUID, GenerationReservation]] = []
+    member = {"knowledge_base_id": str(base_id)}
+    if document_id is not None:
+        member["document_id"] = str(document_id)
+    scope = {"canonical_map": [member]}
+    current = {"generation_reservation": scope}
+    history = {"generation_history": [scope]}
+    ingestion = KnowledgeIngestionJob.checkpoint_json
+    mutation = KnowledgeMutation.result_json
     operations: list[KnowledgeIngestionJob | KnowledgeMutation] = list(
-        (await session.scalars(select(KnowledgeIngestionJob))).all()
+        (
+            await session.scalars(
+                select(KnowledgeIngestionJob).where(
+                    or_(ingestion.contains(current), ingestion.contains(history))
+                )
+            )
+        ).all()
     )
-    operations.extend((await session.scalars(select(KnowledgeMutation))).all())
+    operations.extend(
+        (
+            await session.scalars(
+                select(KnowledgeMutation).where(
+                    or_(
+                        mutation.contains({"checkpoint": current}),
+                        mutation.contains({"checkpoint": history}),
+                    )
+                )
+            )
+        ).all()
+    )
     for operation in operations:
         raw: dict[str, Any] = (
             operation.checkpoint_json

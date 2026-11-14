@@ -1,6 +1,7 @@
 "use client";
 
 import { MyAssistant, useAgentServerRuntime } from "@/components/MyAssistant";
+import { useApiServerRuntime } from "@/components/api-server-provider";
 import { ThreadLoadView } from "@/components/chat/thread-load-view";
 import type { AgentServerClientError } from "@/lib/agent-server/agent-server-contract";
 
@@ -23,6 +24,7 @@ const ERROR_MESSAGES = {
 
 export default function ChatPage() {
   const { state, retry } = useAgentServerRuntime();
+  const api = useApiServerRuntime();
 
   if (state.phase === "ready") {
     return (
@@ -33,13 +35,26 @@ export default function ChatPage() {
   }
 
   if (state.phase === "failed") {
+    const reconciliationFailed =
+      state.error.category === "runtimeReconciliationFailed";
+    const apiFailed = reconciliationFailed && api.state.phase === "failed";
+    if (reconciliationFailed && api.state.phase !== "ready" && !apiFailed) {
+      return <ThreadLoadView />;
+    }
     return (
       <ThreadLoadView
         failed
-        reason={ERROR_MESSAGES[state.error.category]}
+        reason={
+          apiFailed
+            ? "API Server 未就绪。请确认本机 PostgreSQL 已启动后重新加载。"
+            : ERROR_MESSAGES[state.error.category]
+        }
         onRetry={
           state.error.retryable
-            ? () => void retry().catch(() => undefined)
+            ? () => {
+                const recovery = apiFailed ? api.retry().then(retry) : retry();
+                void recovery.catch(() => undefined);
+              }
             : undefined
         }
       />

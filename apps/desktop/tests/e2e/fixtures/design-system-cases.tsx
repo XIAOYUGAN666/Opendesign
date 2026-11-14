@@ -183,9 +183,9 @@ function Cases({ id }: { id: string }) {
                 title: `通知 ${type}`,
                 description: "详情说明",
                 type,
+                timeout: 0,
                 actionProps: { children: "主要动作" },
                 data: {
-                  appearance: "bold",
                   actions: [{ children: "次要动作" }],
                 },
               })
@@ -334,7 +334,7 @@ function Cases({ id }: { id: string }) {
             manager.add({
               title: "保存成功",
               type: "success",
-              data: { autoDismiss: true },
+              timeout: 0,
             })
           }
         >
@@ -353,7 +353,7 @@ function Cases({ id }: { id: string }) {
               title: "重要错误",
               description: "请检查设置后重试。",
               type: "error",
-              data: { appearance: "bold" },
+              timeout: 0,
             })
           }
         >
@@ -361,13 +361,43 @@ function Cases({ id }: { id: string }) {
         </Button>
         <Button
           onClick={() => {
-            manager.add({ title: "较早消息", type: "error" });
-            manager.add({ title: "中间消息", type: "error" });
-            manager.add({ title: "最新消息", type: "error" });
+            manager.add({ title: "较早消息", type: "error", timeout: 0 });
+            manager.add({ title: "中间消息", type: "error", timeout: 0 });
+            manager.add({ title: "最新消息", type: "error", timeout: 0 });
           }}
         >
           显示通知组
         </Button>
+        <Button
+          onClick={() => {
+            for (let index = 0; index < 18; index++) {
+              manager.add({
+                title: `更新启用状态成功 ${index + 1}`,
+                type: "success",
+                timeout: 0,
+              });
+            }
+          }}
+        >
+          连续显示十八条通知
+        </Button>
+        {["success", "info", "warning", "error", "loading"].map((type) => (
+          <Button
+            key={type}
+            onClick={() =>
+              manager.add({
+                title: `状态 ${type}`,
+                description:
+                  "这是一条需要换行阅读的操作说明，用于验证图标与首行标题、说明、操作按钮的对齐。",
+                type,
+                timeout: 0,
+                data: { actions: [{ children: "查看详情" }] },
+              })
+            }
+          >
+            {`普通 ${type}`}
+          </Button>
+        ))}
         <InlineMessage title="查看原因">
           保留实际失败原因与恢复入口。
         </InlineMessage>

@@ -20,6 +20,7 @@ from src.modules.knowledge.ingestion.pipeline import _pipeline_job
 from src.modules.knowledge.ingestion.stages.parse import MinerUParseStage, MinerUStageError
 from src.modules.knowledge.integrations.mineru import (
     MinerUArtifactSet,
+    MinerUProviderError,
     MinerUState,
     MinerUStatus,
     MinerUSubmission,
@@ -52,7 +53,9 @@ class FakeMinerU:
             return MinerUStatus(MinerUState.PROCESSING, 40)
         return MinerUStatus(MinerUState.SUCCEEDED, 100)
 
-    async def save_all(self, submission: MinerUSubmission, destination: Path) -> MinerUArtifactSet:
+    async def save_all(
+        self, submission: MinerUSubmission, destination: Path, *, status: MinerUStatus | None = None
+    ) -> MinerUArtifactSet:
         del submission
         self.save_count += 1
         destination.mkdir(parents=True)
@@ -68,6 +71,23 @@ class FakeMinerU:
         return MinerUArtifactSet(archive)
 
 
+class RetryableVlm(FakeMinerU):
+    def __init__(self) -> None:
+        super().__init__()
+        self.submissions: list[SourceSegmentInput] = []
+
+    async def submit_file(self, segment: SourceSegmentInput) -> MinerUSubmission:
+        self.submissions.append(segment)
+        self.submit_count += 1
+        return MinerUSubmission(segment.data_id, f"batch-{segment.model}")
+
+    async def poll(self, submission: MinerUSubmission) -> MinerUStatus:
+        self.poll_count += 1
+        if submission.batch_id == "batch-vlm":
+            raise MinerUProviderError(KnowledgeErrorCategory.MINERU_UNAVAILABLE, resubmit=True)
+        return MinerUStatus(MinerUState.SUCCEEDED, 100)
+
+
 def _pdf(path: Path) -> Path:
     writer = PdfWriter()
     writer.add_blank_page(width=10, height=10)
@@ -76,8 +96,9 @@ def _pdf(path: Path) -> Path:
     return path
 
 
+@pytest.mark.parametrize("fallback", [False, True])
 def test_parse_stage_persists_resume_and_every_archive_member(
-    postgres_url: str, tmp_path: Path
+    postgres_url: str, tmp_path: Path, fallback: bool
 ) -> None:
     command.upgrade(_config(postgres_url), "head")
     source = _pdf(tmp_path / "source.pdf")
@@ -95,7 +116,7 @@ def test_parse_stage_persists_resume_and_every_archive_member(
             },
         ).json()[0]
 
-    mineru = FakeMinerU()
+    mineru = RetryableVlm() if fallback else FakeMinerU()
 
     async def run_stage_twice():
         session_factory = create_session_factory(_settings(postgres_url, tmp_path))
@@ -132,15 +153,20 @@ def test_parse_stage_persists_resume_and_every_archive_member(
 
     result, restored, data_id = asyncio.run(run_stage_twice())
     assert len(result.manifest_sha256) == 64
-    assert mineru.submit_count == 1 and mineru.poll_count == 2 and mineru.save_count == 1
+    assert mineru.submit_count == (2 if fallback else 1)
+    assert mineru.poll_count == 2 and mineru.save_count == 1
     assert restored.manifest_sha256 == result.manifest_sha256
-    assert mineru.submit_count == 1 and mineru.save_count == 1
+    if isinstance(mineru, RetryableVlm):
+        assert [(item.model, item.data_id) for item in mineru.submissions] == [
+            ("vlm", data_id),
+            ("pipeline", data_id),
+        ]
 
     engine = create_engine(postgres_url)
     with engine.connect() as connection:
         row = connection.execute(
             text(
-                "SELECT stage, progress, provider_request_ids_json, checkpoint_json "
+                "SELECT stage, progress, provider_request_ids_json, provider_models_json, checkpoint_json "
                 "FROM knowledge_ingestion_jobs WHERE id=:id"
             ),
             {"id": job["id"]},
@@ -148,10 +174,13 @@ def test_parse_stage_persists_resume_and_every_archive_member(
     engine.dispose()
     assert row.stage == "artifacts_saved" and row.progress == 60
     assert row.provider_request_ids_json["mineru"][data_id] == {
-        "batchId": "batch-safe",
+        "batchId": "batch-pipeline" if fallback else "batch-safe",
         "dataId": data_id,
         "kind": "batch",
     }
+    assert row.provider_models_json["mineru_segment_routes"][data_id] == (
+        "pipeline" if fallback else "vlm"
+    )
     assert row.checkpoint_json["mineruArtifactManifestSha256"] == result.manifest_sha256
 
 

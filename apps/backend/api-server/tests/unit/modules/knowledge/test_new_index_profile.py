@@ -9,9 +9,9 @@ import pytest
 from qdrant_client import models
 
 from src.modules.knowledge.integrations.qdrant import (
+    REVISION_COLLECTION,
     QdrantIntegrationError,
     QdrantKnowledgeStore,
-    generation_collection,
 )
 from src.modules.knowledge.retrieval.profile import RepresentationProfile
 from tests.support.representations import complete_embeddings, fixture_manifest
@@ -133,7 +133,6 @@ class Client:
         assert {
             "knowledge_base_id",
             "document_id",
-            "generation_id",
             "profile_sha256",
             "canonical_revision_id",
             "effective",
@@ -177,7 +176,7 @@ async def test_named_spaces_2048_2560():
     store = QdrantKnowledgeStore(client)
     generation = uuid4()
     await store.ensure_generation(generation_id=generation, profile=profile())
-    assert client.created["collection_name"] == generation_collection(generation)
+    assert client.created["collection_name"] == REVISION_COLLECTION
     vectors = client.created["vectors_config"]
     assert {k: v.size for k, v in vectors.items()} == {"text_dense": 2048, "visual_dense": 2560}
     assert all(v.distance == models.Distance.COSINE for v in vectors.values())
@@ -193,7 +192,6 @@ async def test_multilingual_scoring_and_exact_indexes():
     assert text.scoring is not None
     assert client.indexes["knowledge_base_id"].is_tenant is True
     assert {
-        "generation_id",
         "canonical_revision_id",
         "source_revision_id",
         "profile_sha256",
@@ -219,7 +217,9 @@ async def test_wrong_schema_refused():
     await store.ensure_generation(generation_id=generation, profile=profile())
     client.created["vectors_config"]["text_dense"] = models.VectorParams(size=8, distance="Cosine")
     with pytest.raises(QdrantIntegrationError):
-        await store.ensure_generation(generation_id=generation, profile=profile())
+        await QdrantKnowledgeStore(client).ensure_generation(
+            generation_id=generation, profile=profile()
+        )
 
 
 @pytest.mark.asyncio
@@ -313,7 +313,7 @@ async def test_owned_interrupted_preparation_resumes_after_new_store(interruptio
     assert client.hnsw_m == 16
     assert client.events.count("create") == 1
     assert all(client.events.count(field) == 1 for field in index_events)
-    assert client.created["metadata"]["generation_preparation"]["generation_id"] == str(generation)
+    assert len(client.created["metadata"]["document_revision_index"]["schema_sha256"]) == 64
 
 
 @pytest.mark.asyncio
@@ -356,22 +356,6 @@ async def test_official_semantically_equivalent_defaults_are_normalized():
     await QdrantKnowledgeStore(client).ensure_generation(
         generation_id=generation, profile=profile()
     )
-
-
-@pytest.mark.asyncio
-async def test_reuses_only_exact_published_payload_and_dense_slots(tmp_path):
-    _, manifest = fixture_manifest(tmp_path)
-    batch = complete_embeddings(manifest)
-    client = Client()
-    store = QdrantKnowledgeStore(client)
-    generation = uuid4()
-    await store.ensure_generation(generation_id=generation, profile=manifest.profile)
-    await store.upsert_representations(manifest, batch, generation_id=generation)
-
-    restored = await store.read_reusable_embeddings(manifest, generation_id=generation)
-    assert restored == replace(batch, observations=())
-    next(iter(client.records.values())).payload["input_sha256"] = "f" * 64
-    assert await store.read_reusable_embeddings(manifest, generation_id=generation) is None
 
 
 @pytest.mark.asyncio
@@ -610,11 +594,13 @@ async def test_write_limit_is_shared_across_concurrent_generation_jobs(tmp_path)
     )
     assert all(len(result.indexed_representation_ids) == 130 for result in results)
     assert client.max_active == 2
-    assert len(client.records) == 260
+    assert len(client.collections) == 1
+    # Replaying the same revision under a new catalog ID preserves point identity.
+    assert len(client.records) == 130
 
 
 @pytest.mark.asyncio
-async def test_delete_and_zero_verification_have_exact_tenant_and_generation_filters(tmp_path):
+async def test_delete_and_zero_verification_have_exact_tenant_and_document_filters(tmp_path):
     class ScopedClient(Client):
         def __init__(self):
             super().__init__()
@@ -645,12 +631,11 @@ async def test_delete_and_zero_verification_have_exact_tenant_and_generation_fil
     assert filters == [
         {
             "knowledge_base_id": str(base),
-            "generation_id": str(generation),
             "document_id": str(document),
         },
-        {"knowledge_base_id": str(base), "generation_id": str(generation)},
+        {"knowledge_base_id": str(base)},
     ]
-    assert all(name == generation_collection(generation) for name, _ in client.deleted)
+    assert all(name == REVISION_COLLECTION for name, _ in client.deleted)
     with pytest.raises(TypeError):
         await store.delete_document(base, document)
     client.remaining = 1

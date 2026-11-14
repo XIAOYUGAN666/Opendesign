@@ -10,13 +10,14 @@ from pathlib import Path
 from typing import BinaryIO, cast
 from urllib.parse import urlsplit
 
+import aiohttp
 import httpx
 from pydantic import SecretStr
 
 from src.modules.knowledge.artifacts.store import _filesystem_path
 from src.modules.knowledge.enums import KnowledgeErrorCategory
 from src.modules.knowledge.ingestion.sources.url import HttpTransportPort
-from src.modules.knowledge.provider_policy import ARCHIVE_POLICY
+from src.modules.knowledge.provider_policy import ARCHIVE_POLICY, MINERU_POLICY
 
 
 class MinerUProviderError(RuntimeError):
@@ -25,9 +26,11 @@ class MinerUProviderError(RuntimeError):
         category: KnowledgeErrorCategory,
         *,
         retry_after_seconds: int | None = None,
+        resubmit: bool = False,
     ) -> None:
         self.category = category
         self.retry_after_seconds = retry_after_seconds
+        self.resubmit = resubmit
         super().__init__(category.value)
 
 
@@ -76,6 +79,7 @@ class MinerUClient:
         *,
         api: httpx.AsyncClient | None = None,
         file_submitter: FileSubmitter | None = None,
+        batch_submitter: Callable[[tuple[SourceSegmentInput, ...]], str] | None = None,
         artifact_transport: HttpTransportPort | None = None,
         artifact_addresses: tuple[str, ...] = (),
         proxy_url: SecretStr | None = None,
@@ -92,52 +96,111 @@ class MinerUClient:
             if proxy_url is not None
             else httpx.AsyncClient(timeout=30, trust_env=False)
         )
-        self._file_submitter = file_submitter or self._sdk_submit
+        self._file_submitter = file_submitter
+        self._batch_submitter = batch_submitter or self._sdk_submit_files
         self._artifact_transport = artifact_transport
         self._artifact_addresses = artifact_addresses
+        self._batch_polls: dict[str, asyncio.Task[httpx.Response]] = {}
 
     async def close(self) -> None:
+        if self._batch_polls:
+            await asyncio.gather(*self._batch_polls.values(), return_exceptions=True)
         await self._api.aclose()
 
     async def submit_file(self, segment: SourceSegmentInput) -> MinerUSubmission:
+        return (await self.submit_files((segment,)))[0]
+
+    async def submit_files(
+        self, segments: tuple[SourceSegmentInput, ...]
+    ) -> tuple[MinerUSubmission, ...]:
+        if (
+            not 1 <= len(segments) <= MINERU_POLICY.max_batch_files
+            or len({item.model for item in segments}) != 1
+            or len({item.data_id for item in segments}) != len(segments)
+            or len({item.path for item in segments}) != len(segments)
+        ):
+            raise ValueError("invalid MinerU submission group")
         try:
-            batch_id = await asyncio.to_thread(
-                self._file_submitter,
-                segment.path,
-                segment.model,
-                segment.data_id,
-            )
+            if len(segments) == 1 and self._file_submitter is not None:
+                segment = segments[0]
+                batch_id = await asyncio.to_thread(
+                    self._file_submitter, segment.path, segment.model, segment.data_id
+                )
+            else:
+                batch_id = await asyncio.to_thread(self._batch_submitter, segments)
         except Exception as error:  # noqa: BLE001 -- vendor errors may contain private data.
             raise MinerUProviderError(self._sdk_error_category(error)) from None
         if not batch_id:
             raise MinerUProviderError(KnowledgeErrorCategory.MINERU_PARSE_FAILED)
-        return MinerUSubmission(segment.data_id, batch_id)
+        return tuple(MinerUSubmission(segment.data_id, batch_id) for segment in segments)
 
     async def poll(self, submission: MinerUSubmission) -> MinerUStatus:
-        response = await self._request(
-            "GET",
-            f"https://mineru.net/api/v4/extract-results/batch/{submission.batch_id}",
-        )
+        result = (await self.poll_batch((submission,)))[submission.data_id]
+        if isinstance(result, MinerUProviderError):
+            raise result
+        return result
+
+    async def poll_batch(
+        self, submissions: tuple[MinerUSubmission, ...]
+    ) -> dict[str, MinerUStatus | MinerUProviderError]:
+        batch_ids = {item.batch_id for item in submissions}
+        requested = {item.data_id for item in submissions}
+        if len(batch_ids) != 1 or len(requested) != len(submissions):
+            raise ValueError("invalid MinerU poll group")
+        batch_id = next(iter(batch_ids))
+        response = await self._batch_response(batch_id)
         data = self._body(response).get("data")
-        if not isinstance(data, dict) or data.get("batch_id") != submission.batch_id:
+        if not isinstance(data, dict) or data.get("batch_id") != batch_id:
             raise MinerUProviderError(KnowledgeErrorCategory.MINERU_OUTPUT_INVALID)
         rows = data.get("extract_result")
         if not isinstance(rows, list):
             raise MinerUProviderError(KnowledgeErrorCategory.MINERU_OUTPUT_INVALID)
-        matches = [
-            row
-            for row in rows
-            if isinstance(row, dict) and row.get("data_id") == submission.data_id
-        ]
-        if not matches:
-            return MinerUStatus(MinerUState.PENDING, 0)
-        if len(matches) != 1:
-            raise MinerUProviderError(KnowledgeErrorCategory.MINERU_OUTPUT_INVALID)
-        raw = matches[0]
+        results: dict[str, MinerUStatus | MinerUProviderError] = {}
+        for row in rows:
+            data_id = row.get("data_id") if isinstance(row, dict) else None
+            if not isinstance(data_id, str) or data_id not in requested:
+                continue
+            if data_id in results:
+                results[data_id] = MinerUProviderError(KnowledgeErrorCategory.MINERU_OUTPUT_INVALID)
+                continue
+            try:
+                results[data_id] = self._status(row)
+            except MinerUProviderError as error:
+                results[data_id] = error
+        return {key: results.get(key, MinerUStatus(MinerUState.PENDING, 0)) for key in requested}
+
+    async def _batch_response(self, batch_id: str) -> httpx.Response:
+        task = self._batch_polls.get(batch_id)
+        if task is None:
+            task = asyncio.create_task(
+                self._request("GET", f"https://mineru.net/api/v4/extract-results/batch/{batch_id}")
+            )
+            self._batch_polls[batch_id] = task
+
+            def release(completed: asyncio.Task[httpx.Response]) -> None:
+                self._batch_polls.pop(batch_id, None)
+                if not completed.cancelled():
+                    completed.exception()
+
+            task.add_done_callback(release)
+        return await asyncio.shield(task)
+
+    def _status(self, raw: dict[str, object]) -> MinerUStatus:
         state = str(raw.get("state", "")).lower()
         if state in {"failed", "error"}:
+            if (
+                str(raw.get("err_msg", "")).strip().casefold()
+                == "parsing failed, please try again later"
+            ):
+                raise MinerUProviderError(KnowledgeErrorCategory.MINERU_UNAVAILABLE, resubmit=True)
             raise MinerUProviderError(self._provider_failure_category(raw))
         progress = raw.get("progress", 0)
+        page_progress = raw.get("extract_progress")
+        if isinstance(page_progress, dict):
+            extracted = page_progress.get("extracted_pages")
+            total = page_progress.get("total_pages")
+            if type(extracted) is int and type(total) is int and total > 0:
+                progress = extracted * 100 // total
         safe_progress = max(0, min(99, progress if isinstance(progress, int) else 0))
         if state == "done":
             artifact_url = raw.get("full_zip_url")
@@ -148,8 +211,11 @@ class MinerUClient:
             return MinerUStatus(MinerUState.PROCESSING, safe_progress)
         return MinerUStatus(MinerUState.PENDING, safe_progress)
 
-    async def save_all(self, submission: MinerUSubmission, destination: Path) -> MinerUArtifactSet:
-        status = await self.poll(submission)
+    async def save_all(
+        self, submission: MinerUSubmission, destination: Path, *, status: MinerUStatus | None = None
+    ) -> MinerUArtifactSet:
+        if status is None:
+            status = await self.poll(submission)
         if status.state is not MinerUState.SUCCEEDED or status.artifact_url is None:
             raise MinerUProviderError(KnowledgeErrorCategory.MINERU_UNAVAILABLE)
         url = status.artifact_url.get_secret_value()
@@ -190,7 +256,7 @@ class MinerUClient:
             partial.unlink(missing_ok=True)
             archive.unlink(missing_ok=True)
             raise
-        except httpx.HTTPError:
+        except (aiohttp.ClientError, httpx.HTTPError, TimeoutError):
             partial.unlink(missing_ok=True)
             archive.unlink(missing_ok=True)
             raise MinerUProviderError(KnowledgeErrorCategory.MINERU_UNAVAILABLE) from None
@@ -301,16 +367,18 @@ class MinerUClient:
         ):
             raise MinerUProviderError(KnowledgeErrorCategory.MINERU_OUTPUT_INVALID)
 
-    def _sdk_submit(self, path: Path, model: str, data_id: str) -> str:
+    def _sdk_submit_files(self, segments: tuple[SourceSegmentInput, ...]) -> str:
         from mineru import FileParam, MinerU  # type: ignore[import-untyped]
 
-        rendered = str(_filesystem_path(path))
+        files = {str(_filesystem_path(segment.path)): segment.data_id for segment in segments}
         with MinerU(self._token.get_secret_value()) as sdk:
             return cast(
                 str,
-                sdk.submit(
-                    rendered,
-                    model=model,
-                    file_params={rendered: FileParam(data_id=data_id)},
+                sdk.submit_batch(
+                    list(files),
+                    model=segments[0].model,
+                    file_params={
+                        path: FileParam(data_id=data_id) for path, data_id in files.items()
+                    },
                 ),
             )

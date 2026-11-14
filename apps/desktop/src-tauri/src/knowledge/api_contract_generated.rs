@@ -178,6 +178,9 @@ pub enum KnowledgeErrorCategory {
     #[serde(rename = "file_unreadable")]
     FileUnreadable,
 
+    #[serde(rename = "ingestion_interrupted")]
+    IngestionInterrupted,
+
     #[serde(rename = "insufficient_storage")]
     InsufficientStorage,
 

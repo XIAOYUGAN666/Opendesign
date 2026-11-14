@@ -33,7 +33,11 @@ binding，api-server 不因此拥有 Thread migration 或 run admission。
 
 ## 已接受的 Knowledge aggregate
 
-[ADR 0011](adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md) 已落地 Phase 1 摄取边界：Knowledge 是同一 api-server 的 `modules/knowledge` business module，不是新 deployable unit。PostgreSQL 拥有 catalog、document/version、ingestion/deletion journal 与 atomic current-version switch；`API_SERVER_DATA_DIR/knowledge` artifact store 拥有原件、完整 MinerU ZIP/解压产物与 coverage manifest；一个 Qdrant `knowledge` collection 只拥有可重建、按 `knowledge_base_id` tenant scope 的三 named-vector index。
+Knowledge 是 api-server 的 `modules/knowledge` 业务模块。PostgreSQL 拥有目录、文档修订、发布指针与任务回执，私有 artifact store 拥有原件和解析产物。Qdrant 使用共享 collection，以知识库、文档和修订标识定位点。[ADR 0011](adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md)
+
+普通上传的解析、分块、嵌入及索引写入只处理目标文档。后台批量写入并回读目标修订的点，随后由 PostgreSQL 切换可见目录。目录变化时重建发布元数据，沿用同一修订已核验的写入回执。检索和词频统计使用同一组已发布修订。超限文本拆为有界检索片段，保留对完整规范条文、表格和页码的引用。[RAGFlow 批量索引实现](https://github.com/infiniflow/ragflow/blob/v0.24.0/rag/svr/task_executor.py#L3713) [Qdrant payload 分区](https://qdrant.tech/documentation/manage-data/multitenancy/)
+
+开发库从旧物理索引升级时，在无并发摄取的窗口内让一个入库操作完成共享索引的首次发布。此次构建复用当前有效目录、已校验原件和解析产物。发布前，旧物理索引的检索由新运行时报告为暂不可用。共享索引发布后，普通上传继承已发布且保持有效的文档回执。旧物理索引不可回滚，清理由运维限定在已核定的开发 collection。
 
 Desktop 只能通过 public typed API 呈现 catalog/job，并由 Tauri 的窄原生 picker 把路径直接提交给 internal intake；路径、provider credential、artifact locator 和 Qdrant client 不进入 WebView 或 Agent Server。当前同一 knowledge module 已实现窄 internal retrieval route，Agent Server 的 `knowledge-researcher` 只调用该 route，不能直连 Qdrant；旧 Neo4j 产品子代理不再作为回退。多文档质量基线、真实 Agent/Tauri 问答与 release-ready 仍须独立验收，当前没有 reranker。
 

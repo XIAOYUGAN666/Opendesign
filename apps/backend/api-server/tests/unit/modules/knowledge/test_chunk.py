@@ -257,6 +257,31 @@ def test_truly_empty_mineru_text_is_preserved_without_fake_searchable_chunk() ->
     assert ledger.entries[1].chunk_ids
 
 
+@pytest.mark.parametrize(
+    ("block_type", "content"),
+    [
+        ("paragraph", {"paragraph_content": []}),
+        ("index", {"list_items": [], "list_type": "text_list"}),
+    ],
+)
+def test_empty_structured_mineru_text_does_not_block_chunking(block_type, content) -> None:
+    empty = _block(0, None, block_type=block_type, text_format=None).model_copy(
+        update={
+            "captions": (),
+            "raw_block": {"type": block_type, "page_idx": 0, "content": content},
+        }
+    )
+    blocks = (empty, _block(1, "Evidence"))
+    chunks = KnowledgeChunker(UUID(int=105)).chunk(blocks)
+    assert [chunk.content for chunk in chunks] == ["Evidence"]
+    ledger = update_chunk_coverage(build_initial_coverage(blocks), blocks, chunks)
+    assert ledger.entries[0].warnings == ("empty_source_text",)
+    with pytest.raises(ChunkingError, match="no searchable content"):
+        KnowledgeChunker(UUID(int=105)).chunk(
+            (empty.model_copy(update={"raw_block": {**empty.raw_block, "extra": "opaque"}}),)
+        )
+
+
 def test_mineru_table_without_body_or_image_fails_closed_instead_of_omitting_visual() -> None:
     # Observed on the handbook PDF: type=table, img_path="", no table_body.
     # Unlike a layout-only empty text item, its bbox may cover real table cells.

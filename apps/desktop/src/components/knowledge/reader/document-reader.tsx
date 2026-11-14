@@ -91,8 +91,8 @@ export function DocumentReader({
       toast.update(id, {
         title: "分块更新成功",
         type: "success",
-        timeout: 0,
-        data: { operationId: result.operationId, autoDismiss: true },
+        timeout: undefined,
+        data: { operationId: result.operationId },
       });
     } catch (error) {
       if (!settled)
@@ -260,8 +260,7 @@ export function DocumentReader({
                   toast.add({
                     title: "已定位对应页，缺少精确区域坐标",
                     type: "info",
-                    timeout: 0,
-                    data: { autoDismiss: true },
+                    timeout: undefined,
                   });
               }}
               onEdit={(chunk, content) => setEditor({ chunk, content })}

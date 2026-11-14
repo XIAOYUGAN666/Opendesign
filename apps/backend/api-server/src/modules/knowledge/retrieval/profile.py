@@ -90,5 +90,5 @@ class RepresentationProfile(BaseModel):
 def production_representation_profile() -> RepresentationProfile:
     return RepresentationProfile(
         version="beijing-structured-visual-v1",
-        chunking_version="source-spans-dual-envelope-v1",
+        chunking_version="source-spans-dual-envelope-v2",
     )

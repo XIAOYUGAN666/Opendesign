@@ -109,6 +109,7 @@ class KnowledgeErrorCategory(StrEnum):
     MINERU_OUTPUT_INVALID = "mineru_output_invalid"
     MINERU_OUTPUT_UNSUPPORTED = "mineru_output_unsupported"
     ARTIFACT_INTEGRITY_FAILED = "artifact_integrity_failed"
+    INGESTION_INTERRUPTED = "ingestion_interrupted"
     VISUAL_EMBEDDING_FAILED = "visual_embedding_failed"
     QDRANT_UNAVAILABLE = "qdrant_unavailable"
     QDRANT_SCHEMA_MISMATCH = "qdrant_schema_mismatch"

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+from dataclasses import dataclass
 from io import BytesIO
 from pathlib import PurePosixPath
 from threading import Lock
@@ -36,6 +37,14 @@ _MAX_PIXELS = 20_000_000
 
 class PageRenderingError(ValueError):
     pass
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedPdf:
+    reference: ArtifactReference
+    data: bytes
+    pages: tuple[int, ...]
+    printed_labels: tuple[str, ...] | None
 
 
 def region_pixels(region: PageRegion, transform: PageTransform) -> tuple[int, int, int, int]:
@@ -184,15 +193,30 @@ class PageRenderer:
         page: int,
         masks: tuple[PageRegion, ...],
     ) -> PageAsset:
+        prepared = self.prepare_pdf(source, source_reference, ids=ids)
+        return self.render_prepared_page(prepared, page=page, masks=masks)
+
+    def prepare_pdf(
+        self, source: SourceRevision, source_reference: ArtifactReference, *, ids: ArtifactIds
+    ) -> PreparedPdf:
         data = self._source_data(source, source_reference, ids=ids)
         try:
             inventory = inventory_pdf_pages(data, max_bytes=self._store.max_source_bytes)
-            if page not in inventory:
-                raise PageRenderingError("source_page_unavailable")
             reader = PdfReader(BytesIO(data), strict=True)
             # pypdf synthesizes physical labels without /PageLabels; do not expose those.
-            printed = reader.page_labels[page - 1] if "/PageLabels" in reader.root_object else None
-            with _PDFIUM_LOCK, pdfium.PdfDocument(data) as document:
+            labels = tuple(reader.page_labels) if "/PageLabels" in reader.root_object else None
+        except (ValueError, OSError, RuntimeError, EOFError, IndexError):
+            raise PageRenderingError("source_render_unavailable") from None
+        return PreparedPdf(source_reference, data, inventory, labels)
+
+    def render_prepared_page(
+        self, prepared: PreparedPdf, *, page: int, masks: tuple[PageRegion, ...]
+    ) -> PageAsset:
+        if page < 1 or page > len(prepared.pages):
+            raise PageRenderingError("source_page_unavailable")
+        try:
+            printed = prepared.printed_labels[page - 1] if prepared.printed_labels else None
+            with _PDFIUM_LOCK, pdfium.PdfDocument(prepared.data) as document:
                 pdf_page = document[page - 1]
                 try:
                     width = math.ceil(pdf_page.get_width() * _SCALE)
@@ -224,7 +248,7 @@ class PageRenderer:
         png = output.getvalue()
         identity = canonical_json_bytes(
             {
-                "source_sha256": source.sha256,
+                "source_sha256": prepared.reference.sha256,
                 "page": page,
                 "renderer": self._render_version,
                 "masks": [m.model_dump(mode="json") for m in masks],
@@ -233,6 +257,7 @@ class PageRenderer:
             }
         )
         digest = hashlib.sha256(identity).hexdigest()
+        ids = prepared.reference.ids
         record = self._store.write_immutable(
             ids, PurePosixPath(f"representations/pages/{digest}.png"), BytesIO(png)
         )

@@ -79,12 +79,17 @@ class PublicationService:
         self.store = store
         self.reader = CanonicalReader(session_factory, store)
 
-    async def _verify_assets(self, manifest: GenerationManifest) -> None:
+    async def _verify_assets(
+        self, manifest: GenerationManifest, *, inherited: frozenset[UUID] = frozenset()
+    ) -> None:
         manifest = GenerationManifest.model_validate(manifest.model_dump())
         required: list[GenerationArtifact] = []
+        verified: set[GenerationArtifact] = set()
         scopes = set()
         async with self.session_factory() as session:
             for entry in manifest.canonical_revisions:
+                if entry.canonical_revision_id in inherited:
+                    continue
                 canonical = await session.get(CanonicalRevision, entry.canonical_revision_id)
                 source = await session.get(SourceRevision, entry.source_revision_id)
                 if (
@@ -103,16 +108,17 @@ class PublicationService:
                 scopes.add(scope)
                 full = await self.reader.load_manifest(canonical)
                 required.extend(full.artifacts)
-                required.append(
-                    GenerationArtifact(
-                        knowledge_base_id=scope[0],
-                        document_id=scope[1],
-                        version_id=scope[2],
-                        relative_path="manifests/canonical.json",
-                        sha256=full.sha256,
-                        size_bytes=len(full.to_bytes()),
-                    )
+                canonical_ref = GenerationArtifact(
+                    knowledge_base_id=scope[0],
+                    document_id=scope[1],
+                    version_id=scope[2],
+                    relative_path="manifests/canonical.json",
+                    sha256=full.sha256,
+                    size_bytes=len(full.to_bytes()),
                 )
+                required.append(canonical_ref)
+                verified.update(full.artifacts)
+                verified.add(canonical_ref)
                 if canonical.id not in manifest.indexed_canonical_revision_ids:
                     continue
                 representation_ref = next(
@@ -146,7 +152,13 @@ class PublicationService:
                 ):
                     raise GenerationNotReady("representation scope mismatch")
                 required.extend(representation.artifacts)
-        if any(item not in manifest.asset_refs for item in required):
+                verified.add(representation_ref)
+                verified.update(
+                    unit.content_reference
+                    for unit in representation.units
+                    if unit.representation_kind in {"text", "navigation"}
+                )
+        if not set(required) <= set(manifest.asset_refs):
             raise GenerationNotReady("generation asset closure incomplete")
         if any(
             a.relative_path.startswith("representations/")
@@ -163,16 +175,69 @@ class PublicationService:
 
         def verify() -> None:
             for artifact in manifest.asset_refs:
+                if artifact.version_id in inherited:
+                    continue
                 if (
                     artifact.knowledge_base_id,
                     artifact.document_id,
                     artifact.version_id,
                 ) not in scopes:
                     raise GenerationNotReady("asset escaped canonical ownership")
-                with self.store.open_verified(_reference(artifact)):
-                    pass
+                if artifact not in verified:
+                    with self.store.open_verified(_reference(artifact)):
+                        pass
 
         await asyncio.to_thread(verify)
+
+    @staticmethod
+    async def _verify_inheritance(
+        session: AsyncSession,
+        manifest: GenerationManifest,
+        inherited: frozenset[UUID],
+        expected_catalog_revision: int,
+    ) -> None:
+        if not inherited:
+            return
+        catalog = await session.get(KnowledgeGenerationCatalog, 1)
+        if catalog is None or catalog.revision != expected_catalog_revision:
+            raise CatalogConflict("catalog changed before inherited asset verification")
+        row = await session.get(IndexGeneration, catalog.current_generation_id)
+        if row is None or row.state != "published":
+            raise GenerationNotReady("inherited index receipt unavailable")
+        parent = GenerationManifest.model_validate(row.manifest_json)
+        if (
+            parent.generation_id != row.id
+            or parent.sha256 != row.manifest_sha256
+            or parent.index_layout != manifest.index_layout
+            or parent.profile != manifest.profile
+        ):
+            raise GenerationNotReady("inherited index receipt mismatch")
+        eligible = set(manifest.indexed_canonical_revision_ids)
+        if not inherited & eligible <= set(parent.indexed_canonical_revision_ids):
+            raise GenerationNotReady("inherited revision was not indexed")
+        before = {
+            (entry.canonical_revision_id, entry.source_revision_id)
+            for entry in parent.canonical_revisions
+            if entry.canonical_revision_id in inherited
+        }
+        after = {
+            (entry.canonical_revision_id, entry.source_revision_id)
+            for entry in manifest.canonical_revisions
+            if entry.canonical_revision_id in inherited
+        }
+        expected = {
+            ref
+            for ref in parent.asset_refs
+            if ref.version_id in inherited
+            and (ref.version_id in eligible or not ref.relative_path.startswith("representations/"))
+        }
+        actual = {ref for ref in manifest.asset_refs if ref.version_id in inherited}
+        if (
+            before != after
+            or {canonical for canonical, _ in before} != inherited
+            or actual != expected
+        ):
+            raise GenerationNotReady("inherited asset closure mismatch")
 
     async def publish_generation_in_transaction(
         self,
@@ -228,6 +293,8 @@ class PublicationService:
     def _require_rollback_intent(
         loaded: OperationCheckpoint, manifest: GenerationManifest, expected_catalog_revision: int
     ) -> None:
+        if manifest.index_layout is None:
+            raise GenerationNotReady("rollback requires a document revision index")
         operation = loaded.operation
         if not isinstance(operation, KnowledgeMutation):
             raise GenerationNotReady("rollback requires a distinct mutation intent")
@@ -274,9 +341,17 @@ class PublicationService:
             ):
                 raise GenerationNotReady("publication receipt mismatch")
             return PublishedGeneration(receipt.generation_id, receipt.catalog_revision)
+        reservation = early.checkpoint.generation_reservation
+        inherited = (
+            reservation.inherited_canonical_ids if not rollback and reservation else frozenset()
+        )
         try:
-            await self._verify_assets(manifest)
-        except GenerationNotReady:
+            await self._verify_inheritance(session, manifest, inherited, expected_catalog_revision)
+            if inherited:
+                await self._verify_assets(manifest, inherited=inherited)
+            else:
+                await self._verify_assets(manifest)
+        except (CatalogConflict, GenerationNotReady):
             raise
         except (OSError, RuntimeError, ValueError):
             raise GenerationNotReady("generation asset unavailable") from None
@@ -321,7 +396,7 @@ class PublicationService:
             reservation = loaded.checkpoint.generation_reservation
             if (
                 reservation is None
-                or reservation.ready_manifest != manifest
+                or reservation.ready_manifest_sha256 != manifest.sha256
                 or reservation.expected_catalog_revision != expected_catalog_revision
             ):
                 raise GenerationNotReady("operation ready reservation mismatch")

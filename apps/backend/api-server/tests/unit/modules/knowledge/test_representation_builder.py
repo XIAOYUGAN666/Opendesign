@@ -7,11 +7,17 @@ from uuid import uuid4
 import pytest
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import RectangleObject
+from pypdf.annotations import Text
+from pypdf.generic import DecodedStreamObject, NameObject, RectangleObject
 from reportlab.pdfgen.canvas import Canvas
 
 from src.modules.knowledge.artifacts.manifest import SourceInventory, SourceObject
-from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactStore, _filesystem_path
+from src.modules.knowledge.artifacts.store import (
+    ArtifactIds,
+    ArtifactStore,
+    ArtifactStoreError,
+    _filesystem_path,
+)
 from src.modules.knowledge.ingestion.stages.normalize import MinerUNormalizer, SegmentRepresentation
 from src.modules.knowledge.models import CanonicalRevision, SourceRevision
 from src.modules.knowledge.representation.builder import RepresentationBuilder
@@ -278,6 +284,24 @@ def test_rotated_bbox_and_printed_page_mapping(tmp_path):
     assert image.getpixel((52, 37))[:3] == (255, 0, 0)
 
 
+def test_prepared_pdf_reads_source_once_and_preserves_page_assets(tmp_path, monkeypatch):
+    store, ids, source, ref = setup_source(tmp_path, pdf_bytes(pages=3, labels=True))
+    renderer = PageRenderer(store)
+    expected = [renderer.render_page(source, ref, ids=ids, page=p, masks=()) for p in (1, 2, 3)]
+    reads = []
+    open_verified = store.open_verified
+
+    def observe(reference):
+        reads.append(reference)
+        return open_verified(reference)
+
+    monkeypatch.setattr(store, "open_verified", observe)
+    prepared = renderer.prepare_pdf(source, ref, ids=ids)
+    actual = [renderer.render_prepared_page(prepared, page=p, masks=()) for p in prepared.pages]
+    assert actual == expected
+    assert reads == [ref]
+
+
 async def test_formula_keeps_symbols_units_conditions(tmp_path):
     store, ids, source, ref = setup_source(tmp_path)
     builder, canonical, _, _ = materialize(
@@ -301,6 +325,40 @@ async def test_formula_keeps_symbols_units_conditions(tmp_path):
     )
     assert r"\sigma = N/A ≤ f_d [N/mm²]" in text
     assert "For θ ≤ 30°" in text and "k_mod = 0.8; moisture < 12%" in text
+
+
+async def test_oversized_table_has_bounded_search_pieces_and_complete_canonical_text(tmp_path):
+    from src.modules.knowledge.retrieval.profile import (
+        production_representation_profile,
+        text_payload_nfd_bytes,
+    )
+
+    store, ids, source, ref = setup_source(tmp_path)
+    table = (
+        "| Grade | Conditions |\n| --- | --- |\n| GL24 | "
+        + ("层板抗弯强度与含水率。" * 400)
+        + "保留最后一列 |"
+    )
+    builder, canonical, _, bodies = materialize(
+        store,
+        ids,
+        source,
+        ref,
+        [{"type": "table", "table_body": table, "page_idx": 0}],
+    )
+    active_profile = production_representation_profile()
+    manifest = await builder.build(canonical, active_profile)
+    texts = [unit for unit in manifest.units if unit.representation_kind == "text"]
+    assert len(texts) > 1
+    assert all(
+        unit.searchable_text
+        and text_payload_nfd_bytes(unit.searchable_text) <= active_profile.text_payload_byte_budget
+        and unit.canonical_block_ids == (bodies[0].block.block_id,)
+        and unit.location.physical_page == 1
+        for unit in texts
+    )
+    assert any("保留最后一列" in unit.searchable_text for unit in texts)
+    assert bodies[0].block.text == table
 
 
 async def test_continued_table_keeps_headers(tmp_path):
@@ -361,6 +419,77 @@ async def test_source_page_missing_from_parser_is_gap(tmp_path):
     result = await builder.build(canonical, profile())
     assert result.coverage == "partial" and "source_page_missing:2" in result.coverage_gaps
     assert len([u for u in result.units if u.representation_kind == "page_visual"]) == 2
+
+
+async def test_verified_blank_pdf_pages_need_no_parser_blocks(tmp_path):
+    writer = PdfWriter(clone_from=BytesIO(pdf_bytes()))
+    writer.add_blank_page(width=200, height=100)
+    empty_content_page = writer.add_blank_page(width=200, height=100)
+    empty_content_page.replace_contents(DecodedStreamObject())
+    assert NameObject("/Contents") in empty_content_page
+    stream = BytesIO()
+    writer.write(stream)
+
+    store, ids, source, ref = setup_source(tmp_path, stream.getvalue())
+    builder, canonical, _, _ = materialize(
+        store, ids, source, ref, [{"type": "text", "text": "first", "page_idx": 0}]
+    )
+
+    result = await builder.build(canonical, profile())
+
+    assert result.coverage == "complete"
+    assert result.coverage_gaps == ()
+    assert {
+        u.location.physical_page
+        for u in result.units
+        if u.representation_kind == "page_visual" and u.location.kind == "page"
+    } == {1, 2, 3}
+
+
+async def test_unparsed_pdf_page_with_annotation_retains_gap(tmp_path):
+    writer = PdfWriter(clone_from=BytesIO(pdf_bytes()))
+    writer.add_blank_page(width=200, height=100)
+    writer.add_annotation(1, Text(rect=(0, 0, 20, 20), text="Review note"))
+    stream = BytesIO()
+    writer.write(stream)
+    store, ids, source, ref = setup_source(tmp_path, stream.getvalue())
+    builder, canonical, _, _ = materialize(
+        store, ids, source, ref, [{"type": "text", "text": "first", "page_idx": 0}]
+    )
+
+    result = await builder.build(canonical, profile())
+
+    assert result.coverage == "partial"
+    assert result.coverage_gaps == ("source_page_missing:2",)
+
+
+async def test_build_resumes_only_exact_legacy_blank_gap_artifact(tmp_path, monkeypatch):
+    writer = PdfWriter(clone_from=BytesIO(pdf_bytes()))
+    writer.add_blank_page(width=200, height=100)
+    stream = BytesIO()
+    writer.write(stream)
+    store, ids, source, ref = setup_source(tmp_path, stream.getvalue())
+    builder, canonical, _, _ = materialize(
+        store, ids, source, ref, [{"type": "text", "text": "first", "page_idx": 0}]
+    )
+    with monkeypatch.context() as legacy:
+        legacy.setattr(
+            "src.modules.knowledge.representation.builder.unverified_pdf_page_gaps",
+            lambda _source, pages: pages,
+        )
+        original = await builder.build(canonical, profile())
+    assert original.coverage_gaps == ("source_page_missing:2",)
+
+    resumed = await builder.build(canonical, profile())
+
+    assert resumed.to_bytes() == original.to_bytes()
+    path = _filesystem_path(
+        store.version_root(ids) / "representations" / profile().sha256 / "manifest.json"
+    )
+    path.chmod(0o666)
+    path.write_bytes(original.to_bytes()[:-1] + b" ")
+    with pytest.raises(ArtifactStoreError):
+        await builder.build(canonical, profile())
 
 
 async def test_unknown_disabled_region_disables_all_page_visuals(tmp_path):

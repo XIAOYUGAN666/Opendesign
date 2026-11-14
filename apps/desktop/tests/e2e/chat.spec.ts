@@ -20,6 +20,116 @@ async function selectBrowserWorkspace(page: Page) {
 }
 
 test.describe("Next.js App Router chat", () => {
+  test("selects English reasoning levels in a separate menu", async ({
+    page,
+  }, testInfo) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto("/");
+    const selector = page.locator('[data-slot="model-selector-trigger"]');
+    await selector.click();
+    await page.getByRole("option", { name: "GPT-6 Luna" }).click();
+    await selector.click();
+
+    const effortTrigger = page.getByRole("button", { name: /思考强度/u });
+    const terra = page.getByRole("option", { name: "GPT-6.1 Terra" });
+    await terra.hover();
+    const highlight = await terra.evaluate(
+      (item) => getComputedStyle(item).backgroundColor,
+    );
+    await expect(effortTrigger).toContainText("Med");
+    await expect(page.getByRole("menuitemradio")).toHaveCount(0);
+    await effortTrigger.click();
+    await expect(terra).toHaveAttribute("data-selected", "false");
+    await expect(effortTrigger).toHaveCSS("background-color", highlight);
+    await expect(
+      page.locator('[data-slot="model-selector-effort-content"]'),
+    ).toHaveAttribute("data-side", "right");
+    await expect
+      .poll(async () => {
+        const parent = (await page
+          .locator('[data-slot="model-selector-content"]')
+          .boundingBox())!;
+        const child = (await page
+          .locator('[data-slot="model-selector-effort-content"]')
+          .boundingBox())!;
+        const gap = child.x - (parent.x + parent.width);
+        return gap >= 3 && gap <= 5;
+      })
+      .toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("reasoning-menu.png") });
+    await expect(
+      page.getByRole("menuitemradio", { name: "Med", exact: true }),
+    ).toHaveAttribute("aria-checked", "true");
+    await expect(
+      page.getByRole("option", { name: "GPT-6 Luna" }),
+    ).toBeVisible();
+    await page.getByRole("menuitemradio", { name: "Max", exact: true }).click();
+    await expect(effortTrigger).toContainText("Max");
+    await expect(selector).toContainText("GPT-6 Luna");
+    await expect(selector).toContainText("Max");
+    await expect(page.getByRole("menuitemradio")).toHaveCount(0);
+
+    await effortTrigger.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("menuitemradio", { name: "Max", exact: true }),
+    ).toBeVisible();
+    await expect(effortTrigger).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Home");
+    await expect(
+      page.getByRole("menuitemradio", { name: "Low", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(effortTrigger).toContainText("Low");
+    await expect(selector).toContainText("Low");
+    await effortTrigger.click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menuitemradio")).toHaveCount(0);
+    await expect(effortTrigger).toBeFocused();
+    await expect(
+      page.getByRole("option", { name: "GPT-6 Luna" }),
+    ).toBeVisible();
+
+    for (const width of [1440, 640, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await effortTrigger.click();
+      const menu = page.locator('[data-slot="model-selector-effort-content"]');
+      await expect(menu).toBeVisible();
+      const bounds = await menu.boundingBox();
+      expect(bounds).not.toBeNull();
+      expect(bounds!.x).toBeGreaterThanOrEqual(0);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menuitemradio")).toHaveCount(0);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.keyboard.press("Escape");
+    await expect(
+      page.locator('[data-slot="model-selector-content"]'),
+    ).toHaveCount(0);
+    await selector.click();
+    await page.getByRole("option", { name: "DeepSeek Flash" }).click();
+    await selector.click();
+    await expect(effortTrigger).toContainText("High");
+    await effortTrigger.click();
+    await expect(
+      page.getByRole("menuitemradio", { name: "XHigh", exact: true }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await selectTheme(page, "深色");
+    await selector.click();
+    await effortTrigger.click();
+    await expect(
+      page.getByRole("menuitemradio", { name: "High", exact: true }),
+    ).toHaveAttribute("aria-checked", "true");
+    await page.screenshot({
+      path: testInfo.outputPath("reasoning-menu-dark.png"),
+    });
+    expect(errors).toEqual([]);
+  });
+
   test("shows the official empty state with a centered responsive composer on cold start", async ({
     page,
   }) => {

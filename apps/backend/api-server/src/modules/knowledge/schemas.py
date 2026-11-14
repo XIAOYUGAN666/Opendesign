@@ -172,6 +172,12 @@ class DeletionView(KnowledgeSchema):
     updated_at: datetime
 
 
+class DocumentDeletionView(KnowledgeSchema):
+    document_id: UUID
+    display_name: str
+    state: DeletionState
+
+
 class DeletionJournalSnapshot(KnowledgeSchema):
     target_version_ids: tuple[UUID, ...]
     artifact_roots: tuple[str, ...]

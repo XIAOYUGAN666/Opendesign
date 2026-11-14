@@ -17,8 +17,7 @@ from qdrant_client import AsyncQdrantClient, models
 from src.modules.knowledge.integrations.qdrant import (
     QdrantIntegrationError,
     QdrantKnowledgeStore,
-    generation_collection,
-    generation_scope,
+    knowledge_scope,
 )
 from tests.support.representations import complete_embeddings, fixture_manifest
 
@@ -38,9 +37,8 @@ async def test_native_bm25_two_dense_immediate_search_and_scoped_delete(tmp_path
         url=config.get("QDRANT_URL") or "http://127.0.0.1:6333",
         api_key=config.get("QDRANT_API_KEY") or None,
     )
-    store = QdrantKnowledgeStore(client)
     generation, other_generation = uuid4(), uuid4()
-    candidates = [generation_collection(generation), generation_collection(other_generation)]
+    candidates = [f"test_document_revisions_{id.hex}" for id in (generation, other_generation)]
     owned: list[str] = []
     _, manifest = fixture_manifest(tmp_path / "one")
     _, other = fixture_manifest(tmp_path / "two")
@@ -69,26 +67,24 @@ async def test_native_bm25_two_dense_immediate_search_and_scoped_delete(tmp_path
                     raise RuntimeError("synthetic interruption before native HNSW enable")
                 return await client.update_collection(*args, **kwargs)
 
-        for candidate, phase in ((generation, "indexes"), (other_generation, "hnsw")):
+        for name, candidate, phase in zip(
+            candidates, (generation, other_generation), ("indexes", "hnsw"), strict=True
+        ):
             with pytest.raises(QdrantIntegrationError):
-                await QdrantKnowledgeStore(InterruptedPreparation(phase)).ensure_generation(
-                    generation_id=candidate, profile=manifest.profile
-                )
-            interrupted = await client.get_collection(generation_collection(candidate))
+                await QdrantKnowledgeStore(
+                    InterruptedPreparation(phase), collection_name=name
+                ).ensure_generation(generation_id=candidate, profile=manifest.profile)
+            interrupted = await client.get_collection(name)
             assert interrupted.config.hnsw_config.m == 0
-            marker = interrupted.config.metadata["generation_preparation"]
-            assert (
-                marker["generation_id"] == str(candidate)
-                and marker["profile_sha256"] == manifest.profile.sha256
-            )
+            marker = interrupted.config.metadata["document_revision_index"]
             assert len(marker["schema_sha256"]) == 64
             if phase == "indexes":
                 assert len(interrupted.payload_schema) == 2
             # A fresh adapter proves restart recovery without volatile _profiles.
-            await QdrantKnowledgeStore(client).ensure_generation(
+            await QdrantKnowledgeStore(client, collection_name=name).ensure_generation(
                 generation_id=candidate, profile=manifest.profile
             )
-        store = QdrantKnowledgeStore(client)
+        store = QdrantKnowledgeStore(client, collection_name=owned[0])
         await store.ensure_generation(generation_id=generation, profile=manifest.profile)
         await store.ensure_generation(generation_id=other_generation, profile=manifest.profile)
         info = await client.get_collection(owned[0])
@@ -114,7 +110,7 @@ async def test_native_bm25_two_dense_immediate_search_and_scoped_delete(tmp_path
         await store.upsert_representations(
             manifest, complete_embeddings(manifest), generation_id=other_generation
         )
-        scope = generation_scope(base, generation)
+        scope = knowledge_scope(base)
         # Retrieval authority and scoring corpus are independently scoped.
         lexical = await client.query_points(
             owned[0],
@@ -171,7 +167,7 @@ async def test_native_bm25_two_dense_immediate_search_and_scoped_delete(tmp_path
             )
         ).points
         record_property("payload_only_bm25_after_dense_failure", True)
-        wrong = generation_scope(uuid4(), generation)
+        wrong = knowledge_scope(uuid4())
         assert not (
             await client.query_points(
                 owned[0],
@@ -184,7 +180,7 @@ async def test_native_bm25_two_dense_immediate_search_and_scoped_delete(tmp_path
         await store.delete_document(base, document, generation_ids=(generation,))
         assert (await client.count(owned[0], count_filter=scope, exact=True)).count == 0
         assert (await client.count(owned[0], exact=True)).count == 2
-        assert (await client.count(owned[1], exact=True)).count == 2
+        assert (await client.count(owned[1], exact=True)).count == 0
         await store.delete_document(base, document, generation_ids=(generation,))
         record_property("post_ack_search_without_optimizer_wait", True)
         record_property("owned_interrupted_preparation_restart_resumed", "missing_indexes_and_m0")
@@ -209,7 +205,7 @@ async def test_native_bm25_two_dense_immediate_search_and_scoped_delete(tmp_path
             wait=True,
         )
         with pytest.raises(QdrantIntegrationError):
-            await QdrantKnowledgeStore(client).ensure_generation(
+            await QdrantKnowledgeStore(client, collection_name=owned[1]).ensure_generation(
                 generation_id=other_generation, profile=manifest.profile
             )
         assert (await client.get_collection(owned[1])).payload_schema[
@@ -220,7 +216,7 @@ async def test_native_bm25_two_dense_immediate_search_and_scoped_delete(tmp_path
             owned[1], metadata={"foreign": True}, hnsw_config=models.HnswConfigDiff(m=0)
         )
         with pytest.raises(QdrantIntegrationError):
-            await QdrantKnowledgeStore(client).ensure_generation(
+            await QdrantKnowledgeStore(client, collection_name=owned[1]).ensure_generation(
                 generation_id=other_generation, profile=manifest.profile
             )
         assert (await client.get_collection(owned[1])).config.hnsw_config.m == 0

@@ -165,6 +165,40 @@ def test_overlap_is_observed_but_only_core_owner_becomes_canonical() -> None:
     assert result.overlap_observations[0].canonical_block_id == result.blocks[0].block_id
 
 
+def test_overlap_only_merge_and_different_parses_keep_core_owner_blocks() -> None:
+    overlap = SegmentRepresentation(
+        segment_id="context",
+        source_format="content_list",
+        source_file="context.json",
+        blocks=[
+            {"type": "text", "text": "Merged context", "page_idx": 0},
+            {"type": "text", "text": "", "page_idx": 1},
+            {"type": "text", "text": "Core page four", "page_idx": 2},
+        ],
+        page_map={0: 5, 1: 6, 2: 4},
+        core_original_pages=frozenset({4}),
+        text_merge_owner_ordinals={1: 0},
+    )
+    owner = SegmentRepresentation(
+        segment_id="owner",
+        source_format="content_list",
+        source_file="owner.json",
+        blocks=[
+            {"type": "text", "text": "Core page five", "page_idx": 0},
+            {"type": "text", "text": "Core page six", "page_idx": 1},
+        ],
+        page_map={0: 5, 1: 6},
+        core_original_pages=frozenset({5, 6}),
+    )
+    result = MinerUNormalizer(VERSION_ID, {}).normalize((overlap, owner))
+    assert [(block.page_index, block.text) for block in result.blocks] == [
+        (4, "Core page four"),
+        (5, "Core page five"),
+        (6, "Core page six"),
+    ]
+    assert not result.overlap_observations
+
+
 def test_unknown_without_text_or_visual_fails_closed() -> None:
     source = SegmentRepresentation(
         segment_id="segment",

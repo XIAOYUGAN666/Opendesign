@@ -63,21 +63,25 @@ Knowledge catalog 已实现 public principal 保护的 policy、base create/list
 
 API 的格式注册表同时生成选档 policy 和解析路由。公网 URL 经现有 DNS 钉扎、重定向与容量边界获取一次，存为不可变源快照，再经文件上传接口提交 MinerU。网页使用 `MinerU-HTML`，其余格式使用 `vlm`。API 保存去查询参数的展示地址及 URL identity hash。Office 原生读取保留段落、幻灯片对象和备注、工作表与单元格公式及缓存值。旧 Office 的定位来自云端转换件时记录来源和覆盖缺口。HTML 仅在源快照支持的情况下绑定锚点，解析时不执行内容。独立图像及可信区域资产由确定性解码器生成 PNG 视觉表示。未映射的动画帧、缺失资产和未知来源位置记录为覆盖缺口。
 
-`MinerUClient` 使用官方 SDK 提交已验证源文件或 segment，并用公开 v4 HTTP contract 校验 batch 和 data identity。`MinerUParseStage` 在 PostgreSQL 中依次持久化 `mineru_submitted`、无内容的 `mineru_processing` 进度与 `artifacts_saved` checkpoint；取消或过期 generation 拒绝提交/发布，有有效完成 checkpoint 时验证 manifest 后不重提。本机 HTML 使用 SDK `html` 模型并记录官方 `MinerU-HTML` 身份，其他本机格式使用推荐 `vlm`；版本记录 `api-v4` contract，不再保留虚假 `pending` 元数据。每段 raw ZIP 和安全解包后的所有成员（包括未知文件）均进入 immutable artifact tree，content-list asset reference 也须存在且非空。provider 原始错误/URL 不进入公开错误；auth、rate limit、unavailable、parse/output failure 只在边界映射一次。默认 lifespan worker 已驱动各 stage，`/ok.capabilities` 只报告 configuration/composition readiness，而不声称具体 job 成功；Tauri 的 `pick_knowledge_files` 已接入同一 internal intake，真实 Windows picker 的取消、选择与发布已通过独立 smoke。依据 [ADR 0011](../../../../docs/architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md)，不得在 PostgreSQL 存储 document body/vector，不得按知识库创建 collection，也不得把 Qdrant schema、credential 或 unfiltered query/delete 暴露给其他 runtime。
+`MinerUClient` 使用官方 SDK 批量提交同一解析模型的已验证文件和分段，并用公开 v4 HTTP contract 一次查询批次、按 data identity 归属每项结果。并发就绪的上传可共享批次，任务分别记录回执。已保存的分段从核验过的本机产物恢复，下载使用本轮已验证的解析结果。`MinerUParseStage` 在 PostgreSQL 中依次持久化 `mineru_submitted`、无内容的 `mineru_processing` 进度与 `artifacts_saved` checkpoint；取消或过期 generation 拒绝提交/发布，有有效完成 checkpoint 时验证 manifest 后不重提。本机 HTML 使用 SDK `html` 模型并记录官方 `MinerU-HTML` 身份，其他本机格式默认使用 `vlm`。PDF 分段收到 MinerU 明确要求重试的解析失败，或轮询结束时仍在解析且至少 90 秒未推进时，改用 `pipeline` 重新提交该段一次，持久化解析模型与新回执，保留其他段的回执和产物。解析进度按 MinerU 返回的已解析页数计算。轮询按统一的时间预算结束，避免仍在推进的任务提前耗尽固定轮询次数。PDF 重叠页保留各段原始解析产物，由核心页所属的段生成正文。完全位于重叠区的合并关系无需进入正文，内容不一致时也不建立无法验证的关联。归一化失败后，显式重试可从已保存的产物继续。分块识别 MinerU 结构化产物中的空段落和空目录布局，仅为有内容的块生成检索文本。其他分块失败记录为可重试状态，并保留归一化检查点。版本记录 `api-v4` contract，不再保留虚假 `pending` 元数据。每段 raw ZIP 和安全解包后的所有成员（包括未知文件）均进入 immutable artifact tree，content-list asset reference 也须存在且非空。provider 原始错误/URL 不进入公开错误；auth、rate limit、unavailable、parse/output failure 只在边界映射一次。默认 lifespan worker 已驱动各 stage，`/ok.capabilities` 只报告 configuration/composition readiness，而不声称具体 job 成功；Tauri 的 `pick_knowledge_files` 已接入同一 internal intake，真实 Windows picker 的取消、选择与发布已通过独立 smoke。依据 [ADR 0011](../../../../docs/architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md)，不得在 PostgreSQL 存储 document body/vector，不得按知识库创建 collection，也不得把 Qdrant schema、credential 或 unfiltered query/delete 暴露给其他 runtime。
+
+PDF 分块构建按文档读取和核验源字节一次，并复用页数和页码标签。百炼图片向量请求按接口的独立向量模式合并最多十张同类图片，并限制编码后的请求大小。按返回的索引逐图归属，接口拒绝输入时只拆分被拒绝的批次。文本向量按单条模型输入限制和整批请求字节上限组批，每批最多十条。百炼返回免费额度耗尽时按模型记录该类别，并短时合并后续失败结果，避免每个分区重复请求。同一分区的提供方请求复用已校验的任务范围，每次请求仍查询当前归属、取消状态、目录修订和分区回执。索引写入为每个分区持久化已回读验证的回执。后续阶段复用已核验的批次回执。摄取日志只保存封存清单的摘要，完整清单由索引代记录持有。发布事务仍核验目标产物和目录修订。普通上传只写入和核验候选文档修订。已发布且有效的修订从原目录继承资产及覆盖回执，不重读正文或写向量。并发发布改变目录时，候选修订按稳定 point ID 保留已核验的批次，重新生成目录元数据后再发布。独立构建期间校验目标所有者和 attempt，封存及发布校验目录 revision、mutation watermark 和全部成员可见性。首次从旧物理索引切换时，使用已保存的 canonical 产物构建共享索引。入库阶段遇到未预期的中断时保存可重试状态和实际恢复阶段，并在边界隐藏原始错误。文档详情从已持久化的浏览投影读取计数。
 
 当前知识写入以 `SourceRevision → CanonicalRevision → IndexGeneration` 为唯一数据主线。原件按完整字节 SHA 去重，原始 MinerU ZIP、成员和归一化正文保留在 private artifact store；PostgreSQL 只存归属、引用、校验和、任务和事务元数据，不存正文或向量。`knowledge_generation_catalog` 的映射是唯一发布指针；旧 version/chunk snapshot 表和 `current_version_id` 已由开发态迁移移除，公开 `currentVersionId` 仅表示 canonical revision 的展示 ID。
 
 每个 canonical revision 保存已核验的浏览元数据，库详情用它取得分块数和来源覆盖状态。常规分块浏览先计算筛选、分面和页范围，再从已校验的 manifest 读取该页正文。显式全文搜索仍逐块匹配正文。迁移前发布的修订在首次读取时按 manifest 校验正文并补齐浏览元数据。发布与修订继续核验完整产物。打开 PDF 原件或请求字节范围时，API 通过数据库里的修订和来源定位文件，检查路径归属和大小后按需读取。ETag 使用写入时记录的 SHA-256。
 
+PDF 覆盖核验保留全部物理页。原件证明内容流缺失或为空且没有批注的页面可以没有解析块。旧发布记录若只包含漏页缺口，目录按修订读取并校验原件 SHA-256，以同一规则复核这些页。复核结果以不可变原件引用及页号为键在内存中有界缓存。恢复旧版本中断的构建时，API 重新计算完整预期字节，仅复用完全匹配的不可变表示清单。其他缺口和已发布记录仍保留。
+
 Normalizer 按 `content_list_v2 → content_list → middle/layout → derived` 选择权威边界。跨页续表、续段只有在页、bbox、owner/span 标记一致时关联；未解析和歧义记录为缺口。canonical body 保存原始 raw/hash、页或原生位置、父子关系、编辑来源和有效状态。共同的 effective-content 投影供初次入库、编辑、重建、禁用、删除和 rollback 使用；修改后的语义不能继续交付过时的整页或区域像素，未确认的聚合片段不得假装完整正文。
 
-`representation/` 构建结构正文、section/navigation、页面和区域视觉表示，原文通过 measured artifact 引用保存。durable representation manifest 只保存引用和校验信息，不再次内嵌整本文字；共用 loader 在使用前验证所属关系、完整 SHA 和 input digest，再恢复完整正文。清单保持 8 MB metadata 上限，provider/index 分区仍分别限制对象数、输入与请求字节。超长单个公式、表格行和完整标题保留源内容；无法送入 dense 或某个索引点时记录 attributed coverage gap，不截断或伪造向量。
+`representation/` 构建结构正文、section/navigation、页面和区域视觉表示，原文通过 measured artifact 引用保存。durable representation manifest 只保存引用和校验信息，不再次内嵌整本文字；共用 loader 在使用前验证所属关系、完整 SHA 和 input digest，再恢复完整正文。清单保持 8 MB metadata 上限，provider/index 分区仍分别限制对象数、输入与请求字节。`source-spans-dual-envelope-v2` 按模型预算将超长表格和公式的检索文本拆成可嵌入片段，所有片段仍引用同一原始块及其页码。完整原文和精确定位继续由 canonical revision 提供。已发布索引保留其构建时的配置和覆盖结果，新配置须经重新发布才能应用到这些索引。仍无法送入模型或索引的输入记录 attributed coverage gap。
 
 文本使用官方 LangChain splitter 与 `cl100k_base`：当前生产 profile 为 1024 token、128 overlap，同时约束 NFD UTF-8 payload 8064 字节和 framing reserve。Markdown header metadata 通过原文跨度对齐，保留原空白、代码、控制字符和字面 special token。完整公式、表头、条件和表格单行不因软预算被拆坏。profile 绑定 parser/normalizer、渲染、splitter/tokenizer、内容投影与 manifest 编码版本。
 
 云端固定使用北京百炼 `text-embedding-v4` 2048 维、`qwen3-vl-embedding` 2560 维；没有本机 sparse/model 推理。多语言 BM25 是 Qdrant 1.20+ server 的 native text scoring，加 exact fields。`BailianProvider` 保留每项归属、维度、finite/nonzero 校验和安全错误；单项 dense 失败可保留完整 lexical 正文，其余项目继续。重排 adapter 已具备北京文本/视觉 API contract，新的多阶段检索尚未接入，不据此宣称可查询。
 
-每个全局 index generation 使用物理 generation collection，两个 dense named vector 和 native text/exact indexes 由一个 Qdrant owner 管理。创建前后验证 server capability 和完整实际 schema；只有带 PostgreSQL 绑定 preparation marker 的自有中断创建可以恢复，不修补或接管外来 collection。写入采用最多 64 points、8 MiB 请求和跨任务共享的两个 writer，ack 后回读核对 ID、scope、payload 和向量。所有 query/delete 必须固定知识库与 generation scope。
+所有文档修订使用同一个 Qdrant collection，两个 dense named vector 和 native text/exact indexes 由一个 Qdrant owner 管理。物理 point ID 由 canonical revision、profile 和 representation ID 派生。创建前后验证 server capability 和完整实际 schema，只恢复带本模块 preparation marker 的自有中断创建。写入采用最多 64 points、8 MiB 请求和跨任务共享的两个 writer，ack 后回读核对 ID、scope、payload 和向量。查询和词频统计限定知识库、profile 和当前授权修订。删除按知识库及目标文档一次精确清理该文档的全部历史点，再以相同条件计数归零。
 
 构建新代时，已有 canonical revision 可以复用当前已发布代中同一 profile 的表示清单。该清单来自 PostgreSQL 发布回执，并在复用前核对版本、所有权及文件摘要。完整匹配的 Qdrant point 可复用向量，复用前核对该代 schema、精确 payload、输入摘要和向量槽位。缺项的分区使用当前云端模型重新计算。新代仍独立写入和回读验证，切换后才对查询可见。
 
@@ -85,7 +89,13 @@ Normalizer 按 `content_list_v2 → content_list → middle/layout → derived` 
 
 同一个 lifespan 只创建一个 ArtifactStore、Service、provider bundle、generation/revision/deletion owner 和 worker。worker 使用同一有界队列做 deletion 优先、UUID 分页恢复及摄取/修订调度，不在 readiness 阶段同步执行全部外部删除。重复的 operation 通知会合并并在当前执行后核对权威非终态，避免 claim 竞争吞掉唤醒。部分启动失败、重复取消和退出通过 AsyncExitStack 完成关闭，engine 最后释放；注入的 provider 保持调用方所有权。
 
-删除先关闭写入、持久化范围并发布 prune receipt，再等待所有 rowed/unrowed reservation 的物理 operation claim 释放，执行知识库/document/generation 精确删除及 zero-count 验证，清理任务拥有的 canonical/source/cache roots，最后写 tombstone。清理信任 durable ownership whitelist，不要求已损坏 cache 的正文 hash 再次通过，也不跟随链接或扩大文件范围。
+单文档和选中文档批量删除共用删除协调器。PostgreSQL 在受理事务内锁定 catalog，核对库、文档和预期 revision，持久化每个目标的删除回执及批量逐项受理结果，同时关闭目标写入和可见性。整个批次在一次提交后生效。目录、预览、下载及研究授权排除 deleting、delete_failed 和 deleted。知识库实体继续保留，删除全部文档后仍可上传。删除任务与完成回执有独立读取接口，Desktop 使用它展示清理进度和按文档重试。
+
+文档删除保留当前已发布索引代及其不可变清单。检索以授权上下文的文档修订集合约束向量、关键词、精确匹配及融合，关键词统计也应用相同的文档范围。删除与研究请求的边界是 PostgreSQL 提交。研究读取和搜索交付前再次验证上下文，若删除已提交且成员发生变化，返回上下文失效。已完成最后一次授权的响应可能继续送达，已经开始的公开文件流也可能读完。此后的新访问重新经过权限检查。
+
+后台使用文档索引和带范围条件的 JSONB 索引发现目标的历史代、任务和保留空间。排空旧写入后，按库、文档删除共享索引中的全部历史点并精确计数至零。清理前使用持久化产物白名单，完成后验证受管路径和缓存不存在。进程恢复读取回执继续，重复受理复用同一回执。其他文档的 Qdrant 点和受管目录继续由原代服务。外部原件不属于受管清理范围。删除整个知识库的入口仍使用独立的整库清理语义。
+
+新发布和成员变更排除已撤销文档。删除推进 mutation watermark，基于旧快照的写入和发布需重新核对，旧代回滚仍需精确匹配 watermark 与可见性。开发态迁移 `6d10b7fe2063` 只添加查询索引。新删除协议在开发语料上验证，历史文档删除中间状态不作为升级兼容合同。覆盖缺口携带 canonical revision 身份，文档状态由本修订的缺口和原文清单判定。
 
 API 的 [research context](../src/modules/knowledge/research.py) 通过 Agent internal HTTP 为当前 Thread、Run 和工具调用签发有期限的读取句柄。PostgreSQL 固定目录 revision、知识库范围、文档与 source/canonical revision、index generation 与 profile。每次校验复查当前范围和已有删除/可见性 journal。等价索引换代保留原句柄，内容变更或删除使相关句柄失效。到期后仅在宽限期内且精确复验证据成功时签发新句柄。恢复后的目录高水位必须覆盖配置的最低水位，并有完整的已提交 journal 事实。相关回归见 [research context 集成测试](../tests/integration/knowledge/test_research_context.py)。
 

@@ -23,6 +23,7 @@ mcp.json
 !**/.env.example
 coverage/
 playwright-report/
+.playwright-cli/
 storybook-static/
 test-results/
 

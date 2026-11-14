@@ -11,9 +11,11 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from pypdf import PdfWriter
+from pypdf.annotations import Text
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from src.modules.knowledge.artifacts.manifest import GenerationManifest
 from src.modules.knowledge.artifacts.store import ArtifactStore
 from src.modules.knowledge.composition import EmbeddingBatch, ProviderObservation
 from src.modules.knowledge.enums import IngestionStage, KnowledgeErrorCategory
@@ -33,6 +35,7 @@ from src.modules.knowledge.integrations.mineru import (
 from src.modules.knowledge.models import (
     CanonicalRevision,
     GenerationCanonicalRevision,
+    IndexGeneration,
     KnowledgeBase,
     KnowledgeGenerationCatalog,
     KnowledgeIngestionJob,
@@ -47,6 +50,14 @@ from src.modules.knowledge.service import KnowledgeService, resume_source_under_
 from tests.integration.knowledge.test_canonical_catalog import config, run
 
 
+async def sealed_generation(session, job_id):
+    checkpoint = (await load_operation_checkpoint(session, job_id)).checkpoint
+    reservation = checkpoint.generation_reservation
+    row = await session.get(IndexGeneration, reservation.generation_id)
+    assert row.manifest_sha256 == reservation.ready_manifest_sha256
+    return GenerationManifest.model_validate(row.manifest_json)
+
+
 class MinerU:
     def __init__(self):
         self.submits = 0
@@ -59,7 +70,7 @@ class MinerU:
     async def poll(self, submission):
         return MinerUStatus(MinerUState.SUCCEEDED, 100)
 
-    async def save_all(self, submission, destination):
+    async def save_all(self, submission, destination, *, status=None):
         self.downloads += 1
         destination.mkdir(parents=True)
         archive = destination / "result.zip"
@@ -173,7 +184,7 @@ async def setup(url, tmp_path):
     )
 
 
-async def accept(factory, service, tmp_path, ordinal=0, *, page_label=None):
+async def accept(factory, service, tmp_path, ordinal=0, *, page_label=None, extra_page=None):
     base = uuid4()
     async with factory.begin() as session:
         session.add(KnowledgeBase(id=base, name="Synthetic"))
@@ -182,6 +193,10 @@ async def accept(factory, service, tmp_path, ordinal=0, *, page_label=None):
     pdf.add_blank_page(width=30 + ordinal, height=40)
     if page_label is not None:
         pdf.set_page_label(0, 0, prefix=page_label)
+    if extra_page is not None:
+        pdf.add_blank_page(width=30, height=40)
+        if extra_page == "annotated":
+            pdf.add_annotation(1, Text(rect=(0, 0, 20, 20), text="Review note"))
     pdf.write(data)
     path = tmp_path / f"source-{ordinal}.pdf"
     path.write_bytes(data.getvalue())
@@ -193,6 +208,61 @@ async def accept(factory, service, tmp_path, ordinal=0, *, page_label=None):
     )
     assert result[0].stage == IngestionStage.SOURCE_PREPARED
     return result[0].id
+
+
+@pytest.mark.parametrize(
+    ("extra_page", "expected"), [("blank", "complete"), ("annotated", "partial")]
+)
+def test_document_coverage_rechecks_legacy_pdf_page_gap(
+    postgres_url, tmp_path, monkeypatch, extra_page, expected
+):
+    command.upgrade(config(postgres_url), "head")
+
+    async def exercise():
+        engine, factory, store, *_, service, _runner, pipeline = await setup(postgres_url, tmp_path)
+        try:
+            job_id = await accept(factory, service, tmp_path, extra_page=extra_page)
+            # Publish the exact historical gap with real artifact and generation verification.
+            with monkeypatch.context() as legacy:
+                legacy.setattr(
+                    "src.modules.knowledge.representation.builder.unverified_pdf_page_gaps",
+                    lambda _data, pages: pages,
+                )
+                await pipeline.run(job_id)
+            async with factory() as session:
+                job = await session.get(KnowledgeIngestionJob, job_id)
+                assert job.stage == IngestionStage.PUBLISHED
+                original = await sealed_generation(session, job_id)
+                assert original.coverage_gaps == (
+                    f"{job.candidate_canonical_id}:source_page_missing:2",
+                )
+
+            open_verified = store.open_verified
+            source_reads = 0
+
+            def count_source_reads(reference):
+                nonlocal source_reads
+                if reference.relative_path.parts[0] == "source":
+                    source_reads += 1
+                return open_verified(reference)
+
+            monkeypatch.setattr(store, "open_verified", count_source_reads)
+            listing = await service.list_documents(job.knowledge_base_id)
+            repeated = await service.list_documents(job.knowledge_base_id)
+            assert listing[0].index_coverage == repeated[0].index_coverage == expected
+            assert source_reads == 1
+            detail = await service.get_document(job.knowledge_base_id, job.document_id)
+            assert detail.index_coverage == expected
+
+            async with factory() as session:
+                catalog = await session.get(KnowledgeGenerationCatalog, 1)
+                assert catalog.current_generation_id == original.generation_id
+                persisted = await sealed_generation(session, job_id)
+                assert persisted == original
+        finally:
+            await engine.dispose()
+
+    run(exercise())
 
 
 def test_claim_collision_keeps_same_generation_intake_notification(postgres_url, tmp_path):
@@ -239,7 +309,7 @@ def test_claim_collision_keeps_same_generation_intake_notification(postgres_url,
 
 
 def test_actual_ingest_publishes_complete_canonical_and_preserves_other_base(
-    postgres_url, tmp_path
+    postgres_url, tmp_path, monkeypatch
 ):
     async def exercise():
         (
@@ -252,10 +322,18 @@ def test_actual_ingest_publishes_complete_canonical_and_preserves_other_base(
             _provider,
             vectors,
             service,
-            _runner,
+            runner,
             pipeline,
         ) = await setup(postgres_url, tmp_path)
         try:
+            index = runner.coordinator.index
+            index_calls = []
+
+            async def count_index(*, operation_id, manifest):
+                index_calls.append(operation_id)
+                return await index(operation_id=operation_id, manifest=manifest)
+
+            monkeypatch.setattr(runner.coordinator, "index", count_index)
             jobs = []
             for ordinal in range(2):
                 job_id = await accept(factory, service, tmp_path, ordinal)
@@ -301,7 +379,17 @@ def test_actual_ingest_publishes_complete_canonical_and_preserves_other_base(
                 catalog = await session.get(KnowledgeGenerationCatalog, 1)
                 assert catalog.revision == 2 and catalog.current_generation_id == before
             assert mineru.submits == 2
-            assert vectors.upserts == 3
+            assert vectors.upserts == 2
+            assert index_calls == jobs
+            async with factory() as session:
+                first, second = [await load_operation_checkpoint(session, id) for id in jobs]
+                reservation = second.checkpoint.generation_reservation
+                assert reservation.inherited_canonical_ids == {
+                    first.operation.candidate_canonical_id
+                }
+                assert {p.canonical_revision_id for p in reservation.partitions} == {
+                    second.operation.candidate_canonical_id
+                }
             assert not list(store.root.glob("staging/*/embedding-batches/*.json"))
         finally:
             await engine.dispose()
@@ -312,6 +400,39 @@ def test_actual_ingest_publishes_complete_canonical_and_preserves_other_base(
 @pytest.fixture(autouse=True)
 def migrate_disposable_database(postgres_url):
     command.upgrade(config(postgres_url), "head")
+
+
+def test_unexpected_ingestion_failure_exposes_retry_from_saved_stage(
+    postgres_url, tmp_path, monkeypatch
+):
+    async def exercise():
+        engine, factory, _, _, _, _, _, _, service, runner, pipeline = await setup(
+            postgres_url, tmp_path
+        )
+        try:
+            job_id = await accept(factory, service, tmp_path)
+
+            async def fail(_job):
+                raise RuntimeError("private synthetic worker error")
+
+            with monkeypatch.context() as patch:
+                patch.setattr(runner, "advance", fail)
+                await pipeline.run(job_id)
+            async with factory() as session:
+                job = await session.get(KnowledgeIngestionJob, job_id)
+                assert job.stage == IngestionStage.RETRYABLE_FAILED
+                assert job.safe_error_category == KnowledgeErrorCategory.INGESTION_INTERRUPTED
+                assert job.checkpoint_json["resumeStage"] == IngestionStage.SOURCE_PREPARED
+                assert "private synthetic worker error" not in str(job.checkpoint_json)
+            await service.retry_ingestion(job_id, uuid4())
+            await pipeline.run(job_id)
+            async with factory() as session:
+                job = await session.get(KnowledgeIngestionJob, job_id)
+                assert job.stage == IngestionStage.PUBLISHED
+        finally:
+            await engine.dispose()
+
+    run(exercise())
 
 
 @pytest.mark.parametrize(
@@ -669,7 +790,7 @@ def test_explicit_retry_revalidates_existing_mineru_archive(postgres_url, tmp_pa
         try:
             job_id = await accept(factory, service, tmp_path)
 
-            async def invalid_archive(*args):
+            async def invalid_archive(*args, **kwargs):
                 raise MinerUProviderError(KnowledgeErrorCategory.MINERU_OUTPUT_INVALID)
 
             with monkeypatch.context() as patch:
@@ -842,10 +963,8 @@ def test_only_known_native_mapping_is_published(postgres_url, tmp_path, kind):
                     manifest = await reader.load_manifest(canonical)
                     assert manifest.inventory.objects[0].location.kind == "image"
                     assert all(b.location.kind == "image" for b in manifest.blocks)
-                    reservation = (
-                        await load_operation_checkpoint(session, job_id)
-                    ).checkpoint.generation_reservation
-                    assert reservation.ready_manifest.coverage == "partial"
+                    sealed = await sealed_generation(session, job_id)
+                    assert sealed.coverage == "partial"
                 else:
                     assert job.stage == IngestionStage.PUBLISHED
                     manifest = await reader.load_manifest(canonical)
@@ -975,8 +1094,9 @@ def test_cancel_during_parse_poll_stops_before_download_effect(postgres_url, tmp
     run(exercise())
 
 
+@pytest.mark.parametrize("terminal", [False, True])
 def test_parser_failure_and_retry_keep_existing_submission_and_v2_stage(
-    postgres_url, tmp_path, monkeypatch
+    postgres_url, tmp_path, monkeypatch, terminal
 ):
     async def exercise():
         from src.modules.knowledge.enums import KnowledgeErrorCategory
@@ -999,14 +1119,21 @@ def test_parser_failure_and_retry_keep_existing_submission_and_v2_stage(
             job_id = await accept(factory, service, tmp_path)
 
             async def unavailable(submission):
-                raise MinerUProviderError(KnowledgeErrorCategory.MINERU_UNAVAILABLE)
+                category = (
+                    KnowledgeErrorCategory.MINERU_PARSE_FAILED
+                    if terminal
+                    else KnowledgeErrorCategory.MINERU_UNAVAILABLE
+                )
+                raise MinerUProviderError(category)
 
             with monkeypatch.context() as patch:
                 patch.setattr(mineru, "poll", unavailable)
                 await pipeline.run(job_id)
             async with factory() as session:
                 job = await session.get(KnowledgeIngestionJob, job_id)
-                assert job.stage == IngestionStage.RETRYABLE_FAILED
+                assert job.stage == (
+                    IngestionStage.TERMINAL_FAILED if terminal else IngestionStage.RETRYABLE_FAILED
+                )
                 assert (
                     await load_operation_checkpoint(session, job_id)
                 ).checkpoint.stage == job.stage
@@ -1206,12 +1333,24 @@ class SegmentedMinerU(MinerU):
     def __init__(self):
         super().__init__()
         self.submitted_ids = []
+        self.polled_groups = []
 
     async def submit_file(self, segment):
         self.submitted_ids.append(segment.data_id)
         return await super().submit_file(segment)
 
-    async def save_all(self, submission, destination):
+    async def submit_files(self, segments):
+        self.submits += 1
+        self.submitted_ids.extend(segment.data_id for segment in segments)
+        return tuple(
+            MinerUSubmission(segment.data_id, f"batch-{self.submits}") for segment in segments
+        )
+
+    async def poll_batch(self, submissions):
+        self.polled_groups.append(tuple(item.data_id for item in submissions))
+        return {item.data_id: await self.poll(item) for item in submissions}
+
+    async def save_all(self, submission, destination, *, status=None):
         # A repeated download of one immutable cloud result has identical bytes.
         self.downloads += 1
         destination.mkdir(parents=True)
@@ -1257,12 +1396,21 @@ async def accept_segmented(factory, service, tmp_path, monkeypatch):
     return accepted[0].id
 
 
-@pytest.mark.parametrize("crash_after", [1, 2])
+@pytest.mark.parametrize(("crash_after", "after_download"), [(2, False), (3, False), (3, True)])
 def test_multisegment_resume_submits_missing_prepared_segments_once(
-    postgres_url, tmp_path, monkeypatch, crash_after
+    postgres_url, tmp_path, monkeypatch, crash_after, after_download
 ):
     async def exercise():
+        from dataclasses import replace
+
         from src.modules.knowledge.ingestion.pipeline import _pipeline_job
+        from src.modules.knowledge.ingestion.stages import parse as parse_module
+
+        monkeypatch.setattr(
+            parse_module,
+            "MINERU_POLICY",
+            replace(parse_module.MINERU_POLICY, max_batch_files=crash_after),
+        )
 
         (
             engine,
@@ -1287,14 +1435,22 @@ def test_multisegment_resume_submits_missing_prepared_segments_once(
             expected = tuple(s.data_id for s in prepared)
             assert len(expected) == 3 and len(set(expected)) == 3
             persist = runner.parse_stage._persist_submitted
+            persist_segment = runner.parse_stage._persist_segment
 
-            async def crash_after_submission(job_id, submissions, generation, *, model):
-                await persist(job_id, submissions, generation, model=model)
+            async def crash_after_submission(job_id, submissions, generation, *, model, data_ids):
+                await persist(job_id, submissions, generation, model=model, data_ids=data_ids)
                 if len(submissions) == crash_after:
                     raise asyncio.CancelledError
 
+            async def crash_after_download(job, submission, records):
+                await persist_segment(job, submission, records)
+                raise asyncio.CancelledError
+
             with monkeypatch.context() as patch:
-                patch.setattr(runner.parse_stage, "_persist_submitted", crash_after_submission)
+                if after_download:
+                    patch.setattr(runner.parse_stage, "_persist_segment", crash_after_download)
+                else:
+                    patch.setattr(runner.parse_stage, "_persist_submitted", crash_after_submission)
                 with pytest.raises(asyncio.CancelledError):
                     await pipeline.run(job_id)
             async with factory() as session:
@@ -1304,8 +1460,11 @@ def test_multisegment_resume_submits_missing_prepared_segments_once(
             assert mineru.submitted_ids == list(expected[:crash_after])
             await pipeline.run(job_id)
             assert mineru.submitted_ids == list(expected)
-            assert mineru.submits == 3
-            assert mineru.downloads == 3 + crash_after - 1
+            assert mineru.submits == (2 if crash_after == 2 else 1)
+            assert mineru.downloads == 3
+            assert mineru.polled_groups == (
+                [expected, expected[1:]] if after_download else [expected[:crash_after]]
+            )
             async with factory() as session:
                 row = await session.get(KnowledgeIngestionJob, job_id)
                 assert row.stage == IngestionStage.PUBLISHED
@@ -1314,12 +1473,9 @@ def test_multisegment_resume_submits_missing_prepared_segments_once(
                 manifest = await reader.load_manifest(canonical)
                 assert {b.location.physical_page for b in manifest.blocks} == {1, 2, 3}
                 assert len(manifest.blocks) == len(manifest.inventory.objects) == 3
-                checkpoint = (await load_operation_checkpoint(session, job_id)).checkpoint
-                assert checkpoint.generation_reservation.ready_manifest.coverage == "complete"
-                assert not any(
-                    "source_page_missing" in gap
-                    for gap in checkpoint.generation_reservation.ready_manifest.coverage_gaps
-                )
+                sealed = await sealed_generation(session, job_id)
+                assert sealed.coverage == "complete"
+                assert not any("source_page_missing" in gap for gap in sealed.coverage_gaps)
                 assert (await session.get(KnowledgeGenerationCatalog, 1)).revision == 1
         finally:
             await engine.dispose()
@@ -1372,7 +1528,7 @@ def test_saved_file_resume_requires_complete_verified_prepared_list(
                     for r in result.records
                     if r.relative_path.parts[0] == "mineru"
                 } == {s.data_id for s in prepared}
-            assert mineru.submits == mineru.downloads == 3
+            assert mineru.submits == 1 and mineru.downloads == 3
         finally:
             await engine.dispose()
 
@@ -1434,7 +1590,7 @@ def test_saved_multisegment_receipt_cannot_omit_a_prepared_source(
                 assert (
                     await session.get(KnowledgeGenerationCatalog, 1)
                 ).current_generation_id is None
-            assert mineru.submits == mineru.downloads == 3
+            assert mineru.submits == 1 and mineru.downloads == 3
             assert provider.calls == vectors.upserts == 0
         finally:
             await engine.dispose()

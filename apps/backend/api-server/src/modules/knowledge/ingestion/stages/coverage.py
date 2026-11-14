@@ -4,7 +4,7 @@ import json
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import PurePosixPath
-from typing import Literal
+from typing import BinaryIO, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -42,6 +42,34 @@ def source_page_gaps(
     if not parsed <= set(inventory):
         raise ValueError("parsed page outside source inventory")
     return tuple(page for page in inventory if page not in parsed)
+
+
+def unverified_pdf_page_gaps(source: BinaryIO, missing: tuple[int, ...]) -> tuple[int, ...]:
+    """Keep parser gaps unless the original PDF page has no content or annotations."""
+    if not missing:
+        return ()
+    try:
+        reader = PdfReader(source, strict=True)
+        if reader.is_encrypted:
+            return missing
+        count = len(reader.pages)
+        if count > 10_000:
+            return missing
+        unverified = []
+        for number in missing:
+            if not 1 <= number <= count:
+                unverified.append(number)
+                continue
+            page = reader.pages[number - 1]
+            if "/Annots" in page:
+                unverified.append(number)
+                continue
+            contents = page.get_contents()
+            if contents is not None and contents.get_data():
+                unverified.append(number)
+        return tuple(unverified)
+    except (PdfReadError, OSError, EOFError, ValueError, KeyError, TypeError, NotImplementedError):
+        return missing
 
 
 class CoverageEntry(BaseModel):

@@ -130,6 +130,12 @@ class KnowledgeDocument(Base):
 class KnowledgeIngestionJob(Base):
     __tablename__ = "knowledge_ingestion_jobs"
     __table_args__ = (
+        Index(
+            "knowledge_ingestion_checkpoint_scope",
+            "checkpoint_json",
+            postgresql_using="gin",
+            postgresql_ops={"checkpoint_json": "jsonb_path_ops"},
+        ),
         CheckConstraint(
             "source_kind IN ('local_file', 'direct_file_url', 'web_page')",
             name="knowledge_ingestion_jobs_source_kind_check",
@@ -368,6 +374,12 @@ class KnowledgeMutation(Base):
 
     __tablename__ = "knowledge_mutations"
     __table_args__ = (
+        Index(
+            "knowledge_mutation_result_scope",
+            "result_json",
+            postgresql_using="gin",
+            postgresql_ops={"result_json": "jsonb_path_ops"},
+        ),
         ForeignKeyConstraint(["knowledge_base_id"], ["knowledge_bases.id"], ondelete="RESTRICT"),
         ForeignKeyConstraint(
             ["document_id", "knowledge_base_id"],
@@ -593,6 +605,7 @@ class KnowledgeResearchLease(Base):
 class GenerationCanonicalRevision(Base):
     __tablename__ = "knowledge_generation_canonical_revisions"
     __table_args__ = (
+        Index("knowledge_generation_by_document", "document_id", "generation_id"),
         UniqueConstraint(
             "generation_id", "source_revision_id", name="knowledge_generation_source_unique"
         ),

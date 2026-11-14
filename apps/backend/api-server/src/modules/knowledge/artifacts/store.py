@@ -96,7 +96,7 @@ class ArtifactStore:
             self._guard_owned_path(self.root / name)
             _filesystem_path(self.root / name).mkdir(parents=True, exist_ok=True)
 
-    def _guard_owned_path(self, target: Path) -> None:
+    def _guard_owned_path(self, target: Path, *, regular_file: bool = False) -> None:
         """Reject links before resolution, then require the target inside the corpus."""
         try:
             parts = target.relative_to(self.root.parent).parts
@@ -107,11 +107,15 @@ class ArtifactStore:
                 try:
                     metadata = _filesystem_path(current).lstat()
                 except FileNotFoundError:
+                    if regular_file and current == target:
+                        raise ArtifactStoreError("artifact file is unavailable") from None
                     continue
                 if stat.S_ISLNK(metadata.st_mode) or getattr(
                     metadata, "st_file_attributes", 0
                 ) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
                     raise ArtifactStoreError("artifact path links are forbidden")
+                if regular_file and current == target and not stat.S_ISREG(metadata.st_mode):
+                    raise ArtifactStoreError("artifact is not a regular file")
             resolved_root = self.root.resolve()
             resolved_target = target.resolve()
             if resolved_target != resolved_root and resolved_root not in resolved_target.parents:
@@ -379,7 +383,9 @@ class ArtifactStore:
         with suppress(OSError):
             _filesystem_path(self.root / "staging" / str(job_id)).rmdir()
 
-    def discard_job_staging(self, job_id: UUID) -> None:
+    def discard_job_staging(
+        self, job_id: UUID, *, preserve_embedding_batches: bool = False
+    ) -> None:
         candidate = self.root / "staging" / str(job_id)
         self._guard_owned_path(candidate)
         staging_root = (self.root / "staging").resolve()
@@ -389,8 +395,20 @@ class ArtifactStore:
         job_root = candidate.resolve()
         if job_root != candidate or job_root.parent != staging_root:
             raise ArtifactStoreError("staging root is not job-owned")
-        if job_root.exists():
-            shutil.rmtree(_filesystem_path(job_root))
+        native_root = _filesystem_path(job_root)
+        if not native_root.exists():
+            return
+        if preserve_embedding_batches:
+            for child in native_root.iterdir():
+                if child.name == "embedding-batches":
+                    continue
+                self._guard_owned_path(job_root / child.name)
+                if child.is_dir():
+                    shutil.rmtree(child)
+                else:
+                    child.unlink()
+        else:
+            shutil.rmtree(native_root)
 
     def stale_staging_job_ids(self, stale_before: datetime) -> frozenset[UUID]:
         cutoff = stale_before.timestamp()
@@ -442,8 +460,7 @@ class ArtifactStore:
         """Open a published artifact by its server-owned reference without scanning its bytes."""
         relative = validate_relative_path(reference.relative_path)
         path = self.version_root(reference.ids).joinpath(*relative.parts)
-        self._guard_owned_path(path)
-        _require_private_regular_file(self.version_root(reference.ids), path)
+        self._guard_owned_path(path, regular_file=True)
         source = _filesystem_path(path).open("rb")
         try:
             metadata = os.fstat(source.fileno())
@@ -571,10 +588,16 @@ class ArtifactStore:
         if _filesystem_path(target).exists():
             raise ArtifactStoreError("artifact deletion is incomplete")
 
-    def require_job_staging_absent(self, operation_id: UUID) -> None:
+    def require_job_staging_absent(
+        self, operation_id: UUID, *, preserve_embedding_batches: bool = False
+    ) -> None:
         target = self.root / "staging" / str(operation_id)
         self._guard_owned_path(target)
-        if _filesystem_path(target).exists():
+        native_target = _filesystem_path(target)
+        if native_target.exists() and (
+            not preserve_embedding_batches
+            or any(child.name != "embedding-batches" for child in native_target.iterdir())
+        ):
             raise ArtifactStoreError("staging deletion is incomplete")
 
     def delete_reserved_embedding_batches(

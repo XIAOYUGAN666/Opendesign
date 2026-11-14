@@ -405,6 +405,23 @@ export class KnowledgeClient {
     );
   }
 
+  listDocumentDeletions(baseId: string, options?: KnowledgeRequestOptions) {
+    return this.request(
+      `/api/v1/knowledge-bases/${assertKnowledgeId(baseId)}/document-deletions`,
+      {
+        method: "GET",
+        signal: options?.signal,
+        parse(value) {
+          if (!Array.isArray(value))
+            throw new Error("Invalid document deletions");
+          return value.map((item) =>
+            parseKnowledgeSchema("DocumentDeletionView", item),
+          );
+        },
+      },
+    );
+  }
+
   deleteKnowledgeDocument(
     knowledgeBaseId: string,
     documentId: string,
