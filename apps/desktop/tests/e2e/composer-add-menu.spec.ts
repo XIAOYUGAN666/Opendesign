@@ -3,12 +3,47 @@ import { expect, test } from "@playwright/test";
 test("composer skill settings stay open and match the management page", async ({
   page,
 }, testInfo) => {
-  await page.setViewportSize({ width: 700, height: 620 });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.addInitScript(() =>
     sessionStorage.setItem("composer-menu-e2e-overflow", "1"),
   );
-  await page.goto("/");
+  await page.route("**/plugin-runtime/skills", async (route) => {
+    const enabled = await page.evaluate(() =>
+      (
+        window as unknown as {
+          __pluginE2E: {
+            skillEnabled(packageId: string, skillId: string): boolean;
+          };
+        }
+      ).__pluginE2E.skillEnabled("rhino", "fixture-first"),
+    );
+    await route.fulfill({
+      json: {
+        configurationVersion: 1,
+        skills:
+          enabled === undefined
+            ? []
+            : [
+                {
+                  id: "fixture-first",
+                  title: "Fixture First",
+                  pluginId: "rhino@official",
+                  enabled,
+                  packageEnabled: true,
+                },
+              ],
+      },
+    });
+  });
+  await page.goto("/plugins?view=discover");
+  await page.getByRole("button", { name: /^Rhino/u }).click();
+  const detailHeader = page.locator("header").filter({
+    has: page.getByRole("heading", { name: "Rhino", level: 1 }),
+  });
+  await detailHeader.getByRole("button", { name: "安装", exact: true }).click();
+  await page.getByRole("switch", { name: "启用插件" }).click();
+  await page.getByRole("button", { name: "新对话", exact: true }).click();
+  await page.setViewportSize({ width: 700, height: 620 });
   const add = page.getByRole("button", { name: "添加附件和功能" });
   await add.click();
   const mainMenu = page.getByRole("menu", { name: "添加附件和功能" });
@@ -76,10 +111,6 @@ test("composer skill settings stay open and match the management page", async ({
   await expect(manage).toBeInViewport();
   await manage.click();
   await expect(page).toHaveURL(/\/plugins\/skills/u);
-  await page
-    .getByRole("button", { name: /Fixture First/u })
-    .first()
-    .click();
   await expect(
     page.getByRole("switch", { name: "启用 Fixture First" }),
   ).not.toBeChecked();
@@ -94,6 +125,7 @@ test("composer connector toggle updates the installed plugin", async ({
     .getByRole("navigation", { name: "主导航" })
     .getByRole("link", { name: "插件", exact: true })
     .click();
+  await page.getByRole("button", { name: "发现", exact: true }).click();
   await page.getByRole("button", { name: /^Rhino/u }).click();
   const detailHeader = page.locator("header").filter({
     has: page.getByRole("heading", { name: "Rhino", level: 1 }),
@@ -128,7 +160,11 @@ test("composer connector toggle updates the installed plugin", async ({
   const skillReads = () =>
     page.evaluate(
       () =>
-        (window as unknown as Window & { __pluginE2E: { commands: { command: string; packageId: string }[] } }).__pluginE2E.commands.filter(
+        (
+          window as unknown as Window & {
+            __pluginE2E: { commands: { command: string; packageId: string }[] };
+          }
+        ).__pluginE2E.commands.filter(
           (item) => item.command === "listSkills" && item.packageId === "rhino",
         ).length,
     );
@@ -138,7 +174,7 @@ test("composer connector toggle updates the installed plugin", async ({
   const skillMenu = page.getByRole("menuitem", { name: "Skills", exact: true });
   await skillMenu.hover();
   const bundled = page.getByRole("menuitemcheckbox", {
-    name: "rhino-workflow",
+    name: /^Synthetic Rhino workflow/u,
   });
   await expect(bundled).toBeChecked();
   const reads = await skillReads();

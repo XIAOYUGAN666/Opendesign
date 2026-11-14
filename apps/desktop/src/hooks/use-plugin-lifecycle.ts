@@ -114,12 +114,24 @@ export function usePluginLifecycle(clientOverride?: PluginClient) {
             previous.operationId !== operation.operationId)
         )
           return;
+        const current = stateRef.current;
+        if (current.phase === "ready") {
+          publish({
+            phase: "ready",
+            plugins: current.plugins.map((plugin) =>
+              plugin.packageId === view.packageId &&
+              view.revision >= plugin.revision
+                ? view
+                : plugin,
+            ),
+          });
+        }
         mergeOperation(operation);
       } catch {
         /* Keep the last confirmed operation when owner readback is unavailable. */
       }
     },
-    [client, mergeOperation],
+    [client, mergeOperation, publish],
   );
   const readProjection = useCallback(
     async (packageId?: string, marketplace = false) => {

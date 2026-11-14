@@ -1,22 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 
 async function prepareSkill(page: Page, count = 1) {
-  if (count === 50)
-    await page.addInitScript(() =>
-      sessionStorage.setItem("skill-e2e-catalog-size", "50"),
-    );
-  await page.route("**/skill-runtime/status", (route) =>
+  await page.route("**/plugin-runtime/skills", (route) =>
     route.fulfill({
       json: {
-        schemaVersion: 1,
-        revision: 1,
-        hostGeneration: "fixture",
-        hostRevision: 1,
+        configurationVersion: 1,
         skills: Array.from({ length: count }, (_, index) => ({
           id: `package-0000000000000000--example-${index}`,
-          digest: `sha256:${"0".repeat(64)}`,
-          synced: true,
+          pluginId: "rhino@official",
+          title: count === 1 ? "示例技能" : `示例技能 ${index + 1}`,
+          description: "Fixture skill",
           enabled: true,
+          packageEnabled: true,
         })),
       },
     }),
@@ -112,6 +107,7 @@ async function preparePlugin(page: Page) {
     .getByRole("navigation", { name: "主导航" })
     .getByRole("link", { name: "插件", exact: true })
     .click();
+  await page.getByRole("button", { name: "发现", exact: true }).click();
   await page.getByRole("button", { name: /^Rhino/u }).click();
   const detailHeader = page.locator("header").filter({
     has: page.getByRole("heading", { name: "Rhino", level: 1 }),
@@ -124,9 +120,6 @@ async function preparePlugin(page: Page) {
   await expect(enabled).not.toBeChecked();
   await enabled.click();
   await expect(enabled).toBeChecked();
-  await expect(
-    detailHeader.getByText("未就绪", { exact: true }),
-  ).toHaveAttribute("title", /本机软件未启动/u);
   await page.getByRole("button", { name: "新对话", exact: true }).click();
   await expect(page).toHaveURL(/\/$/u);
 }

@@ -92,6 +92,11 @@ if (typeof window !== "undefined") {
       view(id: string) {
         return structuredClone(get(id));
       },
+      skillEnabled(packageId: string, skillId: string) {
+        return fixtureSkills
+          .get(packageId)
+          ?.find((skill) => skill.skillId === skillId)?.enabled;
+      },
       failOperation(id: string) {
         const current = operations.get(id) ?? fail("invalidContract");
         const next: PluginOperationV3 = {
@@ -349,6 +354,28 @@ export function createPluginClient(): PluginClient {
     },
     async listSkills(packageId) {
       commands.push({ command: "listSkills", packageId });
+      if (
+        packageId === "rhino" &&
+        typeof sessionStorage !== "undefined" &&
+        sessionStorage.getItem("composer-menu-e2e-overflow") === "1" &&
+        !fixtureSkills
+          .get(packageId)
+          ?.some(({ skillId }) => skillId === "fixture-first")
+      ) {
+        fixtureSkills.set(
+          packageId,
+          Array.from({ length: 8 }, (_, index) => ({
+            skillId: index === 0 ? "fixture-first" : `fixture-${index}`,
+            description:
+              index === 0
+                ? "Fixture First"
+                : index === 2
+                  ? "A long skill title used to verify that the menu scrolls the full title on hover"
+                  : `Fixture ${index}`,
+            enabled: true,
+          })),
+        );
+      }
       return {
         packageId,
         revision: get(packageId).revision,

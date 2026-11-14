@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Boxes } from "lucide-react";
+import { useAgentServerRuntime } from "@/components/MyAssistant";
 import { CatalogHeader } from "@/components/plugins/catalog-header";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -16,6 +17,8 @@ import { usePluginRuntime } from "../plugins/plugin-runtime-provider";
 export function SkillPackagesPage() {
   const router = useRouter();
   const runtime = usePluginRuntime();
+  const { state } = useAgentServerRuntime();
+  const connection = state.phase === "ready" ? state.connection : undefined;
   const [search, setSearch] = useState("");
   const [items, setItems] = useState<InstalledSkill[]>([]);
   const [failed, setFailed] = useState(false);
@@ -26,9 +29,10 @@ export function SkillPackagesPage() {
     error?: boolean;
   }>();
   useEffect(() => {
+    if (!connection) return;
     let active = true;
     const load = () =>
-      void readInstalledPluginSkills().then(
+      void readInstalledPluginSkills(connection).then(
         (skills) => {
           if (active) {
             setItems(skills);
@@ -45,7 +49,7 @@ export function SkillPackagesPage() {
       active = false;
       window.removeEventListener("package-skills-changed", load);
     };
-  }, [runtime.state]);
+  }, [connection, runtime.state]);
   const visible = items.filter((item) =>
     `${item.title} ${item.description ?? ""}`
       .toLocaleLowerCase()
@@ -69,8 +73,9 @@ export function SkillPackagesPage() {
           }}
           refreshing={refreshing}
           onRefresh={() => {
+            if (!connection) return;
             setRefreshing(true);
-            void readInstalledPluginSkills()
+            void readInstalledPluginSkills(connection)
               .then(
                 (skills) => {
                   setItems(skills);
