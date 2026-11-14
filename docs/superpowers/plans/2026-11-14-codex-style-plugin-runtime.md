@@ -136,13 +136,14 @@ Agent 路径相对 `apps/backend/agent-server/`，Desktop 路径相对 `apps/des
 - [ ] **签名候选** 按现有发布流程核对版本、签名与候选市场序号，记录制品摘要、候选和预计切换的正式目录。现有签名操作产出审阅材料，正式目录更新由任务 6 在切换时按发布流程执行。任务 7 只安装正式目录中可获取的签名版本。若未能取得目标制品，记录具体发布阻塞，原生验收保持待完成。
 - [ ] **提交与推送** 在 OpenDesign 将该任务的源码 SHA、市场快照和制品摘要记录到本计划，提交 `docs: record signed portable plugin artifacts`，推送 005 并核对远端 SHA。
 
-## 任务 6 · Desktop 接线和旧宿主一次切换
-
 任务 5 签名候选记录（2026-11-14）
 
 - 插件仓库签名工作流提交 `9b5db94060bc4edb10be894862161c7fbda1bfe0`。Rhino 0.1.20 归档 SHA-256 为 `af369bbbf94c2eba5cc8d40062ee8e00757282584cc3402206a87f34847d902a`。RFEM 0.1.4 归档 SHA-256 为 `675f50a12478b3db752448c40a28886f603999787a9f60392747022ccfa52dcb`。
 - [市场签名审阅](https://github.com/XIAOYUGAN666/opendesign-plugins/actions/runs/43541209356) 通过。序号 9 的 Agent 快照 SHA-256 为 `156f8e07035de3136dc8f0873545bcd720a23fbc9351c6f89d4f9d9ba062100d`。当前正式目录仍为序号 8，两件制品仍为草稿。
 - Rhino connector 回归 455 项通过、20 项跳过。RFEM connector 回归 207 项通过、3 项跳过。RFEM Service 合同测试验证一次应用信息查询和一次连接关闭，未调用本机 RFEM Service。Rhino 多 Thread 下的 Bridge 连接、正式 OAuth 验收和旧宿主退役仍待完成。
+- Rhino 后续提交 `f445e6892e39ba2b3a3da213a892ee4581b815ba` 重建 Bridge 与 0.1.20 归档，归档 SHA-256 为 `add39a65ad8a3f16ac605311817bb7738d5c5362bb0de4b5a61a7b435215c382`。连接器回归 456 项通过、20 项跳过，双会话回归覆盖独立发现及 Bridge 未加载时的工具错误。[制品签名](https://github.com/XIAOYUGAN666/opendesign-plugins/actions/runs/43549379551) · [市场签名审阅](https://github.com/XIAOYUGAN666/opendesign-plugins/actions/runs/43549890218)。新序号 9 Agent 快照 SHA-256 为 `8e4a77dab463785628809087b3eeb0c4fc1cfd663de6a7617dfd7022b5c35f4f`，由 Agent 的正式信任配置通过验证。Rhino 与 RFEM 仍是草稿，原生软件工具调用尚未验收。
+
+## 任务 6 · Desktop 接线和旧宿主一次切换
 
 **交接**　消费任务 2–4 的 Agent 能力和任务 5 的签名包。交付单一生产运行时、Desktop 生成客户端、聊天操作及真实应用构建，供任务 7 使用。
 
