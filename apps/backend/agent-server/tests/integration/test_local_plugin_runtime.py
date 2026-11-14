@@ -279,3 +279,35 @@ def test_preference_read_keeps_last_saved_snapshot_during_write(tmp_path, monkey
         finally:
             release.set()
         assert saving.result(timeout=5).version == preferences.read().version == 1
+
+
+@pytest.mark.asyncio
+async def test_next_run_adopts_the_saved_configuration_version(tmp_path, monkeypatch):
+    from importlib import import_module
+    from types import SimpleNamespace
+
+    runtime = PluginRuntime(tmp_path)
+    release = MarketRelease("official", "example", "1.0.0", 1, digest(b"fixture"), "https://example.com/fixture.zip")
+    runtime.installed.record(release, 0)
+    runtime.resolve_servers = lambda *_: ()
+    app = Starlette(routes=routes)
+    app.state.local_plugin_runtime = runtime
+    monkeypatch.setenv("AGENT_SERVER_URL", "http://localhost:9000")
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "test-ui")
+    module = import_module("app.control_api.plugin_management.configuration")
+    monkeypatch.setattr(module, "installed_metadata", lambda *_: SimpleNamespace(manifest={}))
+    try:
+        previous = await runtime.admit("thread")
+        target = ("plugin", "official", "example")
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:9000",
+                                     headers={"authorization": "Bearer test-ui"}) as client:
+            response = await client.patch("/plugin-runtime/packages/example/configuration", json={
+                "target": list(target), "value": True, "expectedVersion": previous.configuration_version,
+            })
+        assert response.status_code == 200
+        admitted = await runtime.admit("thread")
+        assert admitted.configuration_version == response.json()["version"]
+        assert admitted.preferences[target] is True
+        assert target not in previous.preferences
+    finally:
+        await runtime.close()
