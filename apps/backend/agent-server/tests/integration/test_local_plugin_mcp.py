@@ -204,3 +204,86 @@ async def test_two_threads_reuse_and_release_independent_stdio_sessions():
         assert len(connections) == 3
     finally:
         await pool.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("registration", ["provided", "cimd", "dcr"])
+async def test_sdk_oauth_registration_exchanges_resource_bound_public_token(registration):
+    import base64
+    import hashlib
+    from urllib.parse import parse_qs, urlsplit
+
+    import httpx2
+    from mcp.shared.auth import AuthorizationCodeResult
+    from app.agent.plugin_runtime.mcp.oauth import public_client
+
+    resource = "https://tools.example.com/mcp"
+    issuer = "https://login.example.com"
+    redirect = "http://127.0.0.1:47832/mcp/oauth/callback"
+    metadata_url = "https://app.example.com/oauth/client.json"
+    client_id = {"provided": "registered", "cimd": metadata_url, "dcr": "dynamic"}[registration]
+    storage = {}
+    requested = []
+    authorization = {}
+
+    async def open_browser(url):
+        authorization.update(parse_qs(urlsplit(url).query))
+        assert authorization["client_id"] == [client_id]
+        assert authorization["resource"] == [resource]
+        assert authorization["code_challenge_method"] == ["S256"]
+
+    async def callback():
+        return AuthorizationCodeResult(code="fixture-code", state=authorization["state"][0], iss=issuer)
+
+    async def respond(request):
+        path = request.url.path
+        requested.append(path)
+        if path == "/mcp":
+            if request.headers.get("authorization") == "Bearer fixture-token":
+                return httpx2.Response(200, json={"ok": True})
+            return httpx2.Response(401, headers={
+                "WWW-Authenticate": 'Bearer resource_metadata="https://tools.example.com/.well-known/oauth-protected-resource/mcp"',
+            })
+        if path == "/.well-known/oauth-protected-resource/mcp":
+            return httpx2.Response(200, json={"resource": resource, "authorization_servers": [issuer]})
+        if path == "/.well-known/oauth-authorization-server":
+            return httpx2.Response(200, json={
+                "issuer": issuer, "authorization_endpoint": issuer + "/authorize",
+                "token_endpoint": issuer + "/token", "registration_endpoint": issuer + "/register",
+                "response_types_supported": ["code"], "grant_types_supported": ["authorization_code"],
+                "token_endpoint_auth_methods_supported": ["none"],
+                "code_challenge_methods_supported": ["S256"],
+                "client_id_metadata_document_supported": True,
+            })
+        if path == "/register":
+            return httpx2.Response(201, json={
+                "client_id": client_id, "redirect_uris": [redirect], "token_endpoint_auth_method": "none",
+            })
+        if path == "/token":
+            fields = parse_qs((await request.aread()).decode())
+            assert fields["resource"] == [resource]
+            assert fields["client_id"] == [client_id]
+            assert fields["redirect_uri"] == [redirect]
+            assert "client_secret" not in fields and "authorization" not in request.headers
+            challenge = base64.urlsafe_b64encode(hashlib.sha256(fields["code_verifier"][0].encode()).digest())
+            assert authorization["code_challenge"] == [challenge.decode().rstrip("=")]
+            return httpx2.Response(200, json={"access_token": "fixture-token", "token_type": "Bearer"})
+        pytest.fail(f"Unexpected request path {path}")
+
+    credentials = InstallationAuthorization(
+        "install", "test", resource, "test", storage.get,
+        lambda key, value: storage.__setitem__(key, value.encode()), lambda key: storage.pop(key, None),
+    )
+    auth = public_client(
+        resource, redirect, credentials,
+        registered_id=client_id if registration == "provided" else None,
+        metadata_url=metadata_url if registration != "dcr" else None,
+        redirect_handler=open_browser, callback_handler=callback,
+    )
+    async with httpx2.AsyncClient(auth=auth, transport=httpx2.MockTransport(respond)) as client:
+        response = await client.post(resource)
+    assert response.status_code == 200
+    assert requested.count("/register") == (1 if registration == "dcr" else 0)
+    assert (await credentials.get_tokens()).access_token == "fixture-token"
+    credentials.clear()
+    assert not storage
