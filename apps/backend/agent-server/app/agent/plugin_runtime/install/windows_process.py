@@ -9,7 +9,7 @@ from threading import Lock
 from time import monotonic, sleep
 from uuid import uuid4
 
-from .setup import _windows_child_path
+from .setup import SetupCancelled, _windows_child_path
 
 _INHERIT_LOCK = Lock()
 
@@ -32,7 +32,7 @@ def secret_pipe() -> Iterator[tuple[int, int, subprocess.STARTUPINFO]]:
         os.close(writer)
 
 
-def run_elevated(executable, cwd, payload: bytes, timeout: float, args=(), data_directory=None) -> tuple[bytes, int]:
+def run_elevated(executable, cwd, payload: bytes, timeout: float, args=(), data_directory=None, cancel=None) -> tuple[bytes, int]:
     """Run the already verified administrator entry with a PID-bound local pipe."""
     import pywintypes
     import win32api
@@ -70,6 +70,8 @@ def run_elevated(executable, cwd, payload: bytes, timeout: float, args=(), data_
             raise ValueError("elevationUnavailable") from error
         deadline = monotonic() + timeout
         while True:
+            if cancel is not None and cancel.is_set():
+                raise SetupCancelled()
             try:
                 win32pipe.ConnectNamedPipe(pipe)
                 break
@@ -85,6 +87,8 @@ def run_elevated(executable, cwd, payload: bytes, timeout: float, args=(), data_
         output = bytearray()
         exited = False
         while True:
+            if cancel is not None and cancel.is_set():
+                raise SetupCancelled()
             if monotonic() >= deadline:
                 raise ValueError("setupTimeout")
             try:

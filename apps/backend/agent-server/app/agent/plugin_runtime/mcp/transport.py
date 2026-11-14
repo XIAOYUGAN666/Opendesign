@@ -30,9 +30,12 @@ async def _session_tools(reader, writer):
     async with ClientSession(
         reader, writer, read_timeout_seconds=30, notification_bindings=[binding]
     ) as session:
-        async with asyncio.timeout(15):
-            await session.initialize()
-            tools.update(await discover_tools(session))
+        try:
+            async with asyncio.timeout(15):
+                await session.initialize()
+                tools.update(await discover_tools(session))
+        except TimeoutError as error:
+            raise ValueError("mcpStartupTimeout") from error
 
         async def refresh():
             while True:

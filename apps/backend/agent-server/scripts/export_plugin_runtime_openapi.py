@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 from app.control_api.plugin_management import routes
 from app.control_api.plugin_management.configuration import ConfigurationPatch, OrdinaryConfigurationPatch, PreferenceSaved
 from app.control_api.plugin_management.mcp_status import ThreadMcpState
-from app.control_api.plugin_management.packages import OperationAction, OperationRequest, PluginOperationView
+from app.control_api.plugin_management.packages import OperationAction, OperationRequest, PluginDiagnostic, PluginOperationView
 from app.control_api.thread_execution import routes as execution_routes
 from app.security.thread_execution_contract import EndTaskRequestV1, EndTaskResultV1, EndTaskStateV1
 
@@ -24,6 +24,7 @@ THREAD_EXECUTION = "/threads/{thread_id}/execution/end"
 
 TYPED = {
     ("POST", PACKAGE + "/operations"): (OperationRequest, PluginOperationView),
+    ("POST", PACKAGE + "/diagnostics"): (None, PluginDiagnostic),
     ("GET", OPERATION): (None, PluginOperationView),
     ("POST", OPERATION + "/actions"): (OperationAction, PluginOperationView),
     ("PATCH", PACKAGE + "/configuration"): (ConfigurationPatch | OrdinaryConfigurationPatch, PreferenceSaved | dict[str, int]),

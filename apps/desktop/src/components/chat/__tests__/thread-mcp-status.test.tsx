@@ -43,5 +43,34 @@ test("reads existing MCP state and ignores a response for the previous thread", 
   expect(firstSignal.aborted).toBe(true);
   await act(async () => completeFirst([]));
   expect(screen.getByText("docs")).toBeVisible();
+  expect(screen.getByText("sample")).toBeVisible();
   expect(subscribeMcp).not.toHaveBeenCalled();
+});
+
+test("shows the tools already discovered for a ready server", async () => {
+  jest.mocked(createPluginSessionClient).mockReturnValue({
+    subscribeMcp: jest.fn(),
+    mcpStatus: jest
+      .fn()
+      .mockResolvedValue([
+        {
+          id: "docs",
+          pluginId: "sample@official",
+          ready: true,
+          reason: null,
+          tools: ["read_document", "search"],
+        },
+      ]),
+  });
+  render(
+    <ThreadMcpStatus
+      connection={{
+        agentServerUrl: "http://127.0.0.1:2024",
+        assistantId: "agent",
+        uiAccessToken: "fixture",
+      }}
+      threadId="thread"
+    />,
+  );
+  expect(await screen.findByText("read_document、search")).toBeVisible();
 });

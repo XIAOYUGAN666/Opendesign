@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openDesktopUrl } from "@/lib/desktop/window";
 import { createTauriAgentServerLifecycleClient } from "@/lib/agent-server/agent-server-lifecycle";
-import { createPluginRequest } from "./agent-client";
+import { createPluginRequest, parsePluginDiagnostic } from "./agent-client";
 import type { PluginClient } from "./client";
 import type { PluginOperationV3, PluginViewV3 } from "./view-types";
 
@@ -114,8 +114,7 @@ export function createPluginManagementClient() {
     const pendingOperation = [...operations.values()]
       .reverse()
       .find(
-        ({ value }) =>
-          value.pluginId === item.id && value.state !== "cancelled",
+        ({ value }) => value.pluginId === item.id,
       );
     return {
       schemaVersion: 3,
@@ -233,7 +232,10 @@ export function createPluginManagementClient() {
             : value.state,
       stage:
         value.state === "completed" ? "completed" : operationStage[value.stage],
-      canCancel: value.state === "selection" || value.state === "failed",
+      canCancel:
+        value.state === "selection" ||
+        value.state === "failed" ||
+        (value.state === "running" && value.stage === "prepare"),
       cancelRequested: false,
       revision,
       startedAtMs: started,
@@ -367,6 +369,7 @@ export function createPluginManagementClient() {
         version: number;
         schema: unknown;
         ordinarySchema: unknown;
+        diagnosticsAvailable?: boolean;
         settingsRevision: number;
         values: unknown;
         secretSlots: PluginViewV3["secretSlots"];
@@ -379,6 +382,7 @@ export function createPluginManagementClient() {
         pendingApply: false,
         configurationSchema: result.schema,
         ordinarySchema: result.ordinarySchema,
+        diagnosticsAvailable: result.diagnosticsAvailable === true,
         values: result.values,
         secretSlots: result.secretSlots,
       };
@@ -403,7 +407,8 @@ export function createPluginManagementClient() {
         .reverse()
         .find(
           ({ value }) =>
-            value.pluginId === packageId && value.state === "failed",
+            value.pluginId === packageId &&
+            (value.state === "failed" || value.state === "cancelled"),
         );
       if (!latest) throw { category: "operationUnavailable" };
       const operation = projectOperation(
@@ -475,6 +480,11 @@ export function createPluginManagementClient() {
   };
   return {
     ...base,
+    async diagnose(id: string) {
+      return parsePluginDiagnostic(
+        await request(`/packages/${encodeURIComponent(id)}/diagnostics`, "POST"),
+      );
+    },
     async serverSettings(id: string) {
       const result = await request<{
         configurationVersion: number;

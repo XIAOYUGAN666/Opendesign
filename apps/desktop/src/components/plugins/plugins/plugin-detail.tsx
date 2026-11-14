@@ -235,6 +235,7 @@ export function PluginDetail({
     operation &&
     (operation.kind === "uninstall" ||
       operation.kind === "purge" ||
+      operation.state === "cancelled" ||
       operation.state === "queued" ||
       operation.state === "running" ||
       (startedOperation?.key === identity &&
@@ -289,7 +290,8 @@ export function PluginDetail({
           <p role="status">{setupMessage}</p>
         ) : null}
         {management &&
-        operation?.state === "failed" &&
+        (operation?.state === "failed" || operation?.state === "cancelled") &&
+        !setupResult?.selectionRequestId &&
         operation.kind !== "uninstall" ? (
           <Button
             variant="outline"

@@ -30,6 +30,9 @@ export type PluginPackageId = string;
 export type PluginClientError = { readonly category: string };
 export type PluginLifecycleHint = PluginLifecycleHintV2;
 export interface PluginClient {
+  diagnose?(
+    id: string,
+  ): Promise<ReturnType<typeof import("./agent-client").parsePluginDiagnostic>>;
   serverSettings(
     id: string,
   ): Promise<import("./management-client").ServerSettings[]>;
@@ -42,9 +45,7 @@ export interface PluginClient {
   startVersion(id: string, version: string): Promise<PluginOperationV3>;
   versions(id: string): string[];
   hasServers(id: string): boolean;
-  setupResult(
-    id: string,
-  ):
+  setupResult(id: string):
     | {
         reason?: string;
         message?: string;
@@ -57,9 +58,7 @@ export interface PluginClient {
     selectionRequestId: string,
     optionId: string,
   ): Promise<PluginOperationV3>;
-  previewUninstall(
-    id: string,
-  ): Promise<{
+  previewUninstall(id: string): Promise<{
     previewId: string;
     components?: { label: string; version?: string }[];
     retained?: { label: string; reason: string }[];

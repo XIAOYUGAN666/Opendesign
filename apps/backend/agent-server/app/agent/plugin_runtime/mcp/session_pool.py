@@ -52,7 +52,7 @@ class ThreadSessionPool:
             self._retire(thread.sessions.pop(binding))
         for binding in servers:
             existing = thread.sessions.get(binding)
-            if (existing is not None and existing.error == "mcpConnectionFailed"
+            if (existing is not None and existing.error in {"mcpConnectionFailed", "mcpStartupTimeout"}
                     and existing.task is not None and existing.task.done() and self.clock() >= existing.retry_at):
                 thread.sessions.pop(binding)
                 session = _Session(binding, attempts=existing.attempts)
@@ -81,7 +81,9 @@ class ThreadSessionPool:
             raise
         except Exception as error:
             category = str(error)
-            session.error = category if category in {"mcpAuthorizationRequired", "installationUnavailable"} else "mcpConnectionFailed"
+            session.error = category if category in {
+                "mcpAuthorizationRequired", "installationUnavailable", "mcpStartupTimeout",
+            } else "mcpConnectionFailed"
             session.attempts += 1
             session.retry_at = self.clock() + min(60, 2 ** min(session.attempts, 6))
         finally:

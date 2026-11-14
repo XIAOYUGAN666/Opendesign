@@ -8,7 +8,7 @@ from .configuration import ConfigurationPatch, PreferenceSaved, configuration, s
 from .credential_slots import credential_slot
 from .mcp_status import ThreadMcpServer, ThreadMcpState, mcp_status, subscription
 from .oauth import authorize_server
-from .packages import OperationAction, OperationRequest, PluginOperationView, action, operation, operations, preview
+from .packages import OperationAction, OperationRequest, PluginOperationView, action, diagnose, operation, operations, preview
 from .skills import skills
 
 
@@ -19,6 +19,7 @@ routes = [
     Route("/plugin-runtime/packages/{pluginId}/assets/{assetId}", _authorized(asset), methods=["GET"]),
     Route("/plugin-runtime/packages/{pluginId}/operations", _authorized(operations), methods=["POST"]),
     Route("/plugin-runtime/packages/{pluginId}/uninstall-preview", _authorized(preview), methods=["GET"]),
+    Route("/plugin-runtime/packages/{pluginId}/diagnostics", _authorized(diagnose), methods=["POST"]),
     Route("/plugin-runtime/packages/{pluginId}/configuration", _authorized(configuration), methods=["GET", "PATCH"]),
     Route("/plugin-runtime/operations/{operationId}", _authorized(operation), methods=["GET"]),
     Route("/plugin-runtime/operations/{operationId}/actions", _authorized(action), methods=["POST"]),

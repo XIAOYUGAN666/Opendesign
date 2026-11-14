@@ -206,6 +206,7 @@ export interface PluginAssetDataV1 {
  */
 
 export interface PluginConfigurationV1 {
+  diagnosticsAvailable?: boolean;
   configurationSchema: unknown;
   effectiveResourceRevision: number;
   ordinarySchema: unknown;

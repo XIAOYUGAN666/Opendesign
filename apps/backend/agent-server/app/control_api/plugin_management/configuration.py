@@ -80,7 +80,9 @@ async def configuration(request):
                              "requiredForEngineering": field in schema.get("required", []), "revision": snapshot.version})
     ordinary = runtime.package_settings.ordinary_schema(schema, {slot["fieldId"] for slot in secret_slots})
     settings_revision, values = await asyncio.to_thread(runtime.package_settings.read, runtime.layout.package_data(release), ordinary)
+    setup = metadata.manifest.get("extensions", {}).get("ai.opendesign.desktop", {}).get("setup", {})
     return {"version": snapshot.version, "schema": schema, "ordinarySchema": ordinary,
+            "diagnosticsAvailable": setup.get("diagnostics") is True,
             "settingsRevision": settings_revision, "values": values, "secretSlots": secret_slots, "preferences": [
         {"target": target, "value": value} for target, value in snapshot.values.items()
         if target == enabled or target[1] == identity

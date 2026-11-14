@@ -3,11 +3,12 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from threading import Event
 
 import pytest
 
 from app.agent.plugin_runtime.install.setup import (
-    SetupOperation, SetupRequest, _windows_child_path, parse_setup_result, run_setup_step,
+    SetupCancelled, SetupOperation, SetupRequest, _windows_child_path, parse_setup_result, run_setup_step,
 )
 from app.agent.plugin_runtime.configuration.service import PreferenceService
 from app.agent.plugin_runtime.install import remove
@@ -25,6 +26,105 @@ def test_setup_children_receive_shell_compatible_absolute_paths():
     assert _windows_child_path(Path(r"\\?\C:\test\setup.exe")) == r"C:\test\setup.exe"
     assert _windows_child_path(Path(r"\\?\UNC\host\share\setup.exe")) == r"\\host\share\setup.exe"
     assert _windows_child_path(Path(r"C:\test")) == r"C:\test"
+
+
+def test_cancelled_operation_remains_visible_and_can_resume(tmp_path):
+    from app.agent.plugin_runtime.service import PluginRuntime
+
+    manager = PluginRuntime(tmp_path).operations
+    identity = "a" * 32
+    manager._write(
+        {"id": identity, "action": "install", "stage": "prepare",
+         "release": {"package_id": "example"}},
+        state="failed", result={"type": "failed"},
+    )
+    assert manager._cancel_record(identity)["state"] == "cancelled"
+    assert manager.latest("example")["id"] == identity
+    assert manager._resume_record(identity, None, None)["state"] == "running"
+
+
+def test_setup_cancel_stops_process_before_next_write(tmp_path):
+    executable = Path(sys.executable)
+    cancelled = Event()
+    marker = tmp_path / "late-write"
+    request = SetupRequest("operation", "execution", "1.0.0", "prepare")
+    script = (
+        "import json,sys,time;"
+        "from pathlib import Path;"
+        "request=json.loads(sys.stdin.readline());"
+        "print(json.dumps(dict(request,type='progress')),flush=True);"
+        "time.sleep(4);Path(sys.argv[1]).touch()"
+    )
+    with pytest.raises(SetupCancelled):
+        run_setup_step(
+            request, entry=executable.name,
+            entry_digest=digest(executable.read_bytes()), cwd=executable.parent,
+            args=("-c", script, str(marker)), timeout=10, cancel=cancelled,
+            on_progress=lambda _: cancelled.set(),
+        )
+    assert not marker.exists()
+
+
+@pytest.mark.asyncio
+async def test_enable_retry_only_writes_preferences(tmp_path, monkeypatch):
+    from dataclasses import asdict
+    from app.agent.plugin_runtime.service import PluginRuntime
+
+    runtime = PluginRuntime(tmp_path)
+    release = MarketRelease(
+        "official", "example", "1.0.0", 1, digest(b"archive"),
+        "https://example.com/archive.zip",
+    )
+    runtime.installed.record(release, 0)
+    record = {"id": "a" * 32, "action": "install", "stage": "enable", "release": asdict(release)}
+    real_save = runtime.preferences.save_preference
+
+    def fail_save(*args):
+        raise OSError("injected preference failure")
+
+    def forbidden(*args):
+        pytest.fail("enable retry must not prepare package files or call setup")
+
+    monkeypatch.setattr(runtime.operations, "_prepare_files", forbidden)
+    monkeypatch.setattr(runtime.operations, "_invoke", forbidden)
+    monkeypatch.setattr(runtime.preferences, "save_preference", fail_save)
+    await runtime.operations._run(record, None, None)
+    assert runtime.operations.read(record["id"])["state"] == "failed"
+    monkeypatch.setattr(runtime.preferences, "save_preference", real_save)
+    task = await runtime.operations.resume(record["id"], None, None)
+    await runtime.operations.tasks[task["id"]]
+    assert runtime.operations.read(record["id"])["state"] == "completed"
+    assert runtime.preferences.read().values[("plugin", "official", "example")] is True
+
+
+def test_package_operation_passes_only_declared_step_credential(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import app.agent.plugin_runtime.install.operations as operations
+    from app.agent.plugin_runtime.service import PluginRuntime
+
+    runtime = PluginRuntime(tmp_path)
+    release = MarketRelease(
+        "official", "example", "1.0.0", 1, digest(b"archive"),
+        "https://example.com/archive.zip",
+    )
+    package = runtime.installed.record(release, 0)
+    setup = {"command": "probe.exe", "credentialSlots": {"prepare": "fixture-slot"}}
+    metadata = SimpleNamespace(
+        root=tmp_path, files={"probe.exe": digest(b"fixture")},
+        manifest={"extensions": {"ai.opendesign.desktop": {"setup": setup}}},
+    )
+    monkeypatch.setattr(operations, "installed_metadata", lambda *_: metadata)
+    monkeypatch.setattr(operations, "read_slot", lambda *_: None)
+    calls = []
+    monkeypatch.setattr(operations, "run_setup_step", lambda *_, **kwargs: calls.append(kwargs["secret"]))
+    prepare = SetupRequest("operation", "execution", "1.0.0", "prepare")
+    assert runtime.operations._invoke(package, prepare)["reason"] == "credentialMissing"
+    assert calls == []
+    monkeypatch.setattr(operations, "read_slot", lambda _, plugin, slot:
+                        b"fixture" if (plugin, slot) == ("example", "fixture-slot") else None)
+    runtime.operations._invoke(package, prepare)
+    runtime.operations._invoke(package, SetupRequest("operation", "execution", "1.0.0", "uninstall-preview"))
+    assert calls == [b"fixture", None]
 
 
 def test_retry_reconciles_component_before_next_write(tmp_path):

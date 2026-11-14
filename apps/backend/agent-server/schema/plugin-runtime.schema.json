@@ -271,6 +271,48 @@
       "title": "OrdinaryConfigurationPatch",
       "type": "object"
     },
+    "PluginDiagnostic": {
+      "properties": {
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Message"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "type": {
+          "enum": [
+            "unsupported",
+            "completed",
+            "failed"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "PluginDiagnostic",
+      "type": "object"
+    },
     "PluginOperationView": {
       "properties": {
         "action": {
@@ -406,13 +448,21 @@
             }
           ],
           "title": "Reason"
+        },
+        "tools": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tools",
+          "type": "array"
         }
       },
       "required": [
         "id",
         "pluginId",
         "ready",
-        "reason"
+        "reason",
+        "tools"
       ],
       "title": "ThreadMcpServer",
       "type": "object"

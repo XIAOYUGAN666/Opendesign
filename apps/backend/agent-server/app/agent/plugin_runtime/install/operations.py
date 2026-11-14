@@ -4,12 +4,14 @@ import asyncio
 import json
 from dataclasses import asdict
 from pathlib import Path
+from threading import Event
 from uuid import UUID, uuid4
 
 import httpx
 
 from ..configuration.store import atomic_write
 from ..marketplace import OFFICIAL_REPOSITORY_IDENTITY
+from ..mcp.credentials import read_slot
 from ..package.installed import installed_metadata
 from ..package.manifest import MarketRelease
 from ..package.trust import read_json
@@ -17,7 +19,7 @@ from ..store.installed import InstalledPackage
 from .download import download_archive
 from .recovery import apply_setup
 from .remove import _remove_tree, uninstall
-from .setup import SetupOperation, SetupRequest, run_setup_step
+from .setup import SetupCancelled, SetupOperation, SetupRequest, run_setup_step
 from .stage import stage_archive
 
 
@@ -25,6 +27,7 @@ class PackageOperations:
     def __init__(self, runtime):
         self.runtime = runtime
         self.tasks: dict[str, asyncio.Task] = {}
+        self.preparing: dict[str, Event] = {}
         self.uninstalling: set[str] = set()
         self.uninstall_previews: dict[str, tuple[str, str]] = {}
         self._submission = asyncio.Lock()
@@ -79,7 +82,7 @@ class PackageOperations:
 
     def _resume_record(self, operation_id, selection_id, option_id):
         record = self.read(operation_id)
-        if operation_id in self.tasks or record["state"] not in {"failed", "selection", "running"}:
+        if operation_id in self.tasks or record["state"] not in {"failed", "selection", "running", "cancelled"}:
             raise ValueError("pluginOperationInProgress")
         package_id = record["release"]["package_id"]
         latest = self.latest(package_id)
@@ -88,7 +91,9 @@ class PackageOperations:
         if any(identity != operation_id and self.read(identity)["release"]["package_id"] == package_id
                for identity in tuple(self.tasks)):
             raise ValueError("pluginOperationInProgress")
-        if record["state"] == "selection":
+        if record["state"] == "selection" or (
+            record["state"] == "cancelled" and (record.get("result") or {}).get("type") == "selection"
+        ):
             result = record["result"]
             if selection_id != result["selectionRequestId"] or not any(option["id"] == option_id for option in result["options"]):
                 raise ValueError("invalidSetupSelection")
@@ -99,7 +104,13 @@ class PackageOperations:
 
     async def cancel(self, operation_id: str) -> dict:
         async with self._submission:
-            return await asyncio.to_thread(self._cancel_record, operation_id)
+            cancel = self.preparing.get(operation_id)
+            if cancel is None:
+                return await asyncio.to_thread(self._cancel_record, operation_id)
+            task = self.tasks[operation_id]
+            cancel.set()
+        await asyncio.shield(task)
+        return await asyncio.to_thread(self.read, operation_id)
 
     def _cancel_record(self, operation_id):
         record = self.read(operation_id)
@@ -137,7 +148,7 @@ class PackageOperations:
             if package_id in seen:
                 continue
             seen.add(package_id)
-            if record["state"] in {"failed", "selection", "running"}:
+            if record["state"] in {"failed", "selection", "running", "cancelled"}:
                 latest[package_id] = record
         return latest
 
@@ -170,7 +181,7 @@ class PackageOperations:
             root = self.runtime.layout.package_record(release).parent / ".credential-slots"
             atomic_write(root / f"{release.package_id}.json", json.dumps({"fields": fields}))
 
-    def _invoke(self, package: InstalledPackage, request: SetupRequest, on_progress=None) -> dict:
+    def _invoke(self, package: InstalledPackage, request: SetupRequest, on_progress=None, cancel=None) -> dict:
         layout = self.runtime.layout
         metadata = installed_metadata(layout, package)
         release = package.release
@@ -178,12 +189,50 @@ class PackageOperations:
         if setup is None:
             return {"type": "completed", "components": []}
         entry = setup["command"]
+        field = setup.get("credentialSlots", {}).get(request.step_id)
+        secret = None
+        if field is not None:
+            secret = read_slot(OFFICIAL_REPOSITORY_IDENTITY, release.package_id, field)
+            if secret is None:
+                return {
+                    "type": "failed", "reason": "credentialMissing",
+                    "message": "请在设置中填写所需凭据。",
+                }
         return run_setup_step(
             request, entry=entry, entry_digest=metadata.files[entry], cwd=metadata.root,
             data_directory=layout.package_data(release),
             timeout=180, args=tuple(setup.get("args", ())), on_progress=on_progress,
             administrator=request.step_id in setup.get("administratorSteps", ()),
+            cancel=cancel,
+            secret=secret,
         )
+
+    async def diagnose(self, package_id: str) -> dict | None:
+        async with self._submission:
+            operations = tuple(self.tasks)
+            if await asyncio.to_thread(self._has_active_operation, package_id, operations):
+                raise ValueError("pluginOperationInProgress")
+            package = await asyncio.to_thread(self.current, package_id)
+            if package is None:
+                return None
+            metadata = await asyncio.to_thread(installed_metadata, self.runtime.layout, package)
+            setup = metadata.manifest.get("extensions", {}).get("ai.opendesign.desktop", {}).get("setup", {})
+            if setup.get("diagnostics") is not True:
+                return {"type": "unsupported"}
+            request = SetupRequest(uuid4().hex, uuid4().hex, package.release.version, "diagnose")
+            result = await asyncio.to_thread(self._invoke, package, request)
+            if result["type"] not in {"completed", "failed"}:
+                raise ValueError("invalidSetupMessage")
+            return {key: result[key] for key in ("type", "reason", "message") if key in result}
+
+    def _has_active_operation(self, package_id, operations):
+        for identity in operations:
+            try:
+                if self.read(identity)["release"]["package_id"] == package_id:
+                    return True
+            except FileNotFoundError:
+                continue
+        return False
 
     async def preview_uninstall(self, package_id: str) -> dict:
         package = await asyncio.to_thread(self.current, package_id)
@@ -207,12 +256,19 @@ class PackageOperations:
             self._write(record, progress={name: message[name] for name in ("message", "percent") if name in message})
 
         try:
+            current = await asyncio.to_thread(self.current, release.package_id)
+            if record["stage"] == "enable":
+                if current is None or current.release != release:
+                    raise ValueError("installationUnavailable")
+                await asyncio.to_thread(runtime.installations.complete_initial_enable, current)
+                await asyncio.to_thread(self._write, record, state="completed", result={"type": "completed"})
+                runtime.refresh_loaded_threads()
+                return
             operation = await asyncio.to_thread(
                 SetupOperation.open,
                 layout.transactions / release.marketplace / release.package_id / f"{record['id']}.setup.json",
                 record["id"], release.version,
             )
-            current = await asyncio.to_thread(self.current, release.package_id)
             if record["action"] == "uninstall":
                 if current is None or current.release != release:
                     raise ValueError("installationUnavailable")
@@ -253,12 +309,16 @@ class PackageOperations:
                         committed = await asyncio.to_thread(runtime.installed.read_current, release)
                         if committed is not None and committed.release == release:
                             package = committed
-                    await asyncio.to_thread(self._write, record, stage="prepare")
-                    result = await asyncio.to_thread(
-                        apply_setup, runtime.installations, package, operation, "prepare",
-                        lambda request: self._invoke(package, request, publish_progress),
-                        selection_request_id=selection_id, option_id=option_id,
-                    )
+                    cancel = self.preparing[record["id"]] = Event()
+                    try:
+                        await asyncio.to_thread(self._write, record, stage="prepare")
+                        result = await asyncio.to_thread(
+                            apply_setup, runtime.installations, package, operation, "prepare",
+                            lambda request: self._invoke(package, request, publish_progress, cancel),
+                            selection_request_id=selection_id, option_id=option_id,
+                        )
+                    finally:
+                        self.preparing.pop(record["id"], None)
                     if result["type"] != "completed":
                         await asyncio.to_thread(self._write, record, state=result["type"], result=result)
                         return
@@ -270,6 +330,8 @@ class PackageOperations:
             await asyncio.to_thread(self._write, record, state=result["type"], result=result)
             if not uninstalling:
                 runtime.refresh_loaded_threads()
+        except SetupCancelled:
+            await asyncio.to_thread(self._write, record, state="cancelled", result=None)
         except (OSError, ValueError, httpx.HTTPError) as error:
             reason = str(error)
             if not isinstance(error, ValueError) or reason not in {
@@ -291,9 +353,13 @@ class PackageOperations:
                 runtime.refresh_loaded_threads()
 
     async def close(self):
+        for cancel in self.preparing.values():
+            cancel.set()
+        preparing = set(self.preparing)
         tasks = tuple(self.tasks.values())
-        for task in tasks:
-            task.cancel()
+        for identity, task in self.tasks.items():
+            if identity not in preparing:
+                task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
     async def _prepare_files(self, record, release, current):

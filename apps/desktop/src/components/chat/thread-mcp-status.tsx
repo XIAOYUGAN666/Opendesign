@@ -12,6 +12,7 @@ const reasons: Record<string, string> = {
   mcpAuthorizationRequired: "需要在插件详情授权",
   installationUnavailable: "插件安装已变更",
   mcpConnectionFailed: "未能建立 MCP 会话",
+  mcpStartupTimeout: "MCP Server 启动或工具发现超时",
 };
 
 export function ThreadMcpStatus({
@@ -72,11 +73,19 @@ export function ThreadMcpStatus({
         >
           <span>{server.id}</span>
           <span className="ml-2 text-muted-foreground">
+            {server.pluginId.split("@")[0]}
+          </span>
+          <span className="ml-2 text-muted-foreground">
             {server.ready ? "已就绪" : server.reason ? "不可用" : "正在准备"}
           </span>
           {server.reason ? (
             <p className="text-xs text-muted-foreground">
               {reasons[server.reason] ?? "MCP Server 暂不可用"}
+            </p>
+          ) : null}
+          {server.tools?.length ? (
+            <p className="break-words text-xs text-muted-foreground">
+              {server.tools.join("、")}
             </p>
           ) : null}
         </li>

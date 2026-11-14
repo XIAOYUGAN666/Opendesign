@@ -12,6 +12,7 @@ class ThreadMcpServer(BaseModel):
     pluginId: str
     ready: bool
     reason: str | None
+    tools: list[str]
 
 
 class ThreadMcpState(BaseModel):
@@ -22,8 +23,12 @@ async def mcp_status(request):
     runtime = _runtime(request)
     thread_id = str(UUID(request.path_params["threadId"]))
     await _validate_thread(thread_id)
+    preferences = runtime.preferences.read().values
     return ThreadMcpState.model_validate({"servers": [
-        {"id": binding.server, "pluginId": binding.plugin_id, "ready": status["ready"], "reason": status["error"]}
+        {"id": binding.server, "pluginId": binding.plugin_id, "ready": status["ready"], "reason": status["error"],
+         "tools": sorted(name for name in status["tools"]
+                         if preferences.get(("tool", binding.plugin_id, binding.server, name), True))
+         if status["ready"] else []}
         for binding, status in runtime.sessions.read_thread_status(thread_id).items()
     ]}).model_dump()
 

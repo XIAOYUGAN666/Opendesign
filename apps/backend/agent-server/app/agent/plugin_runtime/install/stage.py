@@ -110,7 +110,9 @@ def stage_archive(
             extension = manifest.get("extensions", {}).get("ai.opendesign.desktop", {})
             setup = extension.get("setup")
             if setup is not None:
-                if not isinstance(setup, dict) or set(setup) - {"command", "args", "administratorSteps"}:
+                if not isinstance(setup, dict) or set(setup) - {
+                    "command", "args", "administratorSteps", "credentialSlots", "diagnostics",
+                }:
                     raise ValueError("invalidSetupEntrypoint")
                 command = setup.get("command", "")
                 args = setup.get("args", [])
@@ -118,6 +120,17 @@ def stage_archive(
                 if (not isinstance(command, str) or command not in members
                         or not isinstance(args, list) or not all(isinstance(arg, str) for arg in args)
                         or not isinstance(steps, list) or not all(isinstance(step, str) for step in steps)):
+                    raise ValueError("invalidSetupEntrypoint")
+                slots = setup.get("credentialSlots", {})
+                native = manifest["extensions"].get("io.github.xiaoyugan666.native", {})
+                declared = {slot["fieldId"] for slot in native.get("secretSlots", [])}
+                if (
+                    type(setup.get("diagnostics", False)) is not bool
+                    or not isinstance(slots, dict)
+                    or any(step not in {"prepare", "diagnose"} or step in steps
+                           or not isinstance(field, str) or field not in declared
+                           for step, field in slots.items())
+                ):
                     raise ValueError("invalidSetupEntrypoint")
         return staging
     except BaseException:

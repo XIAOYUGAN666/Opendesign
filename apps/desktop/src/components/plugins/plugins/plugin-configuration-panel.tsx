@@ -433,6 +433,14 @@ function ConfigurationContent({
           timeout: undefined,
         });
       }
+      if (valid(captured) && current.configuration.diagnosticsAvailable && client.diagnose) {
+        const diagnostic = await client.diagnose(plugin.packageId).catch(() => null);
+        if (valid(captured) && diagnostic?.type === "failed") {
+          setNotice(diagnostic.message || "设置已保存。插件暂时无法完成本机准备。");
+        } else if (valid(captured) && !diagnostic) {
+          setNotice("设置已保存，暂时无法读取本机诊断。");
+        }
+      }
     }, "save").finally(() => {
       for (const key of Object.keys(entered)) entered[key] = "";
     });
@@ -448,7 +456,11 @@ function ConfigurationContent({
   const credentialsConfigured =
     configuration?.secretSlots.some((slot) => slot.configured) ?? false;
   const disabled = pending || busy || !nativeRuntime;
-  if (configuration?.secretSlots.length === 0 && ordinaryFields.length === 0)
+  if (
+    configuration?.secretSlots.length === 0 &&
+    ordinaryFields.length === 0 &&
+    !configuration.diagnosticsAvailable
+  )
     return null;
   return (
     <section aria-label="连接凭据" className="flex flex-col gap-3">

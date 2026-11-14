@@ -33,6 +33,12 @@ class PluginOperationView(BaseModel):
     progress: dict | None = None
 
 
+class PluginDiagnostic(BaseModel):
+    type: Literal["unsupported", "completed", "failed"]
+    reason: str | None = None
+    message: str | None = None
+
+
 def _operation_view(record):
     return PluginOperationView.model_validate({"id": record["id"], "pluginId": record["release"]["package_id"],
             "version": record["release"]["version"], "action": record["action"],
@@ -50,6 +56,11 @@ async def operations(request):
 
 async def preview(request):
     return await _runtime(request).operations.preview_uninstall(request.path_params["pluginId"])
+
+
+async def diagnose(request):
+    result = await _runtime(request).operations.diagnose(request.path_params["pluginId"])
+    return PluginDiagnostic.model_validate(result).model_dump() if result is not None else None
 
 
 async def operation(request):

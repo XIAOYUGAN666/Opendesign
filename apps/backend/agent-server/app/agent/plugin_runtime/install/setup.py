@@ -7,7 +7,7 @@ from queue import Empty, Queue
 from dataclasses import dataclass
 from collections.abc import Callable
 from pathlib import Path
-from threading import RLock, Thread
+from threading import Event, RLock, Thread
 from time import monotonic
 from uuid import uuid4
 
@@ -21,6 +21,12 @@ from ..package.trust import digest, read_json
 
 MAX_MESSAGE_BYTES = 64 * 1024
 _OPERATIONS_LOCK = RLock()
+
+
+class SetupCancelled(Exception):
+    """The user stopped the current setup process."""
+
+
 _SETUP_ENVIRONMENT = frozenset({
     "APPDATA", "COMMONPROGRAMFILES", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES",
     "PROGRAMFILES(X86)", "SYSTEMDRIVE", "SYSTEMROOT", "TEMP", "TMP", "USERPROFILE", "WINDIR",
@@ -61,7 +67,10 @@ def run_setup_step(
     data_directory: Path | None = None,
     administrator: bool = False,
     on_progress: Callable[[dict], None] | None = None,
+    cancel: Event | None = None,
 ) -> dict:
+    if cancel is not None and cancel.is_set():
+        raise SetupCancelled()
     root = cwd.resolve(strict=True)
     executable = root.joinpath(*package_path(entry)).resolve(strict=True)
     if not executable.is_relative_to(root) or digest(executable.read_bytes()) != entry_digest:
@@ -78,7 +87,7 @@ def run_setup_step(
             raise ValueError("invalidAdministratorSetup")
         from .windows_process import run_elevated
 
-        output, exit_code = run_elevated(executable, root, payload, timeout, args, data_directory)
+        output, exit_code = run_elevated(executable, root, payload, timeout, args, data_directory, cancel)
         return parse_setup_result(request, output, exit_code, on_progress)
     try:
         if secret is None:
@@ -86,13 +95,13 @@ def run_setup_step(
                 (_windows_child_path(executable), *args), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL, cwd=_windows_child_path(root), env=env,
             )
-            return _read_process(child, request, payload, timeout, on_progress)
-        return _run_with_secret(request, executable, root, args, payload, secret, timeout, on_progress, env)
+            return _read_process(child, request, payload, timeout, on_progress, cancel)
+        return _run_with_secret(request, executable, root, args, payload, secret, timeout, on_progress, env, cancel)
     except subprocess.TimeoutExpired as error:
         raise ValueError("setupTimeout") from error
 
 
-def _run_with_secret(request, executable, root, args, payload, secret, timeout, on_progress, env):
+def _run_with_secret(request, executable, root, args, payload, secret, timeout, on_progress, env, cancel):
     from .windows_process import secret_pipe
 
     with secret_pipe() as (handle, writer, startup):
@@ -113,12 +122,12 @@ def _run_with_secret(request, executable, root, args, payload, secret, timeout, 
     sender = Thread(target=send_secret, daemon=True)
     sender.start()
     try:
-        return _read_process(child, request, payload, timeout, on_progress)
+        return _read_process(child, request, payload, timeout, on_progress, cancel)
     finally:
         sender.join(timeout=1)
 
 
-def _read_process(child, request, payload, timeout, on_progress):
+def _read_process(child, request, payload, timeout, on_progress, cancel):
     events = Queue()
     deadline = monotonic() + timeout
 
@@ -139,13 +148,15 @@ def _read_process(child, request, payload, timeout, on_progress):
     terminal = None
     try:
         while True:
+            if cancel is not None and cancel.is_set():
+                raise SetupCancelled()
             remaining = deadline - monotonic()
             if remaining <= 0:
                 raise ValueError("setupTimeout")
             try:
-                event = events.get(timeout=remaining)
-            except Empty as error:
-                raise ValueError("setupTimeout") from error
+                event = events.get(timeout=min(remaining, 0.1))
+            except Empty:
+                continue
             if event is None:
                 break
             if isinstance(event, OSError):
@@ -157,7 +168,17 @@ def _read_process(child, request, payload, timeout, on_progress):
                 terminal = message
             elif on_progress is not None:
                 on_progress(message)
-        if child.wait(timeout=max(0, deadline - monotonic())) != 0:
+        while child.poll() is None:
+            if cancel is not None and cancel.is_set():
+                raise SetupCancelled()
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise ValueError("setupTimeout")
+            try:
+                child.wait(timeout=min(remaining, 0.1))
+            except subprocess.TimeoutExpired:
+                continue
+        if child.returncode != 0:
             raise ValueError("setupProcessFailed")
         if terminal is None:
             raise ValueError("missingSetupResult")

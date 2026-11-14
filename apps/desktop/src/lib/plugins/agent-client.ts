@@ -100,6 +100,10 @@ export function createPluginRequest(
   };
 }
 
+export function parsePluginDiagnostic(value: unknown) {
+  return parse<components["schemas"]["PluginDiagnostic"]>("PluginDiagnostic", value);
+}
+
 export function createPluginSessionClient(connection: AgentServerConnection) {
   const request = createPluginRequest(connection);
   return {
