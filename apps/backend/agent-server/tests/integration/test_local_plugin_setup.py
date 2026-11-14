@@ -1,0 +1,138 @@
+import sys
+from pathlib import Path
+
+import pytest
+
+from app.agent.plugin_runtime.install.setup import (
+    SetupOperation, SetupRequest, parse_setup_result, run_setup_step,
+)
+from app.agent.plugin_runtime.configuration.service import PreferenceService
+from app.agent.plugin_runtime.install import remove
+from app.agent.plugin_runtime.install.commit import InstallCommitter
+from app.agent.plugin_runtime.install.recovery import apply_setup
+from app.agent.plugin_runtime.mcp.credentials import slot_target
+from app.agent.plugin_runtime.package.manifest import MarketRelease
+from app.agent.plugin_runtime.package.trust import digest
+from app.agent.plugin_runtime.store.layout import PluginLayout
+from app.agent.plugin_runtime.store.installed import InstalledStore
+
+
+def test_retry_reconciles_component_before_next_write(tmp_path):
+    path = tmp_path / "operation.json"
+    operation = SetupOperation.open(path, "install-1", "1.0.0")
+    first = operation.begin("prepare")
+    reopened = SetupOperation.open(path, "install-1", "1.0.0")
+    recovered = reopened.begin("prepare")
+    assert recovered.execution_id != first.execution_id
+    assert recovered.reconcile
+    with pytest.raises(ValueError, match="staleSetupExecution"):
+        reopened.finish(first, {"type": "completed"})
+    reopened.finish(recovered, {"type": "completed"})
+
+
+def test_setup_result_requires_binding_and_one_terminal():
+    request = SetupRequest("operation", "execution", "1.0.0", "prepare")
+    valid = b'{"protocolVersion":1,"operationId":"operation","executionId":"execution","type":"completed"}\n'
+    assert parse_setup_result(request, valid, 0)["type"] == "completed"
+    for invalid in (b"", valid + valid, valid.replace(b'execution"', b'other"'), b" " * 65537):
+        with pytest.raises(ValueError):
+            parse_setup_result(request, invalid, 0)
+
+
+def test_slot_target_uses_existing_canonical_encoding():
+    assert slot_target("source", "package", "key") == (
+        "plugin-runtime/slot/a41c44e74f3e1b205f18e5cdf07b9d098f0b4e1237a94e65e8606d6d9ef9d015"
+    )
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows handle list")
+def test_setup_secret_uses_only_the_anonymous_handle():
+    executable = Path(sys._base_executable).resolve()
+    script = (
+        "import json, msvcrt, os, sys;"
+        "request=json.loads(sys.stdin.readline());"
+        "fd=msvcrt.open_osfhandle(int(sys.argv[-1]), os.O_RDONLY);"
+        "with_secret=os.fdopen(fd, 'rb').read();"
+        "assert with_secret==bytes(range(11));"
+        "assert repr(with_secret) not in repr(request) and repr(with_secret) not in repr(sys.argv);"
+        "print(json.dumps(dict(request, type='completed')))"
+    )
+    request = SetupRequest("operation", "execution", "1.0.0", "prepare")
+    result = run_setup_step(
+        request, entry=executable.name, entry_digest=digest(executable.read_bytes()),
+        cwd=executable.parent, args=("-c", script),
+        secret=bytes(range(11)), timeout=10,
+    )
+    assert result["type"] == "completed"
+
+
+def test_setup_reports_progress_before_process_exits(tmp_path):
+    executable = Path(sys._base_executable).resolve()
+    gate = tmp_path / "proceed"
+    script = (
+        "import json, sys, time; from pathlib import Path;"
+        "request=json.loads(sys.stdin.readline());"
+        "print(json.dumps(dict(request,type='progress')),flush=True);"
+        "gate=Path(sys.argv[1]);"
+        "exec('while not gate.exists(): time.sleep(.01)');"
+        "print(json.dumps(dict(request,type='completed')),flush=True)"
+    )
+    request = SetupRequest("operation", "execution", "1.0.0", "prepare")
+    result = run_setup_step(
+        request, entry=executable.name, entry_digest=digest(executable.read_bytes()),
+        cwd=executable.parent, args=("-c", script, str(gate)),
+        timeout=5, on_progress=lambda _: gate.touch(),
+    )
+    assert result["type"] == "completed"
+
+
+def test_uninstall_clears_old_slot_and_private_data(tmp_path, monkeypatch):
+    layout = PluginLayout(tmp_path)
+    preferences = PreferenceService(layout.root / "config.toml")
+    preferences.save_preference(("plugin", "official", "example"), True, 0)
+    preferences.save_preference(("tool", "example@official", "docs", "read"), False, 1)
+    preferences.save_preference(("plugin", "official", "other"), True, 2)
+    release = MarketRelease(
+        "official", "example", "1.0.0", 1, digest(b"archive"),
+        "https://example.com/archive.zip",
+    )
+    owned = layout.root / "data" / "official" / "example"
+    owned.mkdir(parents=True)
+    (owned / "setup.json").write_text("{}")
+    removed = []
+    monkeypatch.setattr(remove, "delete_slot", lambda *slot: removed.append(slot))
+    remove.clear_plugin_state(
+        layout, release, credential_fields=["old-slot", "current-slot"],
+        credential_source="official", preferences=preferences,
+        clear_authorization=lambda: removed.append("oauth"),
+    )
+    assert removed == [("official", "example", "old-slot"), ("official", "example", "current-slot"), "oauth"]
+    assert not owned.exists()
+    assert dict(preferences.read().values) == {("plugin", "official", "other"): True}
+
+
+def test_replacement_keeps_old_version_unavailable_until_target_is_prepared(tmp_path):
+    layout = PluginLayout(tmp_path)
+    store = InstalledStore(layout)
+    preferences = PreferenceService(layout.root / "config.toml")
+    installer = InstallCommitter(store, preferences)
+    old = MarketRelease("official", "example", "1.0.0", 1, digest(b"old"), "https://example.com/old")
+    new = MarketRelease("official", "example", "2.0.0", 2, digest(b"new"), "https://example.com/new")
+    store.record(old, 0)
+    layout.package_cache(old).mkdir(parents=True)
+    staging = layout.transactions / "verified"
+    staging.mkdir(parents=True)
+    target = installer.commit_files(new, staging, setup_required=True)
+    assert store.read_current(new).release == old
+    assert store.read_available(new) is None
+    operation = SetupOperation.open(layout.transactions / "example.json", "setup", "2.0.0")
+    assert apply_setup(installer, target, operation, "prepare", lambda _: {"type": "failed"})["type"] == "failed"
+    assert store.read_available(new) is None
+
+    def complete(request):
+        assert request.reconcile
+        return {"type": "completed"}
+
+    apply_setup(installer, target, operation, "prepare", complete)
+    assert store.read_available(new).release == new
+    assert not layout.package_cache(old).exists()

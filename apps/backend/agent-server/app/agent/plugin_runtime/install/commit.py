@@ -18,7 +18,9 @@ class InstallCommitter:
         self.preferences = preferences
         self._lock = RLock()
 
-    def commit_files(self, release: MarketRelease, staging: Path) -> InstalledPackage:
+    def commit_files(
+        self, release: MarketRelease, staging: Path, *, setup_required: bool = False
+    ) -> InstalledPackage:
         with self._lock:
             layout = self.installed.layout
             if staging.resolve().parent != layout.transactions.resolve() or not staging.is_dir():
@@ -32,11 +34,23 @@ class InstallCommitter:
             atomic_write(journal, json.dumps({
                 "observedVersion": observed_version,
                 "archiveDigest": release.archive_digest,
+                "setupRequired": setup_required,
             }))
             staging.rename(destination)
-            record = self.installed.record(release, observed_version)
+            record = self._record_committed(release, observed_version, setup_required)
             journal.unlink()
             return record
+
+    def _record_committed(self, release, observed_version, setup_required):
+        current = self.installed.read_current(release)
+        if setup_required and current is not None and current.release != release:
+            atomic_write(self.installed.replacement_path(release), json.dumps({
+                "target": release.archive_digest,
+                "version": release.version,
+                "previous": current.release.version,
+            }))
+            return replace(current, release=release)
+        return self.installed.record(release, observed_version)
 
     def _journal(self, release: MarketRelease) -> Path:
         return self.installed.layout.transactions / release.marketplace / release.package_id / f"{release.version}.json"
@@ -52,7 +66,9 @@ class InstallCommitter:
                 raise ValueError("invalidRecoveryRelease")
             if not self.installed.layout.package_cache(release).is_dir():
                 return self.installed.read_current(release)
-            record = self.installed.record(release, data["observedVersion"])
+            record = self._record_committed(
+                release, data["observedVersion"], data.get("setupRequired", False)
+            )
             journal.unlink()
             return record
 

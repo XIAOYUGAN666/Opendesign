@@ -33,6 +33,14 @@ class InstalledStore:
     def write(self, package: InstalledPackage) -> None:
         atomic_write(self.layout.package_record(package.release), json.dumps(asdict(package)))
 
+    def replacement_path(self, release: MarketRelease):
+        return self.layout.package_record(release).with_suffix(".replacement.json")
+
+    def read_available(self, release: MarketRelease) -> InstalledPackage | None:
+        if self.replacement_path(release).exists():
+            return None
+        return self.read_current(release)
+
     def record(self, release: MarketRelease, observed_version: int) -> InstalledPackage:
         current = self.read_current(release)
         if current is not None and current.release == release:

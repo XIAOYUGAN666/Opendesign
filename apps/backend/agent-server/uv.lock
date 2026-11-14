@@ -43,6 +43,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
+    { name = "pywin32", marker = "sys_platform == 'win32'" },
     { name = "tzdata" },
 ]
 
@@ -74,6 +75,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.8.0" },
     { name = "pytest", specifier = ">=8.2.0" },
     { name = "pytest-asyncio", specifier = ">=0.24.0" },
+    { name = "pywin32", marker = "sys_platform == 'win32'", specifier = "==312" },
     { name = "tzdata", specifier = ">=2024.1" },
 ]
 

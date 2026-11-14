@@ -24,6 +24,21 @@ class PreferenceService:
         with self._lock:
             return self._snapshot
 
+    def clear_plugin(self, marketplace: str, package_id: str) -> None:
+        qualified = f"{package_id}@{marketplace}"
+        with self._lock:
+            current = self._snapshot
+            remaining = {
+                target: value
+                for target, value in current.values.items()
+                if target != ("plugin", marketplace, package_id)
+                and not (len(target) > 1 and target[1] == qualified)
+            }
+            if len(remaining) != len(current.values):
+                snapshot = PreferenceSnapshot(current.version + 1, MappingProxyType(remaining))
+                self.store.write(snapshot)
+                self._snapshot = snapshot
+
     def save_preference(
         self, target: PreferenceTarget, patch: PreferenceValue | None, expected_version: int
     ) -> PreferenceReceipt:
