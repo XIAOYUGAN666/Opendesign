@@ -6,6 +6,10 @@
 
 在绑定了项目的聊天中，`/mcp` 显示 RFEM 就绪，Agent 发现 7 项工具。通过 `@Dlubal RFEM` 实际调用一次 `get_rfem_application_info`，工具返回 `softwareUnavailable`，未重试。这次通过了签名安装、读取凭据配置及 MCP 发现，Service 查询未通过。未调用其他 RFEM 工具、读取模型、写入或计算。
 
+### 同日复验
+
+本机 RFEM 6.14 监听 9000。固定正式包、端口和 Windows 已保存的凭据进行对照，去掉 Windows 用户目录环境会复现 `softwareUnavailable`，只恢复 `USERPROFILE` 即可读取应用版本。Dlubal SDK 在发出 Service 查询前会定位用户配置目录，MCP 初始化和工具发现不执行这一步。Tauri 为 Agent 保留该标准 Windows 环境字段后，用真实 Tauri 聊天的 GPT-6 Luna 调用 `get_rfem_application_info`，结构化结果为 `status: ok, version: 6.14.0013`。未更换凭据。
+
 以下原生记录属于旧 Host。
 
 ## 统一目录 UI 原生复验（2026-11-03）

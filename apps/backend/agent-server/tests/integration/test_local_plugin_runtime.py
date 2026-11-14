@@ -239,3 +239,14 @@ async def test_market_refresh_and_install_start_allow_async_io(tmp_path, monkeyp
     finally:
         guard.deactivate()
         await runtime.close()
+
+
+@pytest.mark.asyncio
+async def test_install_rejects_an_existing_package_without_scheduling_setup(tmp_path):
+    runtime = PluginRuntime(tmp_path)
+    release = MarketRelease("official", "example", "1.0.0", 1, digest(b"old"), "https://example.com/old.zip")
+    runtime.market.replace(1, (release,), {"example": "1.0.0"})
+    runtime.installed.record(release, 0)
+    with pytest.raises(ValueError, match="pluginAlreadyInstalled"):
+        await runtime.operations.start("example", "install", None)
+    assert runtime.operations.tasks == {}

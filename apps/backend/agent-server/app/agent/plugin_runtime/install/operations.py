@@ -53,6 +53,8 @@ class PackageOperations:
 
     def _start_record(self, package_id, action, version, preview_id):
         current = self.current(package_id)
+        if action == "install" and current is not None:
+            raise ValueError("pluginAlreadyInstalled")
         if action == "uninstall" and current is None:
             raise ValueError("installationUnavailable")
         release = current.release if action == "uninstall" else self.runtime.market.select(package_id, version)

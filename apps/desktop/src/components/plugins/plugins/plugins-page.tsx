@@ -28,7 +28,6 @@ export function PluginsPage() {
 
 function PluginsPageContent() {
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"all" | "installed">("all");
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const runtime = usePluginRuntime();
   const {
@@ -52,8 +51,7 @@ function PluginsPageContent() {
   const searchParams = useSearchParams();
   const requestedPackage = searchParams.get("package");
   const view =
-    searchParams.get("view") === "installed" ? "installed" : "discover";
-  const effectiveFilter = view === "installed" ? "installed" : filter;
+    searchParams.get("view") === "discover" ? "discover" : "installed";
   const categories =
     state.phase === "ready"
       ? [
@@ -69,10 +67,9 @@ function PluginsPageContent() {
       : null;
   const selectedCategory = categoryPage ?? categoryFilter;
   const changeView = (value: "discover" | "installed") => {
-    setFilter(value === "installed" ? "installed" : "all");
     const next = new URLSearchParams(searchParams);
     next.delete("package");
-    if (value === "installed") next.set("view", "installed");
+    if (value === "discover") next.set("view", "discover");
     else next.delete("view");
     router.replace(`/plugins?${next}`, { scroll: false });
   };
@@ -95,8 +92,7 @@ function PluginsPageContent() {
       ? state.plugins.filter((plugin) => {
           const installed = plugin.installationState !== "notInstalled";
           return (
-            (effectiveFilter === "all" ||
-              (effectiveFilter === "installed" && installed)) &&
+            (view === "installed" ? installed : !installed) &&
             (!selectedCategory ||
               plugin.presentation.category === selectedCategory) &&
             `${plugin.displayName} ${plugin.description ?? plugin.presentation.description ?? ""}`
@@ -175,7 +171,7 @@ function PluginsPageContent() {
         <div className="mx-auto max-w-6xl space-y-6">
           <CatalogHeader
             kind="plugin"
-            view={effectiveFilter === "installed" ? "installed" : "discover"}
+            view={view}
             search={search}
             category={categoryFilter}
             categories={categories}
@@ -186,7 +182,7 @@ function PluginsPageContent() {
             onKindChange={(kind) => {
               if (kind === "skill")
                 router.push(
-                  `/plugins/skills${effectiveFilter === "installed" ? "?view=installed" : ""}`,
+                  "/plugins/skills",
                 );
             }}
             onRefresh={() =>
@@ -225,8 +221,8 @@ function PluginsPageContent() {
           ) : null}
           {state.phase === "ready" ? (
             <section className="space-y-4" aria-label="插件目录内容">
-              {(categoryPage || selectedCategory || categories.length === 0
-                ? [null]
+              {(selectedCategory
+                ? [selectedCategory]
                 : [
                     ...new Set(
                       visiblePlugins.map(
@@ -236,7 +232,7 @@ function PluginsPageContent() {
                   ]
               ).map((category) => (
                 <div key={category ?? "uncategorized"} className="space-y-4">
-                  {category ? (
+                  {category && !selectedCategory ? (
                     <CatalogCategoryHeading
                       id={category}
                       onOpen={() => openCategory(category)}
@@ -249,8 +245,7 @@ function PluginsPageContent() {
                     {visiblePlugins
                       .filter(
                         (plugin) =>
-                          !category ||
-                          plugin.presentation.category === category,
+                          (plugin.presentation.category || null) === category,
                       )
                       .map((plugin) => (
                         <li key={plugin.packageId}>

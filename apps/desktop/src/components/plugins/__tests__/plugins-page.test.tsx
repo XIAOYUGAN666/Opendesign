@@ -113,7 +113,7 @@ describe("PluginsPage", () => {
     mockSwitchToThread.mockReset();
     mockAgentReady = false;
     mockNativeRuntime = false;
-    mockSearchParams = new URLSearchParams();
+    mockSearchParams = new URLSearchParams("view=discover");
   });
 
   it("shows package details as a page with a breadcrumb, not a dialog", async () => {
@@ -171,6 +171,7 @@ describe("PluginsPage", () => {
         },
       ]),
     });
+    mockSearchParams = new URLSearchParams();
     renderPage();
     expect(
       await screen.findByRole("button", { name: /Verified cached package/u }),
@@ -185,6 +186,41 @@ describe("PluginsPage", () => {
         .getByRole("button", { name: /Verified cached package/u })
         .closest('[data-slot="item"]'),
     ).toHaveTextContent("已启用");
+  });
+
+  it("shows each package once when the catalog includes uncategorized packages", async () => {
+    const client = jest.requireActual("@/lib/plugins/e2e-client").createPluginClient();
+    const [first, second] = browserPluginCatalog;
+    jest.mocked(createPluginClient).mockReturnValueOnce({
+      ...client,
+      list: jest.fn().mockResolvedValue([
+        { ...first, presentation: { ...first.presentation, category: "engineering" } },
+        { ...second, presentation: { ...second.presentation, category: "" } },
+      ]),
+    });
+
+    renderPage();
+    await screen.findByRole("button", { name: second.displayName });
+    expect(screen.getAllByRole("button", { name: first.displayName })).toHaveLength(1);
+  });
+
+  it.each([
+    ["", "Dlubal RFEM", "Rhino"],
+    ["view=discover", "Rhino", "Dlubal RFEM"],
+  ])("separates installed management from discovery (%s)", async (query, shown, hidden) => {
+    mockSearchParams = new URLSearchParams(query);
+    const client = jest.requireActual("@/lib/plugins/e2e-client").createPluginClient();
+    const [installed, available] = browserPluginCatalog;
+    jest.mocked(createPluginClient).mockReturnValueOnce({
+      ...client,
+      list: jest.fn().mockResolvedValue([
+        { ...installed, installationState: "installed" },
+        available,
+      ]),
+    });
+    renderPage();
+    expect(await screen.findByRole("button", { name: shown })).toBeVisible();
+    expect(screen.queryByRole("button", { name: hidden })).not.toBeInTheDocument();
   });
 
   it("shows a two-column catalog without opening a detail by default", async () => {
@@ -205,7 +241,7 @@ describe("PluginsPage", () => {
     const item = await screen.findByRole("button", { name: /Dlubal RFEM/u });
     expect(item.closest('[data-slot="item"]')).not.toHaveTextContent("已连接");
     await user.click(item);
-    expect(mockPush).toHaveBeenCalledWith("/plugins?package=dlubal-rfem", {
+    expect(mockPush).toHaveBeenCalledWith("/plugins?view=discover&package=dlubal-rfem", {
       scroll: false,
     });
     expect(screen.queryByText("正在安装")).not.toBeInTheDocument();
@@ -217,7 +253,7 @@ describe("PluginsPage", () => {
     expect(await screen.findByRole("heading", { name: "Rhino" })).toBeVisible();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     view.unmount();
-    mockSearchParams = new URLSearchParams("package=unknown");
+    mockSearchParams = new URLSearchParams("view=discover&package=unknown");
     renderPage();
     expect(
       await screen.findByRole("button", { name: /Dlubal RFEM/u }),

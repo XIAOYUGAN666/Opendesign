@@ -28,7 +28,7 @@ Desktop ADS 基础及现有页面采用为**已实现并接通**：实际 [Found
 
 2026-10-20，插件正式发行与市场为**已发布并接通**：经明确批准，官方插件仓库公开 RFEM 0.1.1、Rhino 0.1.15，正式 Marketplace 序号 1 使用发行流程生成的 `published/` 签名视图。两份公开 ZIP 与收据匿名下载、当前 Host 公钥验签及完整制品复验通过；真实 Host 市场刷新固定同一 Git commit，并可重新打开已验证离线缓存。对应源码和四项 CI 见[正式市场提交](https://github.com/XIAOYUGAN666/opendesign-plugins/commit/af517f7007d40622f40f2338194ed1a43b10cd1a)。这项发行证据不替代工程后条件验收，T36 旧实现退役与最终复验已于 2026-10-21 完成（检查限制见下文）；下方带任务编号的测试数字是各阶段历史证据。
 
-Agent Server 插件运行时已接通官方市场。真实 Tauri 验证了 Rhino 和 RFEM 的签名安装、Rhino 实际文档读取及聊天 MCP 启停。RFEM 单次 Service 查询返回 `softwareUnavailable`。暖态开关实测和仍待验收的矩阵见[实施计划](superpowers/plans/2026-11-14-codex-style-plugin-runtime.md)及[官方插件交付](architecture/plugin-delivery.md)。
+Agent Server 插件运行时已接通官方市场。真实 Tauri 验证了 Rhino 和 RFEM 的签名安装、Rhino 实际文档读取及聊天 MCP 启停。RFEM 修复用户目录环境后，GPT-6 Luna 使用已保存凭据完成 Service 查询。暖态开关实测和仍待验收的矩阵见[实施计划](superpowers/plans/2026-11-14-codex-style-plugin-runtime.md)及[官方插件交付](architecture/plugin-delivery.md)。
 
 插件软件连接已在源码中统一到 Host connector 协调器：插件启动后立即确认，成功后每 120 秒确认一次；临时故障使用有上限的退避，软件未启动、凭据无效等硬条件暂停自动请求，用户点击“重新连接”后再试。列表和详情读取同一 Host 状态，Agent 启用状态不参与软件连接判断。RFEM 新适配器只使用 `Service.get_application_info` 与 `Service.close_connection`；本次 Tauri MCP 操作未向 RFEM 发送任何 API 请求。当前安装的 RFEM 0.1.1 仍不支持 startup v3：点击后 Host 返回“当前插件不支持此操作”，没有证明软件已连接。该源码尚未重建为签名 Stable 制品；Tauri 实机验收仍未完成。
 
@@ -144,7 +144,7 @@ Desktop 保留原有知识库目录、管理和原生 picker 边界。API 合同
 
 当前通用 UI／Host 支持安装默认开启、配置、凭据状态、逐工具权限、更新和卸载。真实默认 Host 复验中，RFEM 安装完成、首次密码框为空并选择稍后设置，状态为缺 Key，8 项预览可见，工程调用不可用；Rhino 0.1.15 安装与 Yak 处理完成，软件未运行时如实等待激活，70 项预览可见。密钥保存在 Credential Manager，保存与真实只读认证分别结算；认证失败、软件不可用和 API 授权／额度限制不得混报。
 
-插件安装、启停和聊天 MCP 的原生验收结果见[实施计划](superpowers/plans/2026-11-14-codex-style-plugin-runtime.md)。RFEM Service 返回 `softwareUnavailable`，Rhino 文档读取通过。
+插件安装、启停和聊天 MCP 的原生验收结果见[实施计划](superpowers/plans/2026-11-14-codex-style-plugin-runtime.md)。RFEM Service 复验返回 6.14.0013，Rhino 文档读取通过。
 
 指定 RFEM `6.14.0013.249`、Rhino 8 `8.26.25349.19001` 已在新链路完成工程验收。RFEM 实际建模、计算与结果后条件已经核实；Rhino 实际工具与工程对象／图层后条件已经核实。Rhino 三个高风险泛执行入口仍默认禁用。T35 本身未新增工程调用，制品／UI 安装复验不能充作另一轮真实工程测试；详细软件证据继续保留在既有验收记录。
 

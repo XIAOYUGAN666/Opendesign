@@ -449,6 +449,11 @@ fn install_reviewed_ambient_environment(command: &mut Command, workspace_dir: &P
             command.env(variable, value);
         }
     }
+    // The Windows MCP SDK forwards this standard directory to local children.
+    #[cfg(windows)]
+    if let Some(profile) = std::env::var_os("USERPROFILE") {
+        command.env("USERPROFILE", profile);
+    }
     // LangGraph's UTF-8 resources must not inherit the Windows ANSI code page.
     command.env("PYTHONUTF8", "1");
     command.env("UV_CACHE_DIR", workspace_dir.join(".uv-cache"));
@@ -689,6 +694,19 @@ mod tests {
         validate_development_environment,
     };
     use tempfile::tempdir;
+
+    #[cfg(windows)]
+    #[test]
+    fn child_can_resolve_the_current_windows_user_profile() {
+        let workspace = tempdir().unwrap();
+        let mut child = tokio::process::Command::new("python.exe");
+        super::install_reviewed_ambient_environment(&mut child, workspace.path());
+        let profile = std::env::var_os("USERPROFILE").expect("Windows user profile");
+        assert!(child
+            .as_std()
+            .get_envs()
+            .any(|(name, value)| { name == "USERPROFILE" && value == Some(profile.as_os_str()) }));
+    }
 
     #[test]
     fn development_command_does_not_reload_during_package_installation() {

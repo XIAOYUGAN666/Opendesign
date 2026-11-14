@@ -62,7 +62,7 @@ export function SkillPackagesPage() {
           onSearch={setSearch}
           onCategoryChange={() => undefined}
           onViewChange={(view) => {
-            if (view === "discover") router.push("/plugins");
+            if (view === "discover") router.push("/plugins?view=discover");
           }}
           onKindChange={(kind) => {
             if (kind === "plugin") router.push("/plugins");
