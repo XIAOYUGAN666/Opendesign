@@ -200,7 +200,9 @@ Agent 路径相对 `apps/backend/agent-server/`，Desktop 路径相对 `apps/des
 
 - 使用真实 Windows Tauri 和临时签名包，组件准备期间通过 WebView 原生管理请求取消。状态回执与详情读回均为 `cancelled`。继续沿用同一操作 ID，设置脚本确认 `reconcile=True` 后完成。首次启用重试另经故障注入，确认不进入文件准备或设置脚本。原生设置弹窗已显示临时签名包返回的本机诊断。
 - GPT-6 Luna 的真实聊天在 `/mcp` 显示包、Server、就绪状态及 `task7_read`，可从原浮层返回。同一聊天产生一项真实待审批，通过 Tauri IPC 调用现有结束任务接口，回读 `ended` 并核对请求 ID 相同。本次结束任务使用原生 HTTP 路径验收。
-- 本轮诊断验证使用临时签名包。正式 Rhino 与 RFEM 制品的签名清单尚未声明 `setup.diagnostics`，本轮未重签或发布这两个包。设置凭据链路通过匿名管道及声明槽位的自动回归验证。仍缺正式包缺失前置条件的插件页原生复验、同名 Skill 的 Composer 引用和含附件的 `/mcp` 原生矩阵。旧 Playwright 结果和专用 E2E 缓存已删除。
+- 正式包诊断在真实 Windows Tauri 中复核了官方市场序号 9 安装的 Rhino 0.1.20 与 Dlubal RFEM 0.1.4。两个详情配置均返回 `diagnosticsAvailable: false`，现有管理接口返回 `type: unsupported`。正式签名清单只声明设置入口的命令及参数。下一次正式包验收需要包内实现并声明诊断、更新发行校验、重新签名和批准发布。旧的通用诊断通过临时签名包验收，设置凭据链路通过匿名管道及声明槽位的自动回归验证。
+- 同名 Skill 的 Composer 引用通过真实 Windows Tauri 验收。在隔离市场中顺序安装两个一次性签名包后，输入 `/task7` 同时出现两项 `task7-same`。依次点选两个选项，输入框同时保留两个同名标签，其引用 ID 分别为 `plugin-e4fca25fc58a9f65--task7-same` 与 `plugin-3f3deeeea1bc7482--task7-same`，各自对应正确安装包。两个包经产品卸载均完成，技能目录读回为空。测试状态目录、探针和隔离数据库已删除。
+- 带附件的 `/mcp` 通过真实 Windows Tauri 验收。通过 WebView 剪贴板事件添加合成文本附件，输入已有草稿和斜杠，点选 MCP 状态，看到当前 Thread 的正式包 Server 和已发现工具。状态面板打开及点返回后，原草稿文字与附件卡片均仍在。验证结束移除草稿和附件，全程未发送消息。合成 PNG 曾触发上传失败，正式验收使用正常显示的文本附件。
 - 真实 Tauri 的管理接口分别预览两个来自不同签名包的同名 Skill，正文各自正确，关闭一个不会关闭另一个。GPT-6 Luna 的 Thread 对同一包读到两个 Server，`failed-probe` 为 `mcpConnectionFailed`，`probe` 就绪并实际调用返回 `TASK7-V1-TOOL`。在同一 Thread 内关闭再开启 `probe`，开启保存回执 53.9 ms，从回执到状态首次可见就绪 135.5 ms（包含 25 ms 间隔的轮询）。这是一组独立样本。
 - 原生复验在真实 GPT-6 Luna 聊天等待工具审批期间关闭测试 Server，再允许一次。未派发的工具在自己的展开卡片内显示 `toolBindingUnavailable`，后续模型调用仍使用 GPT-6 Luna。审批提交失败移到顶部 Toast，覆盖原审批仍可重试的 Desktop 自动测试。隔离测试聊天、数据库、签名制品和源码探针均已清理。
 
