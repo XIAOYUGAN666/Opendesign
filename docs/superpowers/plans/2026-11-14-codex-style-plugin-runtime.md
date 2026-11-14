@@ -138,6 +138,12 @@ Agent 路径相对 `apps/backend/agent-server/`，Desktop 路径相对 `apps/des
 
 ## 任务 6 · Desktop 接线和旧宿主一次切换
 
+任务 5 签名候选记录（2026-11-14）
+
+- 插件仓库签名工作流提交 `9b5db94060bc4edb10be894862161c7fbda1bfe0`。Rhino 0.1.20 归档 SHA-256 为 `af369bbbf94c2eba5cc8d40062ee8e00757282584cc3402206a87f34847d902a`。RFEM 0.1.4 归档 SHA-256 为 `675f50a12478b3db752448c40a28886f603999787a9f60392747022ccfa52dcb`。
+- [市场签名审阅](https://github.com/XIAOYUGAN666/opendesign-plugins/actions/runs/43541209356) 通过。序号 9 的 Agent 快照 SHA-256 为 `156f8e07035de3136dc8f0873545bcd720a23fbc9351c6f89d4f9d9ba062100d`。当前正式目录仍为序号 8，两件制品仍为草稿。
+- Rhino connector 回归 455 项通过、20 项跳过。RFEM connector 回归 207 项通过、3 项跳过。RFEM Service 合同测试验证一次应用信息查询和一次连接关闭，未调用本机 RFEM Service。Rhino 多 Thread 下的 Bridge 连接、正式 OAuth 验收和旧宿主退役仍待完成。
+
 **交接**　消费任务 2–4 的 Agent 能力和任务 5 的签名包。交付单一生产运行时、Desktop 生成客户端、聊天操作及真实应用构建，供任务 7 使用。
 
 管理路由约定如下。路径均在 `/plugin-runtime` 下，包、Skill、Server 和工具 ID 由 Agent 分配或校验。
