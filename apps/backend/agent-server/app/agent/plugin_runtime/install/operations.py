@@ -25,6 +25,7 @@ class PackageOperations:
     def __init__(self, runtime):
         self.runtime = runtime
         self.tasks: dict[str, asyncio.Task] = {}
+        self.uninstalling: set[str] = set()
         self.uninstall_previews: dict[str, tuple[str, str]] = {}
         self._submission = asyncio.Lock()
 
@@ -199,6 +200,9 @@ class PackageOperations:
         runtime = self.runtime
         release = MarketRelease(**record["release"])
         layout = runtime.layout
+        uninstalling = record["action"] == "uninstall"
+        if uninstalling:
+            self.uninstalling.add(release.package_id)
         def publish_progress(message):
             self._write(record, progress={name: message[name] for name in ("message", "percent") if name in message})
 
@@ -222,6 +226,10 @@ class PackageOperations:
                     credential_source=OFFICIAL_REPOSITORY_IDENTITY, preferences=runtime.preferences,
                     clear_authorization=lambda: runtime.clear_installation_authorization(current.installation_id),
                     purge_records=lambda: self._purge_old_operations(release.package_id, record["id"]),
+                    defer_files=any(
+                        binding.installation_id == current.installation_id
+                        for binding in runtime.sessions.retiring.values()
+                    ),
                 )
                 if result["type"] == "completed":
                     slot_record = layout.package_record(release).parent / ".credential-slots" / f"{release.package_id}.json"
@@ -260,7 +268,8 @@ class PackageOperations:
                 await asyncio.to_thread(runtime.installations.complete_initial_enable, package)
                 result = {"type": "completed"}
             await asyncio.to_thread(self._write, record, state=result["type"], result=result)
-            runtime.refresh_loaded_threads()
+            if not uninstalling:
+                runtime.refresh_loaded_threads()
         except (OSError, ValueError, httpx.HTTPError) as error:
             reason = str(error)
             if not isinstance(error, ValueError) or reason not in {
@@ -276,6 +285,10 @@ class PackageOperations:
                 "type": "failed", "reason": "pluginOperationInterrupted",
             })
             raise
+        finally:
+            if uninstalling:
+                self.uninstalling.discard(release.package_id)
+                runtime.refresh_loaded_threads()
 
     async def close(self):
         tasks = tuple(self.tasks.values())

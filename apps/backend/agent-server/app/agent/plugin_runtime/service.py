@@ -9,6 +9,7 @@ from .configuration.service import PreferenceService
 from .configuration.package_settings import PackageSettings
 from .install.commit import InstallCommitter
 from .install.operations import PackageOperations
+from .install.remove import reap_retired_files
 from .marketplace import MarketIndex
 from .mcp.installed import connect_installed_server, resolve_servers as package_servers
 from .mcp.oauth_sessions import OAuthSessions
@@ -34,8 +35,15 @@ class PluginRuntime:
         self._reaper: asyncio.Task | None = None
 
     def start(self) -> None:
+        def files_in_use(plugin_id: str) -> bool:
+            return any(
+                binding.plugin_id == plugin_id
+                for binding in self.sessions.retiring.copy().values()
+            )
+
         async def reap_idle():
             while True:
+                await asyncio.to_thread(reap_retired_files, self.layout, files_in_use)
                 await asyncio.sleep(5)
                 self.sessions.reap()
 
@@ -49,7 +57,7 @@ class PluginRuntime:
         packages = await asyncio.to_thread(self.installed.available_packages)
         package = next((item for item in packages
                         if item.installation_id == binding.installation_id and item.release.version == binding.version), None)
-        if package is None:
+        if package is None or package.release.package_id in self.operations.uninstalling:
             raise ValueError("installationUnavailable")
         async with connect_installed_server(self.layout, package, binding, self.oauth) as tools:
             yield tools
@@ -64,7 +72,13 @@ class PluginRuntime:
         await self.sessions.prepare(thread_id, bindings)
 
     def _bindings(self, thread_id):
-        return tuple(self.resolve_servers(self.installed.available_packages(), self.preferences.read(), thread_id))
+        return tuple(self.resolve_servers(self._available_packages(), self.preferences.read(), thread_id))
+
+    def _available_packages(self):
+        return tuple(
+            package for package in self.installed.available_packages()
+            if package.release.package_id not in self.operations.uninstalling
+        )
 
     def refresh_loaded_threads(self) -> None:
         if self._refresh_task is not None:
@@ -92,7 +106,7 @@ class PluginRuntime:
 
     async def admit(self, thread_id: str, references: tuple[str, ...] = ()):
         preferences = self.preferences.read()
-        packages = await asyncio.to_thread(self.installed.available_packages)
+        packages = await asyncio.to_thread(self._available_packages)
         bindings = await asyncio.to_thread(lambda: tuple(self.resolve_servers(packages, preferences, thread_id)))
         await self.sessions.prepare(thread_id, bindings)
         return await capture_run_scope(
@@ -101,10 +115,11 @@ class PluginRuntime:
         )
 
     async def close(self) -> None:
+        await self.operations.close()
         background = [task for task in (self._refresh_task, self._reaper) if task is not None]
         for task in background:
             task.cancel()
         await asyncio.gather(*background, return_exceptions=True)
-        await self.operations.close()
         await self.oauth.close()
         await self.sessions.close()
+        await asyncio.to_thread(reap_retired_files, self.layout)

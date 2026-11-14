@@ -1,3 +1,6 @@
+import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -135,6 +138,56 @@ def test_uninstall_clears_old_slot_and_private_data(tmp_path, monkeypatch):
     assert removed == [("official", "example", "old-slot"), ("official", "example", "current-slot"), "oauth"]
     assert not owned.exists()
     assert dict(preferences.read().values) == {("plugin", "official", "other"): True}
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows executable sharing")
+def test_uninstall_retires_locked_files_and_reclaims_them_after_restart(tmp_path):
+    layout = PluginLayout(tmp_path)
+    store = InstalledStore(layout)
+    preferences = PreferenceService(layout.root / "config.toml")
+    release = MarketRelease(
+        "official", "example", "1.0.0", 1, digest(b"archive"),
+        "https://example.com/archive.zip",
+    )
+    store.record(release, 0)
+    preferences.save_preference(("plugin", "official", "example"), True, 0)
+    old_cache = layout.package_cache(release)
+    old_data = layout.package_data(release)
+    old_cache.mkdir(parents=True)
+    old_data.mkdir(parents=True)
+    executable = old_cache / "probe.exe"
+    shutil.copyfile(Path(os.environ["SystemRoot"]) / "System32" / "cmd.exe", executable)
+    child = subprocess.Popen(
+        [str(executable), "/d", "/q"], cwd=old_cache, stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    )
+    try:
+        assert child.stdout is not None
+        assert child.stdout.readline()
+        remove.clear_plugin_state(
+            layout, release, credential_fields=(), credential_source="official",
+            preferences=preferences, clear_authorization=lambda: None,
+        )
+        assert child.poll() is None
+        assert executable.is_file()
+        assert store.read_current(release) is None
+        assert not preferences.read().values
+        reopened = PluginLayout(tmp_path)
+        fresh_cache = reopened.package_cache(release)
+        assert fresh_cache != old_cache
+        assert reopened.package_data(release) != old_data
+        fresh_cache.mkdir(parents=True)
+        (fresh_cache / "fresh.txt").write_text("new installation")
+        InstalledStore(reopened).record(release, 1)
+        remove.reap_retired_files(reopened)
+        assert executable.is_file()
+    finally:
+        child.terminate()
+        child.communicate(timeout=5)
+    remove.reap_retired_files(reopened)
+    assert not old_cache.exists()
+    assert not old_data.exists()
+    assert (fresh_cache / "fresh.txt").read_text() == "new installation"
 
 
 def test_replacement_keeps_old_version_unavailable_until_target_is_prepared(tmp_path):

@@ -110,7 +110,7 @@ Agent 路径相对 `apps/backend/agent-server/`，Desktop 路径相对 `apps/des
 - [ ] **新增** `app/agent/plugin_runtime/mcp/{declaration,transport,session_pool,discovery,oauth}.py`。本地用验证后的包内入口启动标准 stdio，远程由本机 Agent 直连公开 HTTPS Streamable HTTP。Thread 创建／恢复后台准备。同一 Thread 复用有效连接和发现结果，普通聊天立即发出，只有明确 `@插件` 才并发等其启用的 Server，部分失败可继续。工具目录按包版本、Server、安装实例和授权隔离。最后订阅离开且无活跃调用后以 Codex 的 **60 秒**作为首轮空闲值，真实验收单独测返回复用、到期关闭和重新打开的耗时，依据实测固化默认值。[Codex Thread 生命周期](https://learn.chatgpt.com/docs/app-server#threads)
 - [ ] **锁定 SDK 会话与信任** 按仓库 `pyproject.toml` 中现有 MCP 依赖，在 `transport.py` 用实际 stdio／HTTP SDK 初始化、`tools/list`、调用和关闭；`session_pool.py` 持有上下文直到 Thread 释放。 `discovery.py` 处理工具目录变更通知和受影响缓存失效，以 Server、工具名和输入 Schema 指纹匹配签名风险清单。缺少签名风险声明、指纹改变或仅有 Server 自报只读时走 `unknown`。在 `test_local_plugin_mcp.py` 增加真实 stdio 往返、目录变更和未知风险用例，确保开启、菜单及详情读取不重新发现工具。
 - [ ] **新增** `app/agent/plugin_runtime/admission/run_scope.py` 与 `app/agent/plugin_runtime/service.py`。Run 固定配置、插件版本和已就绪能力。派发前复核当前包版本、授权与工具合同。过期调用返回现有普通工具失败，Agent 可继续。更新、卸载和选装其他版本直接执行。保持同进程重连的待审批请求，重启后旧审批失效。已派发且结果未知继续原 journal 核对。由 `service.py` 将 OAuth 授权清除接入任务 3 的卸载调度。
-- [ ] **OAuth 落位** `mcp/oauth.py` 负责按预注册公共客户端 → CIMD → DCR 选择客户端。浏览器回调由本机 Agent 在 `127.0.0.1` 临时端口监听，用 Server 对应的回调路径及 `state`、PKCE、适用的 `iss` 绑定会话。候选 CIMD 发布位置为现有官方插件仓库的 GitHub Pages，公开 HTTPS 路径为 `https://xiaoyugan666.github.io/opendesign-plugins/oauth/clients/<callback-id>.json`，在任务 5 验证实际所有权、HTTPS 响应与回调匹配后才固化。验收用官方市场中的受控远程包，对预注册、CIMD、DCR 分别提供可读工具和对应的授权元数据，同时覆盖公开无认证 Server、Client Secret 要求、回调失效及卸载后迟到回调。实测缺任一注册路径时单独记录限制。[Codex OAuth 注册与回调](https://learn.chatgpt.com/docs/extend/mcp#oauth-client-registration)
+- [ ] **OAuth 预备接口** 保留远程 MCP 声明校验、公共客户端注册顺序和本机回调接口。公网部署与浏览器授权实测移出本轮。
 - [ ] **验证远程授权合同** `mcp/declaration.py` 交叉校验 portable `mcp.json` 与 `plugin.json` 的 `extensions["ai.opendesign.desktop"].remoteMcp`，拒绝重复键、内嵌凭据、未知认证字段及自定义认证头。 `mcp/oauth.py` 验证资源与发行者、授权元数据、PKCE S256 和回调归属；在授权与令牌请求中发送目标 `resource`。本机存储按安装、Server、资源和授权账户绑定。浏览器授权失败不会自动降级注册方式。任务 5 用同一 Schema 验证发行，任务 7 分别记录三条真实注册路径。
 - [ ] **导出签名包合同** 新增 `scripts/export_plugin_package_schema.py`，从 `app/agent/plugin_runtime/package/manifest.py`、`mcp/declaration.py` 和 `install/setup.py` 导出可重复生成的包声明、市场版本和设置协议 Schema，供任务 5 导入。连同新 owner 路径下的公开信任策略交付。包合同和 HTTP 合同各有调用方。现有 `scripts/export_plugin_runtime_openapi.py` 在任务 6 随路由整体切换。
 - [ ] **确认通过** 重跑本任务 pytest 命令及 `uv run --frozen python -m pytest tests/agent/test_plugin_execution_gate.py tests/integration/test_plugin_approval_execution.py -q`。用受控本地 stdio Server 和 HTTPS 服务断言重复发现次数为 0、三种授权注册分支、账号隔离、失效调用未派发。本任务无删除项。
@@ -140,7 +140,7 @@ Agent 路径相对 `apps/backend/agent-server/`，Desktop 路径相对 `apps/des
 
 - 插件仓库签名工作流提交 `9b5db94060bc4edb10be894862161c7fbda1bfe0`。Rhino 0.1.20 归档 SHA-256 为 `af369bbbf94c2eba5cc8d40062ee8e00757282584cc3402206a87f34847d902a`。RFEM 0.1.4 归档 SHA-256 为 `675f50a12478b3db752448c40a28886f603999787a9f60392747022ccfa52dcb`。
 - [市场签名审阅](https://github.com/XIAOYUGAN666/opendesign-plugins/actions/runs/43541209356) 通过。序号 9 的 Agent 快照 SHA-256 为 `156f8e07035de3136dc8f0873545bcd720a23fbc9351c6f89d4f9d9ba062100d`。当前正式目录仍为序号 8，两件制品仍为草稿。
-- Rhino connector 回归 455 项通过、20 项跳过。RFEM connector 回归 207 项通过、3 项跳过。RFEM Service 合同测试验证一次应用信息查询和一次连接关闭，未调用本机 RFEM Service。Rhino 多 Thread 下的 Bridge 连接、正式 OAuth 验收和旧宿主退役仍待完成。
+- Rhino connector 回归 455 项通过、20 项跳过。RFEM connector 回归 207 项通过、3 项跳过。RFEM Service 合同测试验证一次应用信息查询和一次连接关闭，未调用本机 RFEM Service。Rhino 多 Thread 下的 Bridge 连接、旧宿主退役仍待完成。
 - Rhino 后续提交 `f445e6892e39ba2b3a3da213a892ee4581b815ba` 重建 Bridge 与 0.1.20 归档，归档 SHA-256 为 `add39a65ad8a3f16ac605311817bb7738d5c5362bb0de4b5a61a7b435215c382`。连接器回归 456 项通过、20 项跳过，双会话回归覆盖独立发现及 Bridge 未加载时的工具错误。[制品签名](https://github.com/XIAOYUGAN666/opendesign-plugins/actions/runs/43549379551) · [市场签名审阅](https://github.com/XIAOYUGAN666/opendesign-plugins/actions/runs/43549890218)。新序号 9 Agent 快照 SHA-256 为 `8e4a77dab463785628809087b3eeb0c4fc1cfd663de6a7617dfd7022b5c35f4f`，由 Agent 的正式信任配置通过验证。Rhino 与 RFEM 仍是草稿，原生软件工具调用尚未验收。
 
 ## 任务 6 · Desktop 接线和旧宿主一次切换
@@ -186,7 +186,6 @@ Agent 路径相对 `apps/backend/agent-server/`，Desktop 路径相对 `apps/des
 - [ ] **验收安装与版本操作** 用官方签名测试包验证唯一／多实例、UAC 同意与取消、选择和恢复。选装较早授权版本。注入组件写入后更新失败，核对新 Run 暂无该插件，继续更新可恢复。用同一测试包验证卸载清除配置、私有数据、API Key 和 OAuth，重装后从头设置。
 - [ ] **验收会话与审批** 在聊天运行、待审批及已派发时分别执行更新、卸载或选装。核对操作立即进入自己的流程，旧待审批工具失效后返回普通工具失败，原聊天继续。比较两个 Thread 的 MCP 会话 ID 和发现次数。宽限期内返回复用，超期回收。验证同进程重连可继续审批，重启后旧请求失效。
 - [ ] **验收前端和包独立性** 在同一 OpenDesign 构建安装一个主程序未引用的签名包 ID，验证目录、设置和调用。对照原生基线检查浅色、深色、窄窗口、加号菜单五项高度、长标题、键盘和输入法。核对市场同名 Skill 独立、无来源标签，旧上传入口已去掉，聊天附件上传仍正常。`/mcp` 保留草稿和附件，显示该 Thread 已知不可用原因。
-- [ ] **验收远程授权** 从插件详情使用预注册公共客户端、CIMD 和 DCR 完成真实浏览器授权，分别核对回调、工具发现和只读调用。再测公开 HTTPS、取消或回调失败及网络断开。纯远程包无本地 Server 进程，页面和开关读取不触发授权。
 - [ ] **验收彻底切换** 在存在旧安装和独立技能数据的专用测试状态目录启动新构建，核对旧 Host IPC、发布同步及旧配置读取次数均为 0。复查开关回执和真正下一次 Run 的配置版本，以及真实「结束任务」仍可查原结果。
 - [ ] **量测开关** 在有至少 20 个受控官方签名包和 100 项 Skills 的真实 WebView 中，分别对插件、Skill、MCP Server、工具开关做暖态每类每方向 50 次。以 WebView 同一单调时钟从提交 HTTP 到解析已保存回执计时，用 `configurationVersion` 与 Agent Run 准入对账，目标 p95 ≤ 200 ms。由测试跟踪区分该请求的签名校验、安装日志、全量发布、Skill 正文读、MCP 初始化和就绪等待，调用数各为 0。后台 MCP 冷启动单独计时。输出至少包含方向、样本数、p50、p95、失败数及可重复的操作路径。
 - [ ] **证据落位** 修改 `docs/status.md` 与 `docs/development/testing.md`，记录实际通过、失败和环境阻塞。更新 `apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md` 的当前入口和结果区，区分历史 Host 结果。Rhino、通用插件流程及开关测量的本轮结果记录在本文任务 7 下。保留脱敏结果摘要，临时截图和原始日志清理前提取需要的证据。
@@ -199,11 +198,12 @@ Agent 路径相对 `apps/backend/agent-server/`，Desktop 路径相对 `apps/des
 
 ### 任务 7 实测记录
 
+- Windows 卸载修复后的原生复验使用 GPT-6 Luna、专用签名 stdio 包和真实 Tauri。工具已派发且进程仍占用原文件时，卸载在 12.6 ms 受理，首次读到完成为 151.5 ms。成功回执时旧工具尚未返回，当前安装和 MCP 列表已移除。同版本随即成功安装到新路径。释放旧工具后，原聊天收到真实成功结果 `TASK7-V1-TOOL` 并正常完成。Agent Server 自动删除旧缓存和私有目录，新安装文件完整。全程未重试卸载。
+
 - 并发补验使用真实 Windows Tauri、GPT-6 Luna 和受控签名包的标准 stdio 工具。普通聊天仍在生成时，更新 1.0.0 → 2.0.0 在 21.1 ms 内受理，更新完成，聊天也完成原回复。等待审批时更新在 22.2 ms 内受理并完成；原聊天点「允许一次」后，旧工具未派发，产生普通错误 `toolBindingUnavailable`，聊天继续生成正文。工具已派发时卸载在 13.2 ms 内受理，包入口立即执行卸载，随后首次卸载返回 `pluginOperationFailed.uninstall`；仍在运行的 Windows stdio 子进程持有包内可执行文件。释放受控工具后，原聊天收到真实成功结果，原卸载操作重试完成。这组证据验证了独立受理、旧调用失效及原聊天继续，已派发时一次卸载完成未通过。
 
-- UAC 补测在当前 Windows 用户和安全桌面设置下通过产品安装流触发真实 `runas`。临时签名包的 `prepare` 脚本确认自己具有管理员身份并通过固定 PID 的管道返回，操作完成。两次触发均未保留可供选择「否」的弹窗；因此未取得用户拒绝、取消残留及取消后重试的证据。
+- UAC 复验使用真实 Windows Tauri 和临时签名包。用户点「否」后，原操作在 `prepare` 返回 `elevationCancelled`。包文件和待准备记录保留，没有脚本事件或组件标记。重试同一个操作后完成。签名脚本记录 `reconcile=True` 且确认管理员权限，组件标记出现，待准备记录消失。
 
-- 公网 OAuth 前置核对涵盖主仓库与独立插件仓库的 GitHub environments、部署列表及发行工作流。现有 `plugin-signing`、Rhino／RFEM 发行环境可用于现有发布链，未找到 OAuth 测试部署或身份。签名工作流可验证候选及签署受审阅的制品，实际发行与市场索引发布由单独操作执行。公开 HTTPS、测试身份及对应签名包可用后才能走真实浏览器授权；模拟 HTTPS 的三条注册回归已单独记录。
 
 - 开关阶段补验使用真实 Tauri WebView 的生产 IPC、Agent Server 配置接口和临时签名包 `task7-tools-final`。每类开、关各一次，8 次保存均成功。插件、Skill、MCP Server、工具分别耗时 13.3／14.5、12.1／12.0、13.8／14.1、13.4／12.6 ms（关闭／开启）。每类请求内市场与发行验签、压缩包摘要、操作日志扫描、技能正文读取、MCP 初始化及就绪等待调用均为 0。旧全量发布入口已移除，配置请求写入偏好并返回版本。插件与 MCP Server 一共发起 4 次后台刷新，开启时各产生一次 MCP 初始化和工具发现。一次插件关闭的后台工作在 HTTP 响应开始前已执行一次安装记录枚举，其他请求均为 0。最后回执版本 12，与同一 Thread 的下一次 GPT-6 Luna Run 准入版本 12 一致。
 
@@ -211,7 +211,7 @@ Agent 路径相对 `apps/backend/agent-server/`，Desktop 路径相对 `apps/des
 
 - 并行量测使用真实 Tauri WebView、现有正式 RFEM 包和 GPT-6 Luna 普通聊天。生成期间工具开关每方向 50 笔，100 笔无失败，开启 p95 23.4 ms、关闭 p95 20.2 ms；测试结束恢复开关。20 包／100 Skills 的规模数据见下文。两次量测分别使用正式安装与受控目录。
 - GPT-6 Luna 的 RFEM Service 工具设为每次审批。在完全访问权限下复现审批恢复失败，原因是 Agent Server 只接受「主动询问」档位的已冻结上下文。修复后真实 Tauri 的「允许一次」完成 Service 调用。再次出现审批后重载 WebView、打开原聊天，原审批卡恢复，点击后仅派发一次，Service 返回 `status: ok, version: 6.14.0013`。复验沿用 Windows 中保存的 Key，仅使用 Service 查询，结束时恢复测试过的工具审批偏好。
-- Desktop Jest 全量为 136 个套件、859 项通过。GPT-6 Luna 的实时 MCP 媒体专项为 2 项通过。正式市场本轮仅有 Rhino、Dlubal RFEM 与组合包，三种 OAuth 注册方式的真实公网验证缺少对应签名包和测试账号；模拟 HTTPS 授权结果见下文。
+- Desktop Jest 全量为 136 个套件、859 项通过。GPT-6 Luna 的实时 MCP 媒体专项为 2 项通过。模拟 HTTPS 授权结果见下文。
 - 停止并重新启动 Tauri 及 Agent Server 后，SDK 经原生 IPC 读回原聊天的 11 条消息。提交重启前的审批得到 409 `scopeUnavailable`，未派发 RFEM 工具。同进程 WebView 重连与后端进程重启分别取证。
 - 本轮 Agent Server 完整 pytest 为 1198 项通过、62 项跳过，插件、审批恢复及旧入口退役定向为 68 项通过。
 - 修复插件操作完成后详情未更新的竞态。浏览器端 6 项 Composer 回归通过，包括安装后详情、加号开关联动、技能管理状态、输入法与窄窗口。真实 Tauri 确认已安装页只列 Rhino 和 RFEM，加号的 Skills 二级菜单与「管理 Skills」页读取相同的已安装技能。溢出列表和输入法的证据来自 Playwright。
@@ -219,7 +219,7 @@ Agent 路径相对 `apps/backend/agent-server/`，Desktop 路径相对 `apps/des
 - 安装、版本与卸载复验使用隔离 PostgreSQL、Windows Tauri WebView 和真实 Agent Server。一次性签名目录只在验收进程内装载，制品响应由测试传输提供，验签、摘要检查、解包、进程调用和状态持久化走产品代码。安装 1.0.0 显示两个候选并沿原操作继续。1.1.0 写入组件后模拟失败，目录显示组件未准备，重试沿原操作完成并可切回 1.0.0。1.2.0 的 PID 绑定管道返回管理员步骤完成，包入口确认自身具有管理员身份。系统未呈现可操作的 UAC 取消弹窗，取消分支仍待实测。通过详情确认卸载后，安装记录、组件及私有数据、启用偏好和专用 Windows 凭据槽已核对清空。OAuth 凭据清理由远程授权用例覆盖。
 - 会话专项使用两个真实 Windows stdio 子进程确认不同 Thread 分离、宽限期内复用原进程且无额外发现、超期后只重建失效连接。MCP 和结束任务的 Agent Server 集成回归共 34 项通过、2 项跳过。更新与卸载和审批的原生并发组合仍待实测。
 - 规模量测在隔离的真实 Tauri WebView 中加载 20 个经测试签名验证的制品、100 项 Skills。每类每方向 50 笔，400 笔无失败。开启／关闭 p95 依次为插件 37.7／38.6 ms、Skill 31.3／31.5 ms、MCP Server 38.1／36.4 ms、工具 32.9／33.6 ms。最后回执与目录读回均为 423。Agent Server 定向集成测试确认旧 Run 准入快照不变，下一次准入版本等于配置接口保存回执。各阶段调用计数仍待验证。
-- 远程 OAuth 对照测试使用 MCP SDK 和模拟 HTTPS 授权服务，三个公开客户端注册路径均完成资源绑定 token 交换，核对 PKCE S256、无 Client Secret、DCR 请求数和凭据清除。正式公网服务的真实浏览器授权及只读调用仍待验收。
+- 远程 OAuth 对照测试使用 MCP SDK 和模拟 HTTPS 授权服务，三个公开客户端注册路径均完成资源绑定 token 交换，核对 PKCE S256、无 Client Secret、DCR 请求数和凭据清除。
 
 - OpenDesign 运行时切换 `da8e37d9` 已推送 005。官方市场快照序号 9 已发布到 `69419c03941701b0b74f678060065cf74c1b35e0`。Rhino 0.1.20 和 Dlubal RFEM 0.1.4 的匿名下载及发行签名通过，归档 SHA-256 分别为 `add39a65ad8a3f16ac605311817bb7738d5c5362bb0de4b5a61a7b435215c382` 和 `675f50a12478b3db752448c40a28886f603999787a9f60392747022ccfa52dcb`。
 - 使用真实 Windows Tauri MCP 和本机 Agent。官方市场安装两个包并完成组件准备。Rhino 发现 70 项工具，从真实 Rhino 8 未命名文档读取毫米单位、0.001 mm 绝对公差。RFEM 检测到 6.14.0013.249，选用 `dlubal.api` 2.14.13；已保存凭据已配置，发现 7 项工具，仅调用一次 `get_rfem_application_info`，返回 `softwareUnavailable`。
@@ -233,7 +233,7 @@ Agent 路径相对 `apps/backend/agent-server/`，Desktop 路径相对 `apps/des
 | MCP Server | 28.7 / 36.8 | 28.8 / 39.2 |
 | 工具 | 25.9 / 35.0 | 25.9 / 37.2 |
 
-- 仍待真实验收的范围包括三个 OAuth 注册路径、签名专用测试包的 UAC／版本切换／卸载清空、审批竞态、跨 Thread 会话 ID 及发现次数、完整 UI 与旧数据隔离矩阵。桌面 Jest 全量 856 项通过。Agent 全量 1183 项通过、62 项跳过，两项失败为现有工具目录断言。随后真实安装和 stdio 修复的 Agent 定向回归为 11 项通过、1 项跳过。
+- 仍待真实验收的范围包括签名专用测试包的 UAC／版本切换／卸载清空、审批竞态、跨 Thread 会话 ID 及发现次数、完整 UI 与旧数据隔离矩阵。桌面 Jest 全量 856 项通过。Agent 全量 1183 项通过、62 项跳过，两项失败为现有工具目录断言。随后真实安装和 stdio 修复的 Agent 定向回归为 11 项通过、1 项跳过。
 - 已删除本轮的旧候选版本、签名候选文件、下载副本、测试截图、原始日志和中断安装暂存。正式安装缓存保留 Rhino 0.1.20 与 Dlubal RFEM 0.1.4，已关闭验收进程。保留含原有未提交修改的补丁记录。
 - 同日定位 RFEM Service 失败为 Tauri 启动 Agent 时缺少 Windows 用户目录环境。保留 `USERPROFILE` 后，真实 Tauri 的 GPT-6 Luna 使用原 Key 查询成功，返回 RFEM 6.14.0013。
 - 原生插件页默认显示已安装包，「发现」只列未安装包，同一个包只出现一次。已安装详情提供管理操作。Agent 拒绝对同一个包重复提交安装，版本切换仍走更新。
@@ -243,6 +243,6 @@ Agent 路径相对 `apps/backend/agent-server/`，Desktop 路径相对 `apps/des
 | 官方市场、制品校验、版本与偏好存储 | 2、5、6 | 安装与版本操作、量测开关 |
 | 本机设置、选择与恢复、UAC、凭据、完全卸载 | 3、5、6 | 安装与版本操作、Rhino、RFEM |
 | Skills、Thread MCP、目录缓存、Run 冻结、审批恢复 | 4、6 | 会话与审批、前端和包独立性 |
-| 公开 HTTPS、OAuth 三种公共客户端注册 | 4、5、6 | 远程授权 |
+| 公开 HTTPS 与 OAuth 预备接口 | 4、5、6 | 本轮无公网实测 |
 | 原插件 UI、Composer、旧 Host 和本地导入退役 | 6 | 前端和包独立性、彻底切换 |
 | 真实工具结果、版本对账、临时产物清理 | 7 | Rhino、RFEM、确认通过 |

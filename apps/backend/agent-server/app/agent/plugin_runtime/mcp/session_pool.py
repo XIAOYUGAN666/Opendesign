@@ -16,6 +16,7 @@ class ServerBinding:
 
 @dataclass(slots=True)
 class _Session:
+    binding: ServerBinding
     task: asyncio.Task | None = None
     ready: asyncio.Event = field(default_factory=asyncio.Event)
     tools: dict | None = None
@@ -42,6 +43,7 @@ class ThreadSessionPool:
         self.clock = clock
         self.threads: dict[str, _Thread] = {}
         self.retired: set[asyncio.Task] = set()
+        self.retiring: dict[asyncio.Task, ServerBinding] = {}
         self.inflight: set[asyncio.Task] = set()
 
     async def prepare(self, thread_id: str, servers: tuple[ServerBinding, ...]) -> None:
@@ -53,12 +55,12 @@ class ThreadSessionPool:
             if (existing is not None and existing.error == "mcpConnectionFailed"
                     and existing.task is not None and existing.task.done() and self.clock() >= existing.retry_at):
                 thread.sessions.pop(binding)
-                session = _Session(attempts=existing.attempts)
+                session = _Session(binding, attempts=existing.attempts)
                 thread.sessions[binding] = session
                 session.task = asyncio.create_task(self._run(binding, session))
                 continue
             if existing is None:
-                session = _Session()
+                session = _Session(binding)
                 thread.sessions[binding] = session
                 session.task = asyncio.create_task(self._run(binding, session))
 
@@ -87,10 +89,16 @@ class ThreadSessionPool:
 
     def _retire(self, session, *, force=False):
         session.retired = True
-        if session.task is not None and (force or not session.active):
-            session.task.cancel()
-            self.retired.add(session.task)
-            session.task.add_done_callback(self.retired.discard)
+        task = session.task
+        if task is None or task.done():
+            return
+        if task not in self.retiring:
+            self.retiring[task] = session.binding
+            task.add_done_callback(self.retiring.pop)
+        if force or not session.active:
+            task.cancel()
+            self.retired.add(task)
+            task.add_done_callback(self.retired.discard)
 
     async def call(self, thread_id, binding, name, fingerprint, arguments):
         thread = self.threads.get(thread_id)
