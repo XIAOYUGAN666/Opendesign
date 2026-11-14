@@ -39,6 +39,25 @@ def test_setup_result_requires_binding_and_one_terminal():
             parse_setup_result(request, invalid, 0)
 
 
+def test_reconciliation_preserves_user_selection_after_process_restart(tmp_path):
+    path = tmp_path / "operation.json"
+    operation = SetupOperation.open(path, "install-1", "1.0.0")
+    first = operation.begin("prepare")
+    operation.finish(first, {"type": "selection", "selectionRequestId": "instances", "options": [{"id": "chosen"}]})
+    selected = operation.begin("prepare", "instances", "chosen")
+
+    reopened = SetupOperation.open(path, "install-1", "1.0.0")
+    retry = reopened.begin("prepare")
+    assert retry.reconcile
+    assert retry.execution_id != selected.execution_id
+    assert retry.selection_request_id == "instances"
+    assert retry.option_id == "chosen"
+    reopened.finish(retry, {"type": "failed", "reason": "dependencyUnavailable"})
+    with pytest.raises(ValueError, match="invalidSetupSelection"):
+        reopened.begin("prepare", "instances", "unexpected")
+    assert reopened.begin("prepare").option_id == "chosen"
+
+
 def test_slot_target_uses_existing_canonical_encoding():
     assert slot_target("source", "package", "key") == (
         "plugin-runtime/slot/a41c44e74f3e1b205f18e5cdf07b9d098f0b4e1237a94e65e8606d6d9ef9d015"

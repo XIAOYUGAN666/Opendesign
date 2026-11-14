@@ -33,6 +33,14 @@ def apply_setup(
     option_id: str | None = None,
     final_step: bool = True,
 ) -> dict:
+    recorded = operation.state.get("result", {})
+    if (
+        operation.state.get("stepId") == step_id and not operation.state.get("running")
+        and recorded.get("type") == "completed"
+    ):
+        if final_step:
+            _complete_replacement(committer, package)
+        return recorded
     request = operation.begin(step_id, selection_request_id, option_id)
     result = invoke(request)
     operation.finish(request, result)

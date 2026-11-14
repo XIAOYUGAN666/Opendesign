@@ -244,11 +244,17 @@ class SetupOperation:
         except FileNotFoundError:
             state = self.state
         pending = state.get("result", {})
+        saved_selection = state.get("selection", {}) if state.get("stepId") == step_id else {}
+        if selection_request_id is None and option_id is None:
+            selection_request_id = saved_selection.get("requestId")
+            option_id = saved_selection.get("optionId")
         if pending.get("type") == "selection":
             choices = {item["id"] for item in pending["options"]}
             if selection_request_id != pending["selectionRequestId"] or option_id not in choices:
                 raise ValueError("invalidSetupSelection")
-        elif selection_request_id is not None or option_id is not None:
+        elif (selection_request_id is not None or option_id is not None) and (
+            selection_request_id, option_id
+        ) != (saved_selection.get("requestId"), saved_selection.get("optionId")):
             raise ValueError("invalidSetupSelection")
         interrupted = state.get("stepId") == step_id and (
             state.get("running", False) or pending.get("type") == "failed"
@@ -257,7 +263,12 @@ class SetupOperation:
             state["operationId"], uuid4().hex, state["packageVersion"], step_id,
             interrupted, selection_request_id, option_id,
         )
-        self._save({**state, "stepId": step_id, "executionId": request.execution_id, "running": True})
+        next_state = {**state, "stepId": step_id, "executionId": request.execution_id, "running": True}
+        if selection_request_id is not None:
+            next_state["selection"] = {"requestId": selection_request_id, "optionId": option_id}
+        else:
+            next_state.pop("selection", None)
+        self._save(next_state)
         return request
 
     def finish(self, request: SetupRequest, result: dict) -> None:
@@ -287,4 +298,7 @@ class SetupOperation:
                 not isinstance(item, str) or not item for item in ids
             ) or len(set(ids)) != len(ids):
                 raise ValueError("invalidSetupSelection")
-        self._save({**current, "running": False, "result": result})
+        next_state = {**current, "running": False, "result": result}
+        if result["type"] != "failed":
+            next_state.pop("selection", None)
+        self._save(next_state)
