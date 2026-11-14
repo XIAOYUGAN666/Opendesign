@@ -8,7 +8,7 @@ import pytest
 from app.agent.plugin_runtime.mcp.session_pool import ServerBinding, ThreadSessionPool
 from app.agent.plugin_runtime.mcp.oauth import AuthorizationFlow, choose_registration
 from app.agent.plugin_runtime.mcp.oauth import InstallationAuthorization, LoopbackCallback
-from app.agent.plugin_runtime.admission.run_scope import validate_tool_dispatch
+from app.agent.plugin_runtime.admission.run_scope import capture_run_scope, validate_tool_dispatch
 from app.agent.plugin_runtime.mcp.declaration import validate_servers
 from app.agent.plugin_runtime.mcp.transport import connect_stdio
 from app.agent.plugin_runtime.package.trust import digest
@@ -30,6 +30,34 @@ async def test_stale_mcp_start_does_not_publish_tools():
     ready.set()
     await asyncio.sleep(0)
     assert pool.read_thread_status("thread") == {}
+    await pool.close()
+
+
+@pytest.mark.asyncio
+async def test_admission_keeps_binding_set_from_captured_preferences():
+    first = ServerBinding("first", "1.0.0", "docs", "anonymous", "one@official")
+    second = ServerBinding("second", "1.0.0", "docs", "anonymous", "two@official")
+    entered = asyncio.Event()
+    ready = asyncio.Event()
+
+    @asynccontextmanager
+    async def connect(binding):
+        if binding == first:
+            entered.set()
+            await ready.wait()
+        yield {"read": object()}
+
+    pool = ThreadSessionPool(connect)
+    await pool.prepare("thread", (first,))
+    await entered.wait()
+    admission = asyncio.create_task(capture_run_scope(pool, "thread", 7, ("one",), allowed=frozenset({first})))
+    await asyncio.sleep(0)
+    await pool.prepare("thread", (first, second))
+    await pool.wait_for("thread", {second})
+    ready.set()
+    scope = await admission
+    assert scope.configuration_version == 7
+    assert set(scope.servers) == {first}
     await pool.close()
 
 

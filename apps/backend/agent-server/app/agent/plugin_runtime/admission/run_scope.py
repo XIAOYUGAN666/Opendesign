@@ -1,6 +1,7 @@
 """Freeze tool bindings at admission and recheck them before dispatch."""
 
 from dataclasses import dataclass
+from collections.abc import Mapping
 from types import MappingProxyType
 
 from ..mcp.session_pool import ServerBinding, ThreadSessionPool
@@ -11,21 +12,29 @@ class RunScope:
     thread_id: str
     configuration_version: int
     servers: object
+    unavailable_servers: tuple[tuple[str, str], ...] = ()
+    preferences: Mapping | None = None
 
 
 async def capture_run_scope(
     pool: ThreadSessionPool, thread_id: str, configuration_version: int,
-    referenced_plugin_ids: tuple[str, ...],
+    referenced_plugin_ids: tuple[str, ...], preferences: Mapping | None = None,
+    *, allowed: frozenset[ServerBinding] | None = None,
 ) -> RunScope:
     status = pool.read_thread_status(thread_id)
-    requested = {server for server in status if server.plugin_id in referenced_plugin_ids}
+    bindings = frozenset(status) if allowed is None else allowed
+    requested = {server for server in bindings
+                 if server.plugin_id in referenced_plugin_ids or server.plugin_id.rsplit("@", 1)[0] in referenced_plugin_ids}
     if requested:
         await pool.wait_for(thread_id, requested)
         status = pool.read_thread_status(thread_id)
-    return RunScope(thread_id, configuration_version, MappingProxyType({
-        server: MappingProxyType(entry["tools"])
-        for server, entry in status.items() if entry["ready"]
-    }))
+    return RunScope(
+        thread_id, configuration_version,
+        MappingProxyType({server: MappingProxyType(entry["tools"]) for server, entry in status.items()
+                          if entry["ready"] and server in bindings}),
+        tuple(sorted((server.plugin_id, server.server) for server in requested if not status.get(server, {}).get("ready"))),
+        preferences,
+    )
 
 
 def validate_tool_dispatch(
