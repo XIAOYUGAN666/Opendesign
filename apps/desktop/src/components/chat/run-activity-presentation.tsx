@@ -677,8 +677,8 @@ function RunRequestError({ error }: { error: unknown }) {
       className="rounded-md border border-[var(--ds-border-danger)] bg-[var(--ds-background-danger)] p-3 text-body-small text-[var(--ds-text-danger)]"
     >
       {error instanceof Error && error.message === "409: leaseExpired"
-        ? "插件连接状态已过期，当前请求未完成。请先核实连接与任务状态，不要重复提交工程操作。"
-        : "运行请求失败，请先核实任务状态；工程结果未知时不要重复操作。"}
+        ? "插件连接已过期。请确认连接和任务状态后再提交。"
+        : "运行失败。请确认任务状态后再试。"}
     </p>
   );
 }

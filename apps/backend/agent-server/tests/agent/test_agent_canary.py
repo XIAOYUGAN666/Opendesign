@@ -25,8 +25,9 @@ def test_system_prompt_defines_product_boundaries() -> None:
 
     lowered = SYSTEM_PROMPT.lower()
     for required in (
-        "desktop engineering cowork",
-        "connected design applications",
+        "desktop agent",
+        "applications, information, and tools available to you",
+        "avoid repeating raw tool errors",
         "responsible provider",
         "before and after changes",
         "interruption, failure,\nretry, or resumed run",

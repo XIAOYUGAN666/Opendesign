@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { render } from "@testing-library/react";
+import { render, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   AssistantRuntimeProvider,
@@ -58,11 +58,13 @@ function Scope({
   sealed = false,
   live = true,
   pending = false,
+  failed = false,
 }: {
   complete?: boolean;
   sealed?: boolean;
   live?: boolean;
   pending?: boolean;
+  failed?: boolean;
 }) {
   const runtime = useExternalStoreRuntime({
     isRunning: live,
@@ -79,7 +81,22 @@ function Scope({
               args: { command: "safe" },
               argsText: "{}",
               ...(complete ? { result: "done" } : {}),
+              ...(failed
+                ? { result: "命令退出，退出码 2", isError: true }
+                : {}),
             },
+            ...(failed
+              ? [
+                  {
+                    type: "tool-call" as const,
+                    toolName: "ls",
+                    toolCallId: "other",
+                    args: {},
+                    argsText: "{}",
+                    result: "ok",
+                  },
+                ]
+              : []),
           ],
         },
         "m",
@@ -102,6 +119,16 @@ function Scope({
     </Seal.Provider>
   );
 }
+it("reveals the reason inside only the failed call when a group settles", () => {
+  const { container, rerender } = render(<Scope />);
+  rerender(<Scope complete sealed live={false} failed />);
+  const call = container.querySelector<HTMLElement>('[data-tool-call-id="c"]')!;
+  const other = container.querySelector<HTMLElement>(
+    '[data-tool-call-id="other"]',
+  )!;
+  expect(within(call).getByText(/命令退出，退出码 2/)).toBeVisible();
+  expect(within(other).queryByText(/命令退出，退出码 2/)).toBeNull();
+});
 it("keeps an unsealed response open, closes a sealed terminal group, and respects a manual choice", async () => {
   const { rerender } = render(<Scope />);
   const group = () =>

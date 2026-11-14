@@ -513,25 +513,31 @@ function ToolFallbackError({
           .map((failure) => failure.safe_message)
           .join("\n") ??
         toolResultText(result) ??
-        (isError ? "The tool reported an error." : undefined));
+        (isError ? "工具未提供失败原因。" : undefined));
 
   if (!errorText) return null;
 
   const isCancelled =
     status?.type === "incomplete" && status.reason === "cancelled";
-  const headerText = isCancelled ? "Cancelled reason:" : "Error:";
+  const headerText = isCancelled ? "取消原因" : "失败原因";
 
   return (
     <div
       data-slot="tool-fallback-error"
-      className={cn("aui-tool-fallback-error", className)}
+      className={cn(
+        "aui-tool-fallback-error rounded-xl border px-3 py-2 text-body-small",
+        isCancelled
+          ? "border-border bg-muted text-muted-foreground"
+          : "border-[var(--ds-border-danger)] bg-[var(--ds-background-danger)] text-[var(--ds-text-danger)]",
+        className,
+      )}
       {...props}
     >
-      <p className="aui-tool-fallback-error-header text-muted-foreground font-semibold">
-        {headerText}
-      </p>
-      <p className="aui-tool-fallback-error-reason text-muted-foreground break-words whitespace-pre-line">
-        {errorText}
+      <p className="aui-tool-fallback-error-reason break-words whitespace-pre-line">
+        <span className="aui-tool-fallback-error-header font-medium">
+          {headerText}：
+        </span>
+        <span>{errorText}</span>
       </p>
     </div>
   );
@@ -1427,12 +1433,14 @@ const ToolFallbackImpl: React.FC<ComposedToolFallbackProps> = ({
     approval != null ||
     (isRequiresAction && offersInterruptAction(status, approval, interrupt));
 
-  const [open, setOpen] = useState(isRequiresAction);
-  const [prevRequiresAction, setPrevRequiresAction] =
-    useState(isRequiresAction);
-  if (isRequiresAction !== prevRequiresAction) {
-    setPrevRequiresAction(isRequiresAction);
-    if (isRequiresAction) setOpen(true);
+  const failed =
+    isError === true || (status?.type === "incomplete" && !isCancelled);
+  const revealDetails = isRequiresAction || failed;
+  const [open, setOpen] = useState(revealDetails);
+  const [prevRevealDetails, setPrevRevealDetails] = useState(revealDetails);
+  if (revealDetails !== prevRevealDetails) {
+    setPrevRevealDetails(revealDetails);
+    if (revealDetails) setOpen(true);
   }
   const approvalHadFocusRef = useRef(false);
   const approvalElementRef = useRef<HTMLDivElement | null>(null);

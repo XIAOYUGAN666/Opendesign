@@ -36,7 +36,12 @@ const search: WebReadArtifactV1 = {
         url: "https://docs.langchain.com/",
         snippet: "真实摘要",
         date: null,
-        summary: "Long summary", content: "", rerank_score: 2.4, authority: 3, site_name: null, site_icon: null,
+        summary: "Long summary",
+        content: "",
+        rerank_score: 2.4,
+        authority: 3,
+        site_name: null,
+        site_icon: null,
       },
     ],
   },
@@ -209,11 +214,10 @@ it("renders Markdown and copies the whole returned excerpt", async () => {
 });
 it.each([{ isError: true }, { incomplete: true }])(
   "test_errors_and_untrusted_markdown_are_not_success %j",
-  async (state) => {
+  (state) => {
     render(
       <Scope artifact={search} result="web_response_too_large" {...state} />,
     );
-    await open();
     expect(screen.getByText("失败")).toBeVisible();
     expect(
       screen.getByText(state.isError ? "web_response_too_large" : "明确失败"),
@@ -304,7 +308,12 @@ it("does not make unsafe source URLs clickable", async () => {
               url: "javascript:alert(1)",
               snippet: "原始摘要",
               date: null,
-              summary: "Long summary", content: "", rerank_score: 2.4, authority: 3, site_name: null, site_icon: null,
+              summary: "Long summary",
+              content: "",
+              rerank_score: 2.4,
+              authority: 3,
+              site_name: null,
+              site_icon: null,
             },
           ],
         },

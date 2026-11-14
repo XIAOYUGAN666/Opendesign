@@ -97,7 +97,10 @@ export function ToolActivityGroup({
   const terminal = parts.every((part) =>
     ["complete", "incomplete"].includes(part.status?.type ?? ""),
   );
-  const automatic = summary.waitingCount > 0 || (live && !(sealed && terminal));
+  const automatic =
+    summary.waitingCount > 0 ||
+    summary.failedCount > 0 ||
+    (live && !(sealed && terminal));
   const manual = key
     ? (choices?.values.get(key) ??
       (local?.key === undefined && local?.first === first

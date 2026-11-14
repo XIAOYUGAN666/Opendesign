@@ -1,6 +1,5 @@
 import { createContext, useContext } from "react";
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import {
   AssistantRuntimeProvider,
   MessagePrimitive,
@@ -176,7 +175,7 @@ describe("native task delegation summary", () => {
     expect(screen.getByText("registered tool UI")).toBeVisible();
     expect(screen.queryByText(/调用子智能体/)).not.toBeInTheDocument();
   });
-  it("shows completed task tool errors after the turn finishes", async () => {
+  it("shows completed task tool errors after the turn finishes", () => {
     const message = parent([
       {
         type: "tool-call",
@@ -188,13 +187,12 @@ describe("native task delegation summary", () => {
         isError: true,
       },
     ]);
-    const user = userEvent.setup();
     render(<Scope messages={[message]} />);
     const trigger = screen.getByRole("button", {
       name: /Failed tool: capture_viewport/,
     });
-    await user.click(trigger);
-    expect(screen.getByText("Error:")).toBeVisible();
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("失败原因：")).toBeVisible();
     expect(
       screen.getByText(
         "The screenshot was captured but could not be delivered.",

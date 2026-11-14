@@ -14,7 +14,7 @@ describe("ToolFallback error and media results", () => {
       />,
     );
 
-    expect(screen.getByText("Error:")).toBeVisible();
+    expect(screen.getByText("失败原因：")).toBeVisible();
     expect(
       screen.getByText("The provider rejected the tool image output."),
     ).toBeVisible();
@@ -125,7 +125,7 @@ describe("ToolFallback error and media results", () => {
         status={{ type: "incomplete", reason: "cancelled", error: "Stopped." }}
       />,
     );
-    expect(screen.getByText("Cancelled reason:")).toBeVisible();
+    expect(screen.getByText("取消原因：")).toBeVisible();
     expect(screen.getByText("Stopped.")).toBeVisible();
 
     rerender(
@@ -133,7 +133,7 @@ describe("ToolFallback error and media results", () => {
         status={{ type: "incomplete", reason: "error", error: "Tool failed." }}
       />,
     );
-    expect(screen.getByText("Error:")).toBeVisible();
+    expect(screen.getByText("失败原因：")).toBeVisible();
     expect(screen.getByText("Tool failed.")).toBeVisible();
   });
 });

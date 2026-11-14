@@ -45,6 +45,8 @@ from app.security.thread_execution_contract import (
     EndTaskStateV1,
 )
 from app.agent.run_config import normalize_run_config
+from app.agent.plugin_runtime.errors import PluginRuntimeError
+from app.agent.plugin_runtime.run_scope import resolve_logical_scope
 from app.workspace_runtime.environment import (
     load_permission_profile_control_environment,
 )
@@ -986,6 +988,23 @@ def _rewrite_resume_as_sync_run(
     path = request.url.path
     if path.endswith("/commands"):
         path = path.removesuffix("/commands") + "/runs"
+    reference = claim.snapshot.effective_run_context.plugin_scope_ref
+    context = None
+    if reference:
+        try:
+            scope = resolve_logical_scope(reference, claim.thread_id)
+            context = scope.runtime_context
+        except PluginRuntimeError:
+            # Run admission handles unavailable scopes through the normal rejection path.
+            pass
+    config = normalize_run_config(config)
+    if context is not None:
+        # The official Runs endpoint copies configurable into context. It
+        # rejects requests carrying both when the stream marker is present.
+        config["configurable"] = {
+            **config.get("configurable", {}),
+            **context.model_dump(),
+        }
     encoded = json.dumps(
         {
             "assistant_id": "agent",
@@ -997,7 +1016,7 @@ def _rewrite_resume_as_sync_run(
                 "update": {"thread_approval_grants": list(claim.grants)},
             },
             "durability": "sync",
-            "config": normalize_run_config(config),
+            "config": config,
             **({"raise_error": raise_error} if raise_error is not None else {}),
         },
         separators=(",", ":"),

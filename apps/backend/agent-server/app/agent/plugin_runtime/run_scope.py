@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from uuid import UUID, uuid4
 
 from app.workspace_runtime.environment import load_permission_profile_control_environment
+from app.agent.params.context_schema import AgentRuntimeContext
 
 from .admission.tools import frozen_catalog
 from .catalog import PluginToolCatalog
@@ -28,6 +29,7 @@ class LogicalPluginScope:
     runtime: object = field(repr=False)
     permission_profile: object | None = field(default=None, repr=False)
     web_access_enabled: bool = False
+    runtime_context: AgentRuntimeContext | None = field(default=None, repr=False)
     _cleanup_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False, compare=False)
 
 

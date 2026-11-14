@@ -166,7 +166,7 @@ async def _admit_plugin_scope(thread_id, kwargs, value):
             thread_id, uuid4(), web_access_enabled=context.web_access_enabled, plugin_references=references,
         )
         try:
-            scope = replace(scope, permission_profile=profile)
+            scope = replace(scope, permission_profile=profile, runtime_context=context)
             get_plugin_runtime_composition().logical_scopes[scope.reference] = scope
         except BaseException:
             await release_logical_scope(scope.reference, thread_id)

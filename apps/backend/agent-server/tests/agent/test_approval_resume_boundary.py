@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from uuid import UUID, uuid4
 
@@ -28,6 +29,7 @@ from app.agent.params.middleware.approval.interrupts import (
     ApprovalInterruptResponse,
 )
 from app.agent.run_context import EffectiveRunContext
+from app.agent.params.context_schema import AgentRuntimeContext
 from app.workspace_runtime.environment import PermissionProfileControlEnvironment
 from app.security.approval_resume import (
     ApprovalResumeCoordinator,
@@ -709,6 +711,42 @@ def test_official_runs_cannot_bypass_pending_validation(monkeypatch, suffix) -> 
             "config": {**valid["config"], "max_concurrency": 3},
         }
     ]
+
+
+def test_approval_resume_restores_the_admitted_model_and_effort(monkeypatch) -> None:
+    from types import SimpleNamespace
+    from app.security import approval_resume
+
+    thread_id = uuid4()
+    reference = "ps_" + "1" * 32
+    context = AgentRuntimeContext(model="openai:gpt-6-luna", reasoning_effort="medium")
+    monkeypatch.setattr(
+        approval_resume,
+        "resolve_logical_scope",
+        lambda ref, thread: SimpleNamespace(runtime_context=context)
+        if (ref, thread) == (reference, thread_id)
+        else pytest.fail("wrong Run scope"),
+    )
+    claim = approval_resume.ApprovalResumeClaim(
+        thread_id,
+        PendingApprovalSnapshot(
+            thread_id,
+            effective(thread_id).model_copy(update={"plugin_scope_ref": reference}),
+            (),
+        ),
+        {},
+        (),
+    )
+    request = Request({"type": "http", "path": f"/threads/{thread_id}/commands", "headers": []})
+    approval_resume._rewrite_resume_as_sync_run(
+        request, claim, {"configurable": {"__event_streaming_v2": True}}
+    )
+    body = json.loads(request._body)
+    assert "context" not in body
+    assert body["config"]["configurable"] == {
+        "__event_streaming_v2": True,
+        **context.model_dump(),
+    }
 
 
 @pytest.mark.parametrize("options, expected", [({}, True), ({"raise_error": False}, False)])

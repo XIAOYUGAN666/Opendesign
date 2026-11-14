@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { useMemo } from "react";
 import userEvent from "@testing-library/user-event";
+import { Toaster } from "@/components/ui/toast";
 import type { AssistantRuntime } from "@assistant-ui/react";
 import type { useLangChainStream } from "@assistant-ui/react-langchain";
 import { STREAM_CONTROLLER } from "@langchain/react";
@@ -435,17 +436,20 @@ it("refreshes stale visible approval after a terminal run error without replayin
   expect(mockRefresh).toHaveBeenCalledTimes(1);
 });
 
-it("preserves a failed submission when the official checkpoint still owns the same approval", async () => {
+it("notifies at the top and preserves a failed approval for retry", async () => {
   mockInterrupts = [pending("i1")];
   mockRespond.mockRejectedValueOnce(new Error("transport unavailable"));
-  const result = render(view());
+  const result = render(<Toaster>{view()}</Toaster>);
   fireEvent.click(screen.getByRole("button", { name: "拒绝" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("审批提交失败");
+  expect(await screen.findByText("审批提交失败")).toBeVisible();
+  expect(
+    screen.getByRole("region", { name: "待确认的操作" }),
+  ).not.toHaveTextContent("审批提交失败");
   mockRunError = new Error("transport unavailable");
-  result.rerender(view());
+  result.rerender(<Toaster>{view()}</Toaster>);
   await waitFor(() => expect(mockGetState).toHaveBeenCalledTimes(2));
   expect(mockRefresh).not.toHaveBeenCalled();
-  expect(screen.getByRole("alert")).toHaveTextContent("审批提交失败");
+  expect(screen.getAllByText("审批提交失败")).toHaveLength(1);
   expect(screen.getByRole("button", { name: "拒绝" })).toBeEnabled();
   expect(mockRespond).toHaveBeenCalledTimes(1);
 });
@@ -543,11 +547,11 @@ it("submits every parallel interrupt in one response after all choices", async (
 it("retries a failed complete batch with the same ordered identities and locks duplicate final choices", async () => {
   mockInterrupts = [pending("ordered", ["call-1", "call-2"])];
   mockRespond.mockRejectedValueOnce(new Error("private-body"));
-  render(view());
+  render(<Toaster>{view()}</Toaster>);
   fireEvent.click(screen.getAllByRole("button", { name: "拒绝" })[0]!);
   expect(mockRespond).not.toHaveBeenCalled();
   fireEvent.click(screen.getAllByRole("button", { name: "允许一次" })[1]!);
-  await screen.findByRole("alert");
+  await screen.findByText("审批提交失败");
   expect(mockRespond).toHaveBeenCalledTimes(1);
   expect(screen.getByText("已选择：拒绝")).toBeVisible();
   expect(screen.queryByText("private-body")).not.toBeInTheDocument();
@@ -568,9 +572,9 @@ it("retries a failed complete batch with the same ordered identities and locks d
 it("keeps failed requests retryable without showing error bodies", async () => {
   mockInterrupts = [pending("i1")];
   mockRespond.mockRejectedValueOnce(new Error("private-token"));
-  render(view());
+  render(<Toaster>{view()}</Toaster>);
   fireEvent.click(screen.getByRole("button", { name: "拒绝" }));
-  await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+  await screen.findByText("审批提交失败");
   expect(screen.queryByText(/private-token/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "拒绝" })).toBeEnabled();
   await act(async () =>

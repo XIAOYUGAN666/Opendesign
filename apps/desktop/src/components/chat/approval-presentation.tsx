@@ -1,5 +1,7 @@
 "use client";
 
+import { toast } from "@/components/ui/toast";
+
 import {
   useEffect,
   useLayoutEffect,
@@ -448,7 +450,6 @@ function ApprovalChoices({
     ReadonlyMap<string, ApprovalOptionId>
   >(new Map());
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
   const submitted = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -467,7 +468,6 @@ function ApprovalChoices({
     if (submitted.current || !mounted.current) return;
     submitted.current = true;
     setPending(true);
-    setFailed(false);
     try {
       const responses = Object.fromEntries(
         interrupts.map((item) => [
@@ -502,7 +502,11 @@ function ApprovalChoices({
       if (!mounted.current) return;
       submitted.current = false;
       setPending(false);
-      setFailed(true);
+      toast.add({
+        type: "error",
+        title: "审批提交失败",
+        description: "请重试。若仍无法提交，请重新打开此对话。",
+      });
     }
   }
 
@@ -574,11 +578,6 @@ function ApprovalChoices({
       {pending && (
         <p role="status" aria-live="polite" className="sr-only">
           正在提交审批决定…
-        </p>
-      )}
-      {failed && (
-        <p role="alert" aria-live="polite">
-          审批提交失败，请重试；如果仍无法提交，请重新打开此对话。
         </p>
       )}
     </section>

@@ -919,8 +919,7 @@ describe("authoritative root activity composition", () => {
     );
     render(<Scope messages={[user]} />);
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("运行请求失败");
-    expect(alert).toHaveTextContent("工程结果未知时不要重复操作");
+    expect(alert).toHaveTextContent("运行失败。请确认任务状态后再试。");
     expect(alert.closest('[data-slot="run-activity"]')).not.toBeNull();
     expect(alert.closest('[data-slot="tool-fallback-root"]')).toBeNull();
     expect(screen.queryByText(/private provider/)).not.toBeInTheDocument();
@@ -939,14 +938,15 @@ describe("authoritative root activity composition", () => {
     );
     render(<Scope messages={[user]} />);
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("插件连接状态已过期");
-    expect(alert).toHaveTextContent("不要重复提交工程操作");
+    expect(alert).toHaveTextContent(
+      "插件连接已过期。请确认连接和任务状态后再提交。",
+    );
     expect(alert.closest('[data-slot="run-activity"]')).not.toBeNull();
     expect(
       document.querySelector('[data-slot="tool-fallback-root"]'),
     ).toBeNull();
   });
-  it("keeps two failed tool results at their actual tool-call owners without moving them to the composer", async () => {
+  it("keeps two failed tool results at their actual tool-call owners without moving them to the composer", () => {
     const failed = fromThreadMessageLike(
       {
         id: "two-failures",
@@ -975,16 +975,15 @@ describe("authoritative root activity composition", () => {
       "two-failures",
       { type: "complete", reason: "stop" },
     );
-    const user = userEvent.setup();
     render(<Scope messages={[failed]} />);
     const group = screen.getByRole("button", { name: /2 项失败/ });
-    if (group.getAttribute("aria-expanded") === "false")
-      await user.click(group);
+    expect(group).toHaveAttribute("aria-expanded", "true");
     const triggers = document.querySelectorAll(
       '[data-slot="tool-fallback-trigger"]',
     );
     expect(triggers).toHaveLength(2);
-    for (const trigger of triggers) await user.click(trigger);
+    for (const trigger of triggers)
+      expect(trigger).toHaveAttribute("aria-expanded", "true");
     const read = screen
       .getByText("Read operation unavailable.")
       .closest('[data-slot="tool-fallback-root"]')!;
@@ -994,7 +993,7 @@ describe("authoritative root activity composition", () => {
     expect(read).not.toBe(execute);
     expect(read).not.toHaveTextContent("Execution result unknown");
     expect(execute).not.toHaveTextContent("Read operation unavailable");
-    expect(screen.getAllByText("Error:")).toHaveLength(2);
+    expect(screen.getAllByText("失败原因：")).toHaveLength(2);
   });
   it("managed_missing_terminal_is_incomplete", () => {
     records(summary, source("answer", "answer"));
@@ -1063,7 +1062,7 @@ describe("authoritative root activity composition", () => {
     expect(document.querySelector('[data-slot="run-activity"]')).toBeNull();
     expect(screen.queryByText(/\d+\.\d+s/)).not.toBeInTheDocument();
   });
-  it("shows a completed root tool error from the official adapter", async () => {
+  it("shows a completed root tool error from the official adapter", () => {
     const failedToolMessage = fromThreadMessageLike(
       {
         id: "tool-error",
@@ -1083,22 +1082,13 @@ describe("authoritative root activity composition", () => {
       "tool-error",
       { type: "complete", reason: "stop" },
     );
-    const user = userEvent.setup();
     render(<Scope messages={[failedToolMessage]} />);
-
-    if (
-      screen
-        .getByRole("button", { name: /使用(?:了)?工具/ })
-        .getAttribute("aria-expanded") === "false"
-    )
-      await user.click(screen.getByRole("button", { name: /使用(?:了)?工具/ }));
     const failedTool = screen.getByRole("button", {
       name: /capture viewport.*失败/,
     });
     expect(failedTool).toBeVisible();
-    await user.click(failedTool);
-
-    expect(screen.getByText("Error:")).toBeVisible();
+    expect(failedTool).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("失败原因：")).toBeVisible();
     expect(
       screen.getByText("The MCP provider rejected the image output."),
     ).toBeVisible();

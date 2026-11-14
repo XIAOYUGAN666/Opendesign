@@ -86,9 +86,9 @@ it("shows tool image errors and their original images in subagent transcripts", 
   const failedTool = screen.getByRole("button", {
     name: /Failed tool: capture_viewport/,
   });
-  await user.click(failedTool);
+  expect(failedTool).toHaveAttribute("aria-expanded", "true");
 
-  expect(screen.getByText("Error:")).toBeVisible();
+  expect(screen.getByText("失败原因：")).toBeVisible();
   expect(screen.getByText("This model cannot receive tool images.")).toBeVisible();
   expect(screen.getByText("Viewport capture succeeded.")).toBeVisible();
   expect(screen.getByAltText("MCP tool result image")).toHaveAttribute(
