@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from app.agent.plugin_runtime.install.setup import (
-    SetupOperation, SetupRequest, parse_setup_result, run_setup_step,
+    SetupOperation, SetupRequest, _windows_child_path, parse_setup_result, run_setup_step,
 )
 from app.agent.plugin_runtime.configuration.service import PreferenceService
 from app.agent.plugin_runtime.install import remove
@@ -15,6 +15,13 @@ from app.agent.plugin_runtime.package.manifest import MarketRelease
 from app.agent.plugin_runtime.package.trust import digest
 from app.agent.plugin_runtime.store.layout import PluginLayout
 from app.agent.plugin_runtime.store.installed import InstalledStore
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows subprocess paths")
+def test_setup_children_receive_shell_compatible_absolute_paths():
+    assert _windows_child_path(Path(r"\\?\C:\test\setup.exe")) == r"C:\test\setup.exe"
+    assert _windows_child_path(Path(r"\\?\UNC\host\share\setup.exe")) == r"\\host\share\setup.exe"
+    assert _windows_child_path(Path(r"C:\test")) == r"C:\test"
 
 
 def test_retry_reconciles_component_before_next_write(tmp_path):

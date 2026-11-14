@@ -251,6 +251,13 @@ export function PluginDetail({
   const setupResult = operation
     ? management?.setupResult(operation.operationId)
     : undefined;
+  const setupMessage = setupResult?.message ?? (
+    setupResult?.reason === "elevationCancelled"
+      ? "已取消 Windows 管理员授权，可以继续原安装。"
+      : setupResult?.reason === "elevationUnavailable"
+        ? "Windows 管理员授权无法启动，请检查系统状态后重试。"
+        : undefined
+  );
   return (
     <article className="min-w-0">
       <aside aria-label="插件详情" className="flex min-w-0 flex-col gap-8">
@@ -278,8 +285,8 @@ export function PluginDetail({
             ))}
           </section>
         ) : null}
-        {setupResult?.message ? (
-          <p role="status">{setupResult.message}</p>
+        {setupMessage ? (
+          <p role="status">{setupMessage}</p>
         ) : null}
         {management &&
         operation?.state === "failed" &&

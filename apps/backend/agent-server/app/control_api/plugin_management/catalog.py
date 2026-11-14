@@ -44,14 +44,23 @@ def _project(runtime):
 
 
 async def catalog(request):
-    return await asyncio.to_thread(_project, _runtime(request))
+    return await asyncio.to_thread(_catalog, _runtime(request))
 
 
 async def refresh(request):
     runtime = _runtime(request)
     async with httpx.AsyncClient(timeout=15) as client:
         await refresh_official_market(runtime.market, client, int(time()))
-    return await asyncio.to_thread(_project, runtime)
+    return await asyncio.to_thread(_catalog, runtime)
+
+
+def _catalog(runtime):
+    result = _project(runtime)
+    latest = runtime.operations.latest_operations()
+    for item in result["packages"]:
+        if (record := latest.get(item["id"])) is not None:
+            item["operation"] = _operation_view(record)
+    return result
 
 
 async def package(request):

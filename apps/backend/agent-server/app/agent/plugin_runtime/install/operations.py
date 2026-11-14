@@ -115,14 +115,30 @@ class PackageOperations:
         return record.copy()
 
     def latest(self, package_id: str) -> dict | None:
+        return self.latest_operations().get(package_id)
+
+    def latest_operations(self) -> dict[str, dict]:
         records = self.runtime.layout.transactions / "operations"
-        for path in sorted(records.glob("*.json"), key=lambda item: item.stat().st_mtime_ns, reverse=True):
-            record = self.read(path.stem)
-            if record["release"]["package_id"] == package_id:
-                if record["state"] in {"failed", "selection", "running"}:
-                    return record
-                break
-        return None
+        latest = {}
+        seen = set()
+        entries = []
+        for path in records.glob("*.json"):
+            try:
+                entries.append((path.stat().st_mtime_ns, path))
+            except FileNotFoundError:
+                continue
+        for _, path in sorted(entries, reverse=True):
+            try:
+                record = self.read(path.stem)
+            except FileNotFoundError:
+                continue
+            package_id = record["release"]["package_id"]
+            if package_id in seen:
+                continue
+            seen.add(package_id)
+            if record["state"] in {"failed", "selection", "running"}:
+                latest[package_id] = record
+        return latest
 
     def _purge_old_operations(self, package_id: str, current_id: str) -> None:
         for path in self._path(current_id).parent.glob("*.json"):
@@ -245,9 +261,15 @@ class PackageOperations:
                 result = {"type": "completed"}
             await asyncio.to_thread(self._write, record, state=result["type"], result=result)
             runtime.refresh_loaded_threads()
-        except (OSError, ValueError, httpx.HTTPError):
+        except (OSError, ValueError, httpx.HTTPError) as error:
+            reason = str(error)
+            if not isinstance(error, ValueError) or reason not in {
+                "elevationCancelled", "elevationUnavailable", "setupTimeout", "setupPipeUnavailable",
+                "invalidSetupPeer", "initialEnableFailed",
+            }:
+                reason = f"pluginOperationFailed.{record['stage']}"
             await asyncio.to_thread(self._write, record, state="failed", result={
-                "type": "failed", "reason": f"pluginOperationFailed.{record['stage']}",
+                "type": "failed", "reason": reason,
             })
         except asyncio.CancelledError:
             await asyncio.to_thread(self._write, record, state="failed", result={

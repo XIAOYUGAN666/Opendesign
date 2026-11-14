@@ -236,6 +236,10 @@ async def test_market_refresh_and_install_start_allow_async_io(tmp_path, monkeyp
             assert (await client.post("/plugin-runtime/catalog/refresh")).status_code == 200
             response = await client.post("/plugin-runtime/packages/example/operations", json={"action": "install"})
             assert response.status_code == 200
+            operation = response.json()
+            catalog = await client.get("/plugin-runtime/catalog")
+            restored = catalog.json()["packages"][0]["operation"]
+            assert restored["id"] == operation["id"]
     finally:
         guard.deactivate()
         await runtime.close()

@@ -196,7 +196,10 @@ export function createPluginManagementClient() {
       throw { category: "contractViolation" };
     knownVersion = Math.max(knownVersion, result.configurationVersion);
     packages.clear();
-    result.packages.forEach((item) => packages.set(item.id, item));
+    result.packages.forEach((item) => {
+      if (item.operation) projectOperation(item.operation);
+      packages.set(item.id, item);
+    });
     return result.packages.map(project);
   }
 
@@ -235,7 +238,10 @@ export function createPluginManagementClient() {
       revision,
       startedAtMs: started,
       updatedAtMs: now,
-      error: value.state === "failed" ? "storageUnavailable" : null,
+      error:
+        value.state === "failed" && typeof value.result?.message !== "string"
+          ? "resultUnknown"
+          : null,
     };
   }
 

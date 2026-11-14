@@ -9,6 +9,8 @@ from threading import Lock
 from time import monotonic, sleep
 from uuid import uuid4
 
+from .setup import _windows_child_path
+
 _INHERIT_LOCK = Lock()
 
 
@@ -56,10 +58,10 @@ def run_elevated(executable, cwd, payload: bytes, timeout: float, args=(), data_
         try:
             parameters = [*args, "--setup-pipe", name]
             if data_directory is not None:
-                parameters.extend(("--data-directory", str(data_directory.resolve(strict=True))))
+                parameters.extend(("--data-directory", _windows_child_path(data_directory.resolve(strict=True))))
             process = shell.ShellExecuteEx(
                 fMask=shellcon.SEE_MASK_NOCLOSEPROCESS,
-                lpVerb="runas", lpFile=str(executable), lpDirectory=str(cwd),
+                lpVerb="runas", lpFile=_windows_child_path(executable), lpDirectory=_windows_child_path(cwd),
                 lpParameters=subprocess.list2cmdline(parameters), nShow=0,
             )["hProcess"]
         except pywintypes.error as error:
@@ -81,6 +83,7 @@ def run_elevated(executable, cwd, payload: bytes, timeout: float, args=(), data_
             raise ValueError("invalidSetupPeer")
         win32file.WriteFile(pipe, payload)
         output = bytearray()
+        exited = False
         while True:
             if monotonic() >= deadline:
                 raise ValueError("setupTimeout")
@@ -95,8 +98,9 @@ def run_elevated(executable, cwd, payload: bytes, timeout: float, args=(), data_
             except pywintypes.error as error:
                 if error.winerror not in (109, 232, 233):
                     raise
-            if win32event.WaitForSingleObject(process, 20) == win32event.WAIT_OBJECT_0:
+            if exited:
                 return bytes(output), win32process.GetExitCodeProcess(process)
+            exited = win32event.WaitForSingleObject(process, 20) == win32event.WAIT_OBJECT_0
     finally:
         pipe.Close()
         if process is not None:

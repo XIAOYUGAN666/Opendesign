@@ -27,6 +27,15 @@ _SETUP_ENVIRONMENT = frozenset({
 })
 
 
+def _windows_child_path(path: Path) -> str:
+    value = str(path)
+    if os.name != "nt":
+        return value
+    if value.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + value[8:]
+    return value.removeprefix("\\\\?\\")
+
+
 class SetupRequestWire(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -63,7 +72,7 @@ def run_setup_step(
     env = {key: value for key, value in os.environ.items() if key.upper() in _SETUP_ENVIRONMENT}
     if data_directory is not None:
         data_directory.mkdir(parents=True, exist_ok=True)
-        env["PLUGIN_DATA"] = str(data_directory.resolve(strict=True))
+        env["PLUGIN_DATA"] = _windows_child_path(data_directory.resolve(strict=True))
     if administrator:
         if secret is not None:
             raise ValueError("invalidAdministratorSetup")
@@ -74,8 +83,8 @@ def run_setup_step(
     try:
         if secret is None:
             child = subprocess.Popen(
-                (str(executable), *args), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL, cwd=root, env=env,
+                (_windows_child_path(executable), *args), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL, cwd=_windows_child_path(root), env=env,
             )
             return _read_process(child, request, payload, timeout, on_progress)
         return _run_with_secret(request, executable, root, args, payload, secret, timeout, on_progress, env)
@@ -88,9 +97,9 @@ def _run_with_secret(request, executable, root, args, payload, secret, timeout, 
 
     with secret_pipe() as (handle, writer, startup):
         child = subprocess.Popen(
-            (str(executable), *args, "--credential-handle", str(handle)),
+            (_windows_child_path(executable), *args, "--credential-handle", str(handle)),
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            cwd=root, env=env, startupinfo=startup, close_fds=True,
+            cwd=_windows_child_path(root), env=env, startupinfo=startup, close_fds=True,
         )
         delivery = os.dup(writer)
 
