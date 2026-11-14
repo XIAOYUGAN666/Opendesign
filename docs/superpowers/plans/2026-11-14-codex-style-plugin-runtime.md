@@ -199,6 +199,8 @@ Agent 路径相对 `apps/backend/agent-server/`，Desktop 路径相对 `apps/des
 
 ### 任务 7 实测记录
 
+- 旧数据隔离补验使用真实 Windows Tauri、独立 Agent Server 状态目录和临时 PostgreSQL。临时目录中预置退役 Host 的 `plugins/installations.jsonl`、`plugins/local-packages/packages.jsonl` 及带唯一标记的独立 Skill 文件。正式市场显示 Rhino、Dlubal RFEM 和组合包，三者均无安装版本；技能目录为空，实际 GPT-6 Luna 聊天完成且当前 Thread 的 MCP 列表为空。原生 IPC 读取退役 Host 与独立技能路由均返回 404。合成记录与真实用户安装隔离。
+
 - 并行量测使用真实 Tauri WebView、现有正式 RFEM 包和 GPT-6 Luna 普通聊天。生成期间工具开关每方向 50 笔，100 笔无失败，开启 p95 23.4 ms、关闭 p95 20.2 ms；测试结束恢复开关。20 包／100 Skills 的规模数据见下文。两次量测分别使用正式安装与受控目录。
 - GPT-6 Luna 的 RFEM Service 工具设为每次审批。在完全访问权限下复现审批恢复失败，原因是 Agent Server 只接受「主动询问」档位的已冻结上下文。修复后真实 Tauri 的「允许一次」完成 Service 调用。再次出现审批后重载 WebView、打开原聊天，原审批卡恢复，点击后仅派发一次，Service 返回 `status: ok, version: 6.14.0013`。复验沿用 Windows 中保存的 Key，仅使用 Service 查询，结束时恢复测试过的工具审批偏好。
 - Desktop Jest 全量为 136 个套件、859 项通过。GPT-6 Luna 的实时 MCP 媒体专项为 2 项通过。正式市场本轮仅有 Rhino、Dlubal RFEM 与组合包，三种 OAuth 注册方式的真实公网验证缺少对应签名包和测试账号；模拟 HTTPS 授权结果见下文。
