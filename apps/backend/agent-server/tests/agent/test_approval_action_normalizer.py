@@ -244,46 +244,20 @@ def test_mcp_identity_binds_registry_connector_native_args_and_annotations() -> 
     assert first.normalized_action_hash != changed_annotation.normalized_action_hash
 
 
-def test_preference_and_configuration_edits_do_not_change_pending_action(monkeypatch):
-    from dataclasses import replace
-    from app.agent.plugin_runtime.catalog import PluginToolCatalog, plugin_action_binding
-    from tests.integration.test_plugin_approval_execution import frozen_fixture
-    scope, _, entry, tool_call = frozen_fixture(monkeypatch)
-    original = plugin_action_binding(scope, entry.native_tool_name, identity=entry.plugin_identity)
-    first = ActionNormalizer().normalize(tool_call, mcp_registry=PluginToolCatalog({entry.adapter_tool_name: entry}).for_scope(scope))
-    from app.agent.plugin_runtime.types import InstalledPluginPublicationV1, VerifiedToolPreviewV1
-    from app.agent.plugin_runtime.run_scope import FrozenPluginConfiguration
-    # Later saved settings form a new configuration; the old one remains owned.
-    detached = scope.configurations[0]._publication.publication.model_dump(mode="json")
-    detached["configurationRevision"] = 99
-    detached["configuration"]["revision"] = 99
-    later = scope.configurations[0].selection
-    later = later.model_copy(update={"revision": 99, "tools": [later.tools[0].model_copy(update={"permission": "allow"})]})
-    new_configuration = FrozenPluginConfiguration.capture(VerifiedToolPreviewV1(InstalledPluginPublicationV1.model_validate(detached)), later)
-    assert plugin_action_binding(replace(scope, configurations=(new_configuration,)), entry.native_tool_name, identity=entry.plugin_identity) != original
-    changed_live = replace(entry, generation=2, preference_revision=99, approval_preference="block",
-                           risk="read_only", annotation_revision="b" * 64)
-    second = ActionNormalizer().normalize(tool_call, mcp_registry=PluginToolCatalog({entry.adapter_tool_name: changed_live}).for_scope(scope))
-    assert plugin_action_binding(scope, entry.native_tool_name, identity=entry.plugin_identity) == original
-    assert first.normalized_action_hash == second.normalized_action_hash
-    assert second.normalized_payload["toolApprovalPreference"] == "ask"
-    assert second.normalized_payload["pluginBinding"]["configurationRevision"] == 1
-    assert second.normalized_payload["pluginBinding"]["toolPreferenceRevision"] == 7
-    assert second.risk == first.risk == "unknown"
+def test_frozen_plugin_action_keeps_admitted_contract_after_settings_change():
+    from types import SimpleNamespace
+    from app.agent.params.middleware.approval.types import ToolIdentity
 
-
-def test_native_name_without_stable_identity_is_ambiguous_and_disabled_is_denied(monkeypatch):
-    from dataclasses import replace
-    from app.agent.plugin_runtime.catalog import plugin_action_binding
-    from app.agent.plugin_runtime.registry import PluginRuntimeError
-    from app.agent.plugin_runtime.run_scope import FrozenPluginConfiguration
-    from tests.integration.test_plugin_approval_execution import frozen_fixture
-    scope, _, entry, _ = frozen_fixture(monkeypatch)
-    with pytest.raises(PluginRuntimeError, match="toolIdentityMismatch"):
-        plugin_action_binding(replace(scope, configurations=scope.configurations * 2), entry.native_tool_name)
-    preview = scope.configurations[0]._publication
-    selection = scope.configurations[0].selection
-    selection = selection.model_copy(update={"tools": [selection.tools[0].model_copy(update={"permission": "disabled"})]})
-    disabled = replace(scope, configurations=(FrozenPluginConfiguration.capture(preview, selection),))
-    with pytest.raises(PluginRuntimeError, match="toolBlocked"):
-        plugin_action_binding(disabled, entry.native_tool_name, identity=entry.plugin_identity)
+    alias = "test__inspect"
+    entry = SimpleNamespace(adapter_tool_name=alias, identity=ToolIdentity("instance.docs", "inspect"))
+    binding = {"identity": {"packageId": "test", "sourceIdentity": "official"},
+               "nativeToolName": "inspect", "annotationRevision": "annotation",
+               "toolApprovalPreference": "prompt", "risk": "read_only", "version": "1.0.0"}
+    frozen = SimpleNamespace(tools_by_adapter_name={alias: entry}, action_bindings={alias: binding})
+    later = SimpleNamespace(tools_by_adapter_name={alias: entry},
+                            action_bindings={alias: {**binding, "version": "2.0.0"}})
+    call = {"name": alias, "args": {}, "id": "call"}
+    original = ActionNormalizer().normalize(call, mcp_registry=frozen)
+    assert original.normalized_payload["toolApprovalPreference"] == "prompt"
+    assert original.normalized_action_hash != ActionNormalizer().normalize(call, mcp_registry=later).normalized_action_hash
+    assert original.normalized_action_hash == ActionNormalizer().normalize(call, mcp_registry=frozen).normalized_action_hash

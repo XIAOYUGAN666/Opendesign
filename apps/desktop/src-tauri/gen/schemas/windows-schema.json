@@ -681,6 +681,12 @@
           "markdownDescription": "Enables the update_plugin_generic command without any pre-configured scope."
         },
         {
+          "description": "Enables the write_plugin_credential command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-write-plugin-credential",
+          "markdownDescription": "Enables the write_plugin_credential command without any pre-configured scope."
+        },
+        {
           "description": "Denies the cancel_agent_http_request command without any pre-configured scope.",
           "type": "string",
           "const": "deny-cancel-agent-http-request",
@@ -1015,6 +1021,12 @@
           "type": "string",
           "const": "deny-update-plugin-generic",
           "markdownDescription": "Denies the update_plugin_generic command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the write_plugin_credential command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-write-plugin-credential",
+          "markdownDescription": "Denies the write_plugin_credential command without any pre-configured scope."
         },
         {
           "description": "No features are enabled by default, as we believe\nthe clipboard can be inherently dangerous and it is \napplication specific if read and/or write access is needed.\n\nClipboard interaction needs to be explicitly enabled.\n",

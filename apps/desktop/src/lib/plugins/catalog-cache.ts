@@ -1,3 +1,5 @@
+import type { PluginViewV3 } from "./view-types";
+
 export type CatalogResourceKey = {
   scope: string;
   source: string;
@@ -7,6 +9,27 @@ export type CatalogResourceKey = {
   resource: "catalog" | "detail" | "skillContent" | "tools";
   identity: string;
 };
+
+export function bundledSkillCatalogKey(
+  scope: string,
+  plugin: Pick<
+    PluginViewV3,
+    "packageId" | "revision" | "presentation" | "pluginVersion"
+  >,
+): CatalogResourceKey {
+  return {
+    scope,
+    source: "official",
+    packageId: plugin.packageId,
+    revision: plugin.revision,
+    digest:
+      plugin.presentation.interface?.presentationDigest ??
+      plugin.pluginVersion ??
+      null,
+    resource: "detail",
+    identity: "bundled-skills",
+  };
+}
 
 type Snapshot = {
   key: CatalogResourceKey;

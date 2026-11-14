@@ -14,8 +14,6 @@
     "format:check": "prettier --check .",
     "generate:plugin-contracts": "node scripts/generate-plugin-contracts.mjs",
     "check:plugin-contracts": "node scripts/generate-plugin-contracts.mjs --check",
-    "generate:skill-contracts": "node scripts/generate-skill-contracts.mjs",
-    "check:skill-contracts": "node scripts/generate-skill-contracts.mjs --check",
     "generate:attachment-contracts": "node scripts/generate-attachment-contracts.mjs",
     "check:attachment-contracts": "node scripts/generate-attachment-contracts.mjs --check",
     "generate:media-result-contracts": "node scripts/generate-media-result-contracts.mjs",

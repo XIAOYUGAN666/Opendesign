@@ -44,8 +44,8 @@ from app.agent.params.middleware.approval.types import (
     NormalizedAction,
 )
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
-from app.agent.plugin_runtime.execution_gate import PluginAdmissionError
-from app.agent.plugin_runtime.registry import PluginRuntimeError
+from app.agent.plugin_runtime.errors import PluginAdmissionError
+from app.agent.plugin_runtime.errors import PluginRuntimeError
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.tools.client import WebToolError
 from app.agent.params.tools.environment import ToolEnvironment, load_tool_environment
@@ -257,7 +257,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         scope = resolve_logical_scope(effective.plugin_scope_ref, effective.thread_id)
         if scope.logical_run_id != effective.logical_run_id:
             raise PluginRuntimeError("scopeUnavailable")
-        return registry.for_scope(scope)
+        return scope.catalog
 
     async def awrap_model_call(
         self,

@@ -30,7 +30,7 @@ def secret_pipe() -> Iterator[tuple[int, int, subprocess.STARTUPINFO]]:
         os.close(writer)
 
 
-def run_elevated(executable, cwd, payload: bytes, timeout: float) -> tuple[bytes, int]:
+def run_elevated(executable, cwd, payload: bytes, timeout: float, args=(), data_directory=None) -> tuple[bytes, int]:
     """Run the already verified administrator entry with a PID-bound local pipe."""
     import pywintypes
     import win32api
@@ -54,10 +54,13 @@ def run_elevated(executable, cwd, payload: bytes, timeout: float) -> tuple[bytes
     process = None
     try:
         try:
+            parameters = [*args, "--setup-pipe", name]
+            if data_directory is not None:
+                parameters.extend(("--data-directory", str(data_directory.resolve(strict=True))))
             process = shell.ShellExecuteEx(
                 fMask=shellcon.SEE_MASK_NOCLOSEPROCESS,
                 lpVerb="runas", lpFile=str(executable), lpDirectory=str(cwd),
-                lpParameters=subprocess.list2cmdline(["--setup-pipe", name]), nShow=0,
+                lpParameters=subprocess.list2cmdline(parameters), nShow=0,
             )["hProcess"]
         except pywintypes.error as error:
             if error.winerror == 1223:

@@ -3,53 +3,51 @@ import {
   createContext,
   useContext,
   useMemo,
-  useCallback,
   useRef,
   useEffect,
+  useEffectEvent,
+  useState,
   type ReactNode,
 } from "react";
 import { usePluginLifecycle } from "@/hooks/use-plugin-lifecycle";
-import { createLocalPackagesClient } from "@/lib/plugins/local-packages";
-import { createPackageE2EClient } from "@/lib/plugins/package-e2e-client";
-import { createCatalogCache } from "@/lib/plugins/catalog-cache";
+import {
+  bundledSkillCatalogKey,
+  createCatalogCache,
+} from "@/lib/plugins/catalog-cache";
 import { newRequestId } from "@/lib/plugins/client";
+import type { PluginSkillsV1 } from "@/lib/plugins/view-types";
 import { toast } from "@/components/ui/toast";
 
+type SkillCatalogSnapshot = {
+  revision: number;
+  digest: string | null;
+  catalog?: PluginSkillsV1;
+  failed?: boolean;
+};
+
 function useCatalogRuntime() {
-  const localClient = useMemo(
-    () =>
-      process.env.NODE_ENV !== "production" &&
-      process.env.NEXT_PUBLIC_SKILL_E2E_FIXTURE === "1"
-        ? createPackageE2EClient()
-        : createLocalPackagesClient(),
-    [],
-  );
-  const runtime = usePluginLifecycle(undefined, localClient);
-  const uploadIntent = useRef(false);
-  const requestSkillUpload = useCallback(() => {
-    uploadIntent.current = true;
-  }, []);
-  const takeSkillUpload = useCallback(() => {
-    const pending = uploadIntent.current;
-    uploadIntent.current = false;
-    return pending;
-  }, []);
-  // Cache identity must reset when either owning client changes.
+  const runtime = usePluginLifecycle();
   const cache = useMemo(
     () => createCatalogCache(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [runtime.client, localClient],
+    [runtime.client],
   );
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const scope = useMemo(() => newRequestId(), [runtime.client, localClient]);
+  const scope = useMemo(() => newRequestId(), [runtime.client]);
   const observed = useRef(
     new Map<string, { revision: number; state: string }>(),
   );
   const revisions = useRef(new Map<string, number>());
+  const [bundledSkills, setBundledSkills] = useState<{
+    scope: string;
+    byPackage: ReadonlyMap<string, SkillCatalogSnapshot>;
+  }>();
+  const currentBundledSkills =
+    bundledSkills?.scope === scope ? bundledSkills.byPackage : undefined;
+  const readBundledSkills = useEffectEvent(() => currentBundledSkills);
   useEffect(() => {
     const views = [
       ...(runtime.state.phase === "ready" ? runtime.state.plugins : []),
-      ...runtime.skillPackages,
     ];
     for (const view of views) {
       if (
@@ -58,7 +56,9 @@ function useCatalogRuntime() {
       )
         cache.invalidate(
           (key) =>
-            key.packageId === view.packageId || key.resource === "catalog",
+            (key.packageId === view.packageId &&
+              key.revision !== view.revision) ||
+            key.resource === "catalog",
         );
       revisions.current.set(view.packageId, view.revision);
     }
@@ -99,16 +99,77 @@ function useCatalogRuntime() {
               : operation.state === "cancelled"
                 ? "info"
                 : "success",
-          timeout: 0,
-          data: { autoDismiss: operation.state === "succeeded" },
+          timeout: operation.state === "succeeded" ? undefined : 0,
         });
         cache.invalidate(
           (key) =>
-            key.packageId === operation.packageId || key.resource === "catalog",
+            (key.packageId === operation.packageId &&
+              key.identity !== "bundled-skills") ||
+            key.resource === "catalog",
         );
       }
     }
-  }, [runtime.state, runtime.skillPackages, runtime.operations, cache]);
+  }, [runtime.state, runtime.operations, cache]);
+  const { client, state } = runtime;
+  useEffect(() => {
+    if (state.phase !== "ready") return;
+    let active = true;
+    const installed = state.plugins.filter(
+      (plugin) => plugin.installationState !== "notInstalled",
+    );
+    const installedIds = new Set(installed.map((plugin) => plugin.packageId));
+    const previous = readBundledSkills();
+    if (previous && [...previous.keys()].some((id) => !installedIds.has(id)))
+      queueMicrotask(() => {
+        if (active)
+          setBundledSkills((current) =>
+            current?.scope === scope
+              ? {
+                  scope,
+                  byPackage: new Map(
+                    [...current.byPackage].filter(([id]) =>
+                      installedIds.has(id),
+                    ),
+                  ),
+                }
+              : current,
+          );
+      });
+    for (const plugin of installed) {
+      const { packageId, revision } = plugin;
+      const key = bundledSkillCatalogKey(scope, plugin);
+      const snapshot = previous?.get(packageId);
+      if (snapshot?.revision === revision && snapshot.digest === key.digest)
+        continue;
+      const publish = (result: SkillCatalogSnapshot) => {
+        if (!active) return;
+        setBundledSkills((current) => {
+          const next = new Map(
+            current?.scope === scope ? current.byPackage : undefined,
+          );
+          next.set(packageId, result);
+          return { scope, byPackage: next };
+        });
+      };
+      const cached = cache.peek<PluginSkillsV1>(key);
+      const request = cached
+        ? Promise.resolve(cached)
+        : cache.read(key, () => client.listSkills(packageId));
+      void request.then(
+        (catalog) => publish({ revision, digest: key.digest, catalog }),
+        () =>
+          publish({
+            revision,
+            digest: key.digest,
+            catalog: snapshot?.catalog,
+            failed: true,
+          }),
+      );
+    }
+    return () => {
+      active = false;
+    };
+  }, [cache, client, scope, state]);
   const feedback = useMemo(
     () =>
       async <T,>(label: string, action: () => Promise<T>): Promise<T> => {
@@ -119,8 +180,7 @@ function useCatalogRuntime() {
           toast.update(id, {
             title: `${label}成功`,
             type: "success",
-            timeout: 0,
-            data: { autoDismiss: true },
+            timeout: undefined,
           });
           return result;
         } catch (error) {
@@ -136,12 +196,10 @@ function useCatalogRuntime() {
   );
   return {
     ...runtime,
-    localClient,
     cache,
     scope,
+    bundledSkills: currentBundledSkills,
     feedback,
-    requestSkillUpload,
-    takeSkillUpload,
   };
 }
 type PluginRuntimeValue = ReturnType<typeof useCatalogRuntime>;

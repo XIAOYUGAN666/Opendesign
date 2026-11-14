@@ -10,19 +10,19 @@
 
 ## 目标运行单元
 
-以下是目标 ownership，不是当前完整实现清单。Phase 1 当前让 Tauri 管理开发态 `apps/backend/api-server`、`apps/backend/agent-server` 与独立官方插件仓库发布的签名自包含 connector 制品。[ADR 0013](adr/0013-use-tauri-hosted-plugin-runtime.md) 的 Host 托管方向已由首个 Dlubal RFEM 插件落地；技能交付和 staged update/revocation 仍是后续阶段。
+目标插件边界见 [ADR 0019](adr/0019-use-agent-owned-plugin-runtime.md)。Agent Server 拥有签名包、普通配置、Skills 与 Thread MCP。
 
 | 单元                                                 | 目标职责                                                                                                                                   | 明确不负责                                                                         |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
 | Desktop Frontend（Next.js App Router static export） | 用户意图输入、UI composition、assistant-ui 呈现、模型/connector 状态展示、HITL resume 提交                                                 | model/tool execution、Agent state、业务规则、connector process、Next server runtime |
-| Tauri Core                                           | window/local permission、Agent/API lifecycle、插件签名安装、exact-build 检测、凭据、端口、connector process tree、统一软件连接状态与120秒协调器、Host snapshot/lease/drain | Agent orchestration、业务规则、MCP tool schema、tool-call proxy                    |
+| Tauri Core | window/local permission、Agent/API lifecycle、Windows Credential Manager 安全输入 | Agent orchestration、业务规则、MCP tool schema |
 | api-server（FastAPI）                                | OpenDesign business data、database ORM/CRUD、business rule、authentication/authorization、cache、rate limit、async task、admin             | LangGraph stream、Agent checkpoint、MCP tool execution、connector lifecycle        |
 | agent-server（LangGraph）                            | Deep Agents composition、model call、Runtime Context、thread/run/checkpoint、HITL、MCP runtime discovery                                   | business database/CRUD、connector process lifecycle                                |
 | plugins/<package-id>（MCP connector）                | 真实工程软件 API adapter、typed tool、validation、session、risk annotation、execution journal、software error                              | Agent orchestration、business data、user authentication、process policy            |
 
 ## Desktop 目标目录
 
-插件页面位于 `src/app/(plugin)/plugins/page.tsx`，URL 为 `/plugins`。Frontend 只表达安装、配置与生命周期意图；Host 经 typed IPC 返回安全状态。Tauri 直接监督自包含 connector，并由单一 Host 协调器定时确认软件连接；Agent 通过 MCP 直连可用 connector。启用状态只控制 Agent 工具入口，连接状态只说明 connector 与本机工程软件是否已通信。不新增插件 FastAPI 服务或 Business API 插件模块。Dlubal RFEM 密钥只由用户手动输入，经 Credential Manager 和一次性匿名管道传递；允许未修改的官方 SDK 在直接传值路径内部读取 `config.ini`，不新增 Host/UI 导入入口，也不在缺少手动密钥时回退至 INI。详见 [connector 目标边界](plugin-delivery.md)。
+插件详情经认证 Agent HTTP 执行安装、配置和授权。Windows Credential Manager 写入使用窄 IPC。软件检测、组件和连接流程随签名包交付。
 
 ```text
 apps/desktop/
@@ -87,11 +87,11 @@ Phase 5 profile-bound online generation 已接通，但
 | Desktop/Tauri → api-server    | 明确的 local HTTP API                                                 | 直接访问 business database                        |
 | Desktop → agent-server        | LangGraph SDK/HTTP                                                    | 在 Frontend 或 Tauri 执行 model/tool              |
 | Tauri → connector             | verified process lifecycle、anonymous startup pipe、bounded ready/log | tool proxy、tool schema、business rule            |
-| Tauri → agent-server          | authenticated full Host snapshot、monotonic lease renewal、drain      | managed .mcp.json write、connector secret readback |
+| Desktop → Agent Server | 认证插件管理 HTTP 与官方 LangGraph SDK | 工具执行和状态所有权 |
 | agent-server → connector      | standard authenticated Streamable HTTP MCP、langchain.mcp.MCPAdapter  | Python import connector package、process supervision |
 | agent-server ↔ api-server     | 经批准的 HTTP/SDK contract                                            | shared Python package、database、environment file |
 
-状态归属为：assistant-ui/React 管理呈现，Tauri 管理 connector process、readiness、统一连接协调与 Host 投影，connector 管理工程软件 session/contract/error，api-server 管理 business transaction，Agent Server/LangGraph 管理 thread/run/checkpoint/Runtime Context/model/tool/interrupt，工程软件拥有外部工程 state。展示或引用不等于第二权威来源。
+状态归属为：React 管理呈现，Tauri 管理 Agent/API 进程与系统凭据输入，Agent Server 管理插件安装、配置、MCP、Thread 和 Run，Connector 管理软件协议。
 
 生产环境对任意 hard-kill、断电或主机崩溃后的最新 checkpoint 恢复保证属于 Agent Server deployment/persistence scope。该保证必须基于 PostgreSQL-backed、production-like persistence、明确的 lifecycle/worker topology 与独立故障注入验收，不能从 `langgraph dev` 的本地 file flush、Store seam 或受控 shutdown/restart 证据推导。
 

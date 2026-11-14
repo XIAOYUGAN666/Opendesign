@@ -41,25 +41,10 @@ auth = Auth()
 
 
 async def _capture_permission_profile():
-    from app.agent.plugin_runtime.run_scope import public_preferences
-    from app.permission_profile.composition import (
-        get_application_permission_profile_composition,
-    )
-    from app.permission_profile.repository import (
-        PermissionProfileRepository,
-        PublicPermissionProfileStoreAdapter,
-    )
+    from app.control_api.permission_profile import application_permission_profile_service
 
-    async with public_preferences() as preferences:
-        return (
-            await get_application_permission_profile_composition()
-            .service(
-                PermissionProfileRepository(
-                    PublicPermissionProfileStoreAdapter(preferences.store.client)
-                )
-            )
-            .get_or_initialize()
-        )
+    async with application_permission_profile_service() as service:
+        return await service.get_or_initialize()
 
 
 def _validated_runtime_context(kwargs, thread_id=None):
@@ -142,7 +127,7 @@ async def _admit_plugin_scope(thread_id, kwargs, value):
             load_permission_profile_control_environment(os.environ)
         ).read_pending(thread_id)
         if pending is None or not pending.effective_run_context.plugin_scope_ref:
-            from app.agent.plugin_runtime.registry import PluginRuntimeError
+            from app.agent.plugin_runtime.errors import PluginRuntimeError
 
             raise PluginRuntimeError("scopeUnavailable")
         scope = resolve_logical_scope(
@@ -153,14 +138,32 @@ async def _admit_plugin_scope(thread_id, kwargs, value):
             or scope.web_access_enabled
             != pending.effective_run_context.web_access_enabled
         ):
-            from app.agent.plugin_runtime.registry import PluginRuntimeError
+            from app.agent.plugin_runtime.errors import PluginRuntimeError
 
             raise PluginRuntimeError("scopeUnavailable")
     else:
         await settle_existing_scopes(thread_id)
         profile = await _capture_permission_profile()
+        references = ()
+        if get_plugin_runtime_composition().local_runtime is not None:
+            from app.agent.params.middleware.factory import _parse_composer_references
+            from langchain_core.messages import HumanMessage, convert_to_messages
+            from app.agent.params.middleware.factory import _composer_task_texts
+
+            payload = kwargs.get("input")
+            messages = payload.get("messages", []) if isinstance(payload, Mapping) else []
+            if isinstance(messages, list):
+                try:
+                    latest = convert_to_messages(messages)
+                except (TypeError, ValueError, NotImplementedError):
+                    latest = []
+                if latest and isinstance(latest[-1], HumanMessage):
+                    references = tuple(dict.fromkeys(
+                        identifier for part in _composer_task_texts(latest)
+                        for kind, identifier in _parse_composer_references(part) if kind == "plugin"
+                    ))
         scope = await capture_logical_scope(
-            thread_id, uuid4(), web_access_enabled=context.web_access_enabled
+            thread_id, uuid4(), web_access_enabled=context.web_access_enabled, plugin_references=references,
         )
         try:
             scope = replace(scope, permission_profile=profile)
@@ -174,7 +177,7 @@ async def _admit_plugin_scope(thread_id, kwargs, value):
     metadata[PLUGIN_SCOPE_KEY] = scope.reference
     metadata[
         PLUGIN_ADMISSION_KEY
-    ] = await get_plugin_runtime_composition().registry.register_admission(
+    ] = get_plugin_runtime_composition().admissions.register(
         scope.reference
     )
 
@@ -299,7 +302,7 @@ async def authenticate(authorization: str | None = None) -> Auth.types.MinimalUs
     if ui_token and compare_digest(supplied, ui_token):
         return {
             "identity": "ui",
-            "permissions": ["threads:ui", "plugin-runtime:ui", "skill-runtime:ui"],
+            "permissions": ["threads:ui", "plugin-runtime:ui"],
         }
     runtime_token = os.environ.get("AGENT_SERVER_RUNTIME_TOKEN", "")
     if runtime_token and compare_digest(supplied, runtime_token):
@@ -307,8 +310,6 @@ async def authenticate(authorization: str | None = None) -> Auth.types.MinimalUs
             "identity": "runtime",
             "permissions": [
                 "workspace-runtime:reconcile",
-                "plugin-runtime:host",
-                "skill-runtime:host",
             ],
         }
     control_token = os.environ.get("AGENT_SERVER_CONTROL_TOKEN", "")
@@ -625,13 +626,6 @@ async def allow_workspace_runtime_store(
         return True
     if tuple(namespace or ()) == SANDBOX_MAPPING_NAMESPACE:
         return True
-    if tuple(namespace or ()) == ("plugin-runtime", "tool-preferences"):
-        from app.agent.plugin_runtime.preferences import is_stable_preference_key
-
-        key = value.get("key")
-        return is_stable_preference_key(key) or (
-            isinstance(key, str) and re.fullmatch(r"ci_[0-9a-f]{32}", key) is not None
-        )
     return (
         tuple(namespace or ()) == PROFILE_NAMESPACE and value.get("key") == PROFILE_KEY
     )

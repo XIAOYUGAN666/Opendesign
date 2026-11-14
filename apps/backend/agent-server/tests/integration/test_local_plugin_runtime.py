@@ -2,10 +2,11 @@ from dataclasses import replace
 from zipfile import ZipFile, ZipInfo
 
 import pytest
+import httpx
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from app.agent.plugin_runtime.configuration.package_settings import PackageSettings
 from app.agent.plugin_runtime.configuration.service import PreferenceService
+from app.agent.plugin_runtime.configuration.package_settings import PackageSettings
 from app.agent.plugin_runtime.install.commit import InstallCommitter
 from app.agent.plugin_runtime.install.stage import stage_archive
 from app.agent.plugin_runtime.marketplace import MarketIndex
@@ -13,6 +14,9 @@ from app.agent.plugin_runtime.package.manifest import MarketRelease
 from app.agent.plugin_runtime.package.trust import PublisherTrust, canonical_bytes, digest, verify_signature
 from app.agent.plugin_runtime.store.installed import InstalledStore
 from app.agent.plugin_runtime.store.layout import PluginLayout
+from app.agent.plugin_runtime.service import PluginRuntime
+from app.control_api.plugin_management import routes
+from starlette.applications import Starlette
 
 
 def test_package_settings_exclude_secrets_and_reject_stale_revisions(tmp_path):
@@ -41,6 +45,35 @@ def test_reject_invalid_market_release_before_commit(tmp_path):
     assert not (tmp_path / "outside").exists()
 
 
+@pytest.mark.asyncio
+async def test_management_routes_require_role_and_status_is_read_only(tmp_path, monkeypatch):
+    from importlib import import_module
+
+    mcp_status = import_module("app.control_api.plugin_management.mcp_status")
+
+    async def valid_thread(_):
+        return None
+
+    monkeypatch.setattr(mcp_status, "_validate_thread", valid_thread)
+    app = Starlette(routes=routes)
+    runtime = PluginRuntime(tmp_path)
+    app.state.local_plugin_runtime = runtime
+    monkeypatch.setenv("AGENT_SERVER_URL", "http://localhost:9000")
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "test-ui")
+    monkeypatch.setenv("AGENT_SERVER_RUNTIME_TOKEN", "test-native")
+    thread = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    path = f"/plugin-runtime/threads/{thread}/mcp"
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:9000") as client:
+        assert (await client.get(path)).status_code == 400
+        assert (await client.get(path, headers={"authorization": "Bearer test-native"})).status_code == 403
+        response = await client.get(path, headers={"authorization": "Bearer test-ui"})
+        assert response.status_code == 200 and response.json() == {"servers": []}
+        assert runtime.sessions.threads == {}
+        assert (await client.post("/plugin-runtime/packages/example/credential-slots/key/validate",
+                                  headers={"authorization": "Bearer test-ui"})).status_code == 403
+    await runtime.close()
+
+
 def test_reject_archive_reparse_point(tmp_path):
     archive = tmp_path / "reparse.zip"
     entry = ZipInfo("plugin.json")
@@ -54,6 +87,33 @@ def test_reject_archive_reparse_point(tmp_path):
     )
     with pytest.raises(ValueError, match="invalidPackagePath"):
         stage_archive(PluginLayout(tmp_path), release, archive, {"plugin.json": digest(b"{}")})
+
+
+@pytest.mark.parametrize("size_offset", [0, 1])
+def test_stage_signed_publisher_inventory(tmp_path, size_offset):
+    manifest = canonical_bytes({
+        "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+        "name": "example", "version": "1.0.0",
+    })
+    inventory = canonical_bytes({"schemaVersion": 1, "files": [{
+        "path": "plugin.json", "byteLength": len(manifest) + size_offset,
+        "sha256": digest(manifest),
+    }]})
+    archive = tmp_path / "signed.zip"
+    with ZipFile(archive, "w") as bundle:
+        bundle.writestr("plugin.json", manifest)
+        bundle.writestr("files.json", inventory)
+        bundle.writestr("release.json", b"{}")
+    release = MarketRelease(
+        "official", "example", "1.0.0", 1, digest(archive.read_bytes()),
+        "https://example.com/archive.zip", files_digest=digest(inventory),
+    )
+    if size_offset:
+        with pytest.raises(ValueError, match="invalidPackageInventory"):
+            stage_archive(PluginLayout(tmp_path), release, archive)
+    else:
+        staged = stage_archive(PluginLayout(tmp_path), release, archive)
+        assert (staged / "plugin.json").read_bytes() == manifest
 
 
 def test_install_authorized_previous_release_without_rolling_back_market():

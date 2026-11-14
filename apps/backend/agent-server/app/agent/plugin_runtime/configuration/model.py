@@ -29,6 +29,6 @@ def validate_preference(target: PreferenceTarget, value: PreferenceValue | None)
     length = len(target) - int(approval)
     if length not in expected or (
         value is not None
-        and ((value not in APPROVAL_MODES) if approval else type(value) is not bool)
+        and ((not isinstance(value, str) or value not in APPROVAL_MODES) if approval else type(value) is not bool)
     ):
         raise ValueError("invalidPreference")

@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 
 import { CatalogBreadcrumb } from "@/components/plugins/catalog-header";
-import { pluginConnectionStatus } from "@/lib/plugins/plugin-error-guidance";
 import { catalogEntryStatus } from "@/lib/plugins/catalog-model";
 import { PluginDetail } from "./plugin-detail";
 import { PluginIcon } from "./plugin-icon";
@@ -80,25 +79,12 @@ export function PluginDetailPage({
                     });
                     return status ? (
                       <span
-                        title={pluginConnectionStatus(detail.plugin)}
                         className="flex items-center gap-1 text-body-small text-muted-foreground"
                       >
                         <span
                           className={`size-1.5 rounded-full ${status.tone === "success" ? "bg-[var(--ds-icon-success)]" : "bg-[var(--ds-icon-subtle)]"}`}
                         />
                         {status.label}
-                        {detail.plugin.softwareConnection?.lastVerifiedAt ? (
-                          <span className="ml-2">
-                            {detail.plugin.softwareConnection.state ===
-                            "connected"
-                              ? "连接于"
-                              : "上次连接"}{" "}
-                            {new Date(
-                              detail.plugin.softwareConnection.lastVerifiedAt *
-                                1000,
-                            ).toLocaleTimeString()}
-                          </span>
-                        ) : null}
                       </span>
                     ) : null;
                   })()}

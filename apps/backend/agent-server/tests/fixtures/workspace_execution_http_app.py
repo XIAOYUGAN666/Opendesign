@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from starlette.applications import Starlette
 from starlette.routing import Route
+from tests.fixtures.empty_plugin_runtime import lifespan
 
 from app.control_api.workspace_runtime import (
     abandon_changeset,
@@ -13,6 +14,7 @@ from app.control_api.workspace_runtime import (
 
 
 app = Starlette(
+    lifespan=lifespan,
     routes=[
         Route("/workspace-runtime/reconcile", reconcile, methods=["POST"]),
         Route(

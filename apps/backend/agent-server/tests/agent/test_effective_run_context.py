@@ -319,26 +319,15 @@ async def _no_pending() -> None:
 
 
 @pytest.fixture
-async def web_scope_owner(monkeypatch):
+async def web_scope_owner(monkeypatch, tmp_path):
     import importlib
-    from contextlib import asynccontextmanager
     from app.agent.plugin_runtime.composition import PluginRuntimeComposition
+    from app.agent.plugin_runtime.service import PluginRuntime
     import app.agent.plugin_runtime.run_scope as scopes
     auth_module = importlib.import_module("app.security.auth")
     composition = PluginRuntimeComposition()
-
-    @asynccontextmanager
-    async def capture(thread_id, logical_run_id, *, scope_ref):
-        await composition.registry.acquire_scope(SimpleNamespace(
-            reference=scope_ref, thread_id=thread_id, _plugins=(),
-        ))
-        yield scopes.CapturedScopeInputs(())
-
-    composition.capture_scope_inputs = capture
+    composition.local_runtime = PluginRuntime(tmp_path)
     monkeypatch.setattr(scopes, "get_plugin_runtime_composition", lambda: composition)
-    monkeypatch.setattr(scopes, "get_skill_runtime_registry", lambda: SimpleNamespace(
-        make_run_snapshot=lambda: SimpleNamespace(close=lambda: None),
-    ))
     async def profile():
         return _profile()
     async def settle(_thread_id):
@@ -434,7 +423,7 @@ async def test_sdk_configurable_intent_is_validated_without_internal_keys(web_sc
 
 @pytest.mark.asyncio
 async def test_workspace_resume_uses_checkpoint_intent_and_requires_matching_scope(monkeypatch):
-    from app.agent.plugin_runtime.registry import PluginRuntimeError
+    from app.agent.plugin_runtime.errors import PluginRuntimeError
     context = EffectiveRunContext(
         thread_id=uuid4(), logical_run_id=uuid4(), workspace_id=uuid4(),
         workspace_binding_version=1, permission_profile="ask_user", permission_profile_revision=7,
@@ -473,52 +462,35 @@ async def test_workspace_resume_uses_checkpoint_intent_and_requires_matching_sco
 @pytest.mark.parametrize("cancel_duplicate", [False, True])
 async def test_concurrent_logical_scope_capture_keeps_first_intent_and_closes_duplicate(web_scope_owner, monkeypatch, cancel_duplicate):
     import asyncio
-    from contextlib import asynccontextmanager
     composition, scopes, _auth = web_scope_owner
-    previous_capture = composition.capture_scope_inputs
+    runtime = composition.local_runtime
+    admit = runtime.admit
     entered = [asyncio.Event(), asyncio.Event()]
-    released = [asyncio.Event(), asyncio.Event()]
+    proceed = [asyncio.Event(), asyncio.Event()]
     calls = []
-    closed = []
 
-    @asynccontextmanager
-    async def capture(*args, **kwargs):
+    async def delayed(*args):
         index = len(calls)
-        calls.append(kwargs["scope_ref"])
-        async with previous_capture(*args, **kwargs) as inputs:
-            entered[index].set()
-            await released[index].wait()
-            yield inputs
+        calls.append(index)
+        entered[index].set()
+        await proceed[index].wait()
+        return await admit(*args)
 
-    monkeypatch.setattr(scopes, "get_skill_runtime_registry", lambda: SimpleNamespace(
-        make_run_snapshot=lambda: SimpleNamespace(close=lambda: closed.append("closed")),
-    ))
-    composition.capture_scope_inputs = capture
-    closing = asyncio.Event()
-    finish_cleanup = asyncio.Event()
-    original_close = composition.registry.close_scope
-    async def close(reference):
-        if cancel_duplicate and reference == calls[1]:
-            closing.set()
-            await finish_cleanup.wait()
-        await original_close(reference)
-    monkeypatch.setattr(composition.registry, "close_scope", close)
+    monkeypatch.setattr(runtime, "admit", delayed)
     thread_id, logical_id = uuid4(), uuid4()
     first = asyncio.create_task(scopes.capture_logical_scope(thread_id, logical_id, web_access_enabled=True))
     await entered[0].wait()
     second = asyncio.create_task(scopes.capture_logical_scope(thread_id, logical_id, web_access_enabled=False))
     await entered[1].wait()
-    released[0].set()
+    proceed[0].set()
     admitted = await first
-    released[1].set()
     if cancel_duplicate:
-        await closing.wait()
         second.cancel()
-        finish_cleanup.set()
         with pytest.raises(asyncio.CancelledError):
             await second
     else:
+        proceed[1].set()
         assert await second is admitted
     assert admitted.web_access_enabled is True
     assert list(composition.logical_scopes) == [admitted.reference]
-    assert closed == ["closed"]
+    assert runtime.sessions.threads[str(thread_id)].active == 1

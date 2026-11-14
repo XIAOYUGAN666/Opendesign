@@ -14,6 +14,7 @@ from .package.manifest import MarketRelease
 from .package.trust import PublisherTrust, digest, read_json
 
 _REPOSITORY = "XIAOYUGAN666/opendesign-plugins"
+OFFICIAL_REPOSITORY_IDENTITY = f"github:{_REPOSITORY}"
 _MAX_MARKET_BYTES = 8 * 1024 * 1024
 
 
@@ -36,10 +37,15 @@ async def refresh_official_market(
     )).get("sha")
     if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("invalidMarketplaceCommit")
-    raw = await _market_bytes(
-        client,
-        f"https://raw.githubusercontent.com/{_REPOSITORY}/{commit}/.agents/plugins/marketplace.snapshot.json",
-    )
+    try:
+        raw = await _market_bytes(
+            client,
+            f"https://raw.githubusercontent.com/{_REPOSITORY}/{commit}/.agents/plugins/marketplace.agent.snapshot.json",
+        )
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code == 404:
+            raise ValueError("marketplaceNotPublished") from error
+        raise
     index.refresh(raw, PublisherTrust.official(), now)
     return commit
 
@@ -56,6 +62,12 @@ class MarketIndex:
         self._snapshot_digest = history.get("snapshotDigest")
         self._expires_at: int | None = None
         self._lock = RLock()
+        self._cached_snapshot = history_path.with_name("market-snapshot.json") if history_path else None
+        if self._cached_snapshot is not None and self._cached_snapshot.is_file():
+            try:
+                self.refresh(self._cached_snapshot.read_bytes(), PublisherTrust.official(), int(time()))
+            except (OSError, ValueError):
+                pass
 
     def refresh(self, raw: bytes, trust: PublisherTrust, now: int) -> None:
         snapshot, releases = trust.verify_market(raw, now)
@@ -66,6 +78,8 @@ class MarketIndex:
                 self._recommended = dict(snapshot.recommended)
             else:
                 self._replace(snapshot.sequence, releases, snapshot.recommended, checksum)
+                if self._cached_snapshot is not None:
+                    atomic_write(self._cached_snapshot, raw.decode("utf-8"))
             self._expires_at = snapshot.expiresAt
 
     def replace(
@@ -122,3 +136,16 @@ class MarketIndex:
             if release is None or (package_id, release.archive_digest) in self._revocations:
                 raise ValueError("releaseUnavailable")
             return release
+
+    def catalog(self) -> dict[str, tuple[str | None, tuple[MarketRelease, ...]]]:
+        with self._lock:
+            if self._expires_at is not None and time() >= self._expires_at:
+                return {}
+            entries: dict[str, list[MarketRelease]] = {}
+            for release in self._releases.values():
+                if (release.package_id, release.archive_digest) not in self._revocations:
+                    entries.setdefault(release.package_id, []).append(release)
+            return {
+                package: (self._recommended.get(package), tuple(sorted(versions, key=lambda release: release.release_sequence, reverse=True)))
+                for package, versions in sorted(entries.items())
+            }

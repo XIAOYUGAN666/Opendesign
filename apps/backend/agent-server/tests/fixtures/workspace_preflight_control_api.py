@@ -161,7 +161,7 @@ async def task_end_state(request: Request) -> Response:
     Production owner continuation is exercised by task_end_browser_agent instead.
     This route neither ends a graph nor fabricates engineering settlement.
     """
-    from app.agent.plugin_runtime.types import EndTaskStateV1
+    from app.security.thread_execution_contract import EndTaskStateV1
 
     if not _authorized(request):
         return Response(status_code=403)
@@ -175,7 +175,7 @@ async def task_end_state(request: Request) -> Response:
 
 app = Starlette(
     routes=[
-        Route("/plugin-runtime/threads/{thread_id}/end", task_end_state, methods=["GET"]),
+        Route("/threads/{thread_id}/execution/end", task_end_state, methods=["GET"]),
         Route(
             "/workspace-runtime/workspaces/{workspace_id}/readiness",
             readiness,

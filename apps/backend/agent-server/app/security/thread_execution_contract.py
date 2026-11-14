@@ -1,0 +1,61 @@
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class ExactModel(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, strict=True, hide_input_in_errors=True
+    )
+
+
+OperationId = Annotated[
+    str,
+    Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"),
+]
+SafeReference = Annotated[str, Field(min_length=1, max_length=256)]
+
+
+class EndTaskRequestV1(ExactModel):
+    threadId: OperationId
+    checkpointId: SafeReference
+    interruptIds: list[SafeReference] = Field(min_length=1, max_length=64)
+    requestId: OperationId
+
+    @model_validator(mode="after")
+    def unique_interrupts(self):
+        if len(set(self.interruptIds)) != len(self.interruptIds):
+            raise ValueError("duplicateInterrupt")
+        return self
+
+
+class EndTaskResultV1(ExactModel):
+    threadId: OperationId
+    requestId: OperationId
+    status: Literal["ending", "ended", "externalResultUnknown"]
+
+
+class EndTaskStateV1(ExactModel):
+    """Safe read of the existing coordinator intent, never permission to replay."""
+
+    threadId: OperationId
+    result: EndTaskResultV1 | None
+    continuation: EndTaskRequestV1 | None
+
+    @model_validator(mode="after")
+    def matching_intent(self):
+        if self.result is None:
+            if self.continuation is not None:
+                raise ValueError("missingEndResult")
+        elif self.result.threadId != self.threadId:
+            raise ValueError("endThreadMismatch")
+        elif self.result.status == "ending":
+            if (
+                self.continuation is None
+                or self.continuation.threadId != self.threadId
+                or self.continuation.requestId != self.result.requestId
+            ):
+                raise ValueError("endIntentMismatch")
+        elif self.continuation is not None:
+            raise ValueError("endContinuationForbidden")
+        return self

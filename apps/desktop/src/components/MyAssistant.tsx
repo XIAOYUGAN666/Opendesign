@@ -33,7 +33,7 @@ import {
 import { STREAM_CONTROLLER } from "@langchain/react";
 import { usePackageSkillReferences } from "@/hooks/use-package-skill-references";
 import { usePluginRuntime } from "@/components/plugins/plugins/plugin-runtime-provider";
-import { createPluginAgentClient } from "@/lib/plugins/agent-client";
+import { createPluginAgentClient, createPluginSessionClient } from "@/lib/plugins/agent-client";
 import {
   useStreamRuntime,
   useLangChainInterrupts,
@@ -1244,8 +1244,31 @@ export function MyAssistant() {
   const { api, catalog, client } = useWorkspaceRuntime();
   const { state: apiState, retry: retryApi } = api;
   const { state: agentState, retry: retryAgent } = useAgentServerRuntime();
+  const agentConnection = agentState.phase === "ready" ? agentState.connection : undefined;
+  const activeRemoteThread = useAuiState((state) =>
+    state.threads.threadItems.find((item) => item.id === state.threads.mainThreadId)?.remoteId,
+  );
+  useEffect(() => {
+    if (!agentConnection || !activeRemoteThread) return;
+    const client = createPluginSessionClient(agentConnection);
+    const subscriptionId = crypto.randomUUID();
+    let disposed = false;
+    const subscribe = () => {
+      if (disposed) return;
+      void client.subscribeMcp(activeRemoteThread, subscriptionId, true).then(() => {
+        if (disposed) return client.subscribeMcp(activeRemoteThread, subscriptionId, false);
+      }).catch(() => undefined);
+    };
+    subscribe();
+    const interval = setInterval(subscribe, 15_000);
+    return () => {
+      disposed = true;
+      clearInterval(interval);
+      void client.subscribeMcp(activeRemoteThread, subscriptionId, false).catch(() => undefined);
+    };
+  }, [agentConnection, activeRemoteThread]);
   const references = useComposerReferenceItems(
-    agentState.phase === "ready" ? agentState.connection : undefined,
+    agentConnection,
   );
   const { selection, selectWorkspace, reset } = useWorkspaceSelection();
   const browserWorkspacePicker = useMemo(
@@ -1370,6 +1393,8 @@ export function MyAssistant() {
             disclosure={disclosure}
             externallyOwnedToolCallIds={ownedToolCallIds}
             {...references}
+            mcpConnection={agentConnection}
+            mcpThreadId={activeRemoteThread}
             modelSelection={modelSelection}
             webAccess={webAccess}
             components={components}
@@ -1500,69 +1525,18 @@ export function useComposerReferenceItems(
   useEffect(() => {
     void refreshSkillReferences();
   }, [plugins, refreshSkillReferences]);
-  const [toolsSnapshot, setToolsSnapshot] = useState<{
-    connection: AgentServerConnection;
-    source: typeof plugins;
-    items: Unstable_Mention[];
-    failed: boolean;
-  }>();
-  useEffect(() => {
-    if (!connection || plugins.phase !== "ready") return;
-    let active = true;
-    const client = createPluginAgentClient(connection);
-    void Promise.allSettled(
-      plugins.plugins.map(
-        async (plugin): Promise<Unstable_Mention | undefined> => {
-          if (!plugin.enabled) return;
-          const [catalog, preferences] = await Promise.all([
-            client.tools(plugin.packageId),
-            client.preferences(plugin.packageId),
-          ]);
-          if (
-            !catalog?.tools.some(
-              (tool) =>
-                preferences.tools.find(
-                  (item) =>
-                    item.nativeToolName === tool.name &&
-                    item.semanticFingerprint === tool.semanticFingerprint,
-                )?.permission !== "disabled",
-            )
-          )
-            return;
-          return {
-            id: plugin.packageId,
-            type: "plugin",
-            label: /[\]\r\n]/u.test(plugin.displayName)
-              ? plugin.packageId
-              : plugin.displayName,
-            description:
-              plugin.description ??
-              plugin.presentation.description ??
-              undefined,
-            icon: plugin.packageId,
-          };
-        },
-      ),
-    ).then((results) => {
-      if (!active) return;
-      setToolsSnapshot({
-        connection,
-        source: plugins,
-        items: results.flatMap((result) =>
-          result.status === "fulfilled" && result.value ? [result.value] : [],
-        ),
-        failed: results.some((result) => result.status === "rejected"),
-      });
-    });
-    return () => {
-      active = false;
-    };
+  const pluginItems = useMemo((): Unstable_Mention[] => {
+    if (!connection || plugins.phase !== "ready") return [];
+    return plugins.plugins
+      .filter((plugin) => plugin.enabled && plugin.installationState !== "notInstalled")
+      .map((plugin) => ({
+        id: plugin.packageId,
+        type: "plugin",
+        label: /[\]\r\n]/u.test(plugin.displayName) ? plugin.packageId : plugin.displayName,
+        description: plugin.description ?? plugin.presentation.description ?? undefined,
+        icon: plugin.packageId,
+      }));
   }, [connection, plugins]);
-  const current =
-    toolsSnapshot?.connection === connection &&
-    toolsSnapshot?.source === plugins
-      ? toolsSnapshot
-      : undefined;
   const skillItems = useMemo(
     (): Unstable_Mention[] =>
       skills.phase === "ready" && skills.agentPhase === "ready"
@@ -1584,17 +1558,15 @@ export function useComposerReferenceItems(
   }, [refreshSkills, refreshPlugins]);
   return {
     skillItems,
-    pluginItems: current?.items ?? [],
+    pluginItems,
     skillsLoading: skills.phase === "loading",
-    pluginsLoading:
-      plugins.phase === "loading" ||
-      (!!connection && plugins.phase === "ready" && !current),
+    pluginsLoading: plugins.phase === "loading",
     skillsError:
       skills.phase === "failed" || skills.agentPhase === "failed"
         ? "技能目录暂不可用，请重新打开重试"
         : undefined,
     pluginsError:
-      plugins.phase === "failed" || current?.failed
+      plugins.phase === "failed"
         ? "部分插件目录暂不可用，请重新打开重试"
         : undefined,
     onRefreshReferences,

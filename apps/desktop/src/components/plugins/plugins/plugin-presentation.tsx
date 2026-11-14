@@ -5,8 +5,8 @@ import { useTheme } from "next-themes";
 import { Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import type { PluginHostClient } from "@/lib/plugins/client";
-import type { PluginViewV3 } from "@/lib/plugins/generated/host-contract.v3";
+import type { PluginClient } from "@/lib/plugins/client";
+import type { PluginViewV3 } from "@/lib/plugins/view-types";
 
 const linkLabels: Record<string, string> = {
   websiteURL: "网站",
@@ -40,7 +40,7 @@ export function PluginLinks({
   client,
 }: {
   plugin: PluginViewV3;
-  client: PluginHostClient;
+  client: PluginClient;
 }) {
   const [error, setError] = useState(false);
   const ui = plugin.presentation.interface;

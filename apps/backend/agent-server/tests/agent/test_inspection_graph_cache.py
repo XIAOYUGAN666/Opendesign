@@ -130,7 +130,7 @@ def forbidden(*args, **kwargs):
 
 agent.__wrapped__.__globals__["open_workspace_execution"] = forbidden
 agent.__wrapped__.__globals__["resolve_logical_scope"] = forbidden
-agent.__wrapped__.__globals__["get_skill_runtime_registry"] = forbidden
+agent.__wrapped__.__globals__["capture_logical_scope"] = forbidden
 get_inspection_graph.__globals__["build_agent_graph"].__globals__["load_model_environment"] = forbidden
 official.GRAPHS["inspection-fixture"] = agent
 classify_factory(agent, "inspection-fixture")

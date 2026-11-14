@@ -27,7 +27,7 @@ async def acquire_fixture_scope(monkeypatch, scope):
     from app.agent.plugin_runtime.composition import PluginRuntimeComposition
     composition = PluginRuntimeComposition()
     monkeypatch.setitem(agent_module.borrow_logical_catalog.__wrapped__.__globals__, "get_plugin_runtime_composition", lambda: composition)
-    await composition.registry.acquire_scope(scope)
+    composition.admissions.open(scope.reference, scope.thread_id)
 
 
 @pytest.mark.asyncio
@@ -41,7 +41,7 @@ async def test_introspection_factory_is_typed_two_argument_and_has_no_execution_
         return "introspection-graph"
 
     monkeypatch.setattr(agent_module, "build_agent_graph", build)
-    monkeypatch.setattr(agent_module, "get_skill_runtime_registry", lambda: (_ for _ in ()).throw(AssertionError("inspection must not capture resources")))
+    monkeypatch.setattr(agent_module, "resolve_logical_scope", lambda *_: (_ for _ in ()).throw(AssertionError("inspection must not capture resources")))
     monkeypatch.setattr(agent_module, "resolve_logical_scope", lambda *_: (_ for _ in ()).throw(AssertionError("inspection must not resolve or acquire a scope")))
     monkeypatch.setattr(agent_module, "load_api_server_environment", lambda *_: (_ for _ in ()).throw(AssertionError("inspection must not load execution environment")))
     runtime = SimpleNamespace(execution_runtime=None)
@@ -65,7 +65,7 @@ async def test_inspection_and_execution_factories_have_identical_production_topo
     monkeypatch.setitem(agent_module.build_agent_graph.__globals__, "load_model_environment", lambda: ModelEnvironment("fixture", "fixture"))
     monkeypatch.setenv("API_SERVER_URL", "http://127.0.0.1:8001")
     monkeypatch.setenv("API_SERVER_AGENT_TOKEN", "fixture")
-    monkeypatch.setattr(agent_module, "get_skill_runtime_registry", lambda: (_ for _ in ()).throw(AssertionError("must not capture")))
+    monkeypatch.setattr(agent_module, "resolve_logical_scope", lambda *_: (_ for _ in ()).throw(AssertionError("must not capture")))
     context = EffectiveRunContext(web_access_enabled=False, thread_id=uuid4(), logical_run_id=uuid4(), workspace_id=uuid4(),
         workspace_binding_version=1, permission_profile="ask_user", permission_profile_revision=1,
         reviewer_route="human", plugin_scope_ref="ps_" + "a" * 32)

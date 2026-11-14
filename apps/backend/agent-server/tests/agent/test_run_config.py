@@ -67,21 +67,18 @@ async def test_server_stamps_version_and_rejects_client_version_and_unversioned_
             "thread_id": uuid4(), "metadata": {"graph_schema_version": GRAPH_SCHEMA_VERSION}})
 
 
-async def test_auth_normalizes_the_stored_kwargs_config_for_all_run_transports(monkeypatch):
+async def test_auth_normalizes_the_stored_kwargs_config_for_all_run_transports(monkeypatch, tmp_path):
     from app.agent.plugin_runtime import run_scope
     from app.agent.plugin_runtime.composition import PluginRuntimeComposition
-    from app.agent.plugin_runtime.types import HostSnapshotV2
+    from app.agent.plugin_runtime.service import PluginRuntime
     from tests.agent.test_effective_run_context import _profile
     composition = PluginRuntimeComposition()
+    composition.local_runtime = PluginRuntime(tmp_path)
     monkeypatch.setattr(run_scope, "get_plugin_runtime_composition", lambda: composition)
 
     async def profile():
         return _profile()
 
-    await composition.registry.replace(HostSnapshotV2.model_validate({
-        "schemaVersion": 2, "hostGeneration": str(uuid4()), "revision": 1,
-        "leaseTtlSeconds": 30, "connectors": [], "installations": [], "executionObservations": [],
-    }))
     monkeypatch.setattr(boundary, "_capture_permission_profile", profile)
     ctx = SimpleNamespace(user=SimpleNamespace(identity="ui"))
     metadata = {"graph_id": "agent", "workspace_id": str(uuid4()),

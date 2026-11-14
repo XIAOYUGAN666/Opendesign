@@ -28,21 +28,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { newRequestId, type PluginHostClient } from "@/lib/plugins/client";
+import { newRequestId, type PluginClient } from "@/lib/plugins/client";
 import type {
   PluginConfigurationV1,
   PluginViewV3,
-} from "@/lib/plugins/generated/host-contract.v3";
-import {
-  pluginConfigurationError,
-  pluginConnectionMessage,
-} from "@/lib/plugins/plugin-error-guidance";
+} from "@/lib/plugins/view-types";
+import { pluginConfigurationError } from "@/lib/plugins/plugin-error-guidance";
 import type { PluginQuickActionRunner } from "@/hooks/use-plugin-lifecycle";
 import type { InitialConfigurationIntent } from "./plugin-detail-types";
 
 type Props = {
   readonly plugin: PluginViewV3;
-  readonly client: PluginHostClient;
+  readonly client: PluginClient;
   readonly initialIntent: InitialConfigurationIntent | null;
   readonly onInitialIntentConsumed: () => void;
   readonly nativeRuntime?: boolean;
@@ -193,12 +190,12 @@ function ConfigurationContent({
     };
   }, [client]);
   const [configurationRead, setConfigurationRead] = useState<{
-    client: PluginHostClient;
+    client: PluginClient;
     value: PluginConfigurationV1;
     viewRevision: number;
   }>();
   const [viewRead, setViewRead] = useState<{
-    client: PluginHostClient;
+    client: PluginClient;
     value: PluginViewV3;
   }>();
   const configuration =
@@ -206,6 +203,9 @@ function ConfigurationContent({
   const confirmedView =
     viewRead?.client === client ? viewRead.value : undefined;
   const [secrets, setSecrets] = useState<Record<string, string>>({});
+  const [ordinaryDraft, setOrdinaryDraft] = useState<
+    Record<string, string | number | boolean>
+  >({});
   const [localOpen, setLocalOpen] = useState(false);
   const open = controlledOpen ?? localOpen;
   const setOpen = useCallback(
@@ -234,6 +234,21 @@ function ConfigurationContent({
     configuration && record(configuration.configurationSchema)
       ? configuration.configurationSchema
       : {};
+  const ordinarySchema = record(configuration?.ordinarySchema)
+    ? configuration.ordinarySchema
+    : {};
+  const ordinaryFields = Object.entries(
+    record(ordinarySchema.properties) ? ordinarySchema.properties : {},
+  ).filter(
+    (entry): entry is [string, FieldSchema] =>
+      record(entry[1]) &&
+      ["string", "number", "integer", "boolean"].includes(
+        String(entry[1].type),
+      ),
+  );
+  const ordinaryValues = record(configuration?.values)
+    ? configuration.values
+    : {};
   const valid = useCallback(
     (captured: object | null) =>
       captured !== null && captured === scope.current,
@@ -385,7 +400,14 @@ function ConfigurationContent({
         view: { ...view, revision: configurationRead!.viewRevision },
         configuration: configuration!,
       };
-      if (!Object.values(entered).some(Boolean))
+      if (Object.keys(ordinaryDraft).length) {
+        const saved = await client.setConfiguration({
+          ...request(current.configuration.revision),
+          values: { ...ordinaryValues, ...ordinaryDraft },
+        });
+        current = await readBack(captured, saved);
+        if (valid(captured)) setOrdinaryDraft({});
+      } else if (!Object.values(entered).some(Boolean))
         current = await readBack(captured);
       for (const field of slots) {
         if (!entered[field.fieldId]) continue;
@@ -408,8 +430,7 @@ function ConfigurationContent({
         toast.add({
           title: "设置已保存",
           type: "success",
-          timeout: 0,
-          data: { autoDismiss: true },
+          timeout: undefined,
         });
       }
     }, "save").finally(() => {
@@ -427,7 +448,8 @@ function ConfigurationContent({
   const credentialsConfigured =
     configuration?.secretSlots.some((slot) => slot.configured) ?? false;
   const disabled = pending || busy || !nativeRuntime;
-  if (configuration?.secretSlots.length === 0) return null;
+  if (configuration?.secretSlots.length === 0 && ordinaryFields.length === 0)
+    return null;
   return (
     <section aria-label="连接凭据" className="flex flex-col gap-3">
       {hideTrigger ? null : !configuration ? (
@@ -444,10 +466,13 @@ function ConfigurationContent({
           disabled={disabled}
           onClick={() => {
             setSecrets({});
+            setOrdinaryDraft({});
             setOpen(true);
           }}
         >
-          {credentialsConfigured ? "更换" : "设置"} {credentialLabel}
+          {ordinaryFields.length
+            ? "设置"
+            : `${credentialsConfigured ? "更换" : "设置"} ${credentialLabel}`}
         </Button>
       )}
       {notice && !open ? (
@@ -459,6 +484,7 @@ function ConfigurationContent({
         open={open}
         onOpenChange={(value) => {
           setSecrets({});
+          setOrdinaryDraft({});
           setOpen(value);
         }}
       >
@@ -466,26 +492,67 @@ function ConfigurationContent({
           <DialogHeader>
             <DialogTitle>{plugin.displayName} 设置</DialogTitle>
             <DialogDescription>
-              {text(root.description) ??
-                "保存凭据后，点击“重新连接”确认本机软件连接。"}
+              {text(root.description) ?? "配置此插件所需的选项与凭据。"}
             </DialogDescription>
           </DialogHeader>
-          <p role="status">
-            {pendingAction === "save"
-              ? "正在保存凭据…"
-              : pendingAction === "delete"
-                ? "正在更新凭据…"
-                : view.softwareConnection
-                  ? pluginConnectionMessage(
-                      view.softwareConnection.state,
-                      view.softwareConnection.reason,
-                    )
-                  : "此插件无需连接本机软件。"}
-          </p>
+          {pendingAction ? (
+            <p role="status">
+              {pendingAction === "save" ? "正在保存设置…" : "正在更新凭据…"}
+            </p>
+          ) : null}
           {!slots ? (
             <p role="status">凭据 Schema 与安全 slot 不一致，无法配置连接。</p>
           ) : (
             <FieldGroup>
+              {ordinaryFields.map(([fieldId, schema]) => {
+                const inputId = `${id}-field-${fieldId}`;
+                const value = ordinaryDraft[fieldId] ?? ordinaryValues[fieldId];
+                return (
+                  <Field key={fieldId} data-disabled={disabled}>
+                    <FieldLabel htmlFor={inputId}>
+                      {text(schema.title) ?? fieldId}
+                    </FieldLabel>
+                    {schema.type === "boolean" ? (
+                      <Input
+                        id={inputId}
+                        type="checkbox"
+                        checked={value === true}
+                        disabled={disabled}
+                        onChange={(event) =>
+                          setOrdinaryDraft({
+                            ...ordinaryDraft,
+                            [fieldId]: event.target.checked,
+                          })
+                        }
+                      />
+                    ) : (
+                      <Input
+                        id={inputId}
+                        type={schema.type === "string" ? "text" : "number"}
+                        disabled={disabled}
+                        value={
+                          typeof value === "string" || typeof value === "number"
+                            ? value
+                            : ""
+                        }
+                        onChange={(event) => {
+                          const input = event.target.value;
+                          setOrdinaryDraft({
+                            ...ordinaryDraft,
+                            [fieldId]:
+                              schema.type === "string" || input === ""
+                                ? input
+                                : Number(input),
+                          });
+                        }}
+                      />
+                    )}
+                    <FieldDescription>
+                      <Guide description={text(schema.description)} />
+                    </FieldDescription>
+                  </Field>
+                );
+              })}
               {slots.map((field) => {
                 const slot = configuration?.secretSlots.find(
                   (slot) => slot.fieldId === field.fieldId,

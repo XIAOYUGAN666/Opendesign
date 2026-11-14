@@ -14,12 +14,13 @@ class RunScope:
     servers: object
     unavailable_servers: tuple[tuple[str, str], ...] = ()
     preferences: Mapping | None = None
+    packages: tuple = ()
 
 
 async def capture_run_scope(
     pool: ThreadSessionPool, thread_id: str, configuration_version: int,
     referenced_plugin_ids: tuple[str, ...], preferences: Mapping | None = None,
-    *, allowed: frozenset[ServerBinding] | None = None,
+    *, allowed: frozenset[ServerBinding] | None = None, packages: tuple = (),
 ) -> RunScope:
     status = pool.read_thread_status(thread_id)
     bindings = frozenset(status) if allowed is None else allowed
@@ -34,6 +35,7 @@ async def capture_run_scope(
                           if entry["ready"] and server in bindings}),
         tuple(sorted((server.plugin_id, server.server) for server in requested if not status.get(server, {}).get("ready"))),
         preferences,
+        packages,
     )
 
 

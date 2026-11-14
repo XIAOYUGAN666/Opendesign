@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { PluginOperationProgress } from "@/components/plugins/plugins/plugin-operation-progress";
-import type { PluginOperationV3 } from "@/lib/plugins/generated/host-contract.v3";
+import type { PluginOperationV3 } from "@/lib/plugins/view-types";
 
 function operation(
   overrides: Partial<PluginOperationV3> = {},

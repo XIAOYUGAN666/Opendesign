@@ -21,6 +21,10 @@ from ..package.trust import digest, read_json
 
 MAX_MESSAGE_BYTES = 64 * 1024
 _OPERATIONS_LOCK = RLock()
+_SETUP_ENVIRONMENT = frozenset({
+    "APPDATA", "COMMONPROGRAMFILES", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES",
+    "PROGRAMFILES(X86)", "SYSTEMDRIVE", "SYSTEMROOT", "TEMP", "TMP", "USERPROFILE", "WINDIR",
+})
 
 
 class SetupRequestWire(BaseModel):
@@ -45,6 +49,7 @@ def run_setup_step(
     timeout: float,
     args: tuple[str, ...] = (),
     secret: bytes | None = None,
+    data_directory: Path | None = None,
     administrator: bool = False,
     on_progress: Callable[[dict], None] | None = None,
 ) -> dict:
@@ -55,33 +60,37 @@ def run_setup_step(
     payload = (json.dumps(request.payload(), ensure_ascii=False) + "\n").encode("utf-8")
     if len(payload) > MAX_MESSAGE_BYTES:
         raise ValueError("invalidSetupMessage")
+    env = {key: value for key, value in os.environ.items() if key.upper() in _SETUP_ENVIRONMENT}
+    if data_directory is not None:
+        data_directory.mkdir(parents=True, exist_ok=True)
+        env["PLUGIN_DATA"] = str(data_directory.resolve(strict=True))
     if administrator:
-        if secret is not None or args:
+        if secret is not None:
             raise ValueError("invalidAdministratorSetup")
         from .windows_process import run_elevated
 
-        output, exit_code = run_elevated(executable, root, payload, timeout)
+        output, exit_code = run_elevated(executable, root, payload, timeout, args, data_directory)
         return parse_setup_result(request, output, exit_code, on_progress)
     try:
         if secret is None:
             child = subprocess.Popen(
                 (str(executable), *args), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL, cwd=root,
+                stderr=subprocess.DEVNULL, cwd=root, env=env,
             )
             return _read_process(child, request, payload, timeout, on_progress)
-        return _run_with_secret(request, executable, root, args, payload, secret, timeout, on_progress)
+        return _run_with_secret(request, executable, root, args, payload, secret, timeout, on_progress, env)
     except subprocess.TimeoutExpired as error:
         raise ValueError("setupTimeout") from error
 
 
-def _run_with_secret(request, executable, root, args, payload, secret, timeout, on_progress):
+def _run_with_secret(request, executable, root, args, payload, secret, timeout, on_progress, env):
     from .windows_process import secret_pipe
 
     with secret_pipe() as (handle, writer, startup):
         child = subprocess.Popen(
             (str(executable), *args, "--credential-handle", str(handle)),
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            cwd=root, startupinfo=startup, close_fds=True,
+            cwd=root, env=env, startupinfo=startup, close_fds=True,
         )
         delivery = os.dup(writer)
 

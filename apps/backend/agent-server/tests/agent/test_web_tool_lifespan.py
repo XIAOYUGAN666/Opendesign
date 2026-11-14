@@ -54,7 +54,6 @@ async def test_app_lifespan_borrows_same_client_from_request_task(monkeypatch):
     monkeypatch.setattr(module.os, "environ", {})
     monkeypatch.setattr(module, "AgentSandboxOwnerLock", Owner)
     monkeypatch.setattr(module, "get_inspection_graph", inspection)
-    monkeypatch.setattr(module, "get_skill_runtime_registry", lambda: None)
     async with module.app.router.lifespan_context(module.app):
         async with borrow_web_client() as first:
             async def request_task():

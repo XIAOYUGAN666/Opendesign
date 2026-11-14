@@ -14,7 +14,7 @@ import { Spinner } from "@/components/ui/spinner";
 import type {
   PluginOperationStageV2,
   PluginOperationV3,
-} from "@/lib/plugins/generated/host-contract.v3";
+} from "@/lib/plugins/view-types";
 import { pluginOperationMessage } from "@/lib/plugins/plugin-error-guidance";
 
 const stageLabels: Record<PluginOperationStageV2, string> = {

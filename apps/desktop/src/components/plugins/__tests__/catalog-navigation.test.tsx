@@ -1,5 +1,4 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { CatalogHeader } from "@/components/plugins/catalog-header";
 const props = {
   kind: "plugin" as const,
@@ -11,7 +10,6 @@ const props = {
   onKindChange: jest.fn(),
   onCategoryChange: jest.fn(),
   onRefresh: jest.fn(),
-  onUpload: jest.fn(),
   refreshing: false,
   categories: ["Engineering Design"],
 };
@@ -28,11 +26,8 @@ it("keeps_the_market_title_for_both_types_and_has_no_running_filter", () => {
     screen.getByRole("searchbox", { name: "搜索技能" }),
   ).toBeInTheDocument();
 });
-it("add_menu_only_exposes_skill_upload", async () => {
-  render(<CatalogHeader {...props} />);
-  await userEvent.click(screen.getByRole("button", { name: "添加" }));
-  await screen.findByRole("menuitem", { name: "上传技能" });
-  expect(screen.getAllByRole("menuitem")).toHaveLength(1);
-  await userEvent.click(screen.getByRole("menuitem", { name: "上传技能" }));
-  expect(props.onUpload).toHaveBeenCalledTimes(1);
+it("keeps installation in the official directory and does not offer skill upload", () => {
+  render(<CatalogHeader {...props} kind="skill" />);
+  expect(screen.queryByRole("button", { name: "添加" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "刷新市场" })).toBeVisible();
 });

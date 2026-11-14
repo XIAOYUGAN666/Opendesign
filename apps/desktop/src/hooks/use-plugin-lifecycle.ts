@@ -1,19 +1,17 @@
 "use client";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPluginHostClient } from "plugin-host-client";
-import type { LocalPackagesClient } from "@/lib/plugins/local-packages";
+import { createPluginClient } from "plugin-client";
 import {
   newRequestId,
   type PluginClientError,
-  type PluginHostClient,
+  type PluginClient,
 } from "@/lib/plugins/client";
 import type {
-  LocalPackageView,
-  AvailableSkillPackageView,
   PluginOperationV3,
   PluginViewV3,
+  PluginToggleReceiptV1,
   SetPluginConfigurationRequestV1,
-} from "@/lib/plugins/generated/host-contract.v3";
+} from "@/lib/plugins/view-types";
 export type PluginLifecycleState =
   | { readonly phase: "loading" }
   | { readonly phase: "ready"; readonly plugins: readonly PluginViewV3[] }
@@ -24,6 +22,10 @@ export type PluginOperationMap = Readonly<
 export type PluginQuickActionRunner = <T>(
   packageId: string,
   action: () => Promise<T>,
+  project?: (result: T) => {
+    kind: "pluginToggle" | "skillToggle";
+    value: PluginToggleReceiptV1;
+  },
 ) => Promise<T>;
 const safeError = (caught: unknown): PluginClientError => ({
   category:
@@ -34,26 +36,11 @@ const safeError = (caught: unknown): PluginClientError => ({
       ? caught.category
       : "hostUnavailable",
 });
-export function usePluginLifecycle(
-  clientOverride?: PluginHostClient,
-  skillClient?: LocalPackagesClient,
-) {
+export function usePluginLifecycle(clientOverride?: PluginClient) {
   const client = useMemo(
-    () => clientOverride ?? createPluginHostClient(),
+    () => clientOverride ?? createPluginClient(),
     [clientOverride],
   );
-  const [skillPackages, setSkillPackages] = useState<
-    readonly LocalPackageView[]
-  >([]);
-  const [availableSkills, setAvailableSkills] = useState<
-    readonly AvailableSkillPackageView[]
-  >([]);
-  const [skillsPhase, setSkillsPhase] = useState<
-    "loading" | "ready" | "failed"
-  >(skillClient ? "loading" : "ready");
-  const [skillsError, setSkillsError] = useState<PluginClientError>();
-  const skillReads = useRef(0);
-  const skillIds = useRef(new Set<string>());
   const [state, setState] = useState<PluginLifecycleState>({
     phase: "loading",
   });
@@ -64,7 +51,7 @@ export function usePluginLifecycle(
   const [marketplaceRefreshing, setMarketplaceRefreshing] = useState(false);
   const [marketplaceError, setMarketplaceError] = useState<PluginClientError>();
   const marketplaceRequest = useRef<{
-    scope: { client: PluginHostClient; disposed: boolean };
+    scope: { client: PluginClient; disposed: boolean };
     promise: Promise<void>;
   } | null>(null);
   const stateRef = useRef(state);
@@ -72,7 +59,7 @@ export function usePluginLifecycle(
   const nextRead = useRef(0);
   const packageReads = useRef(new Map<string, number>());
   const latestListRead = useRef(0);
-  const active = useRef<{ client: PluginHostClient; disposed: boolean } | null>(
+  const active = useRef<{ client: PluginClient; disposed: boolean } | null>(
     null,
   );
   const publish = useCallback((next: PluginLifecycleState) => {
@@ -103,69 +90,8 @@ export function usePluginLifecycle(
     },
     [],
   );
-  const refreshSkills = useCallback(async () => {
-    if (!skillClient) return;
-    const scope = active.current;
-    if (!scope || scope.disposed || scope.client !== client) return;
-    const read = ++skillReads.current;
-    const results = await Promise.allSettled([
-      skillClient.list(),
-      skillClient.listAvailable(),
-      skillClient.listOperations(),
-    ]);
-    if (
-      scope !== active.current ||
-      scope?.disposed ||
-      read !== skillReads.current
-    )
-      return;
-    const [installed, available, pendingOperations] = results;
-    if (installed.status === "fulfilled") setSkillPackages(installed.value);
-    if (available.status === "fulfilled") setAvailableSkills(available.value);
-    if (pendingOperations.status === "fulfilled") {
-      const latest = new Set<string>();
-      for (const operation of pendingOperations.value) {
-        skillIds.current.add(operation.packageId);
-        if (latest.has(operation.packageId)) continue;
-        latest.add(operation.packageId);
-        mergeOperation(operation);
-      }
-    }
-    const failed =
-      installed.status === "rejected" || available.status === "rejected";
-    setSkillsError(
-      failed
-        ? safeError(
-            installed.status === "rejected"
-              ? installed.reason
-              : available.status === "rejected"
-                ? available.reason
-                : undefined,
-          )
-        : undefined,
-    );
-    setSkillsPhase(
-      installed.status === "rejected" && available.status === "rejected"
-        ? "failed"
-        : "ready",
-    );
-  }, [client, skillClient, mergeOperation]);
-  const registerSkillOperation = useCallback(
-    async (operation: PluginOperationV3) => {
-      const scope = active.current;
-      if (!scope || scope.disposed || scope.client !== client) return;
-      skillIds.current.add(operation.packageId);
-      mergeOperation(operation);
-      await refreshSkills();
-    },
-    [client, mergeOperation, refreshSkills],
-  );
   const registerOperation = useCallback(
     async (operation: PluginOperationV3): Promise<void> => {
-      if (skillIds.current.has(operation.packageId)) {
-        await registerSkillOperation(operation);
-        return;
-      }
       const scope = active.current;
       const read = ++nextRead.current;
       packageReads.current.set(operation.packageId, read);
@@ -193,7 +119,7 @@ export function usePluginLifecycle(
         /* Keep the last confirmed operation when owner readback is unavailable. */
       }
     },
-    [client, mergeOperation, registerSkillOperation],
+    [client, mergeOperation],
   );
   const readProjection = useCallback(
     async (packageId?: string, marketplace = false) => {
@@ -255,6 +181,16 @@ export function usePluginLifecycle(
             merged[index] = updated;
         }
         publish({ phase: "ready", plugins: merged });
+        const cleared = accepted.filter(
+          (plugin) =>
+            !plugin.operationId && operationsRef.current[plugin.packageId],
+        );
+        if (cleared.length) {
+          const next = { ...operationsRef.current };
+          for (const plugin of cleared) delete next[plugin.packageId];
+          operationsRef.current = next;
+          setOperations(next);
+        }
         await Promise.all(
           accepted.map(async (plugin) => {
             if (!plugin.operationId) return;
@@ -421,18 +357,44 @@ export function usePluginLifecycle(
     [client, canRetryUninstall, refresh],
   );
   const runQuickAction = useCallback<PluginQuickActionRunner>(
-    async (packageId, action) => {
+    async (packageId, action, project) => {
       const scope = active.current;
       pending.current.set(packageId, (pending.current.get(packageId) ?? 0) + 1);
       setQuickActions((current) => ({ ...current, [packageId]: true }));
+      let confirmed: ReturnType<NonNullable<typeof project>> | undefined;
       try {
-        return await action();
+        const result = await action();
+        confirmed = project?.(result);
+        return result;
       } finally {
         if (active.current === scope && !scope?.disposed) {
-          // The Host mutation can settle after its detail was closed. Refresh
-          // the shared projection even when that detail rejects its late reply.
-          if (skillIds.current.has(packageId)) await refreshSkills();
-          else await refresh(packageId);
+          if (confirmed?.value.packageId === packageId) {
+            // The validated mutation response already confirms the setting.
+            // Keep the normal reconciliation in the background.
+            const kind = confirmed.kind;
+            const value = confirmed.value;
+            const current = stateRef.current;
+            if (current.phase === "ready")
+              publish({
+                phase: "ready",
+                plugins: current.plugins.map((plugin) =>
+                  plugin.packageId === packageId &&
+                  plugin.revision <= value.revision
+                    ? {
+                        ...plugin,
+                        revision: value.revision,
+                        ...(kind === "pluginToggle" && {
+                          enabled: value.enabled,
+                          mcpReady: value.enabled && plugin.mcpReady,
+                          engineeringReady:
+                            value.enabled && plugin.engineeringReady,
+                        }),
+                      }
+                    : plugin,
+                ),
+              });
+            void refresh(packageId);
+          } else await refresh(packageId);
           if (active.current === scope && !scope?.disposed) {
             const count = Math.max(
               0,
@@ -447,21 +409,12 @@ export function usePluginLifecycle(
         }
       }
     },
-    [refresh, refreshSkills],
+    [publish, refresh],
   );
   useLayoutEffect(() => {
     const scope = { client, disposed: false };
     active.current = scope;
     operationsRef.current = {};
-    skillIds.current.clear();
-    ++skillReads.current;
-    queueMicrotask(() => {
-      if (scope.disposed) return;
-      setSkillPackages([]);
-      setAvailableSkills([]);
-      setSkillsError(undefined);
-      setSkillsPhase(skillClient ? "loading" : "ready");
-    });
     marketplaceRequest.current = null;
     queueMicrotask(() => {
       if (!scope.disposed) {
@@ -487,23 +440,14 @@ export function usePluginLifecycle(
     void client
       .subscribe((hint) => {
         if (scope.disposed || active.current !== scope) return;
-        void refresh(hint.packageId);
+        void refresh(hint.packageId || undefined);
       })
       .then(retain)
       .catch(() => undefined);
     void client
       .subscribeOperations((operation) => {
         if (!scope.disposed && active.current === scope) {
-          if (skillIds.current.has(operation.packageId))
-            void registerSkillOperation(operation);
-          else if (
-            stateRef.current.phase === "ready" &&
-            stateRef.current.plugins.some(
-              (p) => p.packageId === operation.packageId,
-            )
-          )
-            void refresh(operation.packageId);
-          else void refreshSkills();
+          void registerOperation(operation);
         }
       })
       .then(retain)
@@ -511,31 +455,16 @@ export function usePluginLifecycle(
     queueMicrotask(() => {
       if (!scope.disposed) {
         void refresh();
-        void refreshSkills();
       }
     });
     return () => {
       scope.disposed = true;
       disposers.forEach((dispose) => dispose());
     };
-  }, [
-    client,
-    skillClient,
-    publish,
-    refresh,
-    registerOperation,
-    refreshSkills,
-    registerSkillOperation,
-  ]);
+  }, [client, publish, refresh, registerOperation]);
   return useMemo(
     () => ({
       client,
-      skillPackages,
-      availableSkills,
-      skillsPhase,
-      skillsError,
-      refreshSkills,
-      registerSkillOperation,
       state,
       operations,
       quickActions,
@@ -552,12 +481,6 @@ export function usePluginLifecycle(
     }),
     [
       client,
-      skillPackages,
-      availableSkills,
-      skillsPhase,
-      skillsError,
-      refreshSkills,
-      registerSkillOperation,
       state,
       operations,
       quickActions,

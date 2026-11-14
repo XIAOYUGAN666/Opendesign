@@ -10,10 +10,6 @@ mod platform {
     use windows_sys::Win32::{
         Foundation::HANDLE,
         System::{
-            Diagnostics::ToolHelp::{
-                CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD,
-                THREADENTRY32,
-            },
             JobObjects::{
                 AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
                 JobObjectExtendedLimitInformation, QueryInformationJobObject,
@@ -21,10 +17,18 @@ mod platform {
                 JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
             },
             Threading::{
-                OpenProcess, OpenThread, ResumeThread, PROCESS_QUERY_LIMITED_INFORMATION,
-                PROCESS_SET_QUOTA, PROCESS_TERMINATE, THREAD_SUSPEND_RESUME,
+                OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
+                PROCESS_TERMINATE,
             },
         },
+    };
+
+    #[cfg(test)]
+    use windows_sys::Win32::System::{
+        Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
+        },
+        Threading::{OpenThread, ResumeThread, THREAD_SUSPEND_RESUME},
     };
 
     pub struct ProcessTreeGuard {
@@ -71,6 +75,7 @@ mod platform {
             }
         }
 
+        #[cfg(test)]
         pub fn attach_and_resume(pid: u32) -> io::Result<Self> {
             let guard = Self::attach(pid)?;
             unsafe {
@@ -137,9 +142,6 @@ mod platform {
     impl ProcessTreeGuard {
         pub fn attach(_pid: u32) -> io::Result<Self> {
             Ok(Self)
-        }
-        pub fn attach_and_resume(pid: u32) -> io::Result<Self> {
-            Self::attach(pid)
         }
         pub fn has_active_processes(&self) -> io::Result<bool> {
             Ok(false)

@@ -61,7 +61,17 @@ def _complete_replacement(committer: InstallCommitter, package: InstalledPackage
     previous = store.read_current(release)
     if previous is None or previous.installation_id != package.installation_id:
         raise ValueError("stalePluginReplacement")
+    old_version = replacement.get("previous")
     if previous.release != release:
-        _remove_tree(store.layout.package_cache(previous.release), store.layout.root)
         store.write(package)
     pending.unlink()
+    if old_version is not None and old_version != release.version:
+        from ..package.manifest import package_path
+
+        (old_version,) = package_path(old_version)
+        old_cache = store.layout.package_cache(release).with_name(old_version)
+        try:
+            _remove_tree(old_cache, store.layout.root)
+        except OSError:
+            # A running child can still hold the retired executable open on Windows.
+            pass

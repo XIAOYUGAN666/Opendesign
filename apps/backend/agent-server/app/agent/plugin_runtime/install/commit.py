@@ -50,7 +50,12 @@ class InstallCommitter:
                 "previous": current.release.version,
             }))
             return replace(current, release=release)
-        return self.installed.record(release, observed_version)
+        record = self.installed.record(release, observed_version)
+        if setup_required:
+            atomic_write(self.installed.replacement_path(release), json.dumps({
+                "target": release.archive_digest, "version": release.version,
+            }))
+        return record
 
     def _journal(self, release: MarketRelease) -> Path:
         return self.installed.layout.transactions / release.marketplace / release.package_id / f"{release.version}.json"

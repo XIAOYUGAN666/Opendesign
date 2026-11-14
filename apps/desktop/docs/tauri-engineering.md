@@ -32,45 +32,9 @@
 
 质量基础是 rustfmt、Clippy、cargo test 与 cargo check。不得为绕过 ownership、concurrency 或 error check 滥用 unwrap、expect、unsafe、allow 或 broad trait object。
 
-### 统一插件的静态契约
+### 通用插件契约与当前兼容边界
 
-`src/plugins/host/manifest.rs` 使用本地固定的 Agent Plugins 1.0.0 官方 schema 校验标准根；portable 加载遵守规范正文的未知字段／扩展忽略规则，团队发行 receipt 则要求原根严格符合 schema。标准字段是唯一人工身份来源，`io.github.xiaoyugan666.native` 只定义本宿主支持的 Windows 原生 routine，不赋予未知扩展执行权限。native/config/安全 secret 状态及 Stable 视图 inventory 由 `host/types.rs` 导出；发行输入、执行资源和 Agent state 仍归各自 owner。
-
-配置校验采用固定 `jsonschema = "=0.58.6"`，关闭默认 HTTP/file resolver，额外拒绝外部引用并使用拒绝 I/O 的 retriever；这解决 connector-owned JSON Schema 的离线校验，Tauri plugin 未提供相同的 schema 验证接点。增加的 validator 及必要传递依赖有维护和编译体积成本，不引入网络服务或新 runtime。普通配置 schema 与必需 secret 信息从同一签名 connector schema 派生；完整 schema 保留工程连接所需 Key，普通配置投影校验拒绝 secret 值，secret 状态不读回明文。密码注解本身不提供安全存储。
-
-从 `apps/desktop/src-tauri` 运行 `cargo run --features build-tools --bin export_plugin_contract -- --v3` 导出新 HostContractV3 声明，`--native`／`--configuration` 分别导出对应 owner schema；默认无参数继续导出当前消费者使用的 HostContractV2。当前通用 list/get/install、启用、配置、凭据、验证、维护及 operation 查询 handler 已接到各自现有 Manager owner；普通前端消费明确的 V3 契约和 V3 operation event。普通配置保存与启用修改在现有 mutation 锁内等待 Agent publication ACK，成功后新逻辑 Run 才可捕获该配置；发布失败保留已保存 desired 值并返回错误，客户端只读回查、不重放未知写入。旧专属兼容入口仍待完整替代验收后退役。编译后的真实 handler、DTO 和 owner HTTP 测试不等于原生 WebView IPC 或实机工程验收，后两者仍须单独记录。
-
-固定摘要的官方 schema、owner 导出文件、已签名 Skills 资源及其 Agent source 使用 `.gitattributes` 逐文件 `-text` 保留原始字节；签名文件中的 CRLF／混合换行也是文件身份，不能用格式化或自动换行转换改写。2026-10-13 的回归发现既有 Skills source／资源换行漂移，已按原签名 inventory 的长度及 SHA-256 纠正，仅变换换行字节，规范化文本与 HEAD 一致；catalog、签名、publisher 和 Skills 逻辑均未改变。
-
-冷探测维护的原 completion 被 Agent 拒绝时，Host 保留该 owner 的原请求、operation 与待结算回执；正常快照仍可发布完整安装清单及其他插件的连接。该隔离不提供空闲证明、不移除原维护栅栏，也不吞掉契约或全局 Agent 不可用错误。Agent 仍独立校验原 observation 的时效与精确资源；被维护的已开启资源继续阻止新逻辑任务准入，用户关闭该插件后，其他插件的新任务才可按最新配置正常准入，旧资源保护不变。
-
-维护请求关联冷观察时还须匹配原安装的 connector、generation 和 resource；仅资源引用相同不能把已卸载安装的终态观察借给同版本重装。未确认的 begin 请求在既有 `MaintenanceAttempt` 中保留最初 connector/generation，重试只沿原身份核对，不重新按资源猜测 owner；Agent 的 generation 与维护回执校验保持有效。
-
-### 官方市场刷新与安装授权
-
-Windows 安装存储以独占 `host.lock` 的实际文件句柄解析物理根目录；AppData 文件重定向不能造成锁文件与包删除边界分属不同目录。锁文件拒绝 reparse point 和非普通文件，包路径仍逐级检查并严格限制在该唯一根下。卸载中断后的 journal 不构成维护授权：仅 Prepared，或已进入 RemovingAssets 但完整签名制品仍可复验的事务，允许沿原操作身份向当前 Agent 重新申请维护；部分移除继续拒绝重新授权；同一 Host 保留原维护授权且 Store／原生投影精确不变时，原事务可沿现有剩余资产验签继续删除。实际原生投影归一化仍要求完整签名制品。原生卸载、资产移除和维护结算均经现有 owner，不清空 journal 来修复状态。
-
-Stable 静态视图可包含已签名制品中的根级 Markdown 文档（如 README 引用的 ORIGIN.md）；构建端保留原字节并验证链接闭合，Host 仍要求签名 inventory、路径／大小／摘要与 Manifest 绑定。运行目录或二进制不会因文档规则获得发布或执行权限。
-
-官方市场通过同一个长期存在的 verifier/cache owner 刷新：启动时进行一次有界后台刷新，用户显式刷新使用无参数 `refresh_plugin_marketplace` IPC；普通 list/get 和 lifecycle event 不触发网络请求。IPC 不接受 URL、公钥或信任根。已认证 header 的撤销及 checkpoint 先保留，再下载同一不可变 commit 的完整 Stable 视图；后续下载失败不能恢复旧授权，也不能抹掉仍可用的离线目录。
-
-安装在异步下载、暂存及维护等待结束后，由 Installer 事务锁保护校验及资产准备；哈希、复制、Yak、完整读回和清理不持市场锁。最终 records 保存回调才短暂取得同一信任 owner 锁，重新读取当前时间、校验精确 receipt／根字节并同步保存。锁序固定为 Installer → market，回调不得重入这两个 owner。校验拒绝只有在原 records 未变、本操作新建资产与暂存已安全清理、aborted journal 已保存时才证明可补偿；预存目标目录与结果未知均保留原有保护。普通插件关闭保留旧 Run 的资源；已知硬撤销则使用现有 Agent drain 阻止新调用，保留在途执行、scope 与结果未知的结算责任，不以重启或重放工程操作代替结算。Host fixture、浏览器测试和编译通过仍不等于生产签名制品的原生 UI 或真实工程软件验收。
-
-目录、详情与配置的只读投影复用同一安装记录，只定向读取签名 inventory 绑定的 Manifest、配置 Schema 和工具 preview，并在返回前重新校验当前硬信任。Manifest 必须与已接受的根原文精确一致；这些查询不遍历整个 Python runtime，也不创建 connector 或授予执行资格。实际启动、配置修改、资源准备、publication 和维护仍使用完整资产校验；界面可读不代表损坏 runtime 可以执行。debug 控制诊断只记录有界响应中固定白名单的错误类别，不记录响应正文、描述符或凭据。
-
-显式 RFEM application-info 诊断复用同一控制客户端，但单独采用 20 秒请求上限，以接收 Agent 内部 15 秒 discovery／只读操作预算的结果与清理；其他控制请求保留原上限。超时仍是未知结果，不自动重发、续作认证或推断 Key 错误。debug 构建只记录固定阶段标记以区分资源准备、维护准入与诊断返回，不记录密钥、参数或返回正文。
-
-同一 Manager 在等待后台 reconcile 时继续核实已确认 Host revision 的存活；定时 tick 只尝试短暂取得 publication 锁，忙则由现有 publisher 自身续租，不能等待被暂停 reconcile 持有的锁。续租失败撤回 attachment 证明，但不取消或重启尚未结算的维护 future。命令的慢资产验真使用 blocking worker，返回后复核原 Store revision；secret-slot 检查复用本次已验证 Manifest，不建立长期信任缓存。租期与工程观察的新鲜度是不同约束，不能用 Host 存活刷新旧 idle 或未知执行结果。
-
-原生安装完成后，Manager 先通过既有 publication writer 采样并发布实际资源观察，再用原 maintenance operation 结算安装结果。Yak／资产验证可能超过原观察期限；顺序不能反过来，也不能靠续租将旧 idle 视为新证据。安装记录提交、等待用户正常重启、Agent 接受维护结算和工程连接就绪是不同事实；结算失败保留错误，不重新执行已完成的原生安装或工程动作。
-
-Yak 卸载命令返回错误后仍须独立运行官方 `list` 读回：目标包已缺席时，结算原原生安装记录，不重发卸载；仍存在或读回失败时保留错误与 journal，不宣称完成。包清单中的移除与当前 Rhino 进程卸载已加载程序集是不同事实；[McNeel 官方说明](https://developer.rhino3d.com/guides/yak/installing-and-managing-packages/)要求下次正常启动才识别卸载，Host 不强制重启软件。
-
-### 显式候选验收构建
-
-固定调试 fixture 配置的 `marketplaceSequence` 缺省为1，只接受1至 `MAX_REVISION`。更换候选集合时显式递增，签名快照沿现有市场缓存与反回滚 journal 验证，不清空信任记录；旧序号会被拒绝。它与每个 package／variant 的 `releaseSequence` 是两个独立计数器：新资产必须使用递增的发行序列，改变内容的插件版本也必须提升，再走正常更新事务。卸载／重装不能绕过已认证发行历史对同序列不同摘要的拒绝。调试字段不改变标准插件身份或正式 Stable 发布权限；不得清理信任记录来接受变更后的同版本 ZIP。
-
-`plugin-acceptance` 仅允许 debug 构建显式启用，非 debug 启用会编译失败。该入口从编译时确定的本地 fixture 目录读取真实候选 ZIP 与 receipt，校验长度和摘要后生成临时签名市场；仍走现有 UI、IPC、安装事务及 connector 生命周期。候选状态使用独立目录，凭据仍由 Windows Credential Manager 管理，测试目标必须与正式凭据目标隔离。普通构建不启用此来源，不提供运行时路径、公钥或信任根覆盖接口。候选窗口标识临时签名；其验收证据不证明正式下载、生产签名或 Stable 发布。 固定 fixture 配置可显式选择 `stateProfile: nativeDispatchV2` 进行原生候选复测；缺省 `original` 保持原有目录及凭据目标不变。两种枚举同时选择固定状态目录和 Credential Manager 目标分区，在构造包及恢复安装事务前注入，不读取、复制或清理另一分区的密钥；未知值、空值及路径值拒绝。Profile 在启动时固定，不随市场刷新切换。此隔离不包含全机 Yak、Rhino 或控制管道，新状态初装不能替代旧状态恢复、升级或真实断连重连验收。
+`write_plugin_credential` 通过受限 Agent control principal 验证已安装包的签名槽位，写入或清除当前 Windows 用户的 Credential Manager。Agent 接收槽位变更通知并刷新该 Server 的会话。
 
 ## 当前结构与依赖
 
@@ -138,48 +102,9 @@ Windows reload verification remains blocked with pinned Uvicorn 0.49.0: the offi
 
 共享插件安装 operation 由 `PluginManager` 持有：每个 package 同时只有一个 queued/running operation，后台任务拥有 cancellation token 和 JoinHandle，操作状态由 `OperationRegistry` 原子快照保存。慢 I/O 不在 Tauri command 中等待；install command 只完成校验、创建记录并返回 operation ID。进度事件最多每 250 ms 更新一次，首个 chunk、最终字节、阶段变化和终态立即发布；事件不包含 URL、路径、PID、命令行、credential 或 token。取消先发布 `cancelRequested`，只有 worker 真正退出才进入 `cancelled`；进入 publishing/activating/reconciling 后拒绝取消。退出时请求所有活动任务取消并最多等待五秒，剩余 handle 中止，下次启动由 Installer journal recovery 后将未提交 operation 恢复为 `operationInterrupted`。Agent attachment/lifecycle 事件与安装 operation 事件分离。
 
-## MCP config 与 connector
+## MCP 生命周期
 
-- Tauri 不写 Agent Server MCP config。它只管理 独立官方 `opendesign-plugins` 仓库发布出来的签名自包含 connector artifact，并通过 Agent 固定 Host snapshot/renew/drain route 发布已运行 connector 的 descriptor。
-- Shared Host 的安装记录、Host install journal 与 Rhino-native journal 使用带 SHA-256 的 append-only JSONL snapshots：每条完整换行记录是一次可恢复提交，读取忽略未完成尾部、下次写入只截去该尾部；旧版单 JSON 文件仍可读。发布不可变 package 时从 staging 复制到 digest 路径并重新验证，不依赖文件/目录 rename 或 hard link；启动 recovery 只清除未被 active record 引用且未完整验证的本次 partial package。
-- Agent Server 通过标准 MCP discovery 读取 connector capability，拥有每 run tool catalog、偏好、approval 与 execution admission；Tauri 不写 tool manifest、allowedTools/disabledTools 或 approval decision。
-- Connector 工具可见性由 server-level control 决定；Agent run approval 归 Agent Server。
-- Tauri 不 import connector code，不解释 engineering-software business error；安装前只校验签名 release、文件 manifest、配置 schema、SBOM 与签名 tool preview。
-
-Rhino 安装后，Tauri 只通过 Rhino 8 随附的 Yak 安装已验证复合 package，并把状态置为等待用户启动 Rhino 的 `activationPending`。官方 Yak 行为是在 Rhino 下次启动时加载安装/卸载变化；桌面管理器不替用户启动、关闭或重启 Rhino。Rhino 启动后，Tauri 通过当前用户受限 named pipe 先核验内核 peer PID、Rhino image/build、Bridge GUID/protocol/contract/capability identity，再接受认证 registration；随后把已认证的原生 peer 交给统一 connector connection controller；Host 不另存 Rhino 软件连接状态。Windows Rhino peer process handle 同时需要 `PROCESS_QUERY_LIMITED_INFORMATION` 和 `SYNCHRONIZE`，因为身份核验还会调用 `WaitForSingleObject` 判断进程是否仍存活。代码不绑定当前 Rhino 文件、OpenDesign Workspace 或多个 Rhino instance。关闭 Rhino 后撤销 attachment 并回收 connector，但保留 Rhino 进程控制权给用户。
-
-Yak 的 `install`/`uninstall` 输出只用于诊断，不属于 Host 协议；操作是否成功由 Yak 进程退出状态决定，截断或非 UTF-8 的提示文本不得推翻成功结果。只有 `list` 的 stdout 会进入 Host 状态解析：输出必须有界、完整，包名和版本按固定 ASCII 字节解析；目录可使用本机代码页，不能要求整段 stdout 为 UTF-8。stderr 始终有界读取并丢弃。这样可避免中文用户目录或本地化安装日志被误报为 `invalidContract`。
-
-Rhino 更新/卸载会先停止新的 Agent admission、bounded-drain 已进入调用、提交移除 Rhino connector 的 Host snapshot，再停止 connector、失效 Bridge generation/token，最后才允许 Yak 修改 package。若本地 session 清理超时或已配置 Agent 的 Host snapshot 未确认，操作会在 Yak 变更前失败；Rhino 本身保持运行，UI 仍要求用户自行重启以加载/卸载 package。
-
-Agent Server 使用标准 MCP discovery 获得实际 connector tool catalog；`run_command`、`execute_rhinoscript_python_code` 与 `execute_rhinocommon_csharp_code` 默认 disabled，启用偏好不等于授权，实际执行仍受 Agent-owned permission/approval gate。Connector dispatch 后若连接丢失，结果为 `resultUnknown` 且不自动重放。
-
-### Release download 与出网
-
-- 安装只下载 compiled catalog 固定的 HTTPS asset URL；跳转只允许一跳且目标必须是 `release-assets.githubusercontent.com` 上的 credential-free URL。URL、method、headers 与代理都不可由 WebView 提供。
-- 下载走操作系统配置的代理（reqwest `system-proxy`），因为受限网络中的主机可能只能经该代理访问 GitHub；请求本身不带任何凭据，代理值不进入 IPC、log 或 error。解压前必须同时满足签名 release 的 byte length 与 SHA-256。
-- 失败分类保持可区分：`downloadFailed` 表示从未取得可用响应（连接/代理/TLS 或读取中断），`downloadRejected` 表示来源返回了非 2xx 状态、超长响应或不可接受的跳转位置，`artifactMismatch` 表示响应长度可接受但字节与签名不一致。三者都是 safe category，不得把上游 error message、代理地址或原始 URL 暴露给 WebView 或 Agent。
-- 确定性测试使用 loopback fake origin 覆盖上述分支；真实网络下载另行以 opt-in `PLUGIN_DOWNLOAD_NETWORK_SMOKE=1` 的 ignored test 取证，不得把 fake-origin 结果表述为真实代理链路证据。
-- GitHub release 下载保留 Reqwest system proxy；只访问本机固定 loopback route 的 Agent/API/control client 用 `.no_proxy()`，不把带本机 bearer 的控制请求交给系统代理。loopback 单测也注入 no-proxy client，避免它们由开发机代理配置决定结果。
-
-### 官方插件市场的验证与接线边界
-
-- `plugins/host/marketplace.rs` 提供固定官方仓库的签名市场验证／缓存基础能力。刷新只解析一次 `main` 提交，再从该不可变提交读取标准市场、签名 snapshot 和完整 `published/` portable 视图；开发中的插件根不能替代 Stable 视图。同一manager的通用V2投影／安装准入使用该验证结果，并将原签名与接受事实传入startup v3 安装事务；旧active WebView命令仍显式使用legacy facade，客户端切换归后续接线。
-- `resources/plugins/publisher-trust.v1.json` 是编译进 Host 的单一受保护签名策略：公钥、发行插件范围与市场签名用途在同一 typed policy 中校验。它不注册 connector、软件 routine 或插件身份，不接受下载内容提供的新信任根。测试签名根不进入 production 策略。
-
-签名只接受受保护 Host 策略中的当前公钥。开发期旧安装已通过正常 Host 卸载和维护结算退役，现仅使用两把独立 Ed25519 公钥：`rfem-publisher-v1`／`rhino-publisher-v1`；旧 RFEM ID、Rhino 旧公钥与 `previousPublicKeys` 支持已删除，不提供 alias、fallback 或宽限期。parser 验证有界合法 ID、固定官方仓库及软件包用途范围，不能从下载内容学习信任根。旧签名负例仅作拒绝回归，不构成受信配置或兼容安装。旧 bundled catalog 已无发行条目，正式发行仍由单一签名市场决定。独立插件仓库的公钥导出仅用于签名工具核对，不向 Host 注入信任；私钥只由受控签名流程持有，不进入 Host、安装记录或仓库。后续变更信任根需显式授权；不得原地改写收据或接受目录自带公钥。
-
-- 市场 cache 与已认证信任 checkpoint 复用既有 snapshot journal，职责分别是展示已验证字节与保留已知授权版本／撤销。已知新版本的视图刷新失败，不能让旧 cache 继续授权新安装／更新；原字节可保留供展示。仅 cache 损坏不丢弃已经认证的撤销，trust 自身不可验证则拒绝授权。撤销仅匹配已认证插件身份与制品摘要；旧安装授权 TTL 到期不抹掉真实撤销。
-- 市场签名证明 portable 视图字节及根发行字段／工具预览绑定；它不代替安装制品的完整 `files.json` 验证。安装事务验证全部制品文件后，将资产 `plugin.json` 与市场已验证根的原字节核对；复用目录、copy后read-back及恢复也不能跳过此检查。离线已安装信任需要 Host 原接受记录、原签名、实际目录完整性与当前兼容检查；cache 中存在条目不能表述为已安装或已连接。
-
-### 通用 connector 启动与软件连接
-
-- 受管 connector 只使用 startup v3 bootstrap 和 Host 管理的有界双向管道。v1/v2 不存在运行连接 fallback；安装记录的历史读取不代表旧 connector 协议仍可启动。Host 通过相同 `connect_plugin` 入口处理首次确认、定期确认与用户手动连接。
-- `SoftwareConnectionController` 是两个插件共用的连接状态和重试 owner。状态只来自 connector 对工程软件的真实确认事件；MCP ready、Agent attachment、进程存活、权限或安装状态不能伪造 Connected。列表和详情从相同 Host snapshot 读取。
-- Connector 启动后首次确认；成功后每 120 秒检查。临时错误以 5/10/20/30/60 秒退避并加 ±20% jitter，封顶 60 秒；单次操作最多 15 秒，连接证据超过 600 秒显示待确认。软件未启动、缺少必需 Key／明确认证拒绝、缺原生插件、兼容与信任失败属于硬条件，停止自动检查，用户处理后显式重连才解除暂停。
-- 连接确认与安装、凭据修改、Agent maintenance、ExecutionGate 和工程工具分离。手动连接不得扫描完整制品、申请维护授权、重启健康进程、写入配置或执行工程命令；现有安装 journal、授权与 unknown-result 防护继续有效。
-- RFEM connector 仅用 Dlubal API `Service.get_application_info` 取得确认，并在清理时调用 `Service.close_connection`。不得调用 Core、model、calculation、results、script 或 export 方法。Rhino connector 通过其认证 Bridge 做最小 software confirmation；Host 只把认证 peer 变更转发给共同控制器，Rhino 适配层不另建状态机或定期 scheduler。
-- Agent 继续通过标准 MCP discovery 获得工具；softwareConnection 仅表示 connector 与本机工程软件已确认通信，不替代启用权限、任务审批或工程后条件。
+安装、组件设置、远程授权和 MCP 连接由 Agent Server 管理，原生生命周期复用现有 Agent 启停。插件软件适配由签名包交付。详见[官方插件交付](../../../docs/architecture/plugin-delivery.md)。
 
 ### 开发态 Tauri MCP bridge
 

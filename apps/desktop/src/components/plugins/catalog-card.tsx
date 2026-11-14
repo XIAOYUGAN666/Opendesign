@@ -1,7 +1,6 @@
 "use client";
 import { useId, useState } from "react";
 import {
-  Boxes,
   Check,
   MoreHorizontal,
   Plus,
@@ -29,7 +28,7 @@ import {
   catalogEntryStatus,
   type CatalogEntry,
 } from "@/lib/plugins/catalog-model";
-import type { PluginOperationV3 } from "@/lib/plugins/generated/host-contract.v3";
+import type { PluginOperationV3 } from "@/lib/plugins/view-types";
 
 export function CatalogCard({
   entry,
@@ -69,8 +68,6 @@ export function CatalogCard({
           Math.round((operation.bytesCompleted / operation.bytesTotal) * 100),
         )
       : null;
-  const installable =
-    entry.kind === "plugin" || entry.available?.installable === true;
   const retry = !installed && operation?.state === "failed";
   return (
     <Item
@@ -85,11 +82,7 @@ export function CatalogCard({
         onClick={onOpen}
       />
       <div className="pointer-events-none relative size-9 shrink-0">
-        {entry.kind === "plugin" ? (
-          <PluginIcon plugin={entry.plugin} className="size-full" />
-        ) : (
-          <Boxes aria-hidden="true" className="size-full" />
-        )}
+        <PluginIcon plugin={entry.plugin} className="size-full" />
       </div>
       <div className="pointer-events-none relative min-w-0">
         <div className="flex min-w-0 items-center gap-2">
@@ -146,7 +139,7 @@ export function CatalogCard({
           <Button
             size="icon"
             variant="ghost"
-            disabled={busy || !installable}
+            disabled={busy}
             aria-label={retry ? "重试安装" : "安装"}
             aria-describedby={titleId}
             onClick={onInstall}
@@ -172,11 +165,6 @@ export function CatalogCard({
       {operation?.state === "failed" ? (
         <span className="pointer-events-none absolute bottom-1 right-[18px] text-body-small text-destructive">
           未完成
-        </span>
-      ) : null}
-      {entry.kind === "skill" && entry.installed?.revoked ? (
-        <span className="pointer-events-none absolute bottom-1 right-[18px] text-body-small text-destructive">
-          不可用
         </span>
       ) : null}
     </Item>

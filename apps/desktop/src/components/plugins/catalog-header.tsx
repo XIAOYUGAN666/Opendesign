@@ -1,11 +1,5 @@
 "use client";
-import {
-  Boxes,
-  ChevronDown,
-  ChevronRight,
-  RefreshCw,
-  Search,
-} from "lucide-react";
+import { ChevronRight, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   InputGroup,
@@ -14,12 +8,6 @@ import {
 } from "@/components/ui/input-group";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Separator } from "@/components/ui/separator";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectTrigger,
@@ -82,7 +70,6 @@ export function CatalogHeader({
   onKindChange,
   onCategoryChange,
   onRefresh,
-  onUpload,
   refreshing,
   categoryPage = null,
 }: {
@@ -96,7 +83,6 @@ export function CatalogHeader({
   onKindChange: (value: CatalogKind) => void;
   onCategoryChange: (value: string | null) => void;
   onRefresh: () => void;
-  onUpload: () => void;
   refreshing: boolean;
   categoryPage?: string | null;
 }) {
@@ -136,20 +122,6 @@ export function CatalogHeader({
           >
             <RefreshCw className={refreshing ? "animate-spin" : undefined} />
           </Button>
-          {!categoryPage ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button />}>
-                添加
-                <ChevronDown data-icon="inline-end" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={onUpload}>
-                  <Boxes />
-                  上传技能
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
         </div>
       </div>
       {!categoryPage ? (

@@ -1,10 +1,9 @@
 import {
   pluginLifecycleMessage,
   pluginConnectionMessage,
-  pluginOperationGuidance,
   pluginOperationMessage,
+  pluginOperationGuidance,
 } from "@/lib/plugins/plugin-error-guidance";
-import hostSchema from "@/lib/plugins/generated/host-contract.v3.schema.json";
 
 describe("plugin error guidance", () => {
   it("does not claim an installed package was discarded when native records mismatch", () => {
@@ -21,15 +20,6 @@ describe("plugin error guidance", () => {
     expect(message).toContain("重新连接");
     expect(message).not.toMatch(/认证失败|授权受限|额度受限/u);
   });
-  it("covers every category in the generated Host contract", () => {
-    const categories = (
-      hostSchema as { $defs: Record<string, { enum?: unknown }> }
-    ).$defs.PluginError.enum;
-    expect(Array.isArray(categories)).toBe(true);
-    const covered = Object.keys(pluginOperationGuidance);
-    expect([...covered].sort()).toEqual([...(categories as string[])].sort());
-  });
-
   it("keeps the category out of the user-facing sentence and stays actionable", () => {
     const message = pluginOperationMessage("downloadFailed");
     expect(message.startsWith("操作未完成：")).toBe(true);

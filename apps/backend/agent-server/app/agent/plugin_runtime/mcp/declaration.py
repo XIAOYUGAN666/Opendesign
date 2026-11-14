@@ -1,6 +1,7 @@
 """Validate the portable MCP descriptor and its matching authorization metadata."""
 
 from ipaddress import ip_address
+import re
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -25,7 +26,7 @@ def validate_servers(manifest: dict, config: dict) -> dict[str, dict]:
         raise ValueError("invalidMcpDeclaration")
     remote_names = set()
     for name, server in servers.items():
-        if not name or not isinstance(server, dict):
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,96}", name) or not isinstance(server, dict):
             raise ValueError("invalidMcpDeclaration")
         if server.get("type") == "stdio":
             command = server.get("command", "")
@@ -40,7 +41,10 @@ def validate_servers(manifest: dict, config: dict) -> dict[str, dict]:
             continue
         if server.get("type") != "streamable-http" or set(server) - {"type", "url", "headers"}:
             raise ValueError("invalidMcpDeclaration")
-        url = urlsplit(server["url"])
+        endpoint = server.get("url")
+        if not isinstance(endpoint, str):
+            raise ValueError("invalidMcpUrl")
+        url = urlsplit(endpoint)
         if url.scheme != "https" or not url.hostname or url.username is not None or url.fragment:
             raise ValueError("invalidMcpUrl")
         try:

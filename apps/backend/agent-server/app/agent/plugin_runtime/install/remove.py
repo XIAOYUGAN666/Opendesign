@@ -21,6 +21,7 @@ def uninstall(
     credential_source: str,
     preferences: PreferenceService,
     clear_authorization: Callable[[], None],
+    purge_records: Callable[[], None] = lambda: None,
 ) -> dict:
     result = operation.state.get("result", {})
     if operation.state.get("stepId") != "uninstall" or result.get("type") != "completed":
@@ -34,6 +35,7 @@ def uninstall(
             clear_authorization=clear_authorization,
         )
         operation.path.unlink(missing_ok=True)
+        purge_records()
     return result
 
 

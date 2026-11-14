@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PluginSkillsPanel } from "@/components/plugins/plugins/plugin-skills-panel";
 import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
-import type { PluginHostClient } from "@/lib/plugins/client";
+import type { PluginClient } from "@/lib/plugins/client";
 
 beforeAll(() => {
   if (!window.PointerEvent)
@@ -36,7 +36,7 @@ it("lists signed skills, previews markdown and changes only the selected switch"
     listSkills,
     readSkill,
     setSkillEnabled,
-  } as unknown as PluginHostClient;
+  } as unknown as PluginClient;
   render(
     <PluginSkillsPanel
       plugin={plugin}
@@ -105,7 +105,7 @@ it("ignores an old preview response after closing and reopening the same skill",
       revision: 4,
       markdown: "# Current response",
     }),
-  } as unknown as PluginHostClient;
+  } as unknown as PluginClient;
   render(<PluginSkillsPanel plugin={plugin} client={client} nativeRuntime />);
   await userEvent.click(
     await screen.findByRole("button", { name: "查看技能 workflow" }),
@@ -138,7 +138,7 @@ it("omits an empty skill section and preserves the visible choice when a package
     revision: 4,
     skills: [] as { skillId: string; description: string; enabled: boolean }[],
   }));
-  const client = { listSkills } as unknown as PluginHostClient;
+  const client = { listSkills } as unknown as PluginClient;
   const view = render(
     <PluginSkillsPanel plugin={plugin} client={client} nativeRuntime />,
   );

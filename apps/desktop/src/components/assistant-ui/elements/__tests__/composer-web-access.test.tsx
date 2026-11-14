@@ -292,25 +292,22 @@ test("test_plus_menu_sections_and_direct_attachment", async () => {
     .spyOn(HTMLInputElement.prototype, "click")
     .mockImplementation(function (this: HTMLInputElement) {
       expect(this.type).toBe("file");
-      expect(screen.getByRole("menuitem", { name: "上传附件" })).toBeVisible();
+      expect(screen.getByRole("menuitem", { name: "上传和添加文件" })).toBeVisible();
       this.dispatchEvent(new Event("cancel"));
     });
   render(<Harness />);
   const user = await openMenu();
-  const upload = screen.getByRole("menuitem", { name: "上传附件" });
-  const separator = screen.getByRole("separator");
-  const label = screen.getByText("功能");
+  const upload = screen.getByRole("menuitem", { name: "上传和添加文件" });
+  const [beforePackages, afterPackages] = screen.getAllByRole("separator");
+  const skills = screen.getByRole("menuitem", { name: "Skills" });
+  const connectors = screen.getByRole("menuitem", { name: "连接器" });
   const checkbox = screen.getByRole("menuitemcheckbox", { name: "联网搜索" });
-  expect(
-    upload.compareDocumentPosition(separator) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
-  expect(
-    separator.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
-  expect(
-    label.compareDocumentPosition(checkbox) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
+  const rows = [upload, beforePackages, skills, connectors, afterPackages, checkbox];
+  for (let index = 1; index < rows.length; index += 1)
+    expect(
+      rows[index - 1]!.compareDocumentPosition(rows[index]!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   expect(checkbox).toHaveAttribute("aria-checked", "false");
   expect(within(upload).queryByRole("button")).not.toBeInTheDocument();
   await user.click(checkbox);
@@ -367,9 +364,9 @@ test("test_no_attachment_capability_keeps_web_feature", async () => {
   render(<Harness supportsAttachments={false} />);
   const user = await openMenu();
   expect(
-    screen.queryByRole("menuitem", { name: "上传附件" }),
+    screen.queryByRole("menuitem", { name: "上传和添加文件" }),
   ).not.toBeInTheDocument();
-  expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("separator")).toHaveLength(1);
   await user.click(screen.getByRole("menuitemcheckbox", { name: "联网搜索" }));
   expect(
     screen.getByRole("menuitemcheckbox", { name: "联网搜索" }),

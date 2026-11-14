@@ -1,9 +1,9 @@
-import type { PluginError } from "@/lib/plugins/generated/host-contract.v3";
+import type { PluginError } from "@/lib/plugins/view-types";
 import type {
   ConnectionReasonV1,
   SoftwareConnectionStateV1,
   PluginViewV3,
-} from "@/lib/plugins/generated/host-contract.v3";
+} from "@/lib/plugins/view-types";
 
 export function pluginConnectionStatus(plugin: PluginViewV3): string {
   const connection = plugin.softwareConnection;

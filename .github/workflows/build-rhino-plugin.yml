@@ -9,20 +9,12 @@ on:
       - apps/backend/agent-server/app/agent/plugin_runtime/**
       - apps/backend/agent-server/tests/integration/test_rhino_release_process.py
       - apps/backend/agent-server/tests/settings/test_plugin_consumer_workflow.py
-      - apps/desktop/src-tauri/src/plugins/host/trust.rs
-      - apps/desktop/src-tauri/tests/plugin_catalog_trust.rs
-      - apps/desktop/src-tauri/tests/plugin_host_boundaries.rs
-      - apps/desktop/src-tauri/tests/plugin_agent_connection.rs
   pull_request:
     paths:
       - .github/workflows/build-rhino-plugin.yml
       - apps/backend/agent-server/app/agent/plugin_runtime/**
       - apps/backend/agent-server/tests/integration/test_rhino_release_process.py
       - apps/backend/agent-server/tests/settings/test_plugin_consumer_workflow.py
-      - apps/desktop/src-tauri/src/plugins/host/trust.rs
-      - apps/desktop/src-tauri/tests/plugin_catalog_trust.rs
-      - apps/desktop/src-tauri/tests/plugin_host_boundaries.rs
-      - apps/desktop/src-tauri/tests/plugin_agent_connection.rs
   workflow_dispatch:
 
 permissions:
@@ -50,7 +42,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: XIAOYUGAN666/opendesign-plugins
-          ref: 06178775c2f65ee4fdd9cd85b6df626aba38c009
+          ref: f445e6892e39ba2b3a3da213a892ee4581b815ba
           path: official-plugins
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -62,22 +54,20 @@ jobs:
           enable-cache: true
           cache-dependency-glob: |
             main-repository/apps/backend/agent-server/uv.lock
-            official-plugins/plugins/rhino/provider/uv.lock
+            official-plugins/plugins/rhino/connector/uv.lock
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: official-plugins/plugins/rhino/global.json
       - name: Install the independently frozen Provider and Agent environments
         run: |
-          $plugin = Join-Path $env:GITHUB_WORKSPACE 'official-plugins/plugins/rhino/provider'
+          $plugin = Join-Path $env:GITHUB_WORKSPACE 'official-plugins/plugins/rhino/connector'
           uv sync --project $plugin --frozen --extra test --python (Get-Command python).Source
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv sync --project apps/backend/agent-server --frozen --python (Get-Command python).Source
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Build the independent native protocol test sidecar
-        working-directory: official-plugins/plugins/rhino/native
-        run: |
-          dotnet build tests/BridgeTestHost/BridgeTestHost.csproj -c Release -p:RestoreLockedMode=true
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test the Rhino native Bridge
+        working-directory: official-plugins/plugins/rhino
+        run: dotnet test native/tests/RhinoMcpBridge.Tests.csproj -c Release -p:RestoreLockedMode=true
       - name: Build and independently verify the common archive and receipt
         working-directory: official-plugins
         run: |
@@ -85,28 +75,25 @@ jobs:
           $sequence = $input.releaseIdentity.releaseSequence
           if ($null -eq $sequence -or $sequence -lt 1 -or $sequence -gt 9007199254740991) { throw 'invalidReleaseSequence' }
           $output = Join-Path $env:RUNNER_TEMP 'rhino-agent-common-artifact'
-          & plugins/rhino/provider/.venv/Scripts/python.exe -B scripts/build_artifact.py plugins/rhino --release-sequence $sequence --output $output
+          & plugins/rhino/connector/.venv/Scripts/python.exe -B scripts/build_artifact.py plugins/rhino --release-sequence $sequence --output $output
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $archives = @(Get-ChildItem -LiteralPath $output -Filter '*.zip' -File)
           if ($archives.Count -ne 1) { throw 'expectedOneCommonArchive' }
           $archive = $archives[0].FullName
           $receipt = Join-Path $output 'unsigned-receipt.json'
           if (-not (Test-Path -LiteralPath $receipt -PathType Leaf)) { throw 'missingCommonReceipt' }
-          & plugins/rhino/provider/.venv/Scripts/python.exe -B scripts/verify_artifact.py $archive $receipt schemas --unsigned
+          & plugins/rhino/connector/.venv/Scripts/python.exe -B scripts/verify_artifact.py $archive $receipt schemas --unsigned
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "RHINO_RELEASE_ARCHIVE=$archive" >> $env:GITHUB_ENV
-          "RHINO_RELEASE_TEST_RECEIPT=$receipt" >> $env:GITHUB_ENV
-          $sidecar = Join-Path $env:GITHUB_WORKSPACE 'official-plugins/plugins/rhino/native/tests/BridgeTestHost/bin/Release/net8.0/BridgeTestHost.dll'
-          if (-not (Test-Path -LiteralPath $sidecar -PathType Leaf)) { throw 'missingNativeTestSidecar' }
-          "RHINO_BRIDGE_TEST_HOST=$sidecar" >> $env:GITHUB_ENV
+          $portable = Join-Path $env:RUNNER_TEMP 'rhino-portable-checkout'
+          Expand-Archive -LiteralPath $archive -DestinationPath $portable
+          "TEST_RHINO_PORTABLE_ROOT=$portable" >> $env:GITHUB_ENV
       - name: Check consumer workflow input and publication boundaries
         working-directory: main-repository/apps/backend/agent-server
         run: .venv/Scripts/python.exe -B -m pytest -q tests/settings/test_plugin_consumer_workflow.py
-      - name: Run the installed common artifact through the official Agent MCPAdapter
+      - name: Run the installed common artifact through standard Agent MCP stdio
         working-directory: main-repository/apps/backend/agent-server
         run: |
-          $env:RHINO_DOTNET_EXE = (Get-Command dotnet).Source
           .venv/Scripts/python.exe -B -m pytest -q tests/integration/test_rhino_release_process.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Verify Host signer contracts and fail-closed handling
-        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --test plugin_catalog_trust --test plugin_host_boundaries --test plugin_agent_connection
+      - name: Verify native credential storage and IPC surface
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --test plugin_credentials --test minimal_ipc_surface

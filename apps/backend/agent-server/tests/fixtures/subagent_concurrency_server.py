@@ -31,16 +31,6 @@ authorization._revalidate_binding = available_binding
 
 
 async def _fixture_permission_profile():
-    from app.agent.plugin_runtime.run_scope import get_plugin_runtime_composition
-    from app.agent.plugin_runtime.types import HostSnapshotV2
-    composition = get_plugin_runtime_composition()
-    async with composition.writer_lock:
-        registry = composition.registry
-        await registry.replace(HostSnapshotV2.model_validate({
-            "schemaVersion": 2, "hostGeneration": registry.host_generation or "00000000-0000-0000-0000-000000000022",
-            "revision": registry.revision + 1, "leaseTtlSeconds": 30,
-            "connectors": [], "installations": [], "executionObservations": [],
-        }))
     from app.agent.approval_state import ApprovalStateClient
     import importlib
     current_environment = importlib.import_module("app.workspace_runtime.environment")
@@ -88,7 +78,9 @@ async def _fixture_generic_pending(self, thread_id):
 
 auth = authorization.auth
 
-app = Starlette()
+from tests.fixtures.empty_plugin_runtime import lifespan
+
+app = Starlette(lifespan=lifespan)
 app.add_middleware(RunRequestMiddleware)
 business_calls = Counter()
 

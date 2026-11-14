@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from app.agent.plugin_runtime.types import EndTaskRequestV1
+from app.security.thread_execution_contract import EndTaskRequestV1
 from app.security.approval_resume import ApprovalResumeCoordinator
 
 
@@ -21,7 +21,7 @@ def request_for(thread):
 
 @pytest.mark.parametrize("fault", ["thread", "request", "missing", "unknown", "ended"])
 def test_end_state_rejects_contradictory_continuations(fault):
-    from app.agent.plugin_runtime.types import EndTaskStateV1
+    from app.security.thread_execution_contract import EndTaskStateV1
     from pydantic import ValidationError
 
     thread = uuid4()
@@ -135,7 +135,7 @@ async def test_end_read_http_uses_existing_ui_and_binding_authority(monkeypatch)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app), base_url="http://127.0.0.1:2024"
     ) as client:
-        path = f"/plugin-runtime/threads/{thread}/end"
+        path = f"/threads/{thread}/execution/end"
         denied = await client.get(
             path, headers={"authorization": "Bearer invalid-ui-token"}
         )

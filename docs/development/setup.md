@@ -96,17 +96,17 @@ cd (git rev-parse --show-toplevel)\apps\desktop
 pnpm run tauri dev
 ```
 
-Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。Desktop application `Builder::setup` 先异步启动 API child 并验证 `/ok` 的必需字段 `ok=true`、`service=api-server`、`schemaVersion=1`，再启动 Agent Server；Agent `/ok` ready 后通过 memory-only runtime principal 调固定 reconcile route，完成前不向 Frontend 发布 ready。API failure 不阻断普通 Agent startup，但 Workspace execution fail closed。Frontend hydration 后只做 lifecycle/readiness 观察，ready 后由 `MyAssistantProvider` 创建唯一 assistant-ui runtime。页面刷新不会重新启动 child；用户明确 retry 只重试相应 lifecycle。Tauri 优先使用 `127.0.0.1:2024`，冲突时回退 loopback ephemeral port，并在退出时先清理 Agent、再清理 API process tree。
+Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。Desktop application `Builder::setup` 先异步启动 API child 并验证 `/ok` 的必需字段 `ok=true`、`service=api-server`、`schemaVersion=1`，再启动 Agent Server；Agent `/ok` ready 后通过 memory-only runtime principal 调固定 reconcile route，完成前不向 Frontend 发布 ready。API Server 启动失败时仍会启动 Agent child，依赖 API Server 的状态同步失败时 Desktop 保持未就绪。Frontend hydration 后只做 lifecycle/readiness 观察，ready 后由 `MyAssistantProvider` 创建唯一 assistant-ui runtime。页面刷新不会重新启动 child；Agent Server 状态同步失败且 API Server 不可用时，请确认本机 PostgreSQL 已启动，再在对话页点击「重新加载」。Desktop 先重试 API Server，成功后再重试 Agent Server。Tauri 优先使用 `127.0.0.1:2024`，冲突时回退 loopback ephemeral port，并在退出时先清理 Agent、再清理 API process tree。
 
 Workspace UX 的正常路径是：仅在初始空 Thread 的 Composer 下方以轻量 `WorkspacePreflightBar` 选择或创建 managed/linked Workspace；它只显示项目选择、类型和需要用户处理的 Thread 文件冲突/恢复操作。linked Workspace 通过 Tauri native picker 产生一次性 intent 并使用安全 display name，原始路径只在 Rust/API internal boundary 使用。选择会随新 Thread 写入不可变 Workspace/binding metadata；New 清空 draft selection，对话开始后不再显示该栏。Workspace/binding/profile 校验通过即可发送普通消息；只有 Agent 首次调用文件或 shell tool 时才创建或复用该 Thread 的 E2B 工作环境。api-server 保存 Thread overlay，并在 ChangeSet apply 时按路径 hash 处理冲突。前端不显示 E2B 创建、关闭或清理操作，也没有额外沙箱等待文案。Ask/Auto 的执行网络 posture 为 offline，Full Access 为 online；不提供本机 shell fallback。
 
 ## 官方插件开发与安装
 
-正常运行已安装插件只需要 Host 验证的自包含资产，不要求本地插件源码仓库或 Provider 开发环境。RFEM／Rhino 从正式插件市场安装；无 RFEM API Key 或 Rhino 尚未就绪时，安装保留，按详情中的连接设置或原生激活状态继续。
+正常运行已安装插件只需要经 Agent Server 验证的自包含资产，不要求本地插件源码仓库或 Provider 开发环境。RFEM／Rhino 从正式插件市场安装；无 RFEM API Key 或 Rhino 尚未就绪时，安装保留，按详情中的连接设置或原生激活状态继续。
 
 Provider、Bridge 和独立构建在 `D:\AI\opendesign-plugins` 中开发。各自的依赖、锁文件、环境和验证命令以[官方插件源码](https://github.com/XIAOYUGAN666/opendesign-plugins/tree/main/plugins)及[发行说明](https://github.com/XIAOYUGAN666/opendesign-plugins/blob/main/docs/releasing.md)为准。主仓库的 `scripts/sync-python-environments.ps1` 不再创建重复 RFEM 开发环境。
 
-真实 Rhino Bridge 在用户正常启动／重新启动 Rhino 后加载。Host 不强行关闭软件；更新或卸载必须先由当前资源 owner 和 Agent 安全结算。模型、执行 journal 与未知工程结果不属于开发源码清理范围。验证层级与限制见[测试说明](testing.md)。
+真实 Rhino Bridge 在用户正常启动／重新启动 Rhino 后加载。更新和卸载直接从插件页发起。模型、执行 journal 与未知工程结果不属于开发源码清理范围。验证层级与限制见[测试说明](testing.md)。
 
 ## 独立 Frontend 与 Agent Server
 

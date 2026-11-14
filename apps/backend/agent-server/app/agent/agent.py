@@ -40,7 +40,6 @@ from app.workspace_runtime.workspace_draft import DraftReference
 from app.workspace_runtime.thread_client import AgentRuntimeThreadClient
 from app.workspace_runtime.filesystem.sync import WorkspaceSynchronizer
 from app.agent.params.backend.lazy_workspace import WorkspaceRunScope
-from app.agent.params.skills.registry import get_skill_runtime_registry
 from app.workspace_runtime.timing import RuntimeTiming
 from app.attachments.client import AttachmentClient
 from app.attachments.contracts_generated import AttachmentScope
@@ -148,7 +147,7 @@ async def open_workspace_execution(*, config: RunnableConfig, runtime: ServerRun
             effective_run_context.plugin_scope_ref != scope.reference
             or effective_run_context.web_access_enabled != scope.web_access_enabled
         ):
-            from app.agent.plugin_runtime.registry import PluginRuntimeError
+            from app.agent.plugin_runtime.errors import PluginRuntimeError
             raise PluginRuntimeError("scopeUnavailable")
         timing = RuntimeTiming(run_id=run_id, thread_id=thread_id)
         timing.mark("run_admitted")
@@ -226,7 +225,7 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
         execution.session.attachment_inputs = AttachmentSandboxInputs(attachment_client, attachment_scope)
         scope = resolve_logical_scope(context.plugin_scope_ref, context.thread_id)
         if scope.logical_run_id != context.logical_run_id:
-            from app.agent.plugin_runtime.registry import PluginRuntimeError
+            from app.agent.plugin_runtime.errors import PluginRuntimeError
             raise PluginRuntimeError("scopeUnavailable")
         # Physical factory exit is not logical completion: HITL checkpoints
         # retain this scope. T20 settles official acceptance/terminal facts.

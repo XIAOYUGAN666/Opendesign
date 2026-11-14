@@ -206,7 +206,7 @@ it("rejects malformed native JSON and never falls back to browser HTTP", async (
     browserFetch.mockRestore();
   }
 });
-it.each(["/threads/a/state", "/threads/a", "/plugin-runtime/threads/a/end"])(
+it.each(["/threads/a/state", "/threads/a", "/threads/a/execution/end"])(
   "aborts browser reads scoped to their thread while preserving other threads: %s",
   async (path) => {
     jest.mocked(isTauri).mockReturnValue(false);

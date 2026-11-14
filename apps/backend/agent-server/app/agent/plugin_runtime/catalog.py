@@ -10,11 +10,14 @@ from typing import TYPE_CHECKING, Any
 
 from langchain_core.tools import BaseTool
 
-from app.agent.plugin_runtime.registry import PluginRuntimeError
-from app.agent.plugin_runtime.types import PluginIdentityV2
+from app.agent.plugin_runtime.errors import PluginRuntimeError
+@dataclass(frozen=True, slots=True)
+class PluginIdentity:
+    packageId: str
+    sourceIdentity: str
 
 
-def stable_tool_name(identity: PluginIdentityV2, native_name: str) -> str:
+def stable_tool_name(identity: PluginIdentity, native_name: str) -> str:
     """Version 1 model projection; never a native MCP routing identity."""
     namespace = identity.packageId.replace("-", "_")
     ordinary = namespace + "__" + native_name
@@ -54,47 +57,6 @@ def validate_tool_aliases(
 
 if TYPE_CHECKING:
     from app.agent.params.middleware.approval.types import ToolIdentity, ToolRisk
-    from app.agent.plugin_runtime.run_scope import LogicalPluginScope
-
-
-def plugin_action_binding(
-    scope: LogicalPluginScope,
-    native_tool_name: str,
-    *,
-    identity: PluginIdentityV2 | None = None,
-) -> dict[str, object]:
-    """Ordinary action authority comes only from the original logical scope."""
-    from app.agent.params.middleware.approval.types import canonical_hash
-    from app.agent.plugin_runtime.discovery import classify_risk
-    matches = []
-    for configuration in scope.configurations:
-        resource = configuration.resource
-        if identity is not None and resource.identity != identity:
-            continue
-        selection = configuration.selection
-        for choice in selection.tools:
-            if choice.nativeToolName == native_tool_name:
-                if choice.permission == "disabled":
-                    raise PluginRuntimeError("toolBlocked")
-                publication = configuration._publication.publication
-                declaration = next(tool for tool in publication.tools if tool.name == native_tool_name)
-                annotations = declaration.model_dump(mode="json", by_alias=True, exclude_none=True).get("annotations", {})
-                risk_annotations = (
-                    declaration.annotations.model_dump(mode="json", by_alias=False, exclude_none=True)
-                    if declaration.annotations is not None else {}
-                )
-                matches.append({
-                    **resource.model_dump(mode="json"),
-                    "nativeToolName": native_tool_name,
-                    "semanticFingerprint": choice.semanticFingerprint,
-                    "toolPreferenceRevision": selection.revision,
-                    "toolApprovalPreference": "always_allow" if choice.permission == "allow" else "ask",
-                    "annotationRevision": canonical_hash({"annotations": annotations}),
-                    "risk": classify_risk({"mcp": {"tool": {"annotations": risk_annotations}}}),
-                })
-    if len(matches) != 1:
-        raise PluginRuntimeError("toolIdentityMismatch")
-    return matches[0]
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,13 +73,15 @@ class PluginToolEntry:
     annotation_revision: str
     preference_revision: int = 1
     approval_preference: str = "ask"
-    plugin_identity: PluginIdentityV2 | None = None
+    plugin_identity: PluginIdentity | None = None
+    package_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class PluginToolCatalog:
     tools_by_adapter_name: Mapping[str, PluginToolEntry] = field(default_factory=dict)
     action_bindings: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
+    unavailable_servers: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -128,19 +92,6 @@ class PluginToolCatalog:
         object.__setattr__(self, "action_bindings", MappingProxyType({
             name: MappingProxyType(dict(binding)) for name, binding in self.action_bindings.items()
         }))
-
-    def for_scope(self, scope: LogicalPluginScope) -> PluginToolCatalog:
-        bindings = {}
-        for name, entry in self.tools_by_adapter_name.items():
-            if entry.plugin_identity is None:
-                continue
-            binding = plugin_action_binding(scope, entry.native_tool_name, identity=entry.plugin_identity)
-            if (entry.schema_digest != binding["toolCatalogDigest"]
-                    or name != stable_tool_name(entry.plugin_identity, entry.native_tool_name)
-                    or entry.identity.tool_name != entry.native_tool_name):
-                raise PluginRuntimeError("capabilityDrift")
-            bindings[name] = binding
-        return PluginToolCatalog(self.tools_by_adapter_name, bindings)
 
     @property
     def tools(self) -> list[BaseTool]:

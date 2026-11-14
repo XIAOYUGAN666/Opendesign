@@ -3,10 +3,6 @@ import type { AgentServerConnection } from "@/lib/agent-server/agent-server-cont
 import { getAgentServerFetch } from "@/lib/agent-server/http-transport";
 import schema from "./generated/agent-contract.schema.json";
 import type { components } from "./generated/agent-contract";
-export type PluginTools = components["schemas"]["PluginToolsV2"];
-export type ToolPreferences = components["schemas"]["PreferenceResponseV2"];
-export type ToolPreferenceUpdate =
-  components["schemas"]["ToolPreferencesUpdateV2"];
 export type EndTaskRequest = components["schemas"]["EndTaskRequestV1"];
 export type EndTaskResult = components["schemas"]["EndTaskResultV1"];
 export type EndTaskState = components["schemas"]["EndTaskStateV1"];
@@ -24,10 +20,6 @@ function parse<T>(name: string, value: unknown): T {
   }
   if (!validate(value)) throw failure("contractViolation");
   return value as T;
-}
-function packageIdentity(id: string) {
-  if (typeof id !== "string" || !/^[a-z0-9][a-z0-9_.-]{0,127}$/u.test(id))
-    throw failure("contractViolation");
 }
 async function readJson(response: Response): Promise<unknown> {
   const declared = response.headers.get("content-length");
@@ -51,11 +43,11 @@ async function readJson(response: Response): Promise<unknown> {
     throw failure("contractViolation");
   }
 }
-export function createPluginAgentClient(
+export function createPluginRequest(
   connection: AgentServerConnection,
   fetchImpl: typeof fetch = getAgentServerFetch(connection),
 ) {
-  const request = async (path: string, init: RequestInit = {}) => {
+  return async (path: string, init: RequestInit = {}) => {
     let response: Response;
     try {
       response = await fetchImpl(`${connection.agentServerUrl}${path}`, {
@@ -94,6 +86,9 @@ export function createPluginAgentClient(
             "identityConflict",
             "taskEndConflict",
             "resultUnknown",
+            "configurationConflict",
+            "pluginOperationInProgress",
+            "marketplaceNotPublished",
           ].includes(category)
         )
           throw failure(category);
@@ -103,56 +98,40 @@ export function createPluginAgentClient(
     }
     return readJson(response);
   };
-  const packageResult = <T extends { identity: { packageId: string } }>(
-    name: string,
-    packageId: string,
-    value: unknown,
-  ): T => {
-    const result = parse<T>(name, value);
-    if (result.identity.packageId !== packageId)
-      throw failure("contractViolation");
-    return result;
-  };
+}
+
+export function createPluginSessionClient(connection: AgentServerConnection) {
+  const request = createPluginRequest(connection);
   return {
-    async tools(packageId: string): Promise<PluginTools> {
-      packageIdentity(packageId);
-      return packageResult(
-        "PluginToolsV2",
-        packageId,
-        await request(`/plugin-runtime/packages/${packageId}/tools`),
+    async subscribeMcp(
+      threadId: string,
+      subscriptionId: string,
+      active: boolean,
+    ) {
+      await request(
+        `/plugin-runtime/threads/${encodeURIComponent(threadId)}/mcp/subscriptions/${encodeURIComponent(subscriptionId)}`,
+        { method: active ? "PUT" : "DELETE" },
       );
     },
-    async preferences(packageId: string): Promise<ToolPreferences> {
-      packageIdentity(packageId);
-      return packageResult(
-        "PreferenceResponseV2",
-        packageId,
-        await request(`/plugin-runtime/packages/${packageId}/tool-preferences`),
-      );
-    },
-    async updatePreferences(
-      packageId: string,
-      update: ToolPreferenceUpdate,
-    ): Promise<ToolPreferences> {
-      packageIdentity(packageId);
-      parse("ToolPreferencesUpdateV2", update);
-      if (update.identity.packageId !== packageId)
-        throw failure("contractViolation");
-      const result = packageResult<ToolPreferences>(
-        "PreferenceResponseV2",
-        packageId,
+    async mcpStatus(threadId: string, signal?: AbortSignal) {
+      const result = parse<components["schemas"]["ThreadMcpState"]>(
+        "ThreadMcpState",
         await request(
-          `/plugin-runtime/packages/${packageId}/tool-preferences`,
-          { method: "PUT", body: JSON.stringify(update) },
+          `/plugin-runtime/threads/${encodeURIComponent(threadId)}/mcp`,
+          { signal },
         ),
       );
-      if (
-        result.revision < update.expectedRevision ||
-        result.identity.sourceIdentity !== update.identity.sourceIdentity
-      )
-        throw failure("contractViolation");
-      return result;
+      return [...result.servers];
     },
+  };
+}
+
+export function createPluginAgentClient(
+  connection: AgentServerConnection,
+  fetchImpl: typeof fetch = getAgentServerFetch(connection),
+) {
+  const request = createPluginRequest(connection, fetchImpl);
+  return {
     async readEndTask(
       threadId: string,
       signal?: AbortSignal,
@@ -161,7 +140,7 @@ export function createPluginAgentClient(
       const state = parse<EndTaskState>(
         "EndTaskStateV1",
         await request(
-          `/plugin-runtime/threads/${threadId}/end`,
+          `/threads/${threadId}/execution/end`,
           signal ? { signal } : {},
         ),
       );
@@ -183,7 +162,7 @@ export function createPluginAgentClient(
       const result = parse<EndTaskResult>(
         "EndTaskResultV1",
         await request(
-          `/plugin-runtime/threads/${encodeURIComponent(intent.threadId)}/end`,
+          `/threads/${encodeURIComponent(intent.threadId)}/execution/end`,
           { method: "POST", body: JSON.stringify(intent) },
         ),
       );

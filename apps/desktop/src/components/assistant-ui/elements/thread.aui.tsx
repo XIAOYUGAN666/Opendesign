@@ -6,6 +6,9 @@ import {
 } from "./thread-readonly";
 
 import { PluginReferenceIcon } from "@/components/plugins/plugins/plugin-icon";
+import { ComposerPackageMenus } from "@/components/plugins/composer-package-menus";
+import { ThreadMcpStatus } from "@/components/chat/thread-mcp-status";
+import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
 import {
   LexicalComposerInput,
   type DirectiveChipProps,
@@ -62,7 +65,6 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -115,6 +117,7 @@ import {
   useEffect,
   useEffectEvent,
   useSyncExternalStore,
+  useState,
   type ComponentType,
   type ComponentProps,
   type ElementType,
@@ -154,6 +157,8 @@ export type ThreadComponents = {
 };
 
 type ReferenceProps = {
+  mcpConnection?: AgentServerConnection;
+  mcpThreadId?: string;
   skillItems?: readonly Unstable_Mention[];
   pluginItems?: readonly Unstable_Mention[];
   skillsLoading?: boolean;
@@ -653,6 +658,8 @@ function ReferenceTriggers({
   skillsError,
   pluginsError,
   onRefreshReferences,
+  mcpConnection,
+  mcpThreadId,
 }: ReferenceProps) {
   const skills = unstable_useMentionAdapter({
     items: skillItems,
@@ -681,6 +688,8 @@ function ReferenceTriggers({
     () => null,
   );
   const popoverId = active?.popoverId;
+  const [mcpPopover, setMcpPopover] = useState<{ popoverId: string; threadId: string }>();
+  const showMcp = mcpPopover?.popoverId === popoverId && mcpPopover?.threadId === mcpThreadId;
   const refresh = useEffectEvent(() => {
     void onRefreshReferences?.();
   });
@@ -693,6 +702,22 @@ function ReferenceTriggers({
         char="/"
         aria-label="技能"
         {...skills}
+        leading={mcpConnection && mcpThreadId && popoverId && !showMcp ? (
+          <button type="button" className="mx-1 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent focus:bg-accent"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => setMcpPopover({ popoverId, threadId: mcpThreadId })}>
+            <PaperclipIcon className="size-3.5" /> MCP
+            <span className="text-muted-foreground">显示 MCP 服务器状态</span>
+            <ChevronRightIcon className="ml-auto size-3.5" />
+          </button>
+        ) : undefined}
+        listOverride={showMcp && mcpConnection && mcpThreadId ? <>
+          <button type="button" className="flex items-center gap-1 px-3 py-1.5 text-sm hover:bg-accent"
+            onMouseDown={(event) => event.preventDefault()} onClick={() => setMcpPopover(undefined)}>
+            <ChevronLeftIcon className="size-3.5" /> 返回
+          </button>
+          <ThreadMcpStatus connection={mcpConnection} threadId={mcpThreadId} />
+        </> : undefined}
         iconMap={REFERENCE_ICONS}
         isLoading={skillsLoading}
         emptyItemsLabel={skillsError ?? "没有可用的匹配技能"}
@@ -920,14 +945,17 @@ const ComposerAddMenu: FC<{ webAccess?: ComposerWebAccessState }> = ({
                 }
               >
                 <PaperclipIcon />
-                上传附件
+                上传和添加文件
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
           </>
         ) : null}
         <DropdownMenuGroup>
-          <DropdownMenuLabel>功能</DropdownMenuLabel>
+          <ComposerPackageMenus />
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
           <DropdownMenuCheckboxItem
             checked={webAccess?.enabled ?? false}
             onCheckedChange={webAccess?.setEnabled}

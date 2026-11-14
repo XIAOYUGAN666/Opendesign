@@ -16,7 +16,7 @@ import { catalogCategoryPresentation } from "@/lib/plugins/catalog-model";
 import { PluginItem } from "@/components/plugins/plugins/plugin-item";
 import { PluginDetailPage } from "@/components/plugins/plugins/plugin-detail-page";
 import { usePluginRuntime } from "@/components/plugins/plugins/plugin-runtime-provider";
-import { isPluginNativeRuntime, pluginFixtureLabel } from "plugin-host-client";
+import { isPluginNativeRuntime, pluginFixtureLabel } from "plugin-client";
 
 export function PluginsPage() {
   return (
@@ -189,17 +189,10 @@ function PluginsPageContent() {
                   `/plugins/skills${effectiveFilter === "installed" ? "?view=installed" : ""}`,
                 );
             }}
-            onUpload={() => {
-              runtime.requestSkillUpload();
-              router.push(
-                `/plugins/skills${effectiveFilter === "installed" ? "?view=installed" : ""}`,
-              );
-            }}
             onRefresh={() =>
               void runtime
                 .feedback("刷新市场", async () => {
                   await refreshMarketplace();
-                  await runtime.refreshSkills();
                 })
                 .catch(() => undefined)
             }
@@ -214,13 +207,21 @@ function PluginsPageContent() {
             </p>
           ) : null}
           {marketplaceError ? (
-            <p role="alert">市场刷新失败：{marketplaceError.category}</p>
+            <p role="alert">
+              {marketplaceError.category === "marketplaceNotPublished"
+                ? "官方插件市场的新目录尚未发布。"
+                : `市场刷新失败：${marketplaceError.category}`}
+            </p>
           ) : null}
           {state.phase === "loading" ? (
             <CatalogSkeleton variant={categoryPage ? "category" : "list"} />
           ) : null}
           {state.phase === "failed" ? (
-            <p role="alert">插件目录不可用：{state.error.category}</p>
+            <p role="alert">
+              {state.error.category === "marketplaceNotPublished"
+                ? "官方插件市场的新目录尚未发布。"
+                : `插件目录不可用：${state.error.category}`}
+            </p>
           ) : null}
           {state.phase === "ready" ? (
             <section className="space-y-4" aria-label="插件目录内容">

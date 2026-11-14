@@ -5,7 +5,7 @@ import {
 } from "@/components/plugins/plugins/plugin-runtime-provider";
 import { usePluginLifecycle } from "@/hooks/use-plugin-lifecycle";
 import { toast } from "@/components/ui/toast";
-import type { PluginOperationV3 } from "@/lib/plugins/generated/host-contract.v3";
+import type { PluginOperationV3 } from "@/lib/plugins/view-types";
 
 jest.mock("@/hooks/use-plugin-lifecycle", () => ({
   usePluginLifecycle: jest.fn(),
@@ -62,8 +62,7 @@ it("updates the Host operation notification only after a newer receipt and opts 
     operation.operationId,
     expect.objectContaining({
       type: "success",
-      timeout: 0,
-      data: { autoDismiss: true },
+      timeout: undefined,
     }),
   );
   operations = { [operation.packageId]: operation };
@@ -82,7 +81,7 @@ it.each(["failed", "cancelled"] as const)(
     view.rerender(<PluginRuntimeProvider>Catalog</PluginRuntimeProvider>);
     expect(toast.update).toHaveBeenCalledWith(
       operation.operationId,
-      expect.objectContaining({ timeout: 0, data: { autoDismiss: false } }),
+      expect.objectContaining({ timeout: 0 }),
     );
   },
 );
@@ -119,8 +118,7 @@ it("does not report a quick action success until its owner promise settles", asy
       expect.any(String),
       expect.objectContaining({
         type: "success",
-        timeout: 0,
-        data: { autoDismiss: true },
+        timeout: undefined,
       }),
     ),
   );

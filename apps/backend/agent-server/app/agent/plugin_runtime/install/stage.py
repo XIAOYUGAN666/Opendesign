@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import re
 import shutil
 import stat
 import tempfile
@@ -9,6 +10,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from zipfile import ZipFile
 
+from ..mcp.declaration import validate_servers
 from ..package.manifest import MarketRelease, package_path, validate_portable_manifest
 from ..package.trust import canonical_bytes, digest, read_json
 from ..store.layout import PluginLayout
@@ -20,12 +22,11 @@ def _file_digest(path: Path) -> str:
 
 
 def stage_archive(
-    layout: PluginLayout, release: MarketRelease, archive: Path, inventory: Mapping[str, str]
+    layout: PluginLayout, release: MarketRelease, archive: Path,
+    inventory: Mapping[str, str] | None = None,
 ) -> Path:
     if release.revoked or _file_digest(archive) != release.archive_digest:
         raise ValueError("archiveDigestMismatch")
-    if release.files_digest is not None and digest(canonical_bytes(dict(inventory))) != release.files_digest:
-        raise ValueError("invalidPackageInventory")
     layout.transactions.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix="package-", dir=layout.transactions))
     try:
@@ -46,11 +47,44 @@ def stage_archive(
                 names.add(case_key)
                 if not member.is_dir():
                     members[name] = (member, parts)
-            if members.keys() != inventory.keys() or "plugin.json" not in members:
+            skill_archive = release.files_digest is not None and not {"files.json", "release.json"} & members.keys()
+            if release.files_digest is not None and not skill_archive:
+                if not {"files.json", "release.json"} <= members.keys() or members["files.json"][0].file_size > 8 * 1024 * 1024:
+                    raise ValueError("invalidPackageInventory")
+                raw_inventory = bundle.read(members["files.json"][0])
+                if digest(raw_inventory) != release.files_digest:
+                    raise ValueError("invalidPackageInventory")
+                index = read_json(raw_inventory)
+                files = index.get("files")
+                if index.get("schemaVersion") != 1 or not isinstance(files, list):
+                    raise ValueError("invalidPackageInventory")
+                signed_inventory: dict[str, str | None] = {}
+                for item in files:
+                    if not isinstance(item, dict) or set(item) != {"path", "byteLength", "sha256"}:
+                        raise ValueError("invalidPackageInventory")
+                    name = item["path"]
+                    if (
+                        not isinstance(name, str) or name not in members or name in signed_inventory
+                        or name in {"files.json", "release.json"}
+                        or type(item["byteLength"]) is not int or item["byteLength"] != members[name][0].file_size
+                        or not isinstance(item["sha256"], str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", item["sha256"])
+                    ):
+                        raise ValueError("invalidPackageInventory")
+                    signed_inventory[name] = item["sha256"]
+                signed_inventory["files.json"] = release.files_digest
+                # The archive digest authenticates the publisher's own release metadata.
+                signed_inventory["release.json"] = None
+            else:
+                signed_inventory = dict(inventory or {})
+            if "plugin.json" not in members or not skill_archive and members.keys() != signed_inventory.keys():
                 raise ValueError("invalidPackageInventory")
             free_space = shutil.disk_usage(staging).free
-            if sum(member.file_size for member, _ in members.values()) > free_space:
+            total_size = sum(member.file_size for member, _ in members.values())
+            if total_size > free_space:
                 raise ValueError("insufficientPackageSpace")
+            if skill_archive and (len(members) > 256 or total_size > 8 * 1024 * 1024 or "mcp.json" in members):
+                raise ValueError("invalidPackageInventory")
+            skill_inventory = []
             for name, (member, parts) in members.items():
                 destination = staging.joinpath(*parts)
                 destination.parent.mkdir(parents=True, exist_ok=True)
@@ -58,12 +92,33 @@ def stage_archive(
                     shutil.copyfileobj(source, target)
                     target.flush()
                     os.fsync(target.fileno())
-                if _file_digest(destination) != inventory[name]:
+                if skill_archive:
+                    skill_inventory.append({"path": name, "byteLength": member.file_size, "sha256": _file_digest(destination)})
+                elif signed_inventory[name] is not None and _file_digest(destination) != signed_inventory[name]:
                     raise ValueError("fileDigestMismatch")
+            if skill_archive and digest(canonical_bytes(sorted(skill_inventory, key=lambda item: item["path"]))) != release.files_digest:
+                raise ValueError("invalidPackageInventory")
             manifest = read_json((staging / "plugin.json").read_bytes())
             if manifest.get("name") != release.package_id or manifest.get("version") != release.version:
                 raise ValueError("invalidPackageIdentity")
             validate_portable_manifest(manifest)
+            mcp = read_json((staging / "mcp.json").read_bytes()) if "mcp.json" in members else {}
+            servers = validate_servers(manifest, mcp)
+            if any(server["type"] == "stdio" and server["command"][2:] not in members
+                   for server in servers.values()):
+                raise ValueError("invalidMcpCommand")
+            extension = manifest.get("extensions", {}).get("ai.opendesign.desktop", {})
+            setup = extension.get("setup")
+            if setup is not None:
+                if not isinstance(setup, dict) or set(setup) - {"command", "args", "administratorSteps"}:
+                    raise ValueError("invalidSetupEntrypoint")
+                command = setup.get("command", "")
+                args = setup.get("args", [])
+                steps = setup.get("administratorSteps", [])
+                if (not isinstance(command, str) or command not in members
+                        or not isinstance(args, list) or not all(isinstance(arg, str) for arg in args)
+                        or not isinstance(steps, list) or not all(isinstance(step, str) for step in steps)):
+                    raise ValueError("invalidSetupEntrypoint")
         return staging
     except BaseException:
         shutil.rmtree(staging)

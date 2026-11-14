@@ -9,11 +9,11 @@ import { Button } from "@/components/ui/button";
 import { SkillPreviewDialog } from "@/components/plugins/skills/skill-preview-dialog";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
-import { newRequestId, type PluginHostClient } from "@/lib/plugins/client";
+import { newRequestId, type PluginClient } from "@/lib/plugins/client";
 import type {
   PluginSkillsV1,
   PluginViewV3,
-} from "@/lib/plugins/generated/host-contract.v3";
+} from "@/lib/plugins/view-types";
 
 export function PluginSkillsPanel({
   plugin,
@@ -22,7 +22,7 @@ export function PluginSkillsPanel({
   onRefresh,
 }: {
   readonly plugin: PluginViewV3;
-  readonly client: PluginHostClient;
+  readonly client: PluginClient;
   readonly nativeRuntime: boolean;
   readonly onRefresh?: () => Promise<void>;
 }) {
@@ -53,7 +53,7 @@ export function PluginSkillsPanel({
   const cachedCatalog = sharedCache?.peek<PluginSkillsV1>(catalogKey);
   const [loaded, setLoaded] = useState<
     | {
-        client: PluginHostClient;
+        client: PluginClient;
         value: PluginSkillsV1;
         viewRevision: number;
       }
@@ -198,8 +198,7 @@ export function PluginSkillsPanel({
         toast.add({
           title: enabled ? "技能已启用" : "技能已停用",
           type: "success",
-          timeout: 0,
-          data: { autoDismiss: true },
+          timeout: undefined,
         });
     } catch {
       if (generation.current === current) {

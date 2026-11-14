@@ -18,21 +18,15 @@ def test_main_repo_has_no_provider_source_dependency():
     assert "Install-RfemDevDependencies" not in setup
 
 
-def test_core_has_no_plugin_name_registration():
-    manager = (
-        ROOT / "apps/desktop/src-tauri/src/plugins/manager.rs"
-    ).read_text(encoding="utf-8")
-    assert "enum PackageRef" not in manager
-    assert "struct PackageRegistry" not in manager
-    assert "struct RuntimeState" not in manager
-    assert "with_registered_packages(self.packages.package_ids())" not in manager
-
-
-def test_host_credentials_and_operations_have_one_generic_owner():
+def test_native_plugin_module_contains_only_credential_input():
     plugins = ROOT / "apps/desktop/src-tauri/src/plugins"
-    secrets = (plugins / "host/secrets.rs").read_text(encoding="utf-8")
-    operations = (plugins / "operation.rs").read_text(encoding="utf-8")
-    assert not (plugins / "dlubal_rfem/secrets.rs").exists()
-    assert "OwnedConnector" not in secrets
-    assert "struct PluginOperationV2" not in operations
-    assert "enum PluginPackageIdV2" not in operations
+    assert {part.name for part in plugins.iterdir()} == {"mod.rs", "credentials.rs", "credential_commands.rs"}
+
+
+def test_runtime_exports_no_host_publication_or_standalone_skill_routes():
+    from app.control_api.plugin_management import routes
+
+    paths = {route.path for route in routes}
+    assert "/plugin-runtime/catalog" in paths
+    assert "/plugin-runtime/host-snapshot" not in paths
+    assert not any(path.startswith("/skill-runtime") for path in paths)

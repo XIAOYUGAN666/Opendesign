@@ -47,6 +47,19 @@ def read_slot(source: str, package: str, field: str) -> bytes | None:
     return read_target(slot_target(source, package, field))
 
 
+def slot_present(source: str, package: str, field: str) -> bool:
+    store = _store()
+    credential = ctypes.POINTER(_Credential)()
+    if not store.CredReadW(slot_target(source, package, field), 1, 0, ctypes.byref(credential)):
+        if ctypes.get_last_error() == 1168:
+            return False
+        raise OSError("credentialReadFailed")
+    try:
+        return credential.contents.size > 0
+    finally:
+        store.CredFree(credential)
+
+
 def read_target(target: str) -> bytes | None:
     store = _store()
     credential = ctypes.POINTER(_Credential)()

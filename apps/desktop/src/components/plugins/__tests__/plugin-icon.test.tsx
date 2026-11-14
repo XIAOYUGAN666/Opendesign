@@ -1,6 +1,6 @@
 import { render, waitFor } from "@testing-library/react";
 import { PluginIcon } from "@/components/plugins/plugins/plugin-icon";
-import type { PluginViewV3 } from "@/lib/plugins/generated/host-contract.v3";
+import type { PluginViewV3 } from "@/lib/plugins/view-types";
 
 let mockTheme = "light";
 const mockReadAsset = jest.fn();

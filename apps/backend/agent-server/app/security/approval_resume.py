@@ -9,7 +9,6 @@ import re
 from contextvars import ContextVar
 from dataclasses import dataclass
 from secrets import compare_digest
-from types import SimpleNamespace
 from typing import Mapping
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
@@ -40,7 +39,7 @@ from app.agent.params.middleware.approval.normalizer import (
     action_from_storage,
 )
 from app.agent.params.middleware.approval.types import ActionIdentity
-from app.agent.plugin_runtime.types import (
+from app.security.thread_execution_contract import (
     EndTaskRequestV1,
     EndTaskResultV1,
     EndTaskStateV1,
@@ -203,36 +202,15 @@ def _end_group(pending):
             raise ValueError("gate identity mismatch")
         registry = None
         if action.kind == "mcp":
-            from app.agent.plugin_runtime.catalog import (
-                plugin_action_binding,
-                stable_tool_name,
-            )
             from app.agent.plugin_runtime.run_scope import resolve_logical_scope
-            from app.agent.plugin_runtime.types import PluginIdentityV2
 
             scope = resolve_logical_scope(effective.plugin_scope_ref, pending.thread_id)
-            if (
-                scope.logical_run_id != effective.logical_run_id
-                or action.tool_identity is None
-            ):
+            if scope.logical_run_id != effective.logical_run_id or action.tool_identity is None:
                 raise ValueError("scope mismatch")
-            plugin_identity = PluginIdentityV2.model_validate(
-                action.normalized_payload["pluginBinding"]["identity"]
-            )
-            native = action.tool_identity.tool_name
-            binding = plugin_action_binding(scope, native, identity=plugin_identity)
-            if stable_tool_name(plugin_identity, native) != call["name"]:
-                raise ValueError("tool name mismatch")
-            # Reuse the authoritative normalizer with frozen scope metadata only;
-            # no Provider connection, capability rediscovery, or tool execution.
-            registry = SimpleNamespace(
-                tools_by_adapter_name={
-                    call["name"]: SimpleNamespace(
-                        adapter_tool_name=call["name"], identity=action.tool_identity
-                    )
-                },
-                action_bindings={call["name"]: binding},
-            )
+            registry = scope.catalog
+            entry = registry.tools_by_adapter_name.get(call["name"])
+            if entry is None or entry.identity != action.tool_identity:
+                raise ValueError("tool identity mismatch")
         normalized = ActionNormalizer().normalize(
             call, mcp_registry=registry, network_mode=effective.sandbox_network_mode
         )

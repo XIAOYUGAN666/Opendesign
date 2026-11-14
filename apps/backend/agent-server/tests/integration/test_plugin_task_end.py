@@ -19,7 +19,7 @@ async def test_end_rejects_stale_or_partial_interrupt_group(monkeypatch):
         transport=httpx.ASGITransport(app), base_url="http://127.0.0.1:2024"
     ) as client:
         result = await client.post(
-            f"/plugin-runtime/threads/{thread}/end",
+            f"/threads/{thread}/execution/end",
             headers={"authorization": "Bearer ui-test-token"},
             json={
                 "threadId": str(uuid4()),
@@ -282,20 +282,6 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
                     base_url=server.url, headers=headers, timeout=30
                 ) as http,
             ):
-                host = await http.put(
-                    "/plugin-runtime/host-snapshot",
-                    json={
-                        "schemaVersion": 2,
-                        "hostGeneration": str(uuid4()),
-                        "revision": 1,
-                        "leaseTtlSeconds": 30,
-                        "connectors": [],
-                        "installations": [],
-                        "executionObservations": [],
-                    },
-                    headers={"authorization": "Bearer " + server.internal_token},
-                )
-                assert host.status_code == 200, host.text
                 thread = await client.threads.create(
                     metadata={
                         "graph_id": "agent",
@@ -369,7 +355,7 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
                     ],
                     "requestId": str(uuid4()),
                 }
-                read_path = f"/plugin-runtime/threads/{thread_id}/end"
+                read_path = f"/threads/{thread_id}/execution/end"
                 absent = await http.get(read_path)
                 assert absent.status_code == 200, absent.text
                 assert absent.json() == {
@@ -445,7 +431,7 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
                             "accepted resume never reached controlled running node"
                         )
                     rejected = await http.post(
-                        f"/plugin-runtime/threads/{thread_id}/end", json=intent
+                        f"/threads/{thread_id}/execution/end", json=intent
                     )
                     assert rejected.status_code == 409, rejected.text
                     await http.post("/test/race")
@@ -468,7 +454,7 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
                     await client.runs.join(thread_id, next_run["run_id"])
                     return
                 partial = await http.post(
-                    f"/plugin-runtime/threads/{thread_id}/end",
+                    f"/threads/{thread_id}/execution/end",
                     json={**intent, "checkpointId": "stale"},
                 )
                 assert partial.status_code == 409, partial.text
@@ -482,7 +468,7 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
                 if mode == "lost-readback":
                     await http.post(f"/test/fail-after-first/{thread_id}")
                     initial = await http.post(
-                        f"/plugin-runtime/threads/{thread_id}/end", json=intent
+                        f"/threads/{thread_id}/execution/end", json=intent
                     )
                     assert initial.json()["status"] == "ending"
                     accepted = await http.get(read_path)
@@ -499,7 +485,7 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
                         current["values"]["effective_run_context"]["pluginScopeRef"]
                     ]
                 result = await http.post(
-                    f"/plugin-runtime/threads/{thread_id}/end", json=intent
+                    f"/threads/{thread_id}/execution/end", json=intent
                 )
                 assert result.status_code == 200, result.text
                 if mode == "owner-false":
@@ -523,7 +509,7 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
                         )
                     ).status_code == 409
                     again = await http.post(
-                        f"/plugin-runtime/threads/{thread_id}/end", json=intent
+                        f"/threads/{thread_id}/execution/end", json=intent
                     )
                     assert again.json()["status"] == "ending"
                     await http.post("/test/allow-cleanup")
@@ -603,7 +589,7 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
                 )
                 assert receipts[0]["content"] == "prior-completed"
                 repeat = await http.post(
-                    f"/plugin-runtime/threads/{thread_id}/end", json=intent
+                    f"/threads/{thread_id}/execution/end", json=intent
                 )
                 assert repeat.json()["status"] == "ended"
                 assert (await client.threads.get_state(thread_id)) == final
@@ -628,7 +614,7 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
                         != current["values"]["effective_run_context"]["logicalRunId"]
                     )
                     old_retry = await http.post(
-                        f"/plugin-runtime/threads/{thread_id}/end", json=intent
+                        f"/threads/{thread_id}/execution/end", json=intent
                     )
                     assert old_retry.json()["status"] == "ended"
                     assert (await client.threads.get_state(thread_id)) == later
@@ -644,7 +630,7 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
                     }
                     assert (
                         await http.post(
-                            f"/plugin-runtime/threads/{thread_id}/end", json=next_intent
+                            f"/threads/{thread_id}/execution/end", json=next_intent
                         )
                     ).json()["status"] == "ended"
                     newest = await client.threads.get_state(thread_id)
@@ -709,20 +695,6 @@ def test_running_stop_uses_official_interrupt_cancel_and_keeps_state_writes_clos
                 get_client(url=server.url, headers=ui) as client,
                 httpx.AsyncClient(base_url=server.url, headers=ui, timeout=30) as http,
             ):
-                host = await http.put(
-                    "/plugin-runtime/host-snapshot",
-                    json={
-                        "schemaVersion": 2,
-                        "hostGeneration": str(uuid4()),
-                        "revision": 1,
-                        "leaseTtlSeconds": 30,
-                        "connectors": [],
-                        "installations": [],
-                        "executionObservations": [],
-                    },
-                    headers={"authorization": "Bearer " + server.internal_token},
-                )
-                assert host.status_code == 200
                 thread = (
                     await client.threads.create(
                         metadata={
@@ -941,20 +913,6 @@ def test_workspace_draft_is_settled_by_its_owner(tmp_path, owner_mode):
                         timeout=10,
                     ) as api,
                 ):
-                    host = await http.put(
-                        "/plugin-runtime/host-snapshot",
-                        json={
-                            "schemaVersion": 2,
-                            "hostGeneration": str(uuid4()),
-                            "revision": 1,
-                            "leaseTtlSeconds": 30,
-                            "connectors": [],
-                            "installations": [],
-                            "executionObservations": [],
-                        },
-                        headers={"authorization": "Bearer " + server.internal_token},
-                    )
-                    assert host.status_code == 200
                     await client.threads.create(
                         thread_id=thread_id,
                         metadata={
@@ -1025,7 +983,7 @@ def test_workspace_draft_is_settled_by_its_owner(tmp_path, owner_mode):
                     assert exact_lease.json()["threadId"] == thread_id
                     assert exact_lease.json()["state"] == "interrupted"
                     result = await http.post(
-                        f"/plugin-runtime/threads/{thread_id}/end", json=intent
+                        f"/threads/{thread_id}/execution/end", json=intent
                     )
                     assert (
                         result.status_code == 200 and result.json()["status"] == "ended"
@@ -1094,7 +1052,7 @@ def test_workspace_draft_is_settled_by_its_owner(tmp_path, owner_mode):
                     assert (await http.get("/test/scopes")).json()["references"] == []
                     if owner_mode == "empty-task":
                         repeated = await http.post(
-                            f"/plugin-runtime/threads/{thread_id}/end", json=intent
+                            f"/threads/{thread_id}/execution/end", json=intent
                         )
                         assert repeated.json()["status"] == "ended"
                         assert (await client.threads.get_state(thread_id)) == final

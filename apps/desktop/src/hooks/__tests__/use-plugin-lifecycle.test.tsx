@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { usePluginLifecycle } from "@/hooks/use-plugin-lifecycle";
 import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
-import type { PluginHostClient } from "@/lib/plugins/client";
+import type { PluginClient } from "@/lib/plugins/client";
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((r) => {
@@ -9,13 +9,13 @@ const deferred = <T,>() => {
   });
   return { promise, resolve };
 };
-const fake = (parts: Partial<PluginHostClient> = {}) =>
+const fake = (parts: Partial<PluginClient> = {}) =>
   ({
     list: jest.fn().mockResolvedValue(browserPluginCatalog),
     subscribe: jest.fn().mockResolvedValue(() => undefined),
     subscribeOperations: jest.fn().mockResolvedValue(() => undefined),
     ...parts,
-  }) as unknown as PluginHostClient;
+  }) as unknown as PluginClient;
 
 it.each(["pluginBusy", "storageUnavailable"] as const)(
   "retries a hydrated %s uninstall through Host without reconstructing its original request",
@@ -639,42 +639,4 @@ it("does not let an old action refresh or unlock a replacement client", async ()
   expect(next.get).toHaveBeenCalledTimes(1);
   expect(result.current.state).toMatchObject({ plugins: [{ revision: 10 }] });
   expect(result.current.quickActions[packageId]).toBe(false);
-});
-
-it("projects_skill_operations_without_connector_only_get", async () => {
-  const operation = {
-    schemaVersion: 3,
-    packageId: "skill-only",
-    operationId: crypto.randomUUID(),
-    kind: "install",
-    state: "running",
-    stage: "extracting",
-    revision: 2,
-    canCancel: true,
-    cancelRequested: false,
-    startedAtMs: 1,
-    updatedAtMs: 2,
-  } as const;
-  const skills = {
-    list: jest.fn().mockResolvedValue([]),
-    listAvailable: jest.fn().mockResolvedValue([]),
-    listOperations: jest.fn().mockResolvedValue([operation]),
-  } as unknown as import("@/lib/plugins/local-packages").LocalPackagesClient;
-  const get = jest.fn();
-  const client = fake({ get });
-  const { result } = renderHook(() => usePluginLifecycle(client, skills));
-  await waitFor(() =>
-    expect(result.current.operations["skill-only"]).toEqual(operation),
-  );
-  expect(get).not.toHaveBeenCalledWith("skill-only");
-  await act(async () => {
-    await result.current.registerSkillOperation({
-      ...operation,
-      revision: 3,
-      state: "succeeded",
-      canCancel: false,
-    });
-  });
-  expect(get).not.toHaveBeenCalledWith("skill-only");
-  expect(skills.list).toHaveBeenCalled();
 });

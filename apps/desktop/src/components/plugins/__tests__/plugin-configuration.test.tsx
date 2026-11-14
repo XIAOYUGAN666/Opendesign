@@ -1,11 +1,11 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PluginConfigurationPanel } from "@/components/plugins/plugins/plugin-configuration-panel";
-import type { PluginHostClient } from "@/lib/plugins/client";
+import type { PluginClient } from "@/lib/plugins/client";
 import type {
   PluginConfigurationV1,
   PluginViewV3,
-} from "@/lib/plugins/generated/host-contract.v3";
+} from "@/lib/plugins/view-types";
 
 const slot = {
   componentId: "connector",
@@ -69,7 +69,7 @@ function host() {
     get: jest.fn(async () => view),
     getConfiguration: jest.fn(async () => config),
     setSecret: jest.fn(
-      async (request: Parameters<PluginHostClient["setSecret"]>[0]) => {
+      async (request: Parameters<PluginClient["setSecret"]>[0]) => {
         const savedSlot = {
           ...slot,
           configured: true,
@@ -115,7 +115,7 @@ it("saves a secret without connecting, verifying or exposing its value", async (
   render(
     <PluginConfigurationPanel
       plugin={plugin}
-      client={client as unknown as PluginHostClient}
+      client={client as unknown as PluginClient}
       initialIntent={null}
       onInitialIntentConsumed={consumed}
     />,
@@ -141,7 +141,7 @@ it("leaves connection state unchanged when the credential write is refused", asy
   render(
     <PluginConfigurationPanel
       plugin={plugin}
-      client={client as unknown as PluginHostClient}
+      client={client as unknown as PluginClient}
       initialIntent={null}
       onInitialIntentConsumed={jest.fn()}
     />,
@@ -162,7 +162,7 @@ it("opens the existing configuration dialog for an explicit install intent", asy
   render(
     <PluginConfigurationPanel
       plugin={plugin}
-      client={host().client as unknown as PluginHostClient}
+      client={host().client as unknown as PluginClient}
       initialIntent={{
         packageId: plugin.packageId,
         installOperationId: "install-operation",
@@ -194,7 +194,7 @@ it("configured_empty_key_uses_the_saved_credential_without_secret_writes", async
   render(
     <PluginConfigurationPanel
       plugin={{ ...plugin, secretSlots: [configured] }}
-      client={client as unknown as PluginHostClient}
+      client={client as unknown as PluginClient}
       initialIntent={null}
       onInitialIntentConsumed={jest.fn()}
     />,

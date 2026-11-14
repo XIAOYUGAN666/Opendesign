@@ -43,8 +43,8 @@ OpenDesign 是面向工程垂直领域的本地优先智能体工作台，将工
 ## 仓库级边界
 
 - Desktop Frontend 拥有用户意图、UI composition、assistant presentation 与 approval/resume submission；经窄、typed、runtime-validated IPC 与 Tauri 通信，经支持的 LangGraph SDK/HTTP 与 Agent Server 通信。不得执行 model/tool、监督 process、直接访问工程软件或复制权威 Agent state。
-- Tauri Core 当前拥有 Windows/webview permission、开发态 `apps/backend/agent-server` 与 Phase 1 `apps/backend/api-server` 的固定启动、loopback port、readiness、生命周期状态和退出清理，并通过原生目录选择器向 API 内部 intent route 提交路径；它还管理独立官方 `opendesign-plugins` 仓库发布的签名自包含 connector artifact、Credential Manager、connector 进程/端口/generation 与 Agent attachment，但不写 MCP config、不暴露通用 process API。Tauri 不拥有 model reasoning、Agent orchestration、business transaction、工程 workflow 或 connector tool schema；API token、data directory、database URL 和原始路径不进入 WebView 或 Agent Server。
-- Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection 与 interrupt/resume；通过已校验标准 MCP config discovery connector capability；不 import connector package，也不管理 connector process。
+- Tauri Core 当前拥有 Windows/webview permission、开发态 `apps/backend/agent-server` 与 Phase 1 `apps/backend/api-server` 的固定启动、loopback port、readiness、生命周期状态和退出清理，并通过原生目录选择器向 API 内部 intent route 提交路径；插件相关 IPC 仅提供签名槽位的 Windows Credential Manager 写入与清除。Tauri 不拥有 model reasoning、Agent orchestration、business transaction、工程 workflow 或 connector tool schema；API token、data directory、database URL 和原始路径不进入 WebView 或 Agent Server。
+- Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection 与 interrupt/resume；拥有官方市场、插件安装和偏好、Skills 与 Thread MCP 会话。使用签名 portable 包声明启动本地 stdio、直连远程 HTTPS，不 import connector package。
 - MCP Connector 适配一个真实工程软件 API，拥有 typed tool contract、validation、risk annotation、session 与外部软件 error；不拥有 Agent orchestration、产品数据、UI state 或 Desktop 管理的 process lifecycle。
 - deployable unit 之间只用明确 Tauri IPC、LangGraph SDK/HTTP 或标准 MCP contract 通信；不得用 cross-project import、共享 runtime state、重复 schema 或直接访问私有 file 替代。
 - state 与 error 保持在实际知道它的层；保留有意义的 error category，只暴露安全 boundary representation；不得泄露 secret、credential、raw command、environment value 或不必要 local path。

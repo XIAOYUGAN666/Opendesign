@@ -6,54 +6,21 @@ use std::{
 use serde_json::Value;
 
 #[test]
-fn generic_plugin_public_commands_use_the_existing_generic_owner() {
+fn plugin_ipc_is_limited_to_native_credential_input() {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let commands = fs::read_to_string(manifest.join("src/plugins/commands.rs")).unwrap();
-    let handler = |name: &str| {
-        commands
-            .split(&format!("pub async fn {name}("))
-            .nth(1)
-            .unwrap_or_else(|| panic!("missing {name}"))
-            .split("#[tauri::command]")
-            .next()
-            .unwrap()
-    };
-    for (name, owner) in [
-        ("list_plugins", ".list_v3().await"),
-        ("refresh_plugin_marketplace", ".refresh_marketplace().await"),
-        ("get_plugin", ".get_v3(&package_id).await"),
-        ("install_plugin", ".install_generic("),
-        ("retry_plugin", ".retry_generic(request)"),
-        ("uninstall_plugin", ".uninstall_generic(request)"),
-    ] {
-        assert!(handler(name).contains(owner), "{name} must call {owner}");
-    }
-    assert!(handler("set_plugin_enabled").contains(".set_enabled(request).await"));
-    assert!(handler("set_plugin_skill_enabled").contains(".set_skill_enabled(request).await"));
-    assert!(handler("list_plugin_skills").contains(".list_package_skills("));
-    assert!(handler("read_plugin_skill").contains(".read_package_skill("));
-    assert!(handler("set_plugin_config").contains(".set_configuration(request).await"));
-    for name in ["get_plugin_operation", "cancel_plugin_operation"] {
-        assert!(
-            !handler(name).contains("try_into"),
-            "{name} drops generic operations"
-        );
-    }
     let entrypoint = fs::read_to_string(manifest.join("src/lib.rs")).unwrap();
-    let sink = entrypoint
-        .split("manager.configure_operation_events")
-        .nth(1)
-        .unwrap()
-        .split("start_servers_on_app_setup")
-        .next()
-        .unwrap();
-    assert!(sink.contains("emit(\"plugin-operation\", operation)"));
-    assert!(!sink.contains("try_from"));
-    assert!(entrypoint.contains("set_plugin_enabled,"));
-    assert!(commands.contains("PluginLifecycleHintV2 {"));
+    assert!(entrypoint.contains("credential_commands::write_plugin_credential"));
+    for retired in [
+        "list_plugins,",
+        "install_plugin,",
+        "set_plugin_enabled,",
+        "pick_local_package,",
+    ] {
+        assert!(!entrypoint.contains(retired), "retired command: {retired}");
+    }
 }
 
-const ALLOWED_RUST_SOURCE: [&str; 87] = [
+const ALLOWED_RUST_SOURCE: [&str; 38] = [
     "src/agent_server/client.rs",
     "src/agent_server/commands.rs",
     "src/agent_server/http_transport.rs",
@@ -72,6 +39,7 @@ const ALLOWED_RUST_SOURCE: [&str; 87] = [
     "src/lib.rs",
     "src/loopback_port.rs",
     "src/main.rs",
+    "src/main_window.rs",
     "src/knowledge/api_contract_generated.rs",
     "src/knowledge/client.rs",
     "src/knowledge/commands.rs",
@@ -83,59 +51,9 @@ const ALLOWED_RUST_SOURCE: [&str; 87] = [
     "src/permission_profile/mod.rs",
     "src/permission_profile/types.rs",
     "src/process_tree.rs",
-    "src/plugins/acceptance.rs",
-    "src/plugins/commands.rs",
-    "src/plugins/dlubal_rfem/mod.rs",
-    "src/plugins/dlubal_rfem/software.rs",
-    "src/plugins/dlubal_rfem/software_windows.rs",
-    "src/plugins/host/agent_connection.rs",
-    "src/plugins/host/agent_contract_generated.rs",
-    "src/plugins/host/agent_contract_validation.rs",
-    "src/plugins/host/catalog.rs",
-    "src/plugins/host/configuration.rs",
-    "src/plugins/host/connection_coordinator.rs",
-    "src/plugins/host/connection_coordinator_tests.rs",
-    "src/plugins/host/connector_control.rs",
-    "src/plugins/host/connector_control_tests.rs",
-    "src/plugins/host/connector_events.rs",
-    "src/plugins/host/connector_transport.rs",
-    "src/plugins/host/connector_transport_tests.rs",
-    "src/plugins/host/credential_store.rs",
-    "src/plugins/host/diagnostics.rs",
-    "src/plugins/host/download.rs",
-    "src/plugins/host/installer.rs",
-    "src/plugins/host/manifest.rs",
-    "src/plugins/host/marketplace.rs",
-    "src/plugins/host/mod.rs",
-    "src/plugins/host/native_peer.rs",
-    "src/plugins/host/process.rs",
-    "src/plugins/host/routines.rs",
-    "src/plugins/host/runtime.rs",
-    "src/plugins/host/secrets.rs",
-    "src/plugins/host/snapshot.rs",
-    "src/plugins/host/software_connection.rs",
-    "src/plugins/host/software_connection_tests.rs",
-    "src/plugins/host/trust.rs",
-    "src/plugins/host/types.rs",
-    "src/plugins/local_skill_package.rs",
-    "src/plugins/manager.rs",
-    "src/plugins/manager_installed_tests.rs",
+    "src/plugins/credential_commands.rs",
+    "src/plugins/credentials.rs",
     "src/plugins/mod.rs",
-    "src/plugins/operation.rs",
-    "src/plugins/presentation.rs",
-    "src/plugins/rhino/bridge_control.rs",
-    "src/plugins/rhino/mod.rs",
-    "src/plugins/rhino/software.rs",
-    "src/plugins/rhino/state.rs",
-    "src/plugins/rhino/yak.rs",
-    "src/plugins/skill_preferences.rs",
-    "src/skills/agent_connection.rs",
-    "src/skills/agent_contract_generated.rs",
-    "src/plugins/skill_files.rs",
-    "src/skills/package_publisher.rs",
-    "src/skills/mod.rs",
-    "src/skills/snapshot.rs",
-    "src/skills/types.rs",
     "src/workspace/client.rs",
     "src/workspace/commands.rs",
     "src/workspace/dialog.rs",
@@ -178,11 +96,11 @@ fn tauri_surface_matches_reviewed_local_commands() {
         cargo_manifest
             .matches("required-features = [\"build-tools\"]")
             .count(),
-        2
+        1
     );
-    for tool in ["export_plugin_contract.rs", "export_agent_http_contract.rs"] {
-        assert!(manifest.join("tools").join(tool).is_file());
-    }
+    assert!(manifest
+        .join("tools/export_agent_http_contract.rs")
+        .is_file());
 
     let config: Value = serde_json::from_str(
         &fs::read_to_string(manifest.join("tauri.conf.json")).expect("read Tauri config"),
@@ -209,6 +127,10 @@ fn tauri_surface_matches_reviewed_local_commands() {
             "core:window:allow-toggle-maximize",
             "core:window:allow-close",
             "core:window:allow-start-dragging",
+            "allow-show-window-system-menu",
+            "allow-open-external-url",
+            "clipboard-manager:allow-read-text",
+            "clipboard-manager:allow-write-text",
             "allow-retry-agent-server",
             "allow-get-agent-server-status",
             "allow-create-agent-http-request",
@@ -225,44 +147,7 @@ fn tauri_surface_matches_reviewed_local_commands() {
             "allow-get-application-permission-profile",
             "allow-set-application-permission-profile",
             "allow-reset-application-permission-profile",
-            "allow-list-plugins",
-            "allow-refresh-plugin-marketplace",
-            "allow-get-plugin",
-            "allow-read-plugin-asset",
-            "allow-open-plugin-link",
-            "allow-install-plugin",
-            "allow-update-plugin-generic",
-            "allow-purge-plugin",
-            "allow-retry-plugin",
-            "allow-cancel-plugin-operation",
-            "allow-get-plugin-operation",
-            "allow-set-plugin-config",
-            "allow-set-plugin-enabled",
-            "allow-set-plugin-skill-enabled",
-            "allow-list-plugin-skills",
-            "allow-list-package-skill-references",
-            "allow-read-plugin-skill",
-            "allow-pick-local-package",
-            "allow-list-local-packages",
-            "allow-preview-local-candidate",
-            "allow-cancel-local-candidate",
-            "allow-confirm-local-package",
-            "allow-reconcile-local-confirmation",
-            "allow-set-local-package-enabled",
-            "allow-set-local-skill-enabled",
-            "allow-read-local-skill",
-            "allow-uninstall-local-package",
-            "allow-reconcile-local-package",
-            "allow-list-available-skill-packages",
-            "allow-install-official-skill-package",
-            "allow-list-official-skill-operations",
-            "allow-update-official-skill-package",
-            "allow-preview-available-skill",
-            "allow-get-plugin-configuration",
-            "allow-connect-plugin",
-            "allow-set-plugin-secret",
-            "allow-delete-plugin-secret",
-            "allow-uninstall-plugin",
+            "allow-write-plugin-credential",
             "mcp-bridge:default"
         ])
     );
@@ -284,41 +169,7 @@ fn tauri_surface_matches_reviewed_local_commands() {
         "get_application_permission_profile",
         "set_application_permission_profile",
         "reset_application_permission_profile",
-        "list_plugins",
-        "refresh_plugin_marketplace",
-        "get_plugin",
-        "install_plugin",
-        "update_plugin_generic",
-        "purge_plugin",
-        "retry_plugin",
-        "cancel_plugin_operation",
-        "get_plugin_operation",
-        "set_plugin_config",
-        "set_plugin_enabled",
-        "set_plugin_skill_enabled",
-        "list_plugin_skills",
-        "list_package_skill_references",
-        "read_plugin_skill",
-        "pick_local_package",
-        "list_local_packages",
-        "preview_local_candidate",
-        "cancel_local_candidate",
-        "confirm_local_package",
-        "reconcile_local_confirmation",
-        "set_local_package_enabled",
-        "set_local_skill_enabled",
-        "read_local_skill",
-        "uninstall_local_package",
-        "reconcile_local_package",
-        "list_available_skill_packages",
-        "install_official_skill_package",
-        "update_official_skill_package",
-        "preview_available_skill",
-        "get_plugin_configuration",
-        "connect_plugin",
-        "set_plugin_secret",
-        "delete_plugin_secret",
-        "uninstall_plugin",
+        "write_plugin_credential",
     ] {
         assert!(build.contains(&format!("\"{command}\"")));
     }

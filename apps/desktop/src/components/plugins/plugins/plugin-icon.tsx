@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { useTheme } from "next-themes";
 import { Box } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { PluginHostClient } from "@/lib/plugins/client";
-import type { PluginViewV3 } from "@/lib/plugins/generated/host-contract.v3";
+import type { PluginClient } from "@/lib/plugins/client";
+import type { PluginViewV3 } from "@/lib/plugins/view-types";
 import { useOptionalPluginRuntime } from "./plugin-runtime-provider";
 
 // Per-client cache: a new native connection cannot reuse a previous client's bytes.
-const caches = new WeakMap<PluginHostClient, Map<string, Promise<string>>>();
+const caches = new WeakMap<PluginClient, Map<string, Promise<string>>>();
 export function PluginIcon({
   plugin,
   role = "logo",

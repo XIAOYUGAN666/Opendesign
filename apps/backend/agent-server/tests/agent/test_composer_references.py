@@ -117,8 +117,9 @@ async def test_plugin_reference_requires_exact_frozen_authorized_membership(pack
         approval_preference=preference, adapter_tool_name="read_status",
         plugin_identity=SimpleNamespace(packageId=package_id) if package_id else None)})
     req = request(":plugin[rhino]").override(tools=[{"name": "read_status"}] if available else [])
-    with pytest.raises(ValueError, match="重新选择"):
-        await capture(req, catalog)
+    updated = await capture(req, catalog)
+    assert updated.tools == req.tools
+    assert "has no available tools" in updated.system_message.content_blocks[-1]["text"]
 
 
 @pytest.mark.asyncio

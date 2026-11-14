@@ -1,11 +1,11 @@
 import { browserPluginCatalog } from "./browser-fixture";
-import type { PluginHostClient, PluginLifecycleHint } from "./client";
+import type { PluginClient, PluginLifecycleHint } from "./client";
 import type {
   PluginConfigurationV1,
   PluginOperationV3,
   PluginViewV3,
   SoftwareConnectionStateV1,
-} from "./generated/host-contract.v3";
+} from "./view-types";
 export const pluginFixtureLabel =
   "PLUGIN_E2E_FIXTURE_ONLY：确定性浏览器夹具不会执行原生安装、凭据、MCP 或工程软件操作。";
 export const isPluginNativeRuntime = () => true;
@@ -278,8 +278,18 @@ function begin(
   }, 1000);
   return structuredClone(op);
 }
-export function createPluginHostClient(): PluginHostClient {
+export function createPluginClient(): PluginClient {
   return {
+    async serverSettings() { return []; },
+    async saveServerSetting() { return; },
+    async authorizeServer() { return; },
+    async startVersion(id) { return begin({packageId: id, expectedRevision: get(id).revision, requestId: crypto.randomUUID()}, "update"); },
+    versions() { return []; },
+    hasServers() { return true; },
+    setupResult() { return undefined; },
+    async selectSetupOption() { throw { category: "operationUnavailable" }; },
+    async previewUninstall() { return {previewId: "fixture-preview", components: []}; },
+
     async readAsset(request) {
       const ui = get(request.packageId).presentation.interface;
       if (!ui || ui.presentationDigest !== request.presentationDigest)
@@ -322,7 +332,10 @@ export function createPluginHostClient(): PluginHostClient {
     },
     async setEnabled(r) {
       check(r);
-      return patch(r.packageId, { enabled: r.enabled });
+      const { packageId, revision } = patch(r.packageId, {
+        enabled: r.enabled,
+      });
+      return { packageId, revision, enabled: r.enabled };
     },
     async setSkillEnabled(request) {
       check(request);
@@ -331,9 +344,11 @@ export function createPluginHostClient(): PluginHostClient {
         ?.find((item) => item.skillId === request.skillId);
       if (!skill) return fail("invalidContract");
       skill.enabled = request.enabled;
-      return patch(request.packageId, {});
+      const { packageId, revision } = patch(request.packageId, {});
+      return { packageId, revision, enabled: request.enabled };
     },
     async listSkills(packageId) {
+      commands.push({ command: "listSkills", packageId });
       return {
         packageId,
         revision: get(packageId).revision,

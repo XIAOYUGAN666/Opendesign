@@ -102,8 +102,6 @@ pub(crate) struct AgentServerStartContext {
     pub api_server_endpoint: Option<ApiServerEndpoint>,
     pub api_server_agent_token: Option<AgentServerApiToken>,
     pub credentials: AgentServerCredentials,
-    pub skill_manager:
-        Option<std::sync::Arc<crate::skills::package_publisher::PackageSkillPublisher>>,
 }
 
 impl AgentServerStartContext {
@@ -117,7 +115,6 @@ impl AgentServerStartContext {
                 runtime_token: AgentRuntimeAccessToken::from_secret("test-runtime-access-token"),
                 control_token: AgentControlAccessToken::from_secret("test-control-access-token"),
             },
-            skill_manager: None,
         }
     }
 

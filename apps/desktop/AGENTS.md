@@ -5,8 +5,8 @@
 ## 责任与边界
 
 - Next.js App Router Frontend 负责用户意图、页面组合、assistant-ui 呈现以及 approval/resume submission；不执行 model/tool、不复制 Agent state、不管理 connector process，也不直接访问工程软件。
-- Tauri Core 当前负责窗口权限、开发态 Agent/API lifecycle、原生 folder picker 与退出清理，并管理独立官方 `opendesign-plugins` 仓库发布的签名自包含 connector artifact、Credential Manager、connector process/port/generation 与 Agent attachment；不写 MCP config，也不提供通用 process API。
-- Agent Server 负责 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection 与 interrupt/resume。
+- Tauri Core 当前负责窗口权限、开发态 Agent/API lifecycle、原生 folder picker 与退出清理，插件功能仅管理 Windows 安全凭据输入，签名槽位由 Agent Server 校验。
+- Agent Server 负责 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection 与 interrupt/resume，并拥有官方插件市场、安装、配置、Skills 和各 Thread 的 MCP。
 - MCP Connector 负责单个工程软件 API 的 typed tool contract、validation、session、risk annotation 和外部软件 error。
 - deployable unit 之间只使用 typed Tauri IPC、LangGraph SDK/HTTP 或标准 MCP contract；不得使用跨项目 import、私有文件通信或重复权威 state。
 

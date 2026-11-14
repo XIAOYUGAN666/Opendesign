@@ -1,10 +1,10 @@
 "use client";
-import { isPluginNativeRuntime } from "plugin-host-client";
+import { isPluginNativeRuntime } from "plugin-client";
 import { CatalogCard } from "@/components/plugins/catalog-card";
 import { useOptionalPluginRuntime } from "./plugin-runtime-provider";
 import { newRequestId } from "@/lib/plugins/client";
 import { toast } from "@/components/ui/toast";
-import type { PluginViewV3 } from "@/lib/plugins/generated/host-contract.v3";
+import type { PluginViewV3 } from "@/lib/plugins/view-types";
 export function PluginItem({
   plugin,
   onSelect,
@@ -20,6 +20,10 @@ export function PluginItem({
   });
   const perform = (kind: "install" | "uninstall") => {
     if (!runtime) return;
+    if (kind === "uninstall" && "previewUninstall" in runtime.client) {
+      onSelect();
+      return;
+    }
     void runtime
       .runQuickAction(plugin.packageId, async () => {
         const operation =

@@ -94,7 +94,7 @@ await new Promise((resolve, reject) =>
         extensions: [".tsx", ".ts", ".js", ".json"],
         alias: {
           "@": path.join(desktopRoot, "src"),
-          "plugin-host-client": path.join(
+          "plugin-client": path.join(
             desktopRoot,
             "src/lib/plugins/client.ts",
           ),
@@ -469,7 +469,7 @@ const server = createServer(async (request, response) => {
   }
   if (
     uiMode &&
-    request.url === "/skill-runtime/status" &&
+    request.url === "/plugin-runtime/skills" &&
     request.headers["user-agent"]?.includes("Mozilla")
   ) {
     catalogBrowserRequests++;
@@ -481,10 +481,7 @@ const server = createServer(async (request, response) => {
     response.setHeader("content-type", "application/json");
     response.end(
       JSON.stringify({
-        schemaVersion: 1,
-        revision: 1,
-        hostGeneration: null,
-        hostRevision: null,
+        configurationVersion: 0,
         skills: [],
       }),
     );
@@ -539,7 +536,7 @@ const server = createServer(async (request, response) => {
       );
       return;
     }
-    const end = /^\/plugin-runtime\/threads\/([^/]+)\/end$/u.exec(
+    const end = /^\/threads\/([^/]+)\/execution\/end$/u.exec(
       parsed.pathname,
     );
     if (end) {

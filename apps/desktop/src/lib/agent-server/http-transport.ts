@@ -382,7 +382,7 @@ export function abortAgentServerReads(
         request.path === `/threads/${encodeURIComponent(threadId)}` ||
         request.path.startsWith(`/threads/${encodeURIComponent(threadId)}/`) ||
         request.path ===
-          `/plugin-runtime/threads/${encodeURIComponent(threadId)}/end`)
+          `/threads/${encodeURIComponent(threadId)}/execution/end`)
     )
       request.abort();
   }

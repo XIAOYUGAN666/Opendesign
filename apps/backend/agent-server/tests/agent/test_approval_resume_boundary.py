@@ -239,7 +239,7 @@ async def test_failed_resume_claim_can_end_only_with_exact_pre_dispatch_proof(mo
     from types import SimpleNamespace
 
     import app.security.approval_resume as resume
-    from app.agent.plugin_runtime.types import EndTaskRequestV1
+    from app.security.thread_execution_contract import EndTaskRequestV1
 
     thread = uuid4()
     snapshot = PendingApprovalSnapshot(
@@ -1040,7 +1040,7 @@ async def test_completed_error_text_does_not_identify_an_end_receipt(
     from uuid import NAMESPACE_URL, uuid5
 
     from app.agent.params.middleware.approval.types import ActionIdentity
-    from app.agent.plugin_runtime.types import EndTaskRequestV1
+    from app.security.thread_execution_contract import EndTaskRequestV1
     from app.security.approval_resume import _EndIntent
     from app.workspace_runtime.session import WorkspaceExecutionSession
 

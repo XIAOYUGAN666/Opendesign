@@ -2,17 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
-import { createLocalPackagesClient } from "@/lib/plugins/local-packages";
-import { createPackageE2EClient } from "@/lib/plugins/package-e2e-client";
-import { createSkillAgentClient } from "@/lib/skills/agent-client";
-import type { PackageSkillReferenceV1 } from "@/lib/plugins/generated/host-contract.v3";
+import { readInstalledPluginSkills } from "@/lib/plugins/management-client";
 
-const host =
-  process.env.NODE_ENV !== "production" &&
-  process.env.NEXT_PUBLIC_SKILL_E2E_FIXTURE === "1"
-    ? createPackageE2EClient()
-    : createLocalPackagesClient();
-type Entry = PackageSkillReferenceV1 & {
+type Entry = {
+  id: string;
+  name: string;
+  description: string;
   synced: boolean;
   enabled: boolean;
 };
@@ -33,35 +28,24 @@ export function usePackageSkillReferences(connection?: AgentServerConnection) {
     setAgentPhase(connection ? "loading" : "unavailable");
     setSnapshot(undefined);
     try {
-      const references = await host.references();
-      if (current !== epoch.current) return;
-      setPhase("ready");
-      if (!connection) return;
-      try {
-        const status = await createSkillAgentClient(connection).status();
-        if (current !== epoch.current) return;
-        setSnapshot({
-          connection,
-          entries: references.map((reference) => {
-            const item = status.skills.find(
-              (skill) =>
-                skill.id === reference.id && skill.digest === reference.digest,
-            );
-            const synced =
-              !!status.hostGeneration &&
-              status.hostRevision != null &&
-              !!item?.synced;
-            return {
-              ...reference,
-              synced,
-              enabled: synced && !!item?.enabled,
-            };
-          }),
-        });
-        setAgentPhase("ready");
-      } catch {
-        if (current === epoch.current) setAgentPhase("failed");
+      if (!connection) {
+        setPhase("ready");
+        return;
       }
+      const entries = await readInstalledPluginSkills(connection);
+      if (current !== epoch.current) return;
+      setSnapshot({
+        connection,
+        entries: entries.map((entry) => ({
+          id: entry.id,
+          description: entry.description ?? "",
+          name: entry.title,
+          synced: true,
+          enabled: entry.enabled && entry.packageEnabled,
+        })),
+      });
+      setPhase("ready");
+      setAgentPhase("ready");
     } catch {
       if (current === epoch.current) setPhase("failed");
     }

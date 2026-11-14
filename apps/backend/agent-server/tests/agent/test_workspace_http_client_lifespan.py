@@ -98,7 +98,6 @@ async def test_control_lifespan_closes_client_after_reconciler_and_releases_owne
     events = []
     monkeypatch.setenv("AGENT_SERVER_STATE_DIR", str(tmp_path))
     monkeypatch.setenv("E2B_API_KEY", "fixture")
-    monkeypatch.setattr(module, "get_skill_runtime_registry", lambda: None)
 
     async def prewarm():
         assert len(created) == 1 and not created[0].is_closed

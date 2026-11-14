@@ -60,7 +60,7 @@ async def _body(request: Request, expected_keys: set[str]) -> dict[str, object] 
 
 
 @asynccontextmanager
-async def _service() -> AsyncIterator[ApplicationPermissionProfileService]:
+async def application_permission_profile_service() -> AsyncIterator[ApplicationPermissionProfileService]:
     environment = load_permission_profile_control_environment(os.environ)
     headers = {
         "authorization": "Bearer "
@@ -81,7 +81,7 @@ async def get_application_permission_profile(request: Request) -> JSONResponse:
     if (denied := _authorize(request)) is not None:
         return denied
     try:
-        async with _service() as service:
+        async with application_permission_profile_service() as service:
             return _response(await service.get_snapshot())
     except PermissionProfileError as error:
         return _error(error.category, 503, retryable=True)
@@ -103,7 +103,7 @@ async def set_application_permission_profile(request: Request) -> JSONResponse:
     ):
         return JSONResponse({"error": "invalid_request"}, status_code=422)
     try:
-        async with _service() as service:
+        async with application_permission_profile_service() as service:
             await service.update(profile, revision)
             return _response(await service.get_snapshot())
     except PermissionProfileError as error:
@@ -122,7 +122,7 @@ async def reset_application_permission_profile(request: Request) -> JSONResponse
     if not isinstance(revision, int) or isinstance(revision, bool) or revision < 1:
         return JSONResponse({"error": "invalid_request"}, status_code=422)
     try:
-        async with _service() as service:
+        async with application_permission_profile_service() as service:
             await service.reset(revision)
             return _response(await service.get_snapshot())
     except PermissionProfileError as error:

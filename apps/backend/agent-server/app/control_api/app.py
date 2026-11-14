@@ -25,9 +25,10 @@ from app.control_api.permission_profile import (
 )
 from app.security.approval_resume import ApprovalResumeMiddleware
 from app.security.run_requests import RunRequestMiddleware
-from app.control_api.plugin_runtime import routes as plugin_runtime_routes
-from app.control_api.skill_runtime import routes as skill_runtime_routes
-from app.agent.params.skills.registry import get_skill_runtime_registry
+from app.control_api.plugin_management import routes as plugin_management_routes
+from app.control_api.thread_execution import routes as thread_execution_routes
+from app.agent.plugin_runtime.service import PluginRuntime
+from app.agent.plugin_runtime.composition import get_plugin_runtime_composition
 from app.agent.inspection import get_inspection_graph
 from app.workspaces.http_client import workspace_http_client_lifespan
 from app.agent.params.tools.client import web_tool_client_lifespan
@@ -81,9 +82,12 @@ async def _lifespan(app: Starlette) -> AsyncIterator[None]:
     reconciler_task: asyncio.Task[None] | None = None
     app.state.sandbox_reconciler_task = None
     try:
+        local_plugin_runtime = PluginRuntime(_agent_state_dir(os.environ))
+        app.state.local_plugin_runtime = local_plugin_runtime
+        get_plugin_runtime_composition().local_runtime = local_plugin_runtime
+        local_plugin_runtime.start()
         async with workspace_http_client_lifespan(), web_tool_client_lifespan():
             try:
-                app.state.skill_runtime = get_skill_runtime_registry()
                 policy = SandboxRetentionPolicy.from_environment(os.environ)
                 if os.environ.get("E2B_API_KEY", "").strip():
                     reconciler_task = asyncio.create_task(_sandbox_reconciler_loop(policy))
@@ -99,6 +103,10 @@ async def _lifespan(app: Starlette) -> AsyncIterator[None]:
                         pass
                 app.state.sandbox_reconciler_task = None
     finally:
+        local_plugin_runtime = getattr(app.state, "local_plugin_runtime", None)
+        if local_plugin_runtime is not None:
+            await local_plugin_runtime.close()
+            get_plugin_runtime_composition().local_runtime = None
         owner.release()
         app.state.sandbox_owner = None
 
@@ -146,8 +154,8 @@ async def _sandbox_reconciler_loop(policy: SandboxRetentionPolicy | None) -> Non
 
 app = Starlette(
     routes=[
-        *plugin_runtime_routes,
-        *skill_runtime_routes,
+        *plugin_management_routes,
+        *thread_execution_routes,
         *attachment_routes,
         Route(
             "/application/permission-profile",

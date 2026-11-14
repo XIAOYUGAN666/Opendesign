@@ -99,13 +99,7 @@ Approval Card/user resume 仍属于未实现的后续能力。
 
 ## 当前 MCP 链
 
-官方插件源码、独立 connector 环境、Skills、Bridge 和发行工具属于独立 [opendesign-plugins](https://github.com/XIAOYUGAN666/opendesign-plugins) 仓库。主程序从唯一官方 Stable 市场获取已批准的 `published/` 视图，实际安装使用签名 Release binding；已安装插件不依赖源码 checkout。
-
-Tauri Host 拥有签名、下载、安全解压、journal、凭据、原生例程、connector 进程、统一软件连接状态与 Agent attachment。它只保留必要的 Windows 软件检测、Yak、Bridge pipe 和进程树适配，不维护每个插件的工具注册逻辑。Agent Server 使用官方 MCPAdapter 真实发现 callable；签名预览支持未连接时配置权限，但不产生工程连接或执行工具。
-
-新逻辑 Run 冻结插件、工具、普通权限、非敏感配置及 revision 和 Skills；审批恢复保持同一配置。硬限制、凭据失效和断连仍实时有效。Host 与 Agent 的现有维护准入保护活动 Run、审批暂停和未结工程操作，不能用旧 journal 代替授权，也不能在 unknown 时重放工程动作。
-
-RFEM 0.1.1、Rhino 0.1.15 与正式市场序号 1 已公开并通过匿名下载和生产 Host 验签／安装复验。安装、连接与原生激活分离；RFEM 缺 Key 保持已安装并阻止工程调用，Rhino 未运行时等待激活。真实工程验收、当前退役进度和检查限制见[当前状态](../status.md)，详细边界见[插件交付架构](plugin-delivery.md)。
+Agent Server 持有官方市场、签名包安装、配置和 Thread MCP 会话。Desktop 使用认证 HTTP 管理插件。Tauri 插件入口只负责安全输入，工程软件检测、依赖、组件和连接由签名包实现。详见[官方插件交付](plugin-delivery.md)。
 
 ## 已知缺口
 

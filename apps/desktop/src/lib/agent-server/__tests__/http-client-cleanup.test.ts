@@ -18,7 +18,7 @@ it.each(["plugin", "workspace", "attachment"])(
     const fetchImpl = jest.fn().mockResolvedValue(response);
     const operation =
       owner === "plugin"
-        ? createPluginAgentClient(connection, fetchImpl).tools("analysis-tools")
+        ? createPluginAgentClient(connection, fetchImpl).readEndTask(uuid)
         : owner === "workspace"
           ? createWorkspaceRuntimeClient({
               connection,
@@ -43,7 +43,7 @@ it.each(["plugin", "workspace"])(
     const fetchImpl = jest.fn().mockResolvedValue(response);
     const operation =
       owner === "plugin"
-        ? createPluginAgentClient(connection, fetchImpl).tools("analysis-tools")
+        ? createPluginAgentClient(connection, fetchImpl).readEndTask(uuid)
         : createWorkspaceRuntimeClient({ connection, fetchImpl }).getReadiness(
             uuid,
             1,

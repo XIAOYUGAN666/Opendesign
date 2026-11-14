@@ -28,7 +28,8 @@ async def discover_tools(session) -> dict[str, DiscoveredTool]:
         for tool in result.tools:
             if tool.name in tools:
                 raise ValueError("duplicateMcpTool")
-            tools[tool.name] = DiscoveredTool(tool, digest(canonical_bytes(tool.input_schema)), session)
+            contract = tool.model_dump(mode="json", by_alias=True, exclude_none=True)
+            tools[tool.name] = DiscoveredTool(tool, digest(canonical_bytes(contract)), session)
         cursor = result.next_cursor
         if cursor is None:
             return tools

@@ -20,6 +20,10 @@ class _Session:
     ready: asyncio.Event = field(default_factory=asyncio.Event)
     tools: dict | None = None
     error: str | None = None
+    active: int = 0
+    retired: bool = False
+    attempts: int = 0
+    retry_at: float = 0
 
 
 @dataclass(slots=True)
@@ -38,16 +42,31 @@ class ThreadSessionPool:
         self.clock = clock
         self.threads: dict[str, _Thread] = {}
         self.retired: set[asyncio.Task] = set()
+        self.inflight: set[asyncio.Task] = set()
 
     async def prepare(self, thread_id: str, servers: tuple[ServerBinding, ...]) -> None:
         thread = self.threads.setdefault(thread_id, _Thread())
         for binding in thread.sessions.keys() - set(servers):
             self._retire(thread.sessions.pop(binding))
         for binding in servers:
-            if binding not in thread.sessions:
+            existing = thread.sessions.get(binding)
+            if (existing is not None and existing.error == "mcpConnectionFailed"
+                    and existing.task is not None and existing.task.done() and self.clock() >= existing.retry_at):
+                thread.sessions.pop(binding)
+                session = _Session(attempts=existing.attempts)
+                thread.sessions[binding] = session
+                session.task = asyncio.create_task(self._run(binding, session))
+                continue
+            if existing is None:
                 session = _Session()
                 thread.sessions[binding] = session
                 session.task = asyncio.create_task(self._run(binding, session))
+
+    def invalidate(self, installation_id: str, server: str) -> None:
+        for thread in self.threads.values():
+            for binding in tuple(thread.sessions):
+                if binding.installation_id == installation_id and binding.server == server:
+                    self._retire(thread.sessions.pop(binding))
 
     async def _run(self, binding, session):
         try:
@@ -58,16 +77,39 @@ class ThreadSessionPool:
                 await asyncio.Future()
         except asyncio.CancelledError:
             raise
-        except Exception:
-            session.error = "mcpConnectionFailed"
+        except Exception as error:
+            category = str(error)
+            session.error = category if category in {"mcpAuthorizationRequired", "installationUnavailable"} else "mcpConnectionFailed"
+            session.attempts += 1
+            session.retry_at = self.clock() + min(60, 2 ** min(session.attempts, 6))
         finally:
             session.ready.set()
 
-    def _retire(self, session):
-        if session.task is not None:
+    def _retire(self, session, *, force=False):
+        session.retired = True
+        if session.task is not None and (force or not session.active):
             session.task.cancel()
             self.retired.add(session.task)
             session.task.add_done_callback(self.retired.discard)
+
+    async def call(self, thread_id, binding, name, fingerprint, arguments):
+        thread = self.threads.get(thread_id)
+        session = thread.sessions.get(binding) if thread else None
+        tool = session.tools.get(name) if session and session.tools is not None else None
+        if tool is None or tool.fingerprint != fingerprint or session.error is not None:
+            raise ValueError("toolBindingUnavailable")
+        session.active += 1
+        task = asyncio.current_task()
+        if task is not None:
+            self.inflight.add(task)
+        try:
+            return await tool.call(arguments)
+        finally:
+            session.active -= 1
+            if task is not None:
+                self.inflight.discard(task)
+            if session.retired and not session.active:
+                self._retire(session)
 
     def subscribe_thread(self, thread_id: str, subscription_id: str, ttl: float = 30) -> None:
         thread = self.threads.setdefault(thread_id, _Thread())
@@ -135,8 +177,11 @@ class ThreadSessionPool:
         }
 
     async def close(self):
+        for task in tuple(self.inflight):
+            task.cancel()
+        await asyncio.gather(*self.inflight, return_exceptions=True)
         for thread in self.threads.values():
             for session in thread.sessions.values():
-                self._retire(session)
+                self._retire(session, force=True)
         self.threads.clear()
         await asyncio.gather(*self.retired, return_exceptions=True)

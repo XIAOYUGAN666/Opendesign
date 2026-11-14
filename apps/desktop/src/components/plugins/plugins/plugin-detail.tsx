@@ -9,6 +9,14 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import {
   Plus,
@@ -33,25 +41,15 @@ import { toast } from "@/components/ui/toast";
 import { CatalogOperationAction } from "@/components/plugins/catalog-card";
 import { PluginActions } from "./plugin-actions";
 import { PluginOperationProgress } from "./plugin-operation-progress";
-import { PluginToolsPanel } from "./plugin-tools-panel";
 import type { PluginQuickActionRunner } from "@/hooks/use-plugin-lifecycle";
 import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
-import {
-  createPluginAgentClient,
-  type PluginTools,
-  type ToolPreferences,
-} from "@/lib/plugins/agent-client";
-import { newRequestId, type PluginHostClient } from "@/lib/plugins/client";
-import type { components } from "@/lib/plugins/generated/agent-contract";
-import type {
-  PluginViewV3,
-  PluginOperationV3,
-} from "@/lib/plugins/generated/host-contract.v3";
+import { newRequestId, type PluginClient } from "@/lib/plugins/client";
+import type { PluginViewV3, PluginOperationV3 } from "@/lib/plugins/view-types";
 import type { InitialConfigurationIntent } from "./plugin-detail-types";
 import { PluginConfigurationPanel } from "./plugin-configuration-panel";
 import { PluginSkillsPanel } from "./plugin-skills-panel";
+import { PluginServerSettings } from "./plugin-server-settings";
 
-type Snapshot = { tools: PluginTools; preferences: ToolPreferences };
 export function PluginDetail({
   plugin,
   client,
@@ -67,12 +65,11 @@ export function PluginDetail({
   actionsTarget,
   interactive = true,
   onInitialConfigurationIntent,
-  onOpenThread,
   configurationIntent = null,
   onConfigurationIntentConsumed,
 }: {
   readonly plugin: PluginViewV3;
-  readonly client: PluginHostClient;
+  readonly client: PluginClient;
   readonly connection?: AgentServerConnection;
   readonly nativeRuntime: boolean;
   readonly onRefresh: () => Promise<void>;
@@ -93,6 +90,11 @@ export function PluginDetail({
   readonly onConfigurationIntentConsumed?: () => void;
 }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const management = client;
+  const [uninstallPreview, setUninstallPreview] =
+    useState<
+      Awaited<ReturnType<NonNullable<typeof management>["previewUninstall"]>>
+    >();
   const installAttempt = useRef<{
     packageId: string;
     requestId: string;
@@ -165,35 +167,14 @@ export function PluginDetail({
       currentIdentity.current = "";
     };
   }, [identity]);
-  const [snapshot, setSnapshot] = useState<{ key: string; value: Snapshot }>();
   const [pending, setPending] = useState<{
     key: string;
     token: symbol;
     intent: "connection" | "operation" | "update";
   }>();
-  const [permissionPending, setPermissionPending] = useState<{
-    key: string;
-    client: PluginHostClient;
-    token: symbol;
-  }>();
-  const preferenceScope = useRef<{
-    key: string;
-    client: PluginHostClient;
-  } | null>(null);
-  useLayoutEffect(() => {
-    preferenceScope.current = { key: promptScope, client };
-    return () => {
-      preferenceScope.current = null;
-    };
-  }, [promptScope, client]);
-  const samePreferenceScope = () =>
-    preferenceScope.current?.key === promptScope &&
-    preferenceScope.current.client === client;
-  const metadataEpoch = useRef(0);
-  const [metadataRefresh, setMetadataRefresh] = useState(0);
   const [configurationPending, setConfigurationPending] = useState<{
     key: string;
-    client: PluginHostClient;
+    client: PluginClient;
     value: boolean;
   }>();
   const [notice, setNotice] = useState<{
@@ -202,15 +183,8 @@ export function PluginDetail({
     threadIds?: readonly string[];
     source?: "metadata" | "reconnect";
   }>();
-  const noticeToken = useRef<symbol | null>(null);
-  const current = snapshot?.key === identity ? snapshot.value : undefined;
   const removalFailed =
     operation?.kind === "uninstall" && operation.state === "failed";
-  const permissionBusy =
-    (permissionPending?.key === promptScope &&
-      permissionPending.client === client) ||
-    operation?.state === "queued" ||
-    operation?.state === "running";
   const resourceBusy =
     pending?.key === identity ||
     (configurationPending?.key === promptScope &&
@@ -219,193 +193,28 @@ export function PluginDetail({
     quickActionPending ||
     operation?.state === "queued" ||
     operation?.state === "running";
-  const showError = useCallback(
-    (error: unknown, source?: "metadata" | "reconnect") => {
-      if (
-        preferenceScope.current?.key !== promptScope ||
-        preferenceScope.current.client !== client
-      )
-        return;
-      if (currentIdentity.current !== identity) return;
-      const noticeIdentity = currentIdentity.current;
-      if (!noticeIdentity) return;
-      const token = Symbol();
-      noticeToken.current = token;
-      const category =
-        typeof error === "object" && error !== null && "category" in error
-          ? String(error.category)
-          : "resultUnknown";
-      toast.add({
-        title: pluginDetailErrorMessage(category),
-        type: "error",
-        timeout: 0,
-      });
-      setNotice({
-        key: noticeIdentity,
-        message: pluginDetailErrorMessage(category),
-        source,
-      });
-      if (category === "pluginBusy" && source === undefined) {
-        const read = connection
-          ? createPluginAgentClient(connection).tools(plugin.packageId)
-          : Promise.reject();
-        void read
-          .then((tools) => {
-            if (
-              currentIdentity.current !== noticeIdentity ||
-              noticeToken.current !== token
-            )
-              return;
-            setNotice({
-              key: noticeIdentity,
-              message: pluginDetailErrorMessage(category),
-              threadIds: tools.activeThreadIds,
-            });
-          })
-          .catch(() => {
-            if (
-              currentIdentity.current !== noticeIdentity ||
-              noticeToken.current !== token
-            )
-              return;
-            setNotice({
-              key: noticeIdentity,
-              message: `${pluginDetailErrorMessage(category)} 当前无法定位占用会话。`,
-              threadIds: [],
-            });
-          });
-      }
-    },
-    [identity, promptScope, client, connection, plugin.packageId],
-  );
-  const permissionError = useRef(showError);
-  useLayoutEffect(() => {
-    permissionError.current = showError;
-  }, [showError]);
-  useEffect(() => {
-    if (plugin.error === "pluginBusy" || operation?.error === "pluginBusy")
-      showError({ category: "pluginBusy" });
-  }, [
-    plugin.error,
-    operation?.operationId,
-    operation?.revision,
-    operation?.error,
-    showError,
-  ]);
-  useEffect(() => {
-    // Host CAS does not version Agent inventory. A fresh Host readback may
-    // precede publication ACK; retry failed metadata on the operation's final
-    // state/readback, without a timer or replaying an install/action.
-    if (!connection || plugin.installationState === "notInstalled" || current)
-      return;
-    let active = true;
-    const readEpoch = metadataEpoch.current;
-    const agent = createPluginAgentClient(connection);
-    void Promise.all([
-      agent.tools(plugin.packageId),
-      agent.preferences(plugin.packageId),
-    ])
-      .then(([tools, preferences]) => {
-        if (active && readEpoch === metadataEpoch.current) {
-          setSnapshot({ key: identity, value: { tools, preferences } });
-          setNotice((previous) =>
-            previous?.key === identity && previous.source === "metadata"
-              ? undefined
-              : previous,
-          );
-        }
-      })
-      .catch((error) => {
-        if (active && readEpoch === metadataEpoch.current)
-          showError(error, "metadata");
-      });
-    return () => {
-      active = false;
-    };
-  }, [
-    connection,
-    current,
-    identity,
-    plugin,
-    operation?.operationId,
-    operation?.state,
-    showError,
-    metadataRefresh,
-  ]);
+  const showError = (error: unknown) => {
+    if (currentIdentity.current !== identity) return;
+    const category =
+      typeof error === "object" && error !== null && "category" in error
+        ? String(error.category)
+        : "resultUnknown";
+    const message = pluginDetailErrorMessage(category);
+    setNotice({ key: identity, message });
+    toast.add({ title: message, type: "error", timeout: 0 });
+  };
   const request = () => ({
     packageId: plugin.packageId,
     expectedRevision: plugin.revision,
     requestId: newRequestId(),
   });
-  const connectBusy =
-    pending?.key === identity ||
-    operation?.state === "queued" ||
-    operation?.state === "running";
-  const connectToSoftware = async () => {
-    if (!nativeRuntime || connectBusy || currentIdentity.current !== identity)
-      return;
-    const token = Symbol();
-    const feedbackId = `reconnect-${newRequestId()}`;
-    toast.add({
-      id: feedbackId,
-      title: "正在重新连接…",
-      type: "loading",
-      timeout: 0,
-    });
-    setPending({ key: identity, token, intent: "connection" });
-    noticeToken.current = null;
-    setNotice(undefined);
-    try {
-      const latest = await client.get(plugin.packageId);
-      if (currentIdentity.current !== identity)
-        throw { category: "connectionChanged" };
-      if (
-        latest.packageId !== plugin.packageId ||
-        latest.installationState === "notInstalled"
-      )
-        throw { category: "contractViolation" };
-      const connected = await client.connect({
-        ...request(),
-        expectedRevision: latest.revision,
-      });
-      if (currentIdentity.current === identity) {
-        setNotice(undefined);
-        await onRefresh();
-        toast.update(feedbackId, {
-          title:
-            connected.softwareConnection?.state === "connected"
-              ? "重新连接成功"
-              : "连接尚未就绪，请检查本机软件和设置",
-          type:
-            connected.softwareConnection?.state === "connected"
-              ? "success"
-              : "warning",
-          timeout: 0,
-          data: {
-            autoDismiss: connected.softwareConnection?.state === "connected",
-          },
-        });
-      } else toast.close(feedbackId);
-    } catch (error) {
-      toast.update(feedbackId, {
-        title: "重新连接未完成，请检查状态",
-        type: "error",
-        timeout: 0,
-      });
-      showError(error, "reconnect");
-    } finally {
-      setPending((value) => (value?.token === token ? undefined : value));
-    }
-  };
   const run = async (
     action: () => Promise<unknown>,
-    source?: "reconnect",
     intent: "operation" | "update" = "operation",
   ) => {
     if (resourceBusy) return;
     const token = Symbol();
     setPending({ key: identity, token, intent });
-    noticeToken.current = null;
     setNotice(undefined);
     try {
       await (onRunQuickAction
@@ -413,68 +222,9 @@ export function PluginDetail({
         : action());
       if (currentIdentity.current === identity) await onRefresh();
     } catch (error) {
-      showError(error, source);
+      showError(error);
     } finally {
       setPending((value) => (value?.token === token ? undefined : value));
-    }
-  };
-  const permission = async (
-    changes: readonly components["schemas"]["ToolPreferenceV2"][],
-  ) => {
-    if (!connection || !current || permissionBusy) return;
-    const token = Symbol();
-    setPermissionPending({ key: promptScope, client, token });
-    const agent = createPluginAgentClient(connection);
-    try {
-      const tools = current.tools.tools
-        .map(
-          (tool) =>
-            current.preferences.tools.find(
-              (item) =>
-                item.nativeToolName === tool.name &&
-                item.semanticFingerprint === tool.semanticFingerprint,
-            ) ?? {
-              nativeToolName: tool.name,
-              semanticFingerprint: tool.semanticFingerprint,
-              permission: "ask" as const,
-            },
-        )
-        .map(
-          (item) =>
-            changes.find(
-              (change) =>
-                change.nativeToolName === item.nativeToolName &&
-                change.semanticFingerprint === item.semanticFingerprint,
-            ) ?? item,
-        );
-      await agent.updatePreferences(plugin.packageId, {
-        identity: current.tools.identity,
-        expectedRevision: current.preferences.revision,
-        tools,
-      });
-    } catch (error) {
-      if (samePreferenceScope()) permissionError.current(error);
-    } finally {
-      try {
-        const preferences = await agent.preferences(plugin.packageId);
-        if (samePreferenceScope()) {
-          if (currentIdentity.current === identity) {
-            setSnapshot({ key: identity, value: { ...current, preferences } });
-          } else {
-            // A connection readback changed the Host revision while the Agent
-            // preference write was pending. Reread current Agent authority;
-            // an older metadata request must not overwrite that settlement.
-            metadataEpoch.current += 1;
-            setSnapshot(undefined);
-            setMetadataRefresh((value) => value + 1);
-          }
-        }
-      } catch (error) {
-        if (samePreferenceScope()) permissionError.current(error);
-      }
-      setPermissionPending((value) =>
-        value?.token === token ? undefined : value,
-      );
     }
   };
   const [startedOperation, setStartedOperation] = useState<{
@@ -498,9 +248,53 @@ export function PluginDetail({
     }
   };
   const installed = plugin.installationState !== "notInstalled";
+  const setupResult = operation
+    ? management?.setupResult(operation.operationId)
+    : undefined;
   return (
     <article className="min-w-0">
       <aside aria-label="插件详情" className="flex min-w-0 flex-col gap-8">
+        {setupResult?.selectionRequestId && operation && management ? (
+          <section aria-label="选择安装实例" className="space-y-2">
+            <p>选择安装实例</p>
+            {setupResult.options?.map((option) => (
+              <Button
+                key={option.id}
+                variant="outline"
+                onClick={() => {
+                  void run(async () =>
+                    register(
+                      await management.selectSetupOption(
+                        operation.operationId,
+                        setupResult.selectionRequestId!,
+                        option.id,
+                      ),
+                    ),
+                  );
+                }}
+              >
+                {option.label}
+              </Button>
+            ))}
+          </section>
+        ) : null}
+        {setupResult?.message ? (
+          <p role="status">{setupResult.message}</p>
+        ) : null}
+        {management &&
+        operation?.state === "failed" &&
+        operation.kind !== "uninstall" ? (
+          <Button
+            variant="outline"
+            onClick={() =>
+              void run(async () => {
+                await management.retry(request());
+              })
+            }
+          >
+            继续安装设置
+          </Button>
+        ) : null}
         {pending?.key === identity && pending.intent === "update" ? (
           <p role="status" className="text-body text-muted-foreground">
             正在检查最新版本并准备更新…
@@ -527,7 +321,14 @@ export function PluginDetail({
           />
           <PluginCapabilities plugin={plugin} />
         </section>
-        {installed && plugin.secretSlots.length > 0 ? (
+        {management && installed ? (
+          <PluginServerSettings
+            client={management}
+            packageId={plugin.packageId}
+            revision={plugin.revision}
+          />
+        ) : null}
+        {installed ? (
           <PluginConfigurationPanel
             plugin={plugin}
             client={client}
@@ -544,11 +345,6 @@ export function PluginDetail({
               setConfigurationPending({ key: promptScope, client, value })
             }
           />
-        ) : null}
-        {!plugin.enabled && current?.tools.activeThreadIds.length ? (
-          <p role="status" className="text-body text-muted-foreground">
-            已关闭，现有任务仍在使用。关闭仅影响新任务。
-          </p>
         ) : null}
         <PluginActions target={actionsTarget}>
           <div className="flex flex-wrap gap-2">
@@ -587,20 +383,25 @@ export function PluginDetail({
                   aria-label="启用插件"
                   checked={plugin.enabled}
                   disabled={!nativeRuntime || resourceBusy || removalFailed}
-                  onCheckedChange={() =>
+                  onCheckedChange={(enabled) => {
+                    const act = () =>
+                      client.setEnabled({ ...request(), enabled });
+                    if (management && onRunQuickAction) {
+                      void onRunQuickAction(plugin.packageId, act, (value) => ({
+                        kind: "pluginToggle",
+                        value,
+                      })).catch(showError);
+                      return;
+                    }
                     void run(async () => {
-                      await client.setEnabled({
-                        ...request(),
-                        enabled: !plugin.enabled,
-                      });
+                      await act();
                       toast.add({
                         title: plugin.enabled ? "插件已关闭" : "插件已启用",
                         type: "success",
-                        timeout: 0,
-                        data: { autoDismiss: true },
+                        timeout: undefined,
                       });
-                    })
-                  }
+                    });
+                  }}
                 />
                 <DropdownMenu>
                   <DropdownMenuTrigger
@@ -626,28 +427,35 @@ export function PluginDetail({
                           !nativeRuntime || !!resourceBusy || removalFailed
                         }
                         onClick={() =>
-                          void run(
-                            async () => {
-                              register(await client.update(request()));
-                            },
-                            undefined,
-                            "update",
-                          )
+                          void run(async () => {
+                            register(await client.update(request()));
+                          }, "update")
                         }
                       >
                         <RefreshCw />
                         更新
                       </DropdownMenuItem>
-                      <DropdownMenuItem
-                        disabled={
-                          !nativeRuntime || connectBusy || removalFailed
-                        }
-                        onClick={() => void connectToSoftware()}
-                      >
-                        <RefreshCw />
-                        重新连接
-                      </DropdownMenuItem>
-                      {plugin.secretSlots.length > 0 ? (
+                      {management
+                        ?.versions(plugin.packageId)
+                        .filter((version) => version !== plugin.pluginVersion)
+                        .map((version) => (
+                          <DropdownMenuItem
+                            key={version}
+                            onClick={() =>
+                              void run(async () =>
+                                register(
+                                  await management.startVersion(
+                                    plugin.packageId,
+                                    version,
+                                  ),
+                                ),
+                              )
+                            }
+                          >
+                            安装版本 {version}
+                          </DropdownMenuItem>
+                        ))}
+                      {installed ? (
                         <DropdownMenuItem
                           disabled={!nativeRuntime || !!resourceBusy}
                           onClick={() => setSettingsOpen(true)}
@@ -664,7 +472,11 @@ export function PluginDetail({
                         }
                         onClick={() =>
                           void run(async () => {
-                            register(await client.uninstall(request()));
+                            setUninstallPreview(
+                              await management.previewUninstall(
+                                plugin.packageId,
+                              ),
+                            );
                           })
                         }
                       >
@@ -678,39 +490,60 @@ export function PluginDetail({
             )}
           </div>
         </PluginActions>
-        {notice?.key === identity && notice.source !== "reconnect" ? (
+        {management ? (
+          <Dialog
+            open={!!uninstallPreview}
+            onOpenChange={(open) => {
+              if (!open) setUninstallPreview(undefined);
+            }}
+          >
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>卸载 {plugin.displayName}</DialogTitle>
+                <DialogDescription>
+                  将移除插件文件、设置和凭据。
+                </DialogDescription>
+              </DialogHeader>
+              {uninstallPreview?.components?.map((component) => (
+                <p key={component.label}>
+                  {component.label} {component.version}
+                </p>
+              ))}
+              {uninstallPreview?.retained?.map((component) => (
+                <p key={component.label}>
+                  保留 {component.label} · {component.reason}
+                </p>
+              ))}
+              <DialogFooter>
+                <Button
+                  variant="outline"
+                  onClick={() => setUninstallPreview(undefined)}
+                >
+                  取消
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={() => {
+                    setUninstallPreview(undefined);
+                    void run(async () =>
+                      register(await client.uninstall(request())),
+                    );
+                  }}
+                >
+                  卸载
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        ) : null}
+        {notice?.key === identity ? (
           <div
             role="status"
             className="flex flex-col gap-2 text-body text-muted-foreground"
           >
             {notice.message}
-            {notice.threadIds?.length === 0 &&
-            !notice.message.includes("无法定位") ? (
-              <p>当前无法定位占用会话。</p>
-            ) : null}
-            {notice.threadIds?.map((threadId, index) =>
-              onOpenThread ? (
-                <Button
-                  key={threadId}
-                  variant="outline"
-                  onClick={() => {
-                    void Promise.resolve(onOpenThread(threadId)).catch(
-                      showError,
-                    );
-                  }}
-                >
-                  打开正在使用插件的会话 {index + 1}
-                </Button>
-              ) : null,
-            )}
           </div>
         ) : null}
-        <PluginToolsPanel
-          runtime={current?.tools}
-          preferences={current?.preferences}
-          busy={permissionBusy}
-          onPreference={(change) => void permission(change)}
-        />
         <PluginSkillsPanel
           key={`${plugin.packageId}:${plugin.revision}`}
           plugin={plugin}

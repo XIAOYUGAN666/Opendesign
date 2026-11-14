@@ -4,6 +4,8 @@
 
 同一 API 连接和知识库内，刷新期间及可重试错误后保留最近成功读取的详情。页面区分超时并提供重试，切换知识库或连接后清除上一份详情。
 
+文档删除提交后重新读取文档目录。当前操作的受理、清理完成与失败通过通知呈现，失败通知提供按文档重试。
+
 最后核实：2026-10-29
 
 前端文档复核：2026-11-04（核对 source/config/test；原生验收范围和限制见现行设计规范及清单）。前端改进顺序见[路线图](../../../docs/roadmap.md#desktop-前端设计与工程改进)，视觉与验收目标见 [Design System](design-system.md)。
@@ -48,6 +50,8 @@ Windows Tauri 的所有 Agent clients 共享连接级 `lib/agent-server/http-tra
 `MyAssistant.tsx` 从现有技能与插件 clients 投影当前可用候选；异步结果绑定 connection 与目录快照，旧连接响应不再提供候选。`thread.aui.tsx` 组合官方 mention adapter、Trigger Popover、Lexical 输入及 DirectiveText，主输入与编辑输入各有独立 Trigger Root。选择只改变草稿，发送仍由唯一 `useStreamRuntime` 完成，原文以 `messages[].content` 进入 LangGraph；不增加 selected 字段、引用 Provider 或前端权威 Agent state。
 
 技能候选要求 installed、synced、enabled；插件要求 attached、工具查询成功且至少一个工具 enabled 且非 block。菜单打开时重新读取目录；输入字符不触发业务目录查询。后端在模型请求时再次确认引用身份，执行权限仍由原门禁拥有。确定性 fixture 不证明真实 Tauri、Provider 或模型遵从性。
+
+加号菜单读取共享插件和 Skills 目录，修改全局启用偏好。`@` 引用插件，`/` 选择技能与 MCP 会话状态。
 
 `usePackageSkillReferences(connection)` 将 Host 的包级技能引用与当前 Agent 确认状态对账，供 `MyAssistant` 使用；连接替换或摘要不一致时不展示旧引用。
 
@@ -94,13 +98,11 @@ Trusted local MCP client (npx -y @hypothesi/tauri-mcp-server) ── localhost W
 
 `next.config.mjs` 使用 `output: "export"` 与 `images.unoptimized: true`。Tauri development URL 是 `http://localhost:3000`，production `frontendDist` 是 `../out`；当前不运行 Next Node server，因此不使用依赖服务器 runtime 的 route handler、server action、middleware 或运行时图片优化。
 
-Tauri application setup 在每个 Desktop process lifetime 中初始化唯一 `PluginManager`，再启动一次 `apps/backend/api-server` 的固定 Uvicorn child，`/ok` 返回必需的 `ok=true`、`service=api-server`、`schemaVersion=1` 后把 loopback API URL 与受限 agent principal 注入随后启动的 Agent Server；API failure 时 Agent Server 仍启动，但 Workspace execution fail closed。API data directory、database URL、Tauri internal principal 和原始路径不会进入 Agent Server 或 WebView。Agent Server 直接运行仓库 `.venv` 的 `python -m langgraph_cli dev`（仓库环境内的官方 `langgraph dev` 入口），由 Tauri 持有 CLI watcher 及其 worker 进程树，默认启用官方 Python 源码热重载。常规 checkpoint、Store 和锁文件写盘不属于 Python 源码变更；worker 重启后原位重建只读图和 HTTP client，已保存数据仍由原持久层读取。优先 loopback port `2024`，被占用时回退到 OS 分配的 loopback ephemeral port，并按 LangGraph `/ok` 返回必需的 `ok=true`。Agent ready 后，Tauri 用独立 runtime principal 调用固定 reconcile route；只有 readiness 与 reconcile 都成功才发布 ready。退出先回收 Provider process tree，再给 Agent 最多三十秒完成优雅 persistence shutdown，失败时报告并回收进程树，最后清理 API。React mount/refresh 只订阅状态，不触发正常启动；只有用户明确点击重试时才调用相应 retry。
+Tauri application setup 在每个 Desktop process lifetime 中启动一次 `apps/backend/api-server` 的固定 Uvicorn child，`/ok` 返回必需的 `ok=true`、`service=api-server`、`schemaVersion=1` 后把 loopback API URL 与受限 agent principal 注入随后启动的 Agent Server；API Server 启动失败时仍会启动 Agent child，依赖 API Server 的状态同步失败时 Desktop 保持未就绪。API data directory、database URL、Tauri internal principal 和原始路径不会进入 Agent Server 或 WebView。Agent Server 直接运行仓库 `.venv` 的 `python -m langgraph_cli dev`（仓库环境内的官方 `langgraph dev` 入口），由 Tauri 持有 CLI watcher 及其 worker 进程树，默认启用官方 Python 源码热重载。常规 checkpoint、Store 和锁文件写盘不属于 Python 源码变更；worker 重启后原位重建只读图和 HTTP client，已保存数据仍由原持久层读取。优先 loopback port `2024`，被占用时回退到 OS 分配的 loopback ephemeral port，并按 LangGraph `/ok` 返回必需的 `ok=true`。Agent ready 后，Tauri 用独立 runtime principal 调用固定 reconcile route；只有 readiness 与 reconcile 都成功才发布 ready。退出时先给 Agent 最多三十秒完成优雅 persistence shutdown，失败时报告并回收进程树，最后清理 API。React mount/refresh 只订阅状态，不触发正常启动；只有用户明确点击重试时才调用 retry。对话页遇到 Agent 状态同步失败且 API Server 失败时，经两个现有 lifecycle client 依次重试 API Server 和 Agent Server，API 重试成功后才提交 Agent 重试。
 
-Windows 热重载的当前限制：启动配置已移除 `--no-reload`，但锁定的 Uvicorn 0.49.0 在真实隔离进程中检出文件变更后卡在 worker 退出等待。官方维护者的 [IPC 修复 PR 3082](https://github.com/Kludex/uvicorn/pull/3082) 尚未合并；临时源码 overlay 已通过三轮真实 LangGraph 重载与 checkpoint/Store 保留验证，仓库尚未采用该未发布依赖。因此默认依赖下的 Windows 热重载仍未验收。Host 对同凭据确认的完全空 registry，复用串行快照 writer 发布更高 revision 的当前插件和 Skills，不重放任务。
 
 ## App Router 组合
 
-技能目录来自统一包记录与验签市场。本机导入由原生 picker 捕获私有候选，用户可预览并确认整包信任，原始路径不进入 WebView。包和单技能开关由 Host 持有；Agent 接收固定 loopback route 的相对文件名、摘要与内容，并在新 run 捕获只读快照。卸载先撤出 Host 快照，Agent 确认后清理应用副本；Agent 不可达时保留待卸载记录。
 
 - `src/app/layout.tsx` 是唯一 Root Layout，声明 `html`、`body`、metadata、global CSS、`ThemeProvider` 和全局 Desktop shell。
 - `src/app/(chat)/layout.tsx` 接收 `children` 与 `@sidepanel`，组合唯一 UI provider 和官方 shadcn 双栏／Sheet。空 Thread 隐藏右栏；非空 Thread 按开闭偏好展示。宽度与只读边界见本节下文。
@@ -211,13 +213,11 @@ Frontend 在 `MyAssistantProvider` 下以一个 global authority mirror 向每�
 
 `src/hooks/use-agent-server-lifecycle.ts` 将 client selection、当前 lifecycle snapshot、失败和显式 retry 转为共享 provider 可呈现状态；mount/refresh 不发启动命令，它也不拥有 process supervision 或复制 Agent Server state。production connection 由 Tauri 校验后交给 `MyAssistantProvider`，Playwright 与 browser development mode 才能使用显式 loopback connection。
 
-`src-tauri/src/plugins/host/` 统一拥有可信市场、签名与反回滚校验、事务安装、通用配置与 Credential Manager、connector process／generation、Agent attachment 和软件连接状态。一个共享协调器负责所有 connector 的后台检查、120 秒健康检查周期、退避和显式重连；connector 适配器只负责确认对应软件的真实通信。启用开关控制 Agent 工具入口，不控制软件连接。RFEM 确认只使用 Dlubal Service API；Rhino 原生 Bridge 仅提供受认证 peer 传输。插件源码、独立项目、锁与发行构建只由官方插件仓库维护，主程序消费自包含签名制品，不依赖相邻源码 checkout。安装与缺 Key／软件未就绪分离；Tauri 不强制启动、关闭或重启工程软件。完整边界见[插件交付](../../../docs/architecture/plugin-delivery.md)。
+Agent Server 持有官方市场、安装、配置、Skills 和 Thread MCP。Tauri 只处理固定 Agent/API 进程及凭据输入。详情使用 Agent 管理 HTTP，安装、设置和授权均在插件页完成。
 
 签名插件和技能包的技能列表与 Markdown 预览通过窄 IPC 读取；技能选择由包记录持有，更新保留仍存在的技能选择，新技能默认开启。关闭包保留单项选择。新快照只包含已选择且包已开启的技能；本机候选需整包信任。实现与定向测试不能替代实际 Tauri WebView 和正式签名市场的验收。
 
-插件安装、更新与卸载使用同一个 `PluginManager`／`OperationRegistry`，当前 `PluginOperationV3` 按通用 package ID 和递增 revision 持久化并投影到 UI。Command 负责提交、查询与取消，event 只通知小型状态；`PluginRuntimeProvider` 复用原详情 Dialog 和 typed client，页面 busy 不是安装事实。当前 Host DTO 不嵌入旧 V2 facade，不保留固定插件注册名单或旧控制 IPC。启动协调重读已验证安装 journal，原操作 CAS、取消及未知状态继续保留；不续传旧下载，也不把 journal 当作 Agent 维护授权。
 
-RFEM 0.1.1、Rhino 0.1.15 和市场序号 1 已最终批准并公开，匿名制品下载、生产 Host 验签、正式市场刷新／离线缓存与正常安装分别留有证据。Rhino 制品包含双目标 Bridge Yak，发行 verifier 独立核对原生库存和 capability digest；已安装但尚需正常重启时保留 activationPending。实际工程与原生验收见[当前状态](../../../docs/status.md)，不能用构建或 MCP 成功回执替代。
 
 Release 下载读取操作系统代理；origin 固定且只允许一跳 credential-free CDN 跳转，请求不带凭据，解压前校验签名长度与 SHA-256。固定 loopback Agent/API/control client 显式绕过系统代理，避免本机 bearer-auth control 请求经过外部代理。`downloadFailed`、`downloadRejected` 与 `artifactMismatch` 保持为独立安全错误类别。Frontend command 不接受 URL、路径、命令、环境或任意 tool input；connector tool schema 来自标准 MCP discovery，而不是 Tauri 维护的私有 tool contract。
 
@@ -279,7 +279,7 @@ Jest 覆盖 Root Layout、nested layouts/pages、global/chat leaves、主题、l
 
 ## 插件展示资源
 
-根 Manifest 的 `extensions.com.openai.interface` 提供安全展示信息。列表／详情使用 `logo`，现有聊天 `@` 引用使用 `composerIcon`，可声明深色变体。Host 的 `read_plugin_asset` 从同版本已签名库存读取图片并输出有界 PNG 内容，不返回本地路径；`open_plugin_link` 只打开声明的安全 HTTPS 链接。具体资源限制见[插件交付](../../../docs/architecture/plugin-delivery.md#插件展示资源)。
+当前已安装制品的签名展示资源经 Agent HTTP 返回，外链使用现有系统浏览器入口。
 
 Frontend 复用唯一插件 runtime、官方引用 adapter 和 `iconMap`，不改变工具资格或运行状态。已安装插件展示随安装更新生效，市场新版不会提前替换本机图标。旧包和坏图保留通用图标；没有截图图库或插件提示词功能。发行候选和正式市场仍分别验收。
 
@@ -295,7 +295,6 @@ Frontend 复用唯一插件 runtime、官方引用 adapter 和 `iconMap`，不�
 
 ### 目录查询与安装操作投影
 
-Desktop 插件根 provider 聚合 connector 与独立技能包的展示快照、操作进度和内存查询缓存；它不拥有签名信任、文件事务、凭据或 Agent 权限。官方技能安装/更新返回与插件相同的 Host operation 句柄，按 operation ID/revision 查询、订阅、取消，终态后从各自 owner 重读。包内技能保留父包身份，不重复出现在市场。分类来自 Host 校验的 interface 元数据，缺失分类不由前端硬编码推断。
 
 ## 联网 Composer 意图
 

@@ -117,7 +117,7 @@ async def model_handler(call: dict[str, object]):
     ("normalization", "ACTION_UNREGISTERED"),
 ])
 async def test_denied_evaluation_logs_only_safe_failure_category(monkeypatch, caplog, stage, category):
-    from app.agent.plugin_runtime.registry import PluginRuntimeError
+    from app.agent.plugin_runtime.errors import PluginRuntimeError
 
     middleware = ApprovalPolicyMiddleware(registry_service=Registry())
     if stage == "scope":

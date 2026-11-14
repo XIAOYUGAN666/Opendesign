@@ -99,6 +99,8 @@ def create_composer_reference_middleware(
             for tool in request.tools
         }
         lines = ["Composer selections for the current user task:"]
+        for plugin, server in plugin_catalog.unavailable_servers:
+            lines.append(f"- The selected plugin {plugin} has an unavailable MCP server: {server}. Continue with available capabilities and explain the limitation in the response when relevant.")
         for kind, identifier in references:
             if kind == "skill":
                 skill = skills.get(identifier)
@@ -113,17 +115,16 @@ def create_composer_reference_middleware(
                 tools = [
                     entry.adapter_tool_name
                     for entry in plugin_catalog.tools_by_adapter_name.values()
-                    if getattr(
+                    if (getattr(entry, "package_id", None) or getattr(
                         getattr(entry, "plugin_identity", None), "packageId", None
-                    )
+                    ))
                     == identifier
                     and entry.approval_preference != "block"
                     and entry.adapter_tool_name in available_tools
                 ]
                 if not tools:
-                    raise ValueError(
-                        "所选插件当前不可用，请检查连接与工具权限并重新选择后发送。"
-                    )
+                    lines.append(f"- The selected plugin {identifier} has no available tools. Continue with the available capabilities and mention the limitation if relevant.")
+                    continue
                 lines.append(
                     f"- Prefer the selected plugin {identifier} for relevant work, using its available tools: {', '.join(tools)}."
                 )

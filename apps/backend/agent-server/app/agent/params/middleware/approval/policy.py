@@ -68,6 +68,13 @@ class PermissionPolicy:
             and action.normalized_payload.get("toolApprovalPreference") == "block"
         ):
             return PermissionPolicyDecision("deny", "PLUGIN_TOOL_BLOCKED", None)
+        if action.kind == "mcp":
+            preference = action.normalized_payload.get("toolApprovalPreference")
+            if preference == "prompt" or preference == "writes" and action.risk != "read_only":
+                return PermissionPolicyDecision(
+                    "human", "HUMAN_REVIEW_REQUIRED",
+                    ExactActionGrantDescriptor(normalized_action_hash=action.normalized_action_hash),
+                )
         if matching_grant is not None and matches_thread_grant(
             grant=matching_grant, action=action, effective=effective
         ):

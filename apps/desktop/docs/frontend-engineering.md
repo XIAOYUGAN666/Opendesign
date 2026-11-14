@@ -52,11 +52,7 @@ Playwright 可用 `E2E_FRONTEND_PORT` 指定独立前端端口，夹具同步扩
 
 ## 插件工具权限
 
-插件详情的权限区按 MCP 工具声明分组：只有 `annotations.readOnlyHint === true` 进入“只读工具”，其他情况进入“写入/删除工具”。分组仅用于展示，不参与 Agent 权限判定。两组使用官方 shadcn/Base UI Collapsible 独立折叠，组级权限使用 Select，单工具权限使用 ToggleGroup；控件保持紧凑高度，长说明可展开，窄窗口按工具纵向排列。
-
-组头根据当前显示工具汇总为“禁用／始终询问／允许／混合”，其中“混合”只用于展示。搜索匹配名称、标题和说明，忽略大小写及首尾空白；搜索时组头数量和汇总只计算匹配项，组级 Select 禁用，仍可修改单个匹配工具。清空搜索后恢复原折叠状态和组级操作。无搜索时一次批量请求更新目标整组，其他工具保持当前偏好。
-
-权限沿用 Agent 的 identity、semantic fingerprint、revision 检查和保存后回读；提交期间禁用权限操作，不乐观标记成功，不自动重放冲突。失效指纹按“始终询问”展示并保留变化提示。允许偏好仍受安全硬限制、实际连接状态与审批策略约束，设置在下一新任务生效。组件回归位于插件就近测试，浏览器搜索／批量边界和长说明、宽窄窗口、主题验收位于 `tests/e2e/plugin-management.spec.ts`；浏览器夹具不证明真实 Provider 或工程软件执行。
+详情的 MCP 配置区展示各 Server 的启用、默认审批、授权以及发现过的工具。单项工具覆盖所属 Server 默认策略。当前 Thread 连接状态通过聊天中的 `/mcp` 查看。
 
 ## 技术基线
 
@@ -134,25 +130,7 @@ src/
 
 ## 插件长任务与页面导航
 
-审批呈现还在 Thread 静止、Composer 无草稿、绑定仍匹配且无待结 EndTask 时，对变化的 SDK interrupt ID 集合做一次官方 `threads.getState()` 核对。只有权威 `tasks[].interrupts` 集合不一致才调用既有公开 runtime reload；读取失败保留卡片，迟到响应在 Thread／配置连接／投影变化后丢弃，不轮询、不发 Respond／EndTask、不推断消息中的执行结果。此为官方 SDK 投影重放的窄呈现修复，未建立审批 store 或替代运行时。
-
-通用详情复用 typed `retry_plugin`，提交当前 package、页面 revision 与新的重试意图标识；Host 在同一 mutation owner 内解析当前状态。最新操作为匹配的失败卸载时，`pluginBusy` 提供“重试本次卸载”，`storageUnavailable` 提供“复核本次卸载”；两者都先由 Host 核查原事务与真实原生安装结果，禁止新安装、更新、卸载、配置和激活意图。Host 从已保存的原 operation／journal 取回原 requestId 与原 CAS；新重试 UUID 不替换操作身份。页面关闭或重载后复用 Host 状态水合，不增加原始请求副本或凭据状态 Store。不存在未结卸载时，`repairRequired`／`activationPending` 展示“重试激活”；匹配当前 package／operation 的安装或更新在激活、收尾发布阶段失败时，即使包已安装，也保留“继续本次安装／更新”，只提交既有 retry 意图。Host 核实原制品与原生事务后补结算原 operation，发布失败继续保留失败状态。两者均复用既有 quick-action pending、错误展示和状态读回，不自行运行 Yak、重启工程软件或重放工程工具；unknown 不作为普通 busy 重试展示，最终维护和签名检查仍由 Host 决定。
-
-插件安装/更新的权威状态属于 Tauri Host 的 `PluginOperationV3`。`PluginRuntimeProvider` 是唯一的前端运行时投影，负责建立一个 `PluginHostClient`、订阅 `plugin-lifecycle`/`plugin-operation`、在同一 operation ID 内按 revision 丢弃乱序事件，并在 `PluginViewV2.operationId` 存在时重新查询 operation。不同 operation ID 的 revision 独立计数；同 package 的新活动任务替换旧终态，旧任务的迟到事件不能覆盖新任务。收到有效的操作终态后，Provider 还会重新获取对应 package 的 Host 快照，避免页面同时显示“安装完成”和旧的“未安装”状态。它保存 package 级 quick-action pending，避免页面切换后 启用、配置、retry、secret 或 uninstall 错误恢复为可点击。`PluginsPage`、Rhino 与 RFEM detail 只消费该 Provider，不创建页面级 client/store，也不把组件级 `busy` 当作安装事实源；表单输入、密码可见性和确认框仍可使用局部 UI state。 当前客户端明确消费 Host V3 生成契约及 Agent package tools/preferences 路由，全部外部响应与事件经过同源 Schema 校验；工具预览无需已连接的 connector，但不生成工程 callable。配置保存仍返回实际 PluginView，再显式读回配置；未知写入只读回并保留未确认结果，不自动重复写入。凭据写入、状态读回与连接验证是分开的意图。通用详情只保留现有布局和真实通用操作；通用详情已产生仅内存中的首次配置意图：仅自身明确安装成功且仍可交互、必需 secret 未配置时一次触发；关闭、导航、同级或嵌套弹窗中断即丢弃。`PluginConfigurationPanel` 消费同一详情的临时引导与已签名配置投影：详情不提供普通运行配置的编辑表单、保存入口或应用提示；运行配置仍由 Host／Agent 管理并遵循逻辑 Run 快照。连接设置中的 writeOnly secret 经独立 Host API 写入，密码仅短暂保留并在关闭／提交／失败／连接切换清除。无必需 secret 或已有保留凭据不自动提示。表单 CAS 绑定读取时 revision，外部 revision 更新重读字段／Schema；自身 pending 操作保留原 scope，写后按 view→configuration→view 核对一致 revision，再使用真实新 revision 发起验证。读回交错不重复写入或继续验证。保存、待验证、软件不可用、认证／构建／额度错误分别呈现。显式验证返回的安全结果经过同插件、同 revision 的稳定读回与当前组件 scope 校验后，以“本次连接验证结果”反馈保留；当前连接状态仍由 Host 读回，单次诊断不覆盖后续断连，也不因读回失败重放验证。组件与类型检查不证明原生 IPC 或真实工程连接；聊天暂停结束复用同一审批 presentation 和唯一 Runtime：点击时经官方 client 读取 checkpoint／整群 interrupts，typed END 返回 `ended` 后才调用公开 `reloadMainThread()`。切回远程 Thread 时一次 GET 读回既有结束意图；`ending` 仅显式继续原请求，未知结果不重放，读取失败可显式重读，不增加轮询或第二 Store。确定性生产 Agent 浏览器闭环已验证，原生及真实软件验收另行取证。
-
-Host 已确认 `notInstalled` 时，通用详情不再请求该包的 Agent 工具与权限库存；已移除的包没有运行时库存，不得据此将健康的 Agent 报为未连接。已安装但缺软件或凭据的工具预览仍走原有可信声明路径。Host CAS 不代表 Agent 库存版本；安装收尾时失败的元数据读取可在现有 Host 通知带来的新状态读回后重试，成功后停止重复读取，不新增轮询。成功只清除该元数据读取自己的错误，不能清除配置、维护或未知结果的操作错误。
-
-配置弹窗沿用当前请求的本地 pending 状态，区分保存并验证、只读验证和凭据删除；请求期间显示正在处理的操作，不继续展示上一资源的“已连接”结论。请求结束后仍以严格 CAS 读回的 Host 状态为准，不增加凭据 Store、不推断认证成功，也不自动重放保存或验证。
-
-审批响应后官方 Runtime 会乐观清除 interrupts。`ApprovalPresentation` 在曾展示该 Thread 审批、物理运行错误、加载及运行均结束、Composer 没有未发送草稿且当前 Thread/Runtime 仍匹配时，通过官方 `useLangChainError()` 触发一次既有 refresh；同一错误去重。该标记只属于当前官方用户消息：下一轮消息出现或乐观消息回退时重置，不把普通发送错误当作上轮审批失败。已显示的旧 interrupts 同样需要权威重读，不能因为卡片仍可见而跳过。当前官方 Remote Thread List 的公开 `reloadMainThread()` 会重挂载该 Thread runtime 并 hydrate；自动恢复不能清除未发送草稿或替换活动运行。只有权威 checkpoint 重新呈现才能恢复结束入口，不自行生成审批状态或重放 Respond。无当前审批、运行已停止但请求失败时，同一官方错误 hook 提供安全提示；仅对实际确认的精确 lease 到期错误解释插件连接状态，不输出原始错误、自动重试或宣称工程动作未执行。实际调用链与确定性 Runtime 探针支持上述重载行为；原生错误恢复仍须单独验收。
-
-连接／凭据与插件维护共享资源互斥，权限保存使用独立的 Agent 请求 pending。验证连接期间仍可搜索、折叠和保存工具权限；权限提交仅阻止重复权限写入，不阻止连接操作。安装／更新／卸载等实际维护期间仍暂停权限写入。权限 pending 绑定 package、Agent connection 和 Host client，不随同一插件的 Host revision 刷新提前解除。若权限写入跨过 Host revision，完成后沿既有元数据读取重读当前工具与偏好，丢弃较早读取；不重放权限写入，也不覆盖新 client／package 的状态。
-
-共享 quick action 无论成功或失败，结束时均由同一 `PluginRuntimeProvider` 读回对应 package 的 Host 快照，再解除自身 pending；详情已关闭也不能遗漏已提交的凭据／配置事实。此读回不重放写入或连接验证，也不改变原动作的错误结果。读取前后均检查 client scope，旧 client 的迟到结果不得覆盖新 client 的状态或解除其 pending。
-
-安装/更新通过 Host Command 立即得到 queued operation，真实下载字节和阶段由 Host event 驱动。共享 `PluginOperationProgress` 使用现有 shadcn/Base UI `Progress`、`Spinner`、`Alert`、`Badge`：下载阶段展示签名长度对应的 determinate bytes，解压/校验/发布/激活/刷新阶段传 `value={null}` 展示不确定进度，不伪造百分比；终态不自动消失。取消只有在 Host 确认后台任务退出后才显示 cancelled。浏览器 E2E client 可以模拟延迟任务与恢复，但不能证明真实 Tauri 或工程软件状态。
-
-忙碌提示只使用 Agent package tools 的安全 `activeThreadIds` 导航投影，经官方 assistant-ui Thread 切换进入现有聊天。该列表来自同一 registry 的完整身份引用快照；没有 Thread ID 时准确显示无法定位，不把后台忙碌误判为空闲，不构造任务中心。详情异步错误先校验当前身份，再替换提示 token，防止旧 revision 失败吞掉当前任务入口。
+`PluginRuntimeProvider` 使用 Agent 管理客户端提交安装、更新、卸载和配置。操作使用服务端 operation ID。详情在现有布局呈现阶段进度、候选项以及错误或重试。切页时保留服务端操作。启用回执立即更新 UI，由后台读回核对。
 
 ## 字体与排版边界
 
@@ -181,6 +159,8 @@ function RootLayoutShell() {
 
 `components/MyAssistant.tsx` 统一拥有 runtime composition：`MyAssistantProvider` 使用 Tauri 校验后的 lifecycle connection，只在 ready 状态创建一个带 `RemoteThreadListAdapter` 的官方 `useStreamRuntime`，并把同一个 `AssistantRuntimeProvider` 提供给 `AppSidebar` 和对话页。它还在该唯一 runtime 内持有 Composer 的静态 model/reasoning 选择：新 thread 默认 `deepseek:deepseek-flash` / `high`，可选 DeepSeek V4 Pro、GPT-6 Luna 与 GPT-6.1 Terra；获得 `remoteId` 后仅以 remote ID 将选择保存到版本化 localStorage；选择通过 Composer `runConfig.custom` 提交为 `model` 和 `reasoning_effort`。主 Composer 在 Thread 本地 registry source 内直接采用 assistant-ui 官方 `ComposerPrimitive` Runtime composition，并在 Send/Stop 左侧组合官方 ModelSelector 与本地 `@lobehub/icons` ModelIcon；draft、send、cancel 与 running state 仍由同一 provider 持有。`lib/agent-server/thread-list-adapter.ts` 实现 assistant-ui 官方 remote thread list extension point 与 LangGraph SDK 的 typed 映射，不创建 runtime。
 
+模型菜单底部保留分割线，以图标、“思考强度”、当前英文强度和展开箭头组成单行入口。悬停或点击入口打开独立的单选菜单，选中项显示勾选。进入强度入口或子菜单时清除模型列表的旧导航高亮；模型行、强度入口与强度选项统一使用 neutral hovered 背景，实际选中项由勾选标识。菜单优先在入口右侧展开，右侧空间不足时翻转到左侧；两侧均不足时允许垂直避让，并沿对齐轴调整以保持可见，遵循 [ADS Popup placement](https://atlassian.design/components/popup/usage)。定位使用共享 DropdownMenu 转交给 Base UI Positioner 的 typed `collisionAvoidance`，支持键盘选择和 Escape 返回。展示与选项来自 `model-selector.tsx` 的既有 context，不增加模型选择或持久化 owner。
+
 `ConversationMapAui` 是同一 Thread viewport 的可选 presentation rail：它作为 `ThreadPrimitive.Viewport` 的直接子节点，在实际 Thread 容器达到 Tailwind `@4xl`（56rem）时显示于左侧 gutter。它只读取现有 assistant-ui runtime 的 messages 和 viewport，不创建 Thread、scroll 或状态 owner。
 
 `TypingIndicator` 使用同一 assistant-ui runtime 的 `thread.isRunning` 与最新 message parts：仅在 run 已开始且最新 assistant message 还没有 content 时，显示在 Composer 正上方的 viewport footer control slot；首个 content 到达后立即消失，并把该位置还给 `ThreadPrimitive.ScrollToBottom`。它不创建第二份 loading state。
@@ -207,13 +187,7 @@ function RootLayoutShell() {
 
 ## Plugin management
 
-`/plugins` 与 `/plugins/skills` 共享 `src/app/plugins/layout.tsx` 的静态二级导航，组件分别位于 `src/components/plugins/plugins/` 与 `src/components/plugins/skills/`。卡片的尾部 `＋／✔` 只反映 Host 安装状态，整张卡片是一个打开专属详情 Dialog 的按钮。技能详情以独立折叠“关于／文件”导航和右侧只读文件预览组成；文件读取只提交 Host 给出的 opaque file ID，不提交本机路径。Markdown 不渲染原始 HTML、图片或可点击外链。
-
-技能 Host IPC contract 由 Rust schemars 生成，Agent activation contract 由 Pydantic OpenAPI 生成；`src/hooks/use-skill-catalog.ts` 只投影 Host 安装与 Agent 同摘要、同 revision 的同步/启用状态。本机导入 token 只存在页面内存，需预览并分别确认安装和信任；安装本身不自动启用。浏览器 E2E 的 RFEM 卡片有明显 fixture 标记，不作为 native 安装证据。
-
-`src/components/plugins/` owns `/plugins` presentation；`src/lib/plugins/client.ts` 通过 typed Tauri IPC 提交安装、更新、卸载、配置和 lifecycle 意图，并 runtime-validate Host response。Host 的 `PluginViewV1.detail` 是由 Rust contract 生成的 discriminated union：RFEM 与 Rhino 分别进入 `dlubalRfem`、`rhino` detail owner，不用一组扁平可选字段互相污染。Rhino UI 可呈现 `activationPending`、waiting、Bridge/Provider 和 Agent attachment 的分离状态，但不启动 Rhino、不选择 Rhino file/Workspace/instance，也不调用 RhinoCommon。
-
-`src/lib/plugins/agent-client.ts` 仅查询 Tauri 已附着 connector 对应的 Agent-owned 实际 MCP tool list；UI 不把 signed preview 冒充运行时工具，不复制 Provider schema。三项 Rhino 高风险工具初始 disabled；Frontend 的工具开关只修改 Agent preference，execution approval 与 permit gate 仍由 Agent Server 执行。Frontend errors 只通过 `plugin-error-guidance.ts` 将安全 owner category 映射成用户提示，不显示 raw local path、command、token 或 environment。
+`/plugins` 与 `/plugins/skills` 共享插件导航。官方包可提供 Skills、MCP 或组合能力。本机软件设置和授权留在插件详情；复用现有配置弹窗和确认界面。
 
 ## Workspace domain composition
 

@@ -55,6 +55,8 @@ type ComposerTriggerPopoverBaseProps = Omit<
   emptyItemsLabel?: string;
   /** Label shown while an async adapter is resolving items. @default "Loading…" */
   loadingLabel?: string;
+  leading?: React.ReactNode;
+  listOverride?: React.ReactNode;
 };
 
 type ComposerTriggerPopoverProps = ComposerTriggerPopoverBaseProps &
@@ -234,6 +236,8 @@ const ComposerTriggerPopoverImpl: FC<ComposerTriggerPopoverProps> = ({
   emptyCategoriesLabel = "No items available",
   emptyItemsLabel = "No matching items",
   loadingLabel = "Loading…",
+  leading,
+  listOverride,
   className,
   directive,
   action,
@@ -305,7 +309,8 @@ const ComposerTriggerPopoverImpl: FC<ComposerTriggerPopoverProps> = ({
         />
       ) : null}
       <PopoverHeading label={props["aria-label"]} />
-      <Categories
+      {leading}
+      {listOverride ?? <><Categories
         iconMap={iconMap}
         fallbackIcon={fallbackIcon}
         emptyLabel={emptyCategoriesLabel}
@@ -316,7 +321,7 @@ const ComposerTriggerPopoverImpl: FC<ComposerTriggerPopoverProps> = ({
         backLabel={backLabel}
         emptyLabel={emptyItemsLabel}
         loadingLabel={loadingLabel}
-      />
+      /></>}
     </ComposerPrimitive.Unstable_TriggerPopover>
   );
 };

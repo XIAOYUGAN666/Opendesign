@@ -1,4 +1,4 @@
-import type { PluginViewV3 } from "./generated/host-contract.v3";
+import type { PluginViewV3 } from "./view-types";
 export const browserPluginCatalog: readonly PluginViewV3[] = Object.freeze(
   [
     ["dlubal-rfem", "Dlubal RFEM"],

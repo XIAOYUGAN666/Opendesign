@@ -19,7 +19,6 @@ use super::{
     ApiServerEndpoint,
 };
 use crate::loopback_port::{LoopbackPortAllocator, PortAllocator};
-use tauri::Manager;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 const EXIT_MONITOR_INTERVAL: Duration = Duration::from_millis(250);
@@ -74,10 +73,6 @@ impl AgentServerLifecycleState {
                 api_server_endpoint,
                 api_server_agent_token,
                 credentials: credentials.clone(),
-                skill_manager: app.map(|app| {
-                    app.state::<crate::skills::package_publisher::PackagePublisherState>()
-                        .manager()
-                }),
             })
             .await
     }
@@ -125,28 +120,6 @@ impl AgentServerLifecycleState {
         };
         AgentServerControlConnection::from_ready_connection(&connection, control_token)
             .ok_or_else(server_exited_error)
-    }
-
-    pub(crate) async fn plugin_runtime_client(
-        &self,
-    ) -> Result<crate::plugins::host::agent_connection::AgentPluginClient, AgentServerPublicError>
-    {
-        let runtime_token = self
-            .credentials
-            .as_ref()
-            .map_err(|category| AgentServerPublicError::for_category(*category))?
-            .runtime_token
-            .secret()
-            .to_string();
-        let snapshot = self.core.snapshot().await;
-        let AgentServerLifecycleSnapshot::Ready { connection } = snapshot else {
-            return Err(server_exited_error());
-        };
-        crate::plugins::host::agent_connection::AgentPluginClient::new(
-            &connection.agent_server_url,
-            runtime_token,
-        )
-        .map_err(|_| server_exited_error())
     }
 
     pub(crate) async fn shutdown_for_exit(&self) -> Result<(), AgentServerInternalError> {
@@ -446,35 +419,6 @@ impl LifecycleCore {
                             )
                             .await;
                             return Err(public);
-                        }
-                        if let Some(manager) = &context.skill_manager {
-                            let skill_result =
-                                crate::skills::agent_connection::AgentSkillClient::new(
-                                    &connection.agent_server_url,
-                                    launch_config.runtime_token.secret().to_owned(),
-                                );
-                            let skill_result = match skill_result {
-                                Ok(client) => manager.synchronize_bootstrap(client).await,
-                                Err(error) => Err(error),
-                            };
-                            if let Err(error) = skill_result {
-                                eprintln!(
-                                    "[agent-server][startup] skill reconcile failed: {}",
-                                    error.category
-                                );
-                                let _ = shutdown_child(owned.clone(), self.shutdown_timeout).await;
-                                let public = runtime_reconciliation_error();
-                                self.finish_generation(
-                                    generation,
-                                    AgentServerLifecycleSnapshot::Failed {
-                                        error: public.clone(),
-                                    },
-                                    None,
-                                    Err(public.clone()),
-                                )
-                                .await;
-                                return Err(public);
-                            }
                         }
                         if !self
                             .finish_generation(

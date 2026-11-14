@@ -49,8 +49,8 @@ def test_common_builder_exports_both_verified_inputs_before_the_agent_test():
     index, build = producers[0]
     assert "--release-sequence" in build
     assert "unsigned-receipt.json" in build
-    assert "RHINO_RELEASE_ARCHIVE=" in build
-    assert "RHINO_RELEASE_TEST_RECEIPT=" in build
+    assert "TEST_RHINO_PORTABLE_ROOT=" in build
+    assert "verify_artifact.py" in build
     consumer = next(
         i
         for i, step in enumerate(steps)
@@ -58,10 +58,6 @@ def test_common_builder_exports_both_verified_inputs_before_the_agent_test():
         and "tests/integration/test_rhino_release_process.py" in step["run"]
     )
     assert index < consumer
-    assert any(
-        "RHINO_BRIDGE_TEST_HOST=" in step.get("run", "")
-        for step in steps[: consumer + 1]
-    )
 
 
 def test_consumer_ci_has_no_release_or_signing_authority():

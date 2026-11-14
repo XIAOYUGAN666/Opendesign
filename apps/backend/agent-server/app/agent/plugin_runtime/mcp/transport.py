@@ -38,7 +38,9 @@ async def _session_tools(reader, writer):
                 await changed.wait()
                 changed.clear()
                 tools.clear()
-                tools.update(await discover_tools(session))
+                refreshed = await discover_tools(session)
+                if not changed.is_set():
+                    tools.update(refreshed)
 
         async with asyncio.TaskGroup() as group:
             task = group.create_task(refresh())
