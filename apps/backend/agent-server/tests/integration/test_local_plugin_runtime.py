@@ -4,6 +4,7 @@ from zipfile import ZipFile, ZipInfo
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from app.agent.plugin_runtime.configuration.package_settings import PackageSettings
 from app.agent.plugin_runtime.configuration.service import PreferenceService
 from app.agent.plugin_runtime.install.commit import InstallCommitter
 from app.agent.plugin_runtime.install.stage import stage_archive
@@ -12,6 +13,20 @@ from app.agent.plugin_runtime.package.manifest import MarketRelease
 from app.agent.plugin_runtime.package.trust import PublisherTrust, canonical_bytes, digest, verify_signature
 from app.agent.plugin_runtime.store.installed import InstalledStore
 from app.agent.plugin_runtime.store.layout import PluginLayout
+
+
+def test_package_settings_exclude_secrets_and_reject_stale_revisions(tmp_path):
+    settings = PackageSettings()
+    schema = settings.ordinary_schema({"properties": {
+        "instance": {"type": "string", "enum": ["default", "test"]},
+        "key": {"type": "string", "writeOnly": True, "format": "password"},
+    }, "required": ["instance", "key"]}, {"key"})
+    with pytest.raises(ValueError, match="invalidConfiguration"):
+        settings.save(tmp_path, schema, {"instance": "test", "key": "fixture"}, 0)
+    assert settings.save(tmp_path, schema, {"instance": "test"}, 0) == 1
+    with pytest.raises(ValueError, match="configurationConflict"):
+        settings.save(tmp_path, schema, {"instance": "default"}, 0)
+    assert PackageSettings().read(tmp_path, schema) == (1, {"instance": "test"})
 
 
 def test_reject_invalid_market_release_before_commit(tmp_path):

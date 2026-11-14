@@ -23,3 +23,6 @@ class PluginLayout:
 
     def package_record(self, release: MarketRelease) -> Path:
         return self.root / "installed" / release.marketplace / f"{release.package_id}.json"
+
+    def package_data(self, release: MarketRelease) -> Path:
+        return self.root / "data" / release.marketplace / release.package_id
