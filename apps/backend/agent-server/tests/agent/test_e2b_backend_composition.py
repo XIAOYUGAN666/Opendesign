@@ -72,7 +72,11 @@ def test_offline_workspace_graph_keeps_only_sandbox_compatible_subagents(
         workspace_execution=True,
     )
 
-    assert {tool.name for tool in params["tools"]} == {"web_search", "web_fetch"}
+    assert {tool.name for tool in params["tools"]} == {
+        "web_search",
+        "web_fetch",
+        "read_tool_result",
+    }
     assert [child["name"] for child in params["subagents"]] == [
         "general-purpose", "knowledge-researcher"
     ]

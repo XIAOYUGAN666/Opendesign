@@ -5,7 +5,10 @@ from typing import Any
 from uuid import UUID
 
 from app.agent.approval_state import PendingApprovalSnapshot
-from app.agent.run_context import EffectiveRunContext
+from app.agent.params.middleware.approval.normalizer import action_from_storage
+from app.agent.params.middleware.approval.policy import PermissionPolicy
+from app.agent.run_context import EffectiveRunContext, reviewer_route_for_profile
+from app.workspace_runtime.sandbox.lifecycle import network_mode_for_profile
 from app.workspace_runtime.workspace_draft import DraftReference
 
 
@@ -103,11 +106,13 @@ class ApprovalResumeResolver:
     ) -> None:
         if pending.thread_id != thread_id or effective.thread_id != thread_id:
             raise ApprovalResumeError("WORKSPACE_BINDING_CHANGED")
+        profile = effective.permission_profile
         if (
-            effective.permission_profile != "ask_user"
-            or effective.reviewer_route != "human"
-            or effective.sandbox_network_mode != "offline"
+            effective.reviewer_route != reviewer_route_for_profile(profile)
+            or effective.sandbox_network_mode != network_mode_for_profile(profile)
         ):
+            raise ApprovalResumeError("PERMISSION_PROFILE_UNAVAILABLE")
+        if profile != "ask_user" and not _is_mcp_approval(pending, effective):
             raise ApprovalResumeError("PERMISSION_PROFILE_UNAVAILABLE")
 
     async def _resolve_current_binding(self, thread_id: UUID) -> Any:
@@ -120,3 +125,40 @@ class ApprovalResumeResolver:
             if category == "WORKSPACE_BINDING_CHANGED":
                 raise ApprovalResumeError(category) from error
             raise ApprovalResumeError("SANDBOX_SESSION_LOST") from error
+
+
+def _is_mcp_approval(
+    pending: PendingApprovalSnapshot, effective: EffectiveRunContext
+) -> bool:
+    # A per-tool approval can require a human under any Workspace profile.
+    # Recheck only the committed actions represented by the current interrupt.
+    public_actions = {
+        action.tool_call_id: action.action_hash
+        for interrupt in pending.interrupts
+        for action in interrupt.payload.actions
+    }
+    matched_actions = set()
+    policy = PermissionPolicy()
+    for record in pending.pending_actions:
+        if not isinstance(record, dict) or record.get("route") != "human":
+            return False
+        call_id = record.get("toolCallId")
+        if not isinstance(call_id, str) or call_id in matched_actions:
+            return False
+        try:
+            action = action_from_storage(record.get("action"))
+        except (KeyError, ValueError):
+            return False
+        if (
+            action.kind != "mcp"
+            or public_actions.get(call_id) != action.normalized_action_hash
+            or policy.evaluate(
+                profile=effective.permission_profile,
+                action=action,
+                effective=effective,
+                matching_grant=None,
+            ).route != "human"
+        ):
+            return False
+        matched_actions.add(call_id)
+    return bool(public_actions) and matched_actions == public_actions.keys()

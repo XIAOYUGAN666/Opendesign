@@ -10,6 +10,8 @@
 
 本机 RFEM 6.14 监听 9000。固定正式包、端口和 Windows 已保存的凭据进行对照，去掉 Windows 用户目录环境会复现 `softwareUnavailable`，只恢复 `USERPROFILE` 即可读取应用版本。Dlubal SDK 在发出 Service 查询前会定位用户配置目录，MCP 初始化和工具发现不执行这一步。Tauri 为 Agent 保留该标准 Windows 环境字段后，用真实 Tauri 聊天的 GPT-6 Luna 调用 `get_rfem_application_info`，结构化结果为 `status: ok, version: 6.14.0013`。未更换凭据。
 
+使用 GPT-6 Luna 另行复验工具审批。完全访问权限下，设置为每次询问的 Service 工具出现审批卡；WebView 重载后重新打开原聊天，审批恢复。点击「允许一次」仅派发一次 Service 查询，结果仍为 `status: ok, version: 6.14.0013`。测试完成后恢复工具审批偏好，Windows 中原有 Key 保持使用。
+
 以下原生记录属于旧 Host。
 
 ## 统一目录 UI 原生复验（2026-11-03）

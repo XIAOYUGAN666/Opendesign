@@ -10,8 +10,10 @@ from tests.support.sandbox import active_generation
 from pydantic import ValidationError
 
 import app.agent.agent as agent_module
-from app.agent.approval_state import PendingApprovalSnapshot
-from app.agent.run_context import EffectiveRunContext
+from app.agent.approval_state import PendingApprovalInterrupt, PendingApprovalSnapshot
+from app.agent.params.middleware.approval.interrupts import ApprovalInterruptPayload
+from app.agent.params.middleware.approval.types import NormalizedAction, ToolIdentity
+from app.agent.run_context import EffectiveRunContext, reviewer_route_for_profile
 from app.permission_profile.composition import (
     create_application_permission_profile_composition,
 )
@@ -345,6 +347,75 @@ async def test_resume_resolution_preserves_frozen_ask_context_after_auto_revisio
     assert resolution.draft_reference is None
     assert binding.calls == [context.thread_id]
     assert api.calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("profile", "preference", "allowed"),
+    [
+        ("full_access", "prompt", True),
+        ("auto_review", "prompt", True),
+        ("full_access", "auto", False),
+        ("auto_review", "writes", False),
+    ],
+)
+async def test_resume_explicit_mcp_approval_under_other_workspace_profiles(
+    profile, preference, allowed
+):
+    context = _context().model_copy(
+        update={
+            "workspace_snapshot_id": None,
+            "workspace_run_lease_id": None,
+            "sandbox_generation": None,
+            "permission_profile": profile,
+            "reviewer_route": reviewer_route_for_profile(profile),
+            "sandbox_network_mode": "online" if profile == "full_access" else "offline",
+        }
+    )
+    action = NormalizedAction(
+        kind="mcp",
+        tool_name="inspect",
+        normalized_payload={"toolApprovalPreference": preference},
+        normalized_action_hash="a" * 64,
+        risk="read_only",
+        tool_identity=ToolIdentity("server", "inspect"),
+    )
+    payload = ApprovalInterruptPayload.model_validate(
+        {
+            "action_requests": [
+                {
+                    "name": "inspect",
+                    "args": {
+                        "tool_call_id": "call",
+                        "action_hash": action.normalized_action_hash,
+                        "display": {"title": "Inspect", "summary": "Inspect"},
+                        "reason": "Approval required",
+                        "allowed_options": ["deny", "once"],
+                    },
+                }
+            ],
+            "review_configs": [
+                {"action_name": "inspect", "allowed_decisions": ["approve", "reject"]}
+            ],
+        }
+    )
+    resolver = ApprovalResumeResolver(
+        api=Api(()), workspace_resolver=CurrentBinding(context)
+    )
+    snapshot = PendingApprovalSnapshot(
+        context.thread_id,
+        context,
+        (PendingApprovalInterrupt("interrupt", payload),),
+        pending_actions=(
+            {"toolCallId": "call", "route": "human", "action": action.storage_value()},
+        ),
+    )
+    if allowed:
+        result = await resolver.resolve(thread_id=context.thread_id, pending=snapshot)
+        assert result.effective_run_context == context
+    else:
+        with pytest.raises(ApprovalResumeError, match="PERMISSION_PROFILE_UNAVAILABLE"):
+            await resolver.resolve(thread_id=context.thread_id, pending=snapshot)
 
 
 @pytest.mark.asyncio
