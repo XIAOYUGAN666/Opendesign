@@ -199,6 +199,8 @@ Agent 路径相对 `apps/backend/agent-server/`，Desktop 路径相对 `apps/des
 
 ### 任务 7 实测记录
 
+- 开关阶段补验使用真实 Tauri WebView 的生产 IPC、Agent Server 配置接口和临时签名包 `task7-tools-final`。每类开、关各一次，8 次保存均成功。插件、Skill、MCP Server、工具分别耗时 13.3／14.5、12.1／12.0、13.8／14.1、13.4／12.6 ms（关闭／开启）。每类请求内市场与发行验签、压缩包摘要、操作日志扫描、技能正文读取、MCP 初始化及就绪等待调用均为 0。旧全量发布入口已移除，配置请求写入偏好并返回版本。插件与 MCP Server 一共发起 4 次后台刷新，开启时各产生一次 MCP 初始化和工具发现。一次插件关闭的后台工作在 HTTP 响应开始前已执行一次安装记录枚举，其他请求均为 0。最后回执版本 12，与同一 Thread 的下一次 GPT-6 Luna Run 准入版本 12 一致。
+
 - 旧数据隔离补验使用真实 Windows Tauri、独立 Agent Server 状态目录和临时 PostgreSQL。临时目录中预置退役 Host 的 `plugins/installations.jsonl`、`plugins/local-packages/packages.jsonl` 及带唯一标记的独立 Skill 文件。正式市场显示 Rhino、Dlubal RFEM 和组合包，三者均无安装版本；技能目录为空，实际 GPT-6 Luna 聊天完成且当前 Thread 的 MCP 列表为空。原生 IPC 读取退役 Host 与独立技能路由均返回 404。合成记录与真实用户安装隔离。
 
 - 并行量测使用真实 Tauri WebView、现有正式 RFEM 包和 GPT-6 Luna 普通聊天。生成期间工具开关每方向 50 笔，100 笔无失败，开启 p95 23.4 ms、关闭 p95 20.2 ms；测试结束恢复开关。20 包／100 Skills 的规模数据见下文。两次量测分别使用正式安装与受控目录。
