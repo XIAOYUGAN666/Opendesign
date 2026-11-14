@@ -21,8 +21,8 @@ class PreferenceService:
         self._lock = RLock()
 
     def read(self) -> PreferenceSnapshot:
-        with self._lock:
-            return self._snapshot
+        # A writer publishes one immutable snapshot only after the file is saved.
+        return self._snapshot
 
     def clear_plugin(self, marketplace: str, package_id: str) -> None:
         qualified = f"{package_id}@{marketplace}"

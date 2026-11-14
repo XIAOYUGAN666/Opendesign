@@ -9,6 +9,7 @@ from mcp.client.extension import NotificationBinding
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import NotificationParams
 
+from ..install.setup import _windows_child_path
 from ..package.manifest import package_path
 from ..package.trust import digest
 from .discovery import discover_tools
@@ -61,7 +62,9 @@ def _verified_entry(root: Path, command: str, checksum: str) -> Path:
 @asynccontextmanager
 async def connect_stdio(root: Path, command: str, args: list[str], checksum: str, env=None):
     entry = await asyncio.to_thread(_verified_entry, root, command, checksum)
-    params = StdioServerParameters(command=str(entry), args=args, cwd=root, env=env)
+    params = StdioServerParameters(
+        command=_windows_child_path(entry), args=args, cwd=Path(_windows_child_path(root)), env=env,
+    )
     async with stdio_client(params) as (reader, writer):
         async with _session_tools(reader, writer) as tools:
             yield tools

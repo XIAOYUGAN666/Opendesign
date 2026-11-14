@@ -254,3 +254,28 @@ async def test_install_rejects_an_existing_package_without_scheduling_setup(tmp_
     with pytest.raises(ValueError, match="pluginAlreadyInstalled"):
         await runtime.operations.start("example", "install", None)
     assert runtime.operations.tasks == {}
+
+
+def test_preference_read_keeps_last_saved_snapshot_during_write(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    preferences = PreferenceService(tmp_path / "prefs.toml")
+    target = ("plugin", "official", "example")
+    entered, release = Event(), Event()
+    write = preferences.store.write
+
+    def slow_write(snapshot):
+        entered.set()
+        assert release.wait(5)
+        write(snapshot)
+
+    monkeypatch.setattr(preferences.store, "write", slow_write)
+    with ThreadPoolExecutor(2) as workers:
+        saving = workers.submit(preferences.save_preference, target, True, 0)
+        try:
+            assert entered.wait(5)
+            assert workers.submit(preferences.read).result(timeout=0.5).version == 0
+        finally:
+            release.set()
+        assert saving.result(timeout=5).version == preferences.read().version == 1
