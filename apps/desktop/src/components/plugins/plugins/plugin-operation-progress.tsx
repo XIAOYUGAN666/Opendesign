@@ -16,20 +16,29 @@ import type {
   PluginOperationV3,
 } from "@/lib/plugins/view-types";
 import { pluginOperationMessage } from "@/lib/plugins/plugin-error-guidance";
+import { useInstallationProgress } from "../use-installation-progress";
 
 const stageLabels: Record<PluginOperationStageV2, string> = {
   queued: "准备安装",
   validating: "校验插件和软件版本",
   downloading: "下载插件包",
   extracting: "解压插件包",
-  verifying: "校验安装内容",
-  publishing: "发布受管理插件",
+  verifying: "正在校验插件包",
+  publishing: "正在安装插件包",
   activating: "安装软件内组件",
   reconciling: "刷新插件状态",
   removing: "移除插件",
   purging: "清理插件数据",
   completed: "安装完成",
 };
+
+function operationLabel(operation: PluginOperationV3) {
+  if (operation.stage === "downloading") {
+    if (operation.downloadStatus === "reconnecting") return "正在重连";
+    if (operation.downloadStatus === "restarting") return "正在重新下载";
+  }
+  return stageLabels[operation.stage];
+}
 
 function formatBytes(value: number | null | undefined) {
   if (value == null) return "—";
@@ -55,6 +64,8 @@ export function PluginOperationProgress({
   onDismiss,
   selection,
   submitting,
+  starting,
+  submittedId,
 }: {
   readonly operation?: PluginOperationV3;
   readonly onCancel?: (operationId: string) => Promise<unknown>;
@@ -65,17 +76,27 @@ export function PluginOperationProgress({
   readonly onDismiss?: () => void;
   readonly selection?: ReactNode;
   readonly submitting?: boolean;
+  readonly starting?: boolean;
+  readonly submittedId?: string;
 }) {
+  const percent = useInstallationProgress(
+    starting ? undefined : lastOperation,
+    submittedId,
+  );
+  const completed = lastOperation?.state === "succeeded" && percent === 100;
   const operation =
-    lastOperation?.state === "succeeded" || lastOperation?.discarded
+    starting ||
+    (lastOperation?.state === "succeeded" && !completed) ||
+    lastOperation?.discarded
       ? undefined
       : lastOperation;
   const [dismissedOperation, setDismissedOperation] = useState<string>();
   if (
     !operation ||
+    completed ||
     (operation.kind !== "uninstall" && operation.targetVersion)
   ) {
-    if (!operation && !submitting) return null;
+    if (!operation && !starting) return null;
     const running = operation?.state === "running" && !selection;
     const paused = operation?.state === "cancelled";
     const action =
@@ -83,16 +104,10 @@ export function PluginOperationProgress({
         ? "更新"
         : "安装";
     const target = operation?.targetVersion;
-    const total = operation?.bytesTotal ?? 0;
-    const percent =
-      operation?.stage === "downloading" && total > 0
-        ? Math.min(
-            100,
-            Math.round(((operation.bytesCompleted ?? 0) * 100) / total),
-          )
-        : null;
     const title =
-      operation?.discarding && running
+      completed
+        ? `${action}完成`
+        : operation?.discarding && running
         ? "正在退出并恢复"
         : operation?.cancelRequested && running
           ? "当前步骤完成后暂停"
@@ -103,7 +118,7 @@ export function PluginOperationProgress({
               : selection
                 ? "选择安装实例"
                 : operation
-                  ? stageLabels[operation.stage]
+                  ? operationLabel(operation)
                   : "正在提交";
     return (
       <section
@@ -152,17 +167,15 @@ export function PluginOperationProgress({
           </p>
         ) : null}
         {selection}
-        {running || paused || submitting ? (
-          <Progress
-            aria-label={paused ? "已暂停的处理进度" : "处理进度"}
-            value={percent}
-            className={
-              paused
-                ? "[&_[data-slot=progress-indicator]]:bg-[var(--ds-icon-subtle)]! [&_[data-slot=progress-indicator]]:animate-none!"
-                : undefined
-            }
-          />
-        ) : null}
+        <Progress
+          aria-label={paused ? "已暂停的处理进度" : "处理进度"}
+          value={percent ?? 0}
+          className={
+            paused
+              ? "[&_[data-slot=progress-indicator]]:bg-[var(--ds-icon-subtle)]! [&_[data-slot=progress-indicator]]:animate-none!"
+              : undefined
+          }
+        />
       </section>
     );
   }
@@ -234,15 +247,12 @@ export function PluginOperationProgress({
   }
 
   const total = operation.bytesTotal;
-  const completed = Math.min(
+  const completedBytes = Math.min(
     operation.bytesCompleted ?? 0,
     total ?? Number.MAX_SAFE_INTEGER,
   );
   const determinate =
     operation.stage === "downloading" && total != null && total > 0;
-  const percentage = determinate
-    ? Math.min(100, Math.round((completed / total) * 100))
-    : undefined;
   const cancelling = operation.cancelRequested;
 
   return (
@@ -253,12 +263,12 @@ export function PluginOperationProgress({
       role="region"
     >
       <div className="flex items-center gap-2">
-        <Badge variant="secondary">{stageLabels[operation.stage]}</Badge>
+        <Badge variant="secondary">{operationLabel(operation)}</Badge>
         {operation.state === "queued" ? null : (
           <Spinner aria-label={`${actionLabel}进行中`} />
         )}
         <span className="text-body text-muted-foreground">
-          {cancelling ? "正在取消…" : stageLabels[operation.stage]}
+          {cancelling ? "正在取消…" : operationLabel(operation)}
         </span>
         {onCancel && operation.canCancel ? (
           <Button
@@ -272,13 +282,13 @@ export function PluginOperationProgress({
           </Button>
         ) : null}
       </div>
-      <Progress value={percentage ?? null}>
-        <ProgressLabel>{determinate ? "下载进度" : "处理进度"}</ProgressLabel>
-        {determinate ? <ProgressValue /> : null}
+      <Progress value={installing ? percent : null}>
+        <ProgressLabel>处理进度</ProgressLabel>
+        {installing ? <ProgressValue /> : null}
       </Progress>
       {determinate ? (
         <p className="text-body-small text-muted-foreground">
-          {formatBytes(completed)} / {formatBytes(total)}
+          {formatBytes(completedBytes)} / {formatBytes(total)}
         </p>
       ) : null}
     </section>

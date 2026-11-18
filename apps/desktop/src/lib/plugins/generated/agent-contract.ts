@@ -908,6 +908,22 @@ export interface components {
        */
       readonly type: "unsupported" | "completed" | "failed";
     };
+    /** PluginOperationProgress */
+    readonly PluginOperationProgress: {
+      /** Bytescompleted */
+      readonly bytesCompleted?: number;
+      /** Bytestotal */
+      readonly bytesTotal?: number | null;
+      /**
+       * Downloadstatus
+       * @enum {string}
+       */
+      readonly downloadStatus?: "downloading" | "reconnecting" | "restarting";
+      /** Message */
+      readonly message?: string;
+      /** Percent */
+      readonly percent?: number;
+    };
     /** PluginOperationView */
     readonly PluginOperationView: {
       /**
@@ -929,13 +945,9 @@ export interface components {
       readonly pauseRequested: boolean;
       /** Pluginid */
       readonly pluginId: string;
-      /**
-       * Progress
-       * @default null
-       */
-      readonly progress: {
-        readonly [key: string]: unknown;
-      } | null;
+      /** @default null */
+      readonly progress:
+        components["schemas"]["PluginOperationProgress"] | null;
       /**
        * Result
        * @default null
@@ -948,7 +960,7 @@ export interface components {
        * @enum {string}
        */
       readonly stage:
-        "download" | "commit" | "prepare" | "enable" | "uninstall";
+        "download" | "commit" | "install" | "prepare" | "enable" | "uninstall";
       /**
        * State
        * @enum {string}

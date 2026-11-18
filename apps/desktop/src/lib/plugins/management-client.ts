@@ -33,7 +33,7 @@ type Operation = {
   discarding?: boolean;
   pauseRequested?: boolean;
   versionSelected?: boolean;
-  progress?: { bytesCompleted?: number; bytesTotal?: number | null };
+  progress?: components["schemas"]["PluginOperationView"]["progress"];
   state:
     | "running"
     | "completed"
@@ -41,7 +41,7 @@ type Operation = {
     | "selection"
     | "cancelled"
     | "discarded";
-  stage: "download" | "commit" | "prepare" | "enable" | "uninstall";
+  stage: components["schemas"]["PluginOperationView"]["stage"];
   result?: {
     reason?: string;
     message?: string;
@@ -65,6 +65,7 @@ const assetRoles = ["logo", "composerIcon", "logoDark", "composerIconDark"];
 const operationStage = {
   download: "downloading",
   commit: "verifying",
+  install: "publishing",
   prepare: "activating",
   enable: "activating",
   uninstall: "removing",
@@ -235,6 +236,7 @@ export function createPluginManagementClient() {
     const changed = !old || JSON.stringify(old.value) !== JSON.stringify(value);
     const revision = changed ? (old?.revision ?? 0) + 1 : old.revision;
     const started = old?.started ?? now;
+    const downloadStatus = value.progress?.downloadStatus;
     operations.set(value.id, { value, revision, started });
     return {
       schemaVersion: 3,
@@ -245,6 +247,10 @@ export function createPluginManagementClient() {
       targetVersion: value.version,
       bytesCompleted: value.progress?.bytesCompleted,
       bytesTotal: value.progress?.bytesTotal,
+      downloadStatus:
+        downloadStatus === "reconnecting" || downloadStatus === "restarting"
+          ? downloadStatus
+          : undefined,
       discarded: value.state === "discarded",
       discarding: value.discarding,
       canDiscard:
@@ -281,7 +287,8 @@ export function createPluginManagementClient() {
                 "pluginOperationFailed.download":
                   "无法下载插件包，请检查网络后重试。",
                 "pluginOperationFailed.commit":
-                  "无法校验或保存插件包，请重试。",
+                  "无法校验插件包，请重试。",
+                "pluginOperationFailed.install": "无法安装插件包，请重试。",
                 "pluginOperationFailed.prepare": "插件组件准备失败，请重试。",
                 pluginCacheCleanupFailed:
                   "旧版本文件暂时无法清理，请稍后继续。",

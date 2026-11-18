@@ -319,6 +319,51 @@
       "title": "PluginDiagnostic",
       "type": "object"
     },
+    "PluginOperationProgress": {
+      "properties": {
+        "bytesCompleted": {
+          "title": "Bytescompleted",
+          "type": "integer"
+        },
+        "bytesTotal": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bytestotal"
+        },
+        "downloadStatus": {
+          "enum": [
+            "downloading",
+            "reconnecting",
+            "restarting"
+          ],
+          "title": "Downloadstatus",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "percent": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Percent"
+        }
+      },
+      "title": "PluginOperationProgress",
+      "type": "object"
+    },
     "PluginOperationView": {
       "properties": {
         "action": {
@@ -351,15 +396,13 @@
         "progress": {
           "anyOf": [
             {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/$defs/PluginOperationProgress"
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Progress"
+          "default": null
         },
         "result": {
           "anyOf": [
@@ -378,6 +421,7 @@
           "enum": [
             "download",
             "commit",
+            "install",
             "prepare",
             "enable",
             "uninstall"

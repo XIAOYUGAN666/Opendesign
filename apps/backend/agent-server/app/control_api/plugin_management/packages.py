@@ -4,6 +4,9 @@ import asyncio
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
+from typing_extensions import TypedDict
+
+from app.agent.plugin_runtime.install.download import DownloadStatus
 
 from .common import _body, _runtime
 
@@ -22,18 +25,26 @@ class OperationAction(BaseModel):
     optionId: str | None = None
 
 
+class PluginOperationProgress(TypedDict, total=False):
+    bytesCompleted: int
+    bytesTotal: int | None
+    downloadStatus: DownloadStatus
+    message: str
+    percent: int | float
+
+
 class PluginOperationView(BaseModel):
     id: str
     pluginId: str
     version: str
     action: Literal["install", "update", "uninstall"]
-    stage: Literal["download", "commit", "prepare", "enable", "uninstall"]
+    stage: Literal["download", "commit", "install", "prepare", "enable", "uninstall"]
     state: Literal["running", "selection", "completed", "failed", "cancelled", "discarded"]
     discarding: bool = False
     pauseRequested: bool = False
     versionSelected: bool = False
     result: dict | None = None
-    progress: dict | None = None
+    progress: PluginOperationProgress | None = None
 
 
 class PluginDiagnostic(BaseModel):

@@ -123,6 +123,7 @@ export interface PluginOperationV3 {
   message?: string;
   bytesCompleted?: number | null;
   bytesTotal?: number | null;
+  downloadStatus?: "reconnecting" | "restarting";
   canCancel: boolean;
   cancelRequested: boolean;
   error?: PluginError | null;

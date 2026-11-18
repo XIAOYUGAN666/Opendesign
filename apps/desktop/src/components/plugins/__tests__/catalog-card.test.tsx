@@ -84,7 +84,7 @@ it("cancel_request_stays_pending_until_host_confirms_cleanup", async () => {
   const { rerender } = render(<CatalogCard {...props} operation={operation} />);
   expect(screen.getByRole("progressbar")).toHaveAttribute(
     "aria-valuenow",
-    "40",
+    "30",
   );
   await userEvent.click(screen.getByRole("button", { name: "取消安装" }));
   expect(props.onCancel).toHaveBeenCalledTimes(1);

@@ -98,6 +98,10 @@ export function PluginDetail({
 }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [operationSubmitting, setOperationSubmitting] = useState(false);
+  const [startingOperation, setStartingOperation] = useState<{
+    scope: string;
+    previousId?: string;
+  }>();
   const [versionSelection, setVersionSelection] = useState<{
     packageId: string;
     version: string | null;
@@ -293,6 +297,17 @@ export function PluginDetail({
     register(result);
     await inspectInstall(result);
   };
+  const startNewOperation = async (action: () => Promise<void>) => {
+    const starting = { scope: promptScope, previousId: operation?.operationId };
+    setStartingOperation(starting);
+    try {
+      await action();
+    } finally {
+      setStartingOperation((current) =>
+        current === starting ? undefined : current,
+      );
+    }
+  };
   const installed = plugin.installationState !== "notInstalled";
   const setupResult = operation
     ? management?.setupResult(operation.operationId)
@@ -332,12 +347,13 @@ export function PluginDetail({
     ? `${displayedOperation.operationId}:${displayedOperation.revision}`
     : undefined;
   const visibleOperation =
-    displayedOperation?.state !== "succeeded" &&
     !displayedOperation?.discarded &&
     displayedOperationKey !== dismissedOperation
       ? displayedOperation
       : undefined;
-  const menuBusy = !!resourceBusy || !!visibleOperation;
+  const menuBusy =
+    !!resourceBusy ||
+    (!!visibleOperation && visibleOperation.state !== "succeeded");
   const selection =
     setupResult?.selectionRequestId && installOperation ? (
       <div className="flex flex-wrap gap-2">
@@ -372,6 +388,15 @@ export function PluginDetail({
           onDismiss={() => setDismissedOperation(displayedOperationKey)}
           selection={selection}
           submitting={operationSubmitting}
+          starting={
+            startingOperation?.scope === promptScope &&
+            startingOperation.previousId === operation?.operationId
+          }
+          submittedId={
+            startedOperation?.key === promptScope
+              ? startedOperation.id
+              : undefined
+          }
           onCancel={
             onCancelOperation &&
             ((id) => manageOperation(() => onCancelOperation(id)))
@@ -443,7 +468,7 @@ export function PluginDetail({
               <>
                 <Button
                   disabled={!nativeRuntime || menuBusy || removalFailed}
-                  onClick={() => void run(() => startInstall())}
+                  onClick={() => void run(() => startNewOperation(startInstall))}
                 >
                   <Plus data-icon="inline-start" />
                   安装
@@ -526,9 +551,11 @@ export function PluginDetail({
                       <DropdownMenuItem
                         disabled={!nativeRuntime || menuBusy || removalFailed}
                         onClick={() =>
-                          void manageOperation(async () => {
-                            register(await client.update(request()));
-                          })
+                          void manageOperation(() =>
+                            startNewOperation(async () => {
+                              register(await client.update(request()));
+                            }),
+                          )
                         }
                       >
                         <RefreshCw />
@@ -629,18 +656,20 @@ export function PluginDetail({
                 onClick={() => {
                   if (!canInstallVersion) return;
                   setVersionSelection(undefined);
-                  void manageOperation(async () => {
-                    if (!installed) {
-                      await startInstall(selectedVersion);
-                      return;
-                    }
-                    register(
-                      await client.startVersion(
-                        plugin.packageId,
-                        selectedVersion,
-                      ),
-                    );
-                  });
+                  void manageOperation(() =>
+                    startNewOperation(async () => {
+                      if (!installed) {
+                        await startInstall(selectedVersion);
+                        return;
+                      }
+                      register(
+                        await client.startVersion(
+                          plugin.packageId,
+                          selectedVersion,
+                        ),
+                      );
+                    }),
+                  );
                 }}
               >
                 {canInstallVersion ? `安装 ${selectedVersion}` : "安装"}

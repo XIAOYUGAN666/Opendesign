@@ -29,6 +29,7 @@ import {
   type CatalogEntry,
 } from "@/lib/plugins/catalog-model";
 import type { PluginOperationV3 } from "@/lib/plugins/view-types";
+import { useInstallationProgress } from "./use-installation-progress";
 
 function CatalogCardFrame(props: React.ComponentProps<"div">) {
   return (
@@ -84,13 +85,7 @@ export function CatalogCard({
       : operation?.kind === "uninstall"
         ? "卸载"
         : "安装";
-  const percentage =
-    operation?.bytesTotal && operation.bytesCompleted != null
-      ? Math.min(
-          100,
-          Math.round((operation.bytesCompleted / operation.bytesTotal) * 100),
-        )
-      : null;
+  const percentage = useInstallationProgress(operation);
   const retry = !installed && operation?.state === "failed";
   return (
     <CatalogCardFrame data-menu-open={menuOpen || undefined}>
@@ -167,7 +162,7 @@ export function CatalogCard({
           </Button>
         )}
       </div>
-      {pending ? (
+      {pending || percentage === 100 ? (
         <div className="pointer-events-none absolute inset-x-[18px] bottom-2">
           <Progress
             aria-label={`${action}进度`}

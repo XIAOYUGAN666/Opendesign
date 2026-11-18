@@ -68,18 +68,18 @@ describe("PluginOperationProgress", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
     expect(onRetry).toHaveBeenCalledWith(failed.operationId);
   });
-  it("shows real download bytes and an accessible determinate progress bar", () => {
+  it("shows download bytes alongside overall installation progress", () => {
     render(<PluginOperationProgress operation={operation()} />);
 
     expect(screen.getAllByText("下载插件包")[0]).toBeVisible();
     expect(screen.getByText("512 B / 1.0 KB")).toBeVisible();
     expect(screen.getByRole("progressbar")).toHaveAttribute(
       "aria-valuenow",
-      "50",
+      "37",
     );
   });
 
-  it("uses indeterminate progress for non-download work and keeps cancel pending", () => {
+  it("shows installation as part of overall progress and keeps cancel pending", () => {
     render(
       <PluginOperationProgress
         onCancel={jest.fn(async () => undefined)}
@@ -92,8 +92,9 @@ describe("PluginOperationProgress", () => {
     );
 
     expect(screen.getByText("正在取消…")).toBeVisible();
-    expect(screen.getByRole("progressbar")).not.toHaveAttribute(
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
       "aria-valuenow",
+      "88",
     );
     expect(
       screen.queryByRole("button", { name: "取消" }),
@@ -127,7 +128,7 @@ describe("PluginOperationProgress", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it("clamps inconsistent download completion while keeping unknown totals indeterminate", () => {
+  it("caps the download phase and keeps the displayed progress if the total is lost", () => {
     const { rerender } = render(
       <PluginOperationProgress
         operation={operation({ bytesCompleted: 2048, bytesTotal: 1024 })}
@@ -135,13 +136,14 @@ describe("PluginOperationProgress", () => {
     );
     expect(screen.getByRole("progressbar")).toHaveAttribute(
       "aria-valuenow",
-      "100",
+      "75",
     );
     rerender(
       <PluginOperationProgress operation={operation({ bytesTotal: null })} />,
     );
-    expect(screen.getByRole("progressbar")).not.toHaveAttribute(
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
       "aria-valuenow",
+      "75",
     );
   });
 
@@ -258,9 +260,40 @@ it("keeps the pause and recovery actions in one installation status section", as
   expect(section).toHaveTextContent("更新已暂停");
   const paused = screen.getByRole("progressbar", { name: "已暂停的处理进度" });
   expect(paused).toBe(progress);
-  expect(paused).toHaveAttribute("aria-valuenow", "25");
+  expect(paused).toHaveAttribute("aria-valuenow", "18");
   await userEvent.click(screen.getByRole("button", { name: "继续" }));
   await userEvent.click(screen.getByRole("button", { name: "退出" }));
   expect(onContinue).toHaveBeenCalledTimes(1);
   expect(onDiscard).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a single progress bar from submission through reconnect, installation and confirmed completion", () => {
+  const update = operation({ kind: "update", targetVersion: "1.2.3" });
+  const view = render(<PluginOperationProgress starting submitting />);
+  const progress = screen.getByRole("progressbar");
+  expect(progress).toHaveAttribute("aria-valuenow", "0");
+  const show = (changes: Partial<PluginOperationV3>) =>
+    view.rerender(
+      <PluginOperationProgress operation={{ ...update, ...changes }} />,
+    );
+
+  show({});
+  expect(progress).toHaveAttribute("aria-valuenow", "37");
+  show({ downloadStatus: "reconnecting" });
+  expect(screen.getByRole("status")).toHaveTextContent("正在重连");
+  show({ downloadStatus: "restarting", bytesCompleted: 0 });
+  expect(screen.getByRole("status")).toHaveTextContent("正在重新下载");
+  expect(progress).toHaveAttribute("aria-valuenow", "37");
+  show({ stage: "verifying" });
+  expect(screen.getByRole("status")).toHaveTextContent("正在校验插件包");
+  expect(progress).toHaveAttribute("aria-valuenow", "75");
+  show({ stage: "publishing" });
+  expect(screen.getByRole("status")).toHaveTextContent("正在安装插件包");
+  expect(progress).toHaveAttribute("aria-valuenow", "88");
+  show({ stage: "completed", state: "succeeded" });
+  expect(screen.getByRole("status")).toHaveTextContent("更新完成");
+  expect(progress).toHaveAttribute("aria-valuenow", "100");
+
+  view.rerender(<PluginOperationProgress starting submitting />);
+  expect(progress).toHaveAttribute("aria-valuenow", "0");
 });

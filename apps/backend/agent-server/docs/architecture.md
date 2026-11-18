@@ -39,6 +39,8 @@ GPT 使用官方 `ChatOpenAI` 流式 Responses，启用推理时请求 `reasonin
 ## 插件管理与会话
 Agent Server 通过 [管理 HTTP](../app/control_api/plugin_management/__init__.py) 接受插件页面的安装、配置和授权请求。更新、卸载和选装版本直接启动。现有 Run 在派发前重新核对工具合同。
 
+官方制品下载的临时文件归安装操作所有。手动继续和网络回退使用实际文件长度请求剩余字节，只有响应的字节范围匹配时才追加。需要重下时，管理 HTTP 发布重新下载状态。退出操作移除临时文件，完整制品通过签名目录中的 SHA-256 校验后才解包并进入安装阶段。
+
 ## Composer 技能／插件引用
 
 Frontend 通过现有 LangGraph SDK 原消息正文发送默认 directive，例如 `:skill[审查]{name=review}`、`:plugin[Rhino]{name=rhino}`。`params/middleware/factory.py` 内的 `create_composer_reference_middleware` 使用官方 async `@wrap_model_call`：读取有效 `request.messages` 中最后一条 HumanMessage 的字符串或各独立 text block；只识别 skill/plugin，不拼接不同 block、不解析 image/file part，也不回溯新一轮无引用消息之前的选择。

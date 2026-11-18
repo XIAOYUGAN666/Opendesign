@@ -18,7 +18,7 @@ from ..package.installed import installed_metadata
 from ..package.manifest import MarketRelease
 from ..package.trust import read_json
 from ..store.installed import InstalledPackage
-from .download import download_official_archive
+from .download import DownloadStatus, archive_offset, download_official_archive
 from .recovery import _complete_replacement, apply_setup
 from .remove import _remove_tree, clear_plugin_state, uninstall
 from .setup import SetupCancelled, SetupOperation, SetupRequest, run_setup_step
@@ -76,12 +76,15 @@ class PackageOperations:
         records = self.runtime.layout.transactions / "operations"
         for path in records.glob("*.json"):
             previous = read_json(path.read_bytes())
-            if previous["release"]["package_id"] == package_id and (
-                previous["id"] in self.tasks or previous["state"] == "selection"
-            ):
+            if previous["release"]["package_id"] != package_id:
+                continue
+            if previous["id"] in self.tasks or previous["state"] == "selection":
                 raise ValueError("pluginOperationInProgress")
         if action == "uninstall" and self.uninstall_previews.pop(package_id, None) != (preview_id, current.release.archive_digest):
             raise ValueError("uninstallPreviewRequired")
+        previous = self.latest(package_id)
+        if previous is not None:
+            self._path(previous["id"]).with_suffix(".zip").unlink(missing_ok=True)
         record = {"id": uuid4().hex, "action": action, "release": asdict(release), "stage": "download",
                   "versionSelected": version is not None}
         self._write(record, state="running", result=None)
@@ -119,7 +122,9 @@ class PackageOperations:
             download = self.downloading.get(operation_id)
             cancel = self.preparing.get(operation_id)
             if download is not None:
-                download.cancel()
+                if operation_id not in self.pause_requested:
+                    self.pause_requested.add(operation_id)
+                    download.cancel()
             elif cancel is not None or operation_id in self.verifying:
                 self.pause_requested.add(operation_id)
                 return await asyncio.to_thread(self.read, operation_id)
@@ -244,6 +249,7 @@ class PackageOperations:
     def _purge_old_operations(self, package_id: str, current_id: str) -> None:
         for path in self._path(current_id).parent.glob("*.json"):
             if path.stem != current_id and self.read(path.stem)["release"]["package_id"] == package_id:
+                path.with_suffix(".zip").unlink(missing_ok=True)
                 path.unlink(missing_ok=True)
 
     def _release_slots(self, current: InstalledPackage) -> tuple[str, ...]:
@@ -485,36 +491,64 @@ class PackageOperations:
         archive = self._path(record["id"]).with_suffix(".zip")
         if runtime.market.select(release.package_id, release.version) != release:
             raise ValueError("releaseUnavailable")
-        await asyncio.to_thread(self._write, record, stage="download", progress=None)
-        await asyncio.to_thread(archive.unlink, missing_ok=True)
-        def download_progress(count, total):
-            self._write(record, progress={"bytesCompleted": count, "bytesTotal": total})
-
-        download = asyncio.create_task(download_official_archive(release, archive, download_progress))
-        self.downloading[record["id"]] = download
-        try:
-            await download
-        except asyncio.CancelledError:
-            if asyncio.current_task().cancelling():
-                raise
-            raise SetupCancelled() from None
-        finally:
-            self.downloading.pop(record["id"], None)
+        if record["stage"] not in {"commit", "install"} or not archive.is_file():
+            await self._download(record, release, archive)
+        keep_archive = False
+        staging = None
         try:
             identity = record["id"]
             self.verifying.add(identity)
             try:
                 await asyncio.to_thread(self._write, record, stage="commit", progress=None)
                 staging = await asyncio.to_thread(stage_archive, runtime.layout, release, archive)
-            finally:
-                self.verifying.discard(identity)
-            try:
-                if identity in self.pause_requested:
-                    raise SetupCancelled()
+                keep_archive = True
                 manifest = read_json(await asyncio.to_thread((staging / "plugin.json").read_bytes))
                 requires_setup = "setup" in manifest.get("extensions", {}).get("ai.opendesign.desktop", {})
-                return await asyncio.to_thread(runtime.installations.commit_files, release, staging, setup_required=requires_setup)
+                if identity not in self.pause_requested:
+                    await asyncio.to_thread(self._write, record, stage="install")
             finally:
-                await asyncio.to_thread(_remove_tree, staging, runtime.layout.root)
+                self.verifying.discard(identity)
+            if identity in self.pause_requested:
+                raise SetupCancelled()
+            package = await asyncio.to_thread(runtime.installations.commit_files, release, staging, setup_required=requires_setup)
+            keep_archive = False
+            return package
         finally:
-            await asyncio.to_thread(archive.unlink, missing_ok=True)
+            try:
+                if staging is not None:
+                    await asyncio.to_thread(_remove_tree, staging, runtime.layout.root)
+            finally:
+                if not keep_archive:
+                    await asyncio.to_thread(archive.unlink, missing_ok=True)
+
+    async def _download(self, record, release, archive):
+        identity = record["id"]
+        offset = await asyncio.to_thread(archive_offset, archive)
+        total = (record.get("progress") or {}).get("bytesTotal") if offset else None
+
+        def download_progress(count, length, status: DownloadStatus = "downloading"):
+            self._write(record, stage="download", progress={
+                "bytesCompleted": count,
+                "bytesTotal": length,
+                "downloadStatus": status,
+            })
+
+        await asyncio.to_thread(download_progress, offset, total, "reconnecting" if offset else "downloading")
+        download = asyncio.create_task(download_official_archive(release, archive, download_progress))
+        self.downloading[identity] = download
+        try:
+            await asyncio.shield(download)
+        except asyncio.CancelledError:
+            if asyncio.current_task().cancelling():
+                if not download.cancelling():
+                    download.cancel()
+                await asyncio.gather(download, return_exceptions=True)
+                raise
+            raise SetupCancelled() from None
+        finally:
+            self.downloading.pop(identity, None)
+            # Polling progress is throttled. Use the actual file size when stopping.
+            if download.done() and (download.cancelled() or download.exception() is not None):
+                length = (record.get("progress") or {}).get("bytesTotal")
+                count = await asyncio.to_thread(archive_offset, archive)
+                await asyncio.to_thread(download_progress, count, length)
