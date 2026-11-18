@@ -1,4 +1,5 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { CatalogCardSkeleton } from "./catalog-card";
 export function CatalogSkeleton({
   variant,
 }: {
@@ -29,17 +30,7 @@ export function CatalogSkeleton({
           <Skeleton className="h-5 w-28" />
           <div className="grid gap-3 md:grid-cols-2">
             {Array.from({ length: 6 }, (_, i) => (
-              <div
-                key={i}
-                className="flex h-[104px] items-start gap-3 rounded-[var(--ds-radius-large)] border p-[18px]"
-              >
-                <Skeleton className="size-9 shrink-0 rounded-[var(--ds-radius-medium)]" />
-                <div className="flex-1 space-y-3">
-                  <Skeleton className="h-4 w-28" />
-                  <Skeleton className="h-9 w-full" />
-                </div>
-                <Skeleton className="size-6 self-center" />
-              </div>
+              <CatalogCardSkeleton key={i} />
             ))}
           </div>
         </>

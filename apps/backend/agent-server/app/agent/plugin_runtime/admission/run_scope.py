@@ -1,4 +1,4 @@
-"""Freeze tool bindings at admission and recheck them before dispatch."""
+"""Freeze the eligible MCP bindings for one logical Run."""
 
 from dataclasses import dataclass
 from collections.abc import Mapping
@@ -15,6 +15,7 @@ class RunScope:
     unavailable_servers: tuple[tuple[str, str], ...] = ()
     preferences: Mapping | None = None
     packages: tuple = ()
+    allowed_bindings: frozenset[ServerBinding] = frozenset()
 
 
 async def capture_run_scope(
@@ -36,6 +37,7 @@ async def capture_run_scope(
         tuple(sorted((server.plugin_id, server.server) for server in requested if not status.get(server, {}).get("ready"))),
         preferences,
         packages,
+        bindings,
     )
 
 

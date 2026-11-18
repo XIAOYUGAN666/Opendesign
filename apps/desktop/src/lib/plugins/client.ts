@@ -35,7 +35,7 @@ export interface PluginClient {
   ): Promise<ReturnType<typeof import("./agent-client").parsePluginDiagnostic>>;
   serverSettings(
     id: string,
-  ): Promise<import("./management-client").ServerSettings[]>;
+  ): Promise<readonly import("./management-client").ServerSettings[]>;
   saveServerSetting(
     id: string,
     target: string[],
@@ -44,7 +44,6 @@ export interface PluginClient {
   authorizeServer(id: string, server: string): Promise<unknown>;
   startVersion(id: string, version: string): Promise<PluginOperationV3>;
   versions(id: string): string[];
-  hasServers(id: string): boolean;
   setupResult(id: string):
     | {
         reason?: string;
@@ -89,6 +88,7 @@ export interface PluginClient {
   purge(request: PurgePluginRequestV1): Promise<PluginOperationV3>;
   retry(request: RetryPluginRequestV2): Promise<PluginViewV3>;
   getOperation(operationId: string): Promise<PluginOperationV3>;
+  discardOperation?(operationId: string): Promise<PluginOperationV3>;
   cancelOperation(operationId: string): Promise<PluginOperationV3>;
   subscribe(
     listener: (hint: PluginLifecycleHintV2) => void,

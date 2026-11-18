@@ -130,10 +130,18 @@ pnpm run test:e2e:browser
 
 插件与技能目录的定向门禁使用 `pnpm test -- --runInBand src/components/plugins`、`pnpm run check:plugin-contracts` 和 Agent Server 的 `uv run --frozen python -m pytest -q tests/integration/test_local_plugin_runtime.py`。原生验收在 Windows 从桌面目录运行 `pnpm tauri dev --no-watch`，用 Tauri MCP 打开插件页、安装官方签名包并从聊天调用工具。通过 `/mcp` 读取当前聊天状态。暖态开关测量在真实 WebView 上从提交设置请求计时到解析 Agent Server 保存回执，安装、冷启动及聊天调用分别取证。原生 RFEM Service 与 WebView 重连后的工具审批结果见 [RFEM 验收清单](../../apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md)。
 
+MCP 工具发现、目录刷新和审批的回归从 `apps/backend/agent-server` 执行。
+
+```powershell
+uv run --frozen python -m pytest -q tests/integration/test_plugin_runtime_discovery.py tests/integration/test_mcp_catalog_cache.py tests/agent/test_dynamic_plugin_approval.py
+```
+
+回归使用真实 stdio 测试连接器和确定性模型，覆盖同轮冷启动发现、审批恢复、目录变更、断线、参数完整性及过期调用拒绝。原生验收使用实际模型和签名插件，在测试文档从普通消息发起操作，经现有审批后读取工程软件状态，验证实际后条件。
+
 - Jest/Testing Library 测试就近放在 `src/**/__tests__/`，覆盖 Root Layout、Typography CSS contract、`(chat)` nested/parallel layouts、conversation/sidepanel pages、global/chat leaves、`MyAssistant`、next-themes、lifecycle client/hook 和官方组件组合。
 - `next build` 必须生成 `out/index.html`、`out/_next/` 与本地 `.woff2`；`out/` 不得保留 Google Fonts 运行时 URL。
 - `tests/e2e/chat.spec.ts` 启动 Next dev port `3000` 和 `start_chat_e2e.ps1` 管理的 deterministic LangGraph server port `8123`，验证 landmarks、named slots、键盘分隔条、对话/产物默认比例、官方 Composer 的中文可访问名称、空 draft 发送禁用、Enter/Shift+Enter、`20rem` 理想最小宽度与 `48rem` 最大宽度的居中响应式几何、ModelSelector 位于 Send/Stop 左侧、静态 model/reasoning 选择写入下一次 command configurable context、Send/Stop 切换、取消后再次发送、单次 run 和 Light/Dark/System 浏览器行为；没有 Runtime capability 时附件与听写控件不可见。
-- `tests/e2e/todo-list.spec.ts` 通过真实 LangGraph fixture 验证 Todo 状态流、悬停/点击/键盘展开、会话隔离、刷新恢复、取消/失败后的未完成计划，以及箭头左侧定位、窄窗口和长列表滚动。Todo Jest 只验证本项目的状态映射、校验、摘要和 loading/error 行为；浮窗交互及尺寸在真实浏览器验证，不依赖 jsdom 的全局布局 mock。
+- `tests/e2e/todo-list.spec.ts` 通过真实 LangGraph fixture 验证 Todo 状态流、内嵌卡片的开合与键盘焦点、会话隔离、刷新恢复、取消/失败后的未完成计划，以及卡片和箭头居中、窄窗口和六行滚动上限。Todo Jest 覆盖状态映射、校验、摘要、开合和 loading/error 行为。卡片尺寸由真实浏览器验证。
 - `tests/e2e/typography.spec.ts` 验证 Noto Sans SC/Geist Mono computed stack、本地 `_next/static/media` 字体请求、Light/Dark、中英文混排以及宽窄 viewport。
 - `tests/e2e/browser-development.spec.ts` 使用独立 `playwright.browser.config.ts`，以 `NEXT_PUBLIC_BROWSER_DEV=1` 和 fixture loopback URL 启动 Next，验证 browser client 的真实 `/ok`/assistant 探测、Thread List 历史加载、Composer 发送与流式回复。它不使用 Tauri IPC，也不替代真实 `pnpm run tauri dev` smoke。
 

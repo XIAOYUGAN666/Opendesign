@@ -1,11 +1,14 @@
 """Clear owned plugin state after its component cleanup has completed."""
 
+import errno
 import json
+import os
 import logging
 import shutil
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from threading import RLock
+from time import sleep
 from uuid import uuid4
 
 from ..configuration.service import PreferenceService
@@ -59,7 +62,20 @@ def _remove_tree(path: Path, owner: Path) -> None:
         if not isinstance(error, FileNotFoundError):
             raise error
 
-    shutil.rmtree(path, onexc=ignore_missing)
+    target_path = str(target)
+    if os.name == "nt":
+        target_path = (
+            "\\\\?\\UNC\\" + target_path[2:] if target_path.startswith("\\\\")
+            else "\\\\?\\" + target_path
+        )
+    for delay in (0.05, 0.2, 0.5, 1, 0):
+        try:
+            shutil.rmtree(target_path, onexc=ignore_missing)
+            return
+        except OSError as error:
+            if not delay or (error.errno != errno.ENOTEMPTY and not _file_in_use(error)):
+                raise
+            sleep(delay)
 
 
 def _defer_files(layout: PluginLayout, release: MarketRelease) -> None:

@@ -73,12 +73,14 @@ function useCatalogRuntime() {
       const pending =
         operation.state === "queued" || operation.state === "running";
       const label =
-        operation.kind === "update"
+        operation.kind === "update" && !operation.versionSelected
           ? "更新"
           : operation.kind === "uninstall"
             ? "卸载"
-            : "安装";
-      if (pending && !previous)
+            : operation.kind === "purge"
+              ? "清理"
+              : "安装";
+      if (operation.kind === "uninstall" && pending && !previous)
         toast.add({
           id: operation.operationId,
           title: `${label}中…`,
@@ -86,21 +88,31 @@ function useCatalogRuntime() {
           timeout: 0,
         });
       else if (!pending && previous) {
-        toast.update(operation.operationId, {
-          title:
-            operation.state === "succeeded"
-              ? `${label}完成`
-              : operation.state === "cancelled"
-                ? `已取消${label}`
-                : `${label}未完成，请重试或检查状态`,
-          type:
-            operation.state === "failed"
-              ? "error"
-              : operation.state === "cancelled"
-                ? "info"
-                : "success",
-          timeout: operation.state === "succeeded" ? undefined : 0,
-        });
+        if (operation.kind === "uninstall")
+          toast.update(operation.operationId, {
+            title:
+              operation.state === "succeeded"
+                ? `${label}完成`
+                : operation.state === "cancelled"
+                  ? `已取消${label}`
+                  : `${label}未完成，请重试或检查状态`,
+            type:
+              operation.state === "failed"
+                ? "error"
+                : operation.state === "cancelled"
+                  ? "info"
+                  : "success",
+            timeout: operation.state === "succeeded" ? undefined : 0,
+          });
+        else if (
+          (previous.state === "queued" || previous.state === "running") &&
+          (operation.state === "succeeded" || operation.discarded)
+        )
+          toast.add({
+            id: `plugin-result-${operation.operationId}`,
+            title: operation.discarded ? "已退出安装" : `${label}完成`,
+            type: operation.discarded ? "info" : "success",
+          });
         cache.invalidate(
           (key) =>
             (key.packageId === operation.packageId &&
@@ -115,7 +127,9 @@ function useCatalogRuntime() {
     if (state.phase !== "ready") return;
     let active = true;
     const installed = state.plugins.filter(
-      (plugin) => plugin.installationState !== "notInstalled",
+      (plugin) =>
+        plugin.installationState !== "notInstalled" &&
+        plugin.hasSkills !== false,
     );
     const installedIds = new Set(installed.map((plugin) => plugin.packageId));
     const previous = readBundledSkills();
@@ -161,7 +175,8 @@ function useCatalogRuntime() {
           publish({
             revision,
             digest: key.digest,
-            catalog: snapshot?.catalog,
+            catalog:
+              snapshot?.digest === key.digest ? snapshot?.catalog : undefined,
             failed: true,
           }),
       );

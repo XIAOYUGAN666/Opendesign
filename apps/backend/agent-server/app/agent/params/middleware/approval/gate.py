@@ -7,7 +7,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from langchain_core.messages import ToolMessage
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.agent.params.middleware.approval.audit import AuditRecorder
 from app.agent.params.tools.client import WebToolError
@@ -16,14 +16,16 @@ from app.agent.params.middleware.approval.types import (
     NormalizedAction,
     canonical_hash,
 )
+from app.agent.tool_error import ToolErrorArtifactV1
 
 ATTEMPT_NAMESPACE = ("approval", "execution-attempts")
 
 
 class ExecutionGateError(RuntimeError):
-    def __init__(self, category: str) -> None:
+    def __init__(self, category: str, diagnostic: ToolErrorArtifactV1 | None = None) -> None:
         super().__init__(category)
         self.category = category
+        self.diagnostic = diagnostic
 
 
 class ExecutionPermit(BaseModel):
@@ -218,7 +220,15 @@ class ExecutionGate:
             except ExecutionGateError as error:
                 await self._repository.mark_unknown(identity=identity, attempt=attempt)
                 self._audit.record(identity=identity, route="allow", status="unknown", reason_code="COMPLETION_UNAVAILABLE")
-                raise ExecutionGateError("EXECUTION_RESULT_UNKNOWN") from error
+                diagnostic = None
+                if status == "tool_error" and isinstance(result.artifact, dict) and result.artifact.get("kind") == "tool-error":
+                    try:
+                        diagnostic = ToolErrorArtifactV1.model_validate(result.artifact).model_copy(
+                            update={"outcome": "unknown"},
+                        )
+                    except ValidationError:
+                        pass
+                raise ExecutionGateError("EXECUTION_RESULT_UNKNOWN", diagnostic) from error
             self._audit.record(identity=identity, route="allow", status="completed", reason_code=status)
             return result
         except asyncio.CancelledError:

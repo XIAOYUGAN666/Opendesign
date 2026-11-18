@@ -1,16 +1,17 @@
-import type {
-  PluginViewV3,
-} from "./view-types";
+import type { PluginViewV3 } from "./view-types";
 
 export type CatalogKind = "plugin" | "skill";
-export type CatalogEntry = { kind: "plugin"; plugin: PluginViewV3 };
+export type CatalogEntry = { kind: CatalogKind; plugin: PluginViewV3 };
 
-export const catalogEntryId = ({plugin}: CatalogEntry) => plugin.packageId;
-export const catalogEntryTitle = ({plugin}: CatalogEntry) => plugin.displayName;
-export const catalogEntryDescription = ({plugin}: CatalogEntry) =>
+export const catalogEntryId = ({ plugin }: CatalogEntry) => plugin.packageId;
+export const catalogEntryTitle = ({ plugin }: CatalogEntry) =>
+  plugin.displayName;
+export const catalogEntryDescription = ({ plugin }: CatalogEntry) =>
   plugin.description ?? plugin.presentation.description ?? "";
-export const catalogEntryInstalled = ({plugin}: CatalogEntry) => plugin.installationState !== "notInstalled";
-export const getCatalogCategory = ({plugin}: CatalogEntry) => plugin.presentation.category?.trim() || null;
+export const catalogEntryInstalled = ({ plugin }: CatalogEntry) =>
+  plugin.installationState !== "notInstalled";
+export const getCatalogCategory = ({ plugin }: CatalogEntry) =>
+  plugin.presentation.category?.trim() || null;
 
 export function catalogCategoryPresentation(id: string): {
   name: string;

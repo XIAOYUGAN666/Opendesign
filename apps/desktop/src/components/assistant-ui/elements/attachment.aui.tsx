@@ -114,13 +114,13 @@ const AttachmentUI: FC = () => {
     const type = s.attachment.type;
     switch (type) {
       case "image":
-        return "Image";
+        return "图片";
       case "document":
-        return "Document";
+        return "文档";
       case "file":
-        return "File";
+        return "文件";
       default:
-        return type;
+        return "附件";
     }
   });
 
@@ -138,7 +138,7 @@ const AttachmentUI: FC = () => {
   const errorMessage = useAuiState((s) =>
     s.attachment.status.type === "incomplete" &&
     s.attachment.status.reason === "error"
-      ? (s.attachment.status.message ?? "Upload failed")
+      ? (s.attachment.status.message ?? "附件上传失败")
       : undefined,
   );
 
@@ -166,11 +166,11 @@ const AttachmentUI: FC = () => {
                   )}
                   role="button"
                   tabIndex={0}
-                  aria-label={`${typeLabel} attachment${
+                  aria-label={`${typeLabel}${
                     isError
-                      ? ", upload failed"
+                      ? "，上传失败"
                       : isUploading
-                        ? ", uploading"
+                        ? "，正在上传"
                         : ""
                   }`}
                 />
@@ -213,7 +213,7 @@ const AttachmentRemove: FC = () => {
     <AttachmentPrimitive.Remove
       render={
         <TooltipIconButton
-          tooltip="Remove file"
+          tooltip="移除附件"
           className="aui-attachment-tile-remove absolute end-1 top-1 size-5 rounded-full bg-[var(--ds-background-neutral-bold)]! text-[var(--ds-text-inverse)] after:absolute after:-inset-1.5 hover:bg-[var(--ds-background-neutral-bold-hovered)]! hover:text-[var(--ds-text-inverse)]! active:scale-[0.96] motion-reduce:transition-none"
           side="top"
         />
@@ -249,12 +249,12 @@ export const ComposerAddAttachment: FC = () => {
     <ComposerPrimitive.AddAttachment
       render={
         <TooltipIconButton
-          tooltip="Add Attachment"
+          tooltip="添加附件"
           side="bottom"
           variant="ghost"
           size="icon"
           className="aui-composer-add-attachment text-muted-foreground hover:text-foreground hover:bg-muted-foreground/15 dark:border-muted-foreground/15 dark:hover:bg-muted-foreground/30 size-7 rounded-full active:scale-[0.96] motion-reduce:transition-none"
-          aria-label="Add Attachment"
+          aria-label="添加附件"
         />
       }
     >

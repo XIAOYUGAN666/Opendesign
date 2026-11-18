@@ -553,7 +553,7 @@ it("retries a failed complete batch with the same ordered identities and locks d
   fireEvent.click(screen.getAllByRole("button", { name: "允许一次" })[1]!);
   await screen.findByText("审批提交失败");
   expect(mockRespond).toHaveBeenCalledTimes(1);
-  expect(screen.getByText("已选择：拒绝")).toBeVisible();
+  expect(screen.getByText(/已选择：拒绝/)).toBeVisible();
   expect(screen.queryByText("private-body")).not.toBeInTheDocument();
   await act(async () => {
     fireEvent.click(screen.getAllByRole("button", { name: "允许一次" })[1]!);
@@ -590,10 +590,10 @@ it("clears selections when the active Thread or interrupt changes", () => {
   mockInterrupts = [pending("i1", ["call-1", "call-2"])];
   const result = render(view());
   fireEvent.click(screen.getAllByRole("button", { name: "拒绝" })[0]!);
-  expect(screen.getByText("已选择：拒绝")).toBeVisible();
+  expect(screen.getByText(/已选择：拒绝/)).toBeVisible();
   mockThreadId = "thread-b";
   result.rerender(view());
-  expect(screen.queryByText("已选择：拒绝")).not.toBeInTheDocument();
+  expect(screen.queryByText(/已选择：拒绝/)).not.toBeInTheDocument();
 });
 it("fails closed for mixed unsupported or duplicate interrupts", () => {
   mockInterrupts = [pending("i1"), { id: "unknown", value: { kind: "other" } }];

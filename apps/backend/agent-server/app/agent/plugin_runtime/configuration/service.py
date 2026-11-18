@@ -47,13 +47,19 @@ class PreferenceService:
             current = self._snapshot
             if expected_version != current.version:
                 raise ValueError("configurationConflict")
-            if current.values.get(target) == patch:
-                return PreferenceReceipt(current.version, patch)
             values = dict(current.values)
+            if len(target) == 4 and target[0] == "server" and target[-1] == "approval" and patch is not None:
+                tool_prefix = ("tool", target[1], target[2])
+                values = {
+                    key: value for key, value in values.items()
+                    if not (len(key) == 5 and key[:3] == tool_prefix and key[-1] == "approval")
+                }
             if patch is None:
-                values.pop(target)
+                values.pop(target, None)
             else:
                 values[target] = patch
+            if values == current.values:
+                return PreferenceReceipt(current.version, patch)
             next_snapshot = PreferenceSnapshot(current.version + 1, MappingProxyType(values))
             self.store.write(next_snapshot)
             self._snapshot = next_snapshot

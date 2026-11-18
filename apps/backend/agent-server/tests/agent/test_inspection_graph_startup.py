@@ -13,7 +13,11 @@ async def test_lifespan_prewarms_before_readiness_and_releases_owner(monkeypatch
     module = importlib.import_module("app.control_api.app")
     from app.workspace_runtime.sandbox.owner_lock import AgentSandboxOwnerLock
 
-    monkeypatch.setenv("AGENT_SERVER_STATE_DIR", str(tmp_path))
+    launcher_dir = tmp_path / "apps" / "desktop" / "src-tauri"
+    launcher_dir.mkdir(parents=True)
+    relative_state_dir = launcher_dir / ".." / ".." / ".." / ".langgraph_api"
+    expected_state_dir = (tmp_path / ".langgraph_api").resolve()
+    monkeypatch.setenv("AGENT_SERVER_STATE_DIR", str(relative_state_dir))
     monkeypatch.setenv("E2B_API_KEY", "fixture")
     warmed = False
     stopped = asyncio.Event()
@@ -21,6 +25,7 @@ async def test_lifespan_prewarms_before_readiness_and_releases_owner(monkeypatch
     async def prewarm():
         nonlocal warmed
         assert app.state.sandbox_owner is not None
+        assert app.state.local_plugin_runtime.layout.state_dir == expected_state_dir
         await asyncio.sleep(0)
         if fail:
             raise RuntimeError("fixture prewarm failure")
@@ -45,7 +50,7 @@ async def test_lifespan_prewarms_before_readiness_and_releases_owner(monkeypatch
     assert stopped.is_set()
     assert app.state.sandbox_owner is None
     assert app.state.sandbox_reconciler_task is None
-    owner = AgentSandboxOwnerLock.acquire(tmp_path)
+    owner = AgentSandboxOwnerLock.acquire(expected_state_dir)
     owner.release()
 
 

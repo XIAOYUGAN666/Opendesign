@@ -20,6 +20,11 @@
               "type": "boolean"
             },
             {
+              "enum": [
+                "auto",
+                "prompt",
+                "writes"
+              ],
               "type": "string"
             },
             {
@@ -154,7 +159,8 @@
             "select",
             "continue",
             "retry",
-            "cancel"
+            "cancel",
+            "discard"
           ],
           "title": "Action",
           "type": "string"
@@ -324,9 +330,19 @@
           "title": "Action",
           "type": "string"
         },
+        "discarding": {
+          "default": false,
+          "title": "Discarding",
+          "type": "boolean"
+        },
         "id": {
           "title": "Id",
           "type": "string"
+        },
+        "pauseRequested": {
+          "default": false,
+          "title": "Pauserequested",
+          "type": "boolean"
         },
         "pluginId": {
           "title": "Pluginid",
@@ -375,7 +391,8 @@
             "selection",
             "completed",
             "failed",
-            "cancelled"
+            "cancelled",
+            "discarded"
           ],
           "title": "State",
           "type": "string"
@@ -383,6 +400,11 @@
         "version": {
           "title": "Version",
           "type": "string"
+        },
+        "versionSelected": {
+          "default": false,
+          "title": "Versionselected",
+          "type": "boolean"
         }
       },
       "required": [
@@ -396,6 +418,131 @@
       "title": "PluginOperationView",
       "type": "object"
     },
+    "PluginServerSettings": {
+      "properties": {
+        "approval": {
+          "enum": [
+            "auto",
+            "prompt",
+            "writes"
+          ],
+          "title": "Approval",
+          "type": "string"
+        },
+        "authorization": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Authorization"
+        },
+        "displayName": {
+          "title": "Displayname",
+          "type": "string"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "oauth": {
+          "title": "Oauth",
+          "type": "boolean"
+        },
+        "toolApprovals": {
+          "additionalProperties": {
+            "enum": [
+              "auto",
+              "prompt",
+              "writes"
+            ],
+            "type": "string"
+          },
+          "title": "Toolapprovals",
+          "type": "object"
+        },
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/PluginServerTool"
+          },
+          "title": "Tools",
+          "type": "array"
+        },
+        "toolsDiscovered": {
+          "title": "Toolsdiscovered",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "displayName",
+        "enabled",
+        "approval",
+        "toolApprovals",
+        "oauth",
+        "toolsDiscovered",
+        "tools"
+      ],
+      "title": "PluginServerSettings",
+      "type": "object"
+    },
+    "PluginServerTool": {
+      "properties": {
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "readOnly": {
+          "title": "Readonly",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "readOnly",
+        "enabled"
+      ],
+      "title": "PluginServerTool",
+      "type": "object"
+    },
+    "PluginServersView": {
+      "properties": {
+        "configurationVersion": {
+          "title": "Configurationversion",
+          "type": "integer"
+        },
+        "servers": {
+          "items": {
+            "$ref": "#/$defs/PluginServerSettings"
+          },
+          "title": "Servers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "configurationVersion",
+        "servers"
+      ],
+      "title": "PluginServersView",
+      "type": "object"
+    },
     "PreferenceSaved": {
       "properties": {
         "value": {
@@ -404,6 +551,11 @@
               "type": "boolean"
             },
             {
+              "enum": [
+                "auto",
+                "prompt",
+                "writes"
+              ],
               "type": "string"
             },
             {

@@ -163,7 +163,7 @@ test("adjacent plugin and skill references can be selected and sent", async ({
   await expect(user).toContainText("Fixture 1");
   await expect(page.getByRole("button", { name: "停止生成" })).toHaveCount(0);
   await user.hover();
-  await user.getByRole("button", { name: "Edit", exact: true }).click();
+  await user.getByRole("button", { name: "编辑", exact: true }).click();
   const edit = page.getByRole("textbox", { name: "编辑消息" });
   await expect(edit.locator('[data-directive-type="plugin"]')).toHaveCount(2);
   await expect(edit.locator('[data-directive-type="skill"]')).toHaveCount(2);
@@ -171,5 +171,5 @@ test("adjacent plugin and skill references can be selected and sent", async ({
   await edit.pressSequentially("@");
   await expect(page.getByRole("listbox", { name: "插件" })).toBeVisible();
   await edit.press("Escape");
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "取消", exact: true }).click();
 });

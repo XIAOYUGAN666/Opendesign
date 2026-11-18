@@ -17,12 +17,13 @@ class PluginIdentity:
     sourceIdentity: str
 
 
-def stable_tool_name(identity: PluginIdentity, native_name: str) -> str:
+def stable_tool_name(identity: PluginIdentity, native_name: str, *, server: str | None = None) -> str:
     """Version 1 model projection; never a native MCP routing identity."""
     namespace = identity.packageId.replace("-", "_")
     ordinary = namespace + "__" + native_name
     if (
-        re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", identity.packageId)
+        server is None
+        and re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", identity.packageId)
         and re.fullmatch(r"[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)*", native_name)
         and len(ordinary) <= 64
     ):
@@ -35,9 +36,13 @@ def stable_tool_name(identity: PluginIdentity, native_name: str) -> str:
         return value if value[0].isascii() and value[0].isalpha() else fallback + "_" + value
 
     namespace = stem(identity.packageId, "plugin")[:16].rstrip("_")
-    native = stem(native_name, "tool")[: 45 - len(namespace) - 2].rstrip("_")
+    tool_label = native_name if server is None else f"{server}_{native_name}"
+    native = stem(tool_label, "tool")[: 45 - len(namespace) - 2].rstrip("_")
+    key = [identity.sourceIdentity, identity.packageId, native_name]
+    if server is not None:
+        key.append(server)
     canonical = json.dumps(
-        [identity.sourceIdentity, identity.packageId, native_name],
+        key,
         ensure_ascii=False,
         separators=(",", ":"),
         allow_nan=False,
@@ -82,6 +87,7 @@ class PluginToolCatalog:
     tools_by_adapter_name: Mapping[str, PluginToolEntry] = field(default_factory=dict)
     action_bindings: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
     unavailable_servers: tuple[tuple[str, str], ...] = ()
+    server_failures: tuple[tuple[str, str, str], ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(

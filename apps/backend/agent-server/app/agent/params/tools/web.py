@@ -4,13 +4,14 @@ from __future__ import annotations
 import json
 from typing import Annotated
 
-from langchain_core.tools import InjectedToolCallId, ToolException, tool
+from langchain_core.tools import InjectedToolCallId, tool
 
 from app.agent.params.middleware.approval.web_dispatch import consume_web_dispatch, guard_web_dispatch_tool
 from app.agent.params.tools.client import WebToolError, borrow_web_client
 from app.agent.params.tools.schemas import (
     WebFetchInput, WebFetchResult, WebReadArtifactV1, WebSearchInput, WebSearchResult,
 )
+from app.agent.tool_error import tool_error_artifact, tool_error_message
 
 
 def render_web_result(result: WebSearchResult | WebFetchResult) -> tuple[str, dict[str, object]]:
@@ -21,10 +22,16 @@ def render_web_result(result: WebSearchResult | WebFetchResult) -> tuple[str, di
     return f"### {title}\n{result.url}\n\n{result.content}\n\nCharacters {result.start_char}–{result.end_char} of {result.total_chars}.", artifact
 
 
-def _raise_known(error: WebToolError) -> None:
+def _web_failure(error: WebToolError, name: str, tool_call_id: str):
     if error.outcome == "unknown":
         raise error
-    raise ToolException(error.category) from None
+    outcome = "not_dispatched" if error.outcome == "not_dispatched" else "failed"
+    message = tool_error_message(
+        {"id": tool_call_id, "name": name},
+        error.category,
+        tool_error_artifact("web", outcome, error.details),
+    )
+    return message, None
 
 
 @tool("web_search", args_schema=WebSearchInput, response_format="content_and_artifact")
@@ -45,7 +52,7 @@ async def _search(query: str, tool_call_id: Annotated[str, InjectedToolCallId], 
         async with borrow_web_client() as client:
             return render_web_result(await client.search(request))
     except WebToolError as error:
-        _raise_known(error)
+        return _web_failure(error, "web_search", tool_call_id)
 
 
 @tool("web_fetch", args_schema=WebFetchInput, response_format="content_and_artifact")
@@ -58,7 +65,7 @@ async def _fetch(url: str, tool_call_id: Annotated[str, InjectedToolCallId]):
         async with borrow_web_client() as client:
             return render_web_result(await client.fetch(WebFetchInput(url=url)))
     except WebToolError as error:
-        _raise_known(error)
+        return _web_failure(error, "web_fetch", tool_call_id)
 
 
 _search.handle_tool_error = True

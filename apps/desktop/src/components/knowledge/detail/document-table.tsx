@@ -478,8 +478,8 @@ export function DocumentTable({
                         <DropdownMenuTrigger
                           render={
                             <Button
-                              variant="ghost"
-                              size="icon-xs"
+                              variant="outline"
+                              size="icon"
                               aria-label={`${document.displayName}的操作`}
                               disabled={busy}
                             />

@@ -19,13 +19,13 @@ OFFICIAL_REPOSITORY_IDENTITY = f"github:{_REPOSITORY}"
 _MAX_MARKET_BYTES = 8 * 1024 * 1024
 
 
-async def _market_bytes(client: httpx.AsyncClient, url: str) -> bytes:
+async def _market_bytes(client: httpx.AsyncClient, url: str, maximum: int = _MAX_MARKET_BYTES) -> bytes:
     async with client.stream("GET", url, follow_redirects=False) as response:
         response.raise_for_status()
         data = bytearray()
         async for chunk in response.aiter_bytes():
             data.extend(chunk)
-            if len(data) > _MAX_MARKET_BYTES:
+            if len(data) > maximum:
                 raise ValueError("marketplaceTooLarge")
     return bytes(data)
 
@@ -47,11 +47,95 @@ async def refresh_official_market(
         if error.response.status_code == 404:
             raise ValueError("marketplaceNotPublished") from error
         raise
-    def commit_snapshot():
-        index.refresh(raw, PublisherTrust.official(), now)
+    trust = await asyncio.to_thread(PublisherTrust.official)
+    snapshot, releases = await asyncio.to_thread(trust.verify_market, raw, now)
+    base = f"https://raw.githubusercontent.com/{_REPOSITORY}/{commit}"
+    published = await _market_bytes(client, f"{base}/.agents/plugins/marketplace.snapshot.json")
+    discovery = await _market_bytes(client, f"{base}/.agents/plugins/marketplace.json")
+    views = await asyncio.to_thread(_published_views, published, discovery, snapshot, releases, trust, now)
+    manifests = await asyncio.gather(*(
+        _market_bytes(client, f"{base}/published/{package}/plugin.json")
+        for package in views
+    ))
+    entries = dict(
+        (package, _published_entry(raw_manifest, commit, package, view))
+        for (package, view), raw_manifest in zip(views.items(), manifests, strict=True)
+    )
 
-    await asyncio.to_thread(commit_snapshot)
+    await asyncio.to_thread(
+        index.refresh, raw, trust, now,
+        presentation=(entries, commit, published, discovery, dict(zip(
+            views, (manifest.decode("utf-8") for manifest in manifests), strict=True,
+        ))),
+    )
     return commit
+
+
+def _published_views(raw, discovery, snapshot, releases, trust, now):
+    envelope = read_json(raw)
+    receipts = {
+        item["release"]["packageId"]: (item["release"]["pluginVersion"], item["archive"]["sha256"], kind)
+        for kind, name in (("plugin", "releases"), ("skill", "skillReleases"))
+        for item in envelope[name] if item.get("revoked") is False
+    }
+    if (
+        envelope["repositoryIdentity"] != snapshot.repositoryIdentity
+        or envelope["sequence"] != snapshot.sequence
+        or not envelope["notBefore"] <= now < envelope["expiresAt"]
+    ):
+        raise ValueError("invalidMarketplacePresentation")
+    trust.verify_marketplace_envelope(envelope, snapshot.repositoryIdentity, set(receipts))
+    if digest(discovery) != envelope["marketplaceSha256"]:
+        raise ValueError("invalidMarketplacePresentation")
+    categories = {
+        item["name"]: item["category"] for item in read_json(discovery)["plugins"]
+        if isinstance(item.get("category"), str) and item["category"].strip()
+    }
+    recommended = {r.package_id: (r.version, r.archive_digest) for r in releases
+                   if snapshot.recommended.get(r.package_id) == r.version}
+    if any(receipts.get(package, ())[:2] != binding
+           for package, binding in recommended.items()):
+        raise ValueError("invalidMarketplacePresentation")
+    views = {}
+    for view in envelope["views"]:
+        package = view["packageId"]
+        if package not in snapshot.recommended:
+            continue
+        if view["sourcePath"] != f"./published/{package}" or package in views:
+            raise ValueError("invalidMarketplacePresentation")
+        views[package] = (receipts[package][2], snapshot.recommended[package], {
+            item["path"]: item["sha256"] for item in view["files"]
+        }, categories.get(package))
+    if views.keys() != snapshot.recommended.keys():
+        raise ValueError("invalidMarketplacePresentation")
+    return views
+
+
+def _published_entry(raw, commit, package, view):
+    kind, version, files, category = view
+    if digest(raw) != files.get("plugin.json"):
+        raise ValueError("invalidMarketplacePresentation")
+    manifest = read_json(raw)
+    if manifest.get("name") != package or manifest.get("version") != version:
+        raise ValueError("invalidMarketplacePresentation")
+    interface = manifest_interface(manifest)
+    if category is not None:
+        interface["category"] = category
+    return {
+        "kind": kind, "interface": interface, "commit": commit,
+        "assets": {path: checksum for path, checksum in files.items() if path.startswith("assets/")},
+    }
+
+
+def manifest_interface(manifest: dict) -> dict:
+    interface = dict(manifest.get("extensions", {}).get("com.openai", {}).get("interface", {}))
+    description = manifest.get("description")
+    if isinstance(description, str):
+        interface.setdefault("shortDescription", description)
+    author = manifest.get("author")
+    if isinstance(author, dict) and isinstance(author.get("name"), str):
+        interface.setdefault("developerName", author["name"])
+    return interface
 
 
 class MarketIndex:
@@ -67,13 +151,39 @@ class MarketIndex:
         self._expires_at: int | None = None
         self._lock = RLock()
         self._cached_snapshot = history_path.with_name("market-snapshot.json") if history_path else None
+        self._presentation_path = history_path.with_name("market-presentation.json") if history_path else None
+        self._presentation: dict = {}
         if self._cached_snapshot is not None and self._cached_snapshot.is_file():
             try:
-                self.refresh(self._cached_snapshot.read_bytes(), PublisherTrust.official(), int(time()))
-            except (OSError, ValueError):
+                raw = self._cached_snapshot.read_bytes()
+                trust = PublisherTrust.official()
+                now = int(time())
+                self.refresh(raw, trust, now)
+                if self._presentation_path and self._presentation_path.is_file():
+                    cached = read_json(self._presentation_path.read_bytes())
+                    commit = cached["commit"]
+                    if re.fullmatch(r"[0-9a-f]{40}", commit):
+                        snapshot, releases = trust.verify_market(raw, now)
+                        views = _published_views(
+                            cached["snapshot"].encode(), cached["discovery"].encode(),
+                            snapshot, releases, trust, now,
+                        )
+                        self._presentation = {
+                            package: _published_entry(cached["manifests"][package].encode(), commit, package, view)
+                            for package, view in views.items()
+                        }
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 pass
 
-    def refresh(self, raw: bytes, trust: PublisherTrust, now: int) -> None:
+    def presentation(self, package_id: str) -> dict:
+        with self._lock:
+            if package_id not in self._recommended or (
+                self._expires_at is not None and time() >= self._expires_at
+            ):
+                return {}
+            return self._presentation.get(package_id, {})
+
+    def refresh(self, raw: bytes, trust: PublisherTrust, now: int, *, presentation=None) -> None:
         snapshot, releases = trust.verify_market(raw, now)
         checksum = digest(raw)
         with self._lock:
@@ -85,6 +195,14 @@ class MarketIndex:
                 if self._cached_snapshot is not None:
                     atomic_write(self._cached_snapshot, raw.decode("utf-8"))
             self._expires_at = snapshot.expiresAt
+            if presentation is not None:
+                entries, commit, published, discovery, manifests = presentation
+                if self._presentation_path:
+                    atomic_write(self._presentation_path, json.dumps({
+                        "commit": commit, "snapshot": published.decode("utf-8"),
+                        "discovery": discovery.decode("utf-8"), "manifests": manifests,
+                    }))
+                self._presentation = entries
 
     def replace(
         self, sequence: int, releases: Iterable[MarketRelease], recommended: Mapping[str, str],
@@ -129,6 +247,7 @@ class MarketIndex:
         self._revocations = revocations
         self._identities = identities
         self._snapshot_digest = snapshot_digest
+        self._presentation = {}
         self.sequence = sequence
 
     def select(self, package_id: str, version: str | None = None, *, now: int | None = None) -> MarketRelease:

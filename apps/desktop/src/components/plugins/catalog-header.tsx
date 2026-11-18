@@ -93,7 +93,9 @@ export function CatalogHeader({
     <header className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-5">
         <div>
-          <h1 className="text-heading-large">{description?.name ?? "插件"}</h1>
+          <h1 className="text-heading-large">
+            {description?.name ?? (kind === "skill" ? "技能" : "插件")}
+          </h1>
           <p className="mt-1 text-body text-muted-foreground">
             {description?.description ??
               "发现和管理插件与技能，扩展智能体的能力。"}

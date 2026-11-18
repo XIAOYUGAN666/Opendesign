@@ -289,7 +289,7 @@ export function ComposerAttachmentChip({
         ) : attachment.state === "done" && onRemove ? (
           <button
             type="button"
-            aria-label={`Remove ${attachment.name}`}
+            aria-label={`移除 ${attachment.name}`}
             onClick={() => onRemove(attachment.name)}
             className={cn(ghostButton, "size-5 [&_svg]:size-3")}
           >
@@ -414,7 +414,7 @@ export function ComposerAttachButton({
   return (
     <button
       type="button"
-      aria-label="Add attachment"
+      aria-label="添加附件"
       data-slot="composer-attach"
       disabled={!props.onClick}
       className={cn(
@@ -569,7 +569,7 @@ export function ComposerContext({
       </div>
       <button
         type="button"
-        aria-label="Context usage"
+        aria-label="上下文用量"
         className={cn(
           ghostButton,
           "size-8",
@@ -610,7 +610,7 @@ export function ComposerVoiceButton({
   return (
     <button
       type="button"
-      aria-label={active ? "Stop recording" : "Start voice input"}
+      aria-label={active ? "停止录音" : "开始语音输入"}
       data-slot="composer-voice-button"
       className={cn(
         active
@@ -644,7 +644,7 @@ export function ComposerSend({
   return (
     <button
       type="button"
-      aria-label={streaming ? "Stop generating" : "Send message"}
+      aria-label={streaming ? "停止生成" : "发送消息"}
       data-slot="composer-send"
       className={cn(
         "grid size-8 place-items-center rounded-full disabled:bg-[var(--ds-background-disabled)] disabled:text-[var(--ds-text-disabled)]",

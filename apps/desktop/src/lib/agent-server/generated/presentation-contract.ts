@@ -68,7 +68,15 @@ export type Reason =
   | "too_large"
   | "unsupported"
   | "not_public";
-export type Kind1 = "summary";
+export type Kind1 = "tool-error";
+export type Version1 = 1;
+export type Source = "mcp" | "web" | "command";
+export type Outcome = "failed" | "unknown" | "not_dispatched";
+/**
+ * @maxItems 8
+ */
+export type Details = string[];
+export type Kind2 = "summary";
 export type Threadid5 = string;
 export type Logicalrunid3 = string;
 export type Transportrunid2 = string;
@@ -77,7 +85,7 @@ export type Ownermessageid = string;
 export type Startedat1 = string;
 export type Terminal1 = ("complete" | "error" | "cancelled") | null;
 export type Terminalat1 = string | null;
-export type Kind2 = "transcript";
+export type Kind3 = "transcript";
 export type Threadid6 = string;
 export type Toolcallid3 = string;
 export type Logicalrunid4 = string;
@@ -261,7 +269,7 @@ export type Messages = (
   | FunctionMessageChunk
   | ToolMessageChunk
 )[];
-export type Kind3 = "knowledge_context";
+export type Kind4 = "knowledge_context";
 export type Status2 = "verified" | "partial" | "unavailable";
 export type Answer = string;
 export type Contextid = string | null;
@@ -286,7 +294,7 @@ export type Location =
   | WebLocation
   | ImageLocation
   | UnknownLocation;
-export type Kind4 = "page";
+export type Kind5 = "page";
 export type Physicalpage = number;
 export type Printedlabel = string | null;
 /**
@@ -297,19 +305,19 @@ export type Bbox = unknown[];
 export type Coordinatespace =
   "normalized_1000" | "normalized_1" | "page_points";
 export type Rotationdegrees = 0 | 90 | 180 | 270;
-export type Kind5 = "slide";
+export type Kind6 = "slide";
 export type Objectid = string | null;
 export type Slidenumber = number;
 export type Cellrange = string | null;
-export type Kind6 = "sheet";
+export type Kind7 = "sheet";
 export type Sheetname = string;
-export type Kind7 = "document";
+export type Kind8 = "document";
 export type Paragraph = number;
 export type Fragment = Fragment1 | null;
 export type Fragment1 = string;
-export type Kind8 = "web";
-export type Kind9 = "image";
-export type Kind10 = "unknown";
+export type Kind9 = "web";
+export type Kind10 = "image";
+export type Kind11 = "unknown";
 /**
  * @maxItems 12
  */
@@ -319,19 +327,19 @@ export type Text = string;
  * @maxItems 12
  */
 export type Quotes = EvidenceQuote[];
-export type Kind11 = "bases" | "documents" | "count";
+export type Kind12 = "bases" | "documents" | "count";
 export type Countunit = "canonical_evidence" | null;
 export type Coverage = "verified" | "partial" | "unknown";
 export type Id15 = string;
-export type Kind12 = "base";
+export type Kind13 = "base";
 export type Name15 = string;
 export type Baseid = string;
 export type Id16 = string;
-export type Kind13 = "document";
+export type Kind14 = "document";
 export type Name16 = string;
 export type Blockkind =
   "text" | "table" | "formula" | "image" | "chart" | "code" | "auxiliary";
-export type Kind14 = "block";
+export type Kind15 = "block";
 /**
  * @maxItems 24
  */
@@ -342,7 +350,7 @@ export type Cell = string;
  */
 export type Cells = Cell[];
 export type Cellscomplete = boolean;
-export type Kind15 = "table_row";
+export type Kind16 = "table_row";
 export type Rownumber = number;
 /**
  * @maxItems 50
@@ -401,6 +409,7 @@ export interface PresentationContract {
   contextUsage: ContextUsageRecord;
   contextCompaction: ContextCompactionRecord;
   fileChangeArtifact: FileChangeArtifactV1;
+  toolErrorArtifact: ToolErrorArtifactV1;
   taskSessionSummary: TaskSessionSummary;
   taskSessionTranscript: TaskSessionTranscript;
   knowledgeContext: KnowledgeContext;
@@ -492,8 +501,15 @@ export interface UnavailableFileChange {
 export interface Originalartifact {
   [k: string]: unknown;
 }
-export interface TaskSessionSummary {
+export interface ToolErrorArtifactV1 {
   kind?: Kind1;
+  version?: Version1;
+  source: Source;
+  outcome: Outcome;
+  details: Details;
+}
+export interface TaskSessionSummary {
+  kind?: Kind2;
   threadId: Threadid5;
   logicalRunId: Logicalrunid3;
   transportRunId: Transportrunid2;
@@ -504,7 +520,7 @@ export interface TaskSessionSummary {
   terminalAt?: Terminalat1;
 }
 export interface TaskSessionTranscript {
-  kind?: Kind2;
+  kind?: Kind3;
   threadId: Threadid6;
   toolCallId: Toolcallid3;
   logicalRunId: Logicalrunid4;
@@ -991,7 +1007,7 @@ export interface Artifact1 {
   [k: string]: unknown;
 }
 export interface KnowledgeContext {
-  kind: Kind3;
+  kind: Kind4;
   status: Status2;
   answer: Answer;
   contextId?: Contextid;
@@ -1017,7 +1033,7 @@ export interface EvidenceLocator {
   location: Location;
 }
 export interface PageLocation {
-  kind: Kind4;
+  kind: Kind5;
   physicalPage: Physicalpage;
   printedLabel?: Printedlabel;
   region?: PageRegion | null;
@@ -1028,36 +1044,36 @@ export interface PageRegion {
   rotationDegrees?: Rotationdegrees;
 }
 export interface SlideLocation {
-  kind: Kind5;
+  kind: Kind6;
   objectId?: Objectid;
   slideNumber: Slidenumber;
 }
 export interface SheetLocation {
   cellRange?: Cellrange;
-  kind: Kind6;
+  kind: Kind7;
   sheetName: Sheetname;
 }
 export interface DocumentLocation {
-  kind: Kind7;
+  kind: Kind8;
   paragraph: Paragraph;
 }
 export interface WebLocation {
   fragment?: Fragment;
-  kind: Kind8;
+  kind: Kind9;
 }
 export interface ImageLocation {
-  kind: Kind9;
+  kind: Kind10;
   region?: PageRegion | null;
 }
 export interface UnknownLocation {
-  kind: Kind10;
+  kind: Kind11;
 }
 export interface EvidenceQuote {
   locator: EvidenceLocator;
   text: Text;
 }
 export interface KnowledgeCatalogPage {
-  kind: Kind11;
+  kind: Kind12;
   result: BrowseResult;
 }
 export interface BrowseResult {
@@ -1072,25 +1088,25 @@ export interface BrowseResult {
 }
 export interface BrowseBase {
   id: Id15;
-  kind: Kind12;
+  kind: Kind13;
   name: Name15;
 }
 export interface BrowseDocument {
   baseId: Baseid;
   id: Id16;
-  kind: Kind13;
+  kind: Kind14;
   name: Name16;
 }
 export interface BrowseBlock {
   blockKind: Blockkind;
-  kind: Kind14;
+  kind: Kind15;
   locator: EvidenceLocator;
   sectionPath?: Sectionpath;
 }
 export interface BrowseTableRow {
   cells: Cells;
   cellsComplete?: Cellscomplete;
-  kind: Kind15;
+  kind: Kind16;
   rowNumber: Rownumber;
 }
 export interface VisualEvidenceReference {

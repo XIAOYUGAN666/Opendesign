@@ -36,12 +36,11 @@ export async function notifyDocumentDeletion({
         for (const item of requested) {
           if (item.state !== "delete_failed") continue;
           const id = crypto.randomUUID();
-          toast.add({
+          toast.addToGroup({
             id,
             title: "文档清理失败",
             description: item.displayName,
             type: "error",
-            timeout: 0,
             data: {
               actions: [
                 {

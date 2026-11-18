@@ -12,6 +12,9 @@ export const RunCommandToolUI: ToolCallMessagePartComponent = (part) => {
   const waiting =
     part.status.type === "requires-action" ||
     (!scope.readOnly && scope.externallyOwnedApprovalIds?.has(part.toolCallId));
+  const reviewPreview = waiting
+    ? scope.approvalPreviews?.get(part.toolCallId)
+    : undefined;
   const command =
     typeof part.args.command === "string" ? part.args.command : part.argsText;
   const artifact = selectToolArtifact(
@@ -37,13 +40,21 @@ export const RunCommandToolUI: ToolCallMessagePartComponent = (part) => {
         : JSON.stringify(part.result, null, 2);
   const lines = output ? output.split("\n") : [];
   return (
-    <ToolCallFrame part={part}>
+    <ToolCallFrame part={part} title={reviewPreview}>
       {waiting ? (
-        <section className="space-y-2 rounded-xl border bg-muted/40 p-3">
-          <p className="text-xs text-muted-foreground">等待批准后执行</p>
-          <pre className="overflow-auto whitespace-pre-wrap font-mono text-xs">
-            {command}
-          </pre>
+        <section
+          aria-label="等待授权执行的工具卡"
+          className="min-h-20 rounded-xl border bg-muted/40 px-4 py-3"
+        >
+          {reviewPreview ? (
+            <pre className="text-code whitespace-pre-wrap wrap-anywhere">
+              {reviewPreview}
+            </pre>
+          ) : (
+            <p className="text-body-small text-muted-foreground">
+              等待批准后执行
+            </p>
+          )}
         </section>
       ) : (
         <TerminalBlock
@@ -56,7 +67,7 @@ export const RunCommandToolUI: ToolCallMessagePartComponent = (part) => {
           maxCollapsedLines={12}
         />
       )}
-      {richResult && (
+      {!waiting && richResult && (
         <ToolStructuredResult result={part.result} artifact={part.artifact} />
       )}
       {!output && !richResult && !waiting && (

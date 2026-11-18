@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 import logging
+from typing import TYPE_CHECKING
 
 from langchain.agents.middleware import AgentMiddleware
 from app.agent.params.middleware.approval.factory import create_approval_middleware
@@ -27,6 +28,9 @@ from app.agent.params.subagents.knowledge_researcher.scope import (
 from app.agent.run_context import EffectiveRunContext
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
 
+if TYPE_CHECKING:
+    from app.agent.plugin_runtime.admission.catalog import RunPluginCatalog
+
 
 class _ChildEffectiveContextMiddleware(AgentMiddleware):
     state_schema = ApprovalMiddlewareState
@@ -45,7 +49,7 @@ def create_subagents_param(
     model_environment: ModelEnvironment,
     effective_run_context: EffectiveRunContext | None = None,
     skills_sources: Sequence[str] | None = None,
-    plugin_catalog: PluginToolCatalog | None = None,
+    plugin_catalog: PluginToolCatalog | RunPluginCatalog | None = None,
     workspace_scope: object | None = None,
     logger: logging.Logger | None = None,
 ) -> list[SubAgent | CompiledSubAgent]:

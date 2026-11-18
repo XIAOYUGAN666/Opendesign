@@ -145,7 +145,9 @@ async def activity_node(state: ChatState) -> dict[str, object]:
     if "验证思维链" in prompt:
         await asyncio.sleep(1.5)
     tool_names = (
-        ["fixture_capture_viewport"]
+        ["fixture_tool_1"]
+        if "验证工具活动 原文错误" in prompt
+        else ["fixture_capture_viewport"]
         if media_preview
         else ["fixture_capture_viewport", "fixture_followup"]
         if media_delivery_error
@@ -282,6 +284,24 @@ async def answer_node(state: ChatState) -> dict[str, object]:
                 ),
             ]
         }
+    if "验证工具活动 原文错误" in user_text:
+        from app.agent.tool_error import tool_error_artifact, tool_error_message
+
+        call = next(
+            call
+            for message in state["messages"]
+            if isinstance(message, AIMessage)
+            for call in message.tool_calls
+            if call["name"] == "fixture_tool_1"
+        )
+        return {"messages": [tool_error_message(
+            call,
+            "mcpToolFailed",
+            tool_error_artifact("mcp", "failed", (
+                "Upstream rejected this call.\nSecond line: <vehicle>.",
+                "API key: synthetic-ui-test",
+            )),
+        )]}
     if "验证工具活动" in user_text or "phase6 工具审批" in user_text or "验证思维链" in user_text:
         await asyncio.sleep(3 if "取消" in user_text or "闪光" in user_text else 1.2)
         tool_ai = next(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -46,18 +46,126 @@ function formatBytes(value: number | null | undefined) {
 }
 
 export function PluginOperationProgress({
-  operation,
+  operation: lastOperation,
   onCancel,
   onRetry,
   retryDisabled = false,
+  onContinue,
+  onDiscard,
+  onDismiss,
+  selection,
+  submitting,
 }: {
   readonly operation?: PluginOperationV3;
   readonly onCancel?: (operationId: string) => Promise<unknown>;
   readonly onRetry?: (operationId: string) => Promise<unknown>;
   readonly retryDisabled?: boolean;
+  readonly onContinue?: () => void;
+  readonly onDiscard?: () => void;
+  readonly onDismiss?: () => void;
+  readonly selection?: ReactNode;
+  readonly submitting?: boolean;
 }) {
+  const operation =
+    lastOperation?.state === "succeeded" || lastOperation?.discarded
+      ? undefined
+      : lastOperation;
   const [dismissedOperation, setDismissedOperation] = useState<string>();
-  if (!operation) return null;
+  if (
+    !operation ||
+    (operation.kind !== "uninstall" && operation.targetVersion)
+  ) {
+    if (!operation && !submitting) return null;
+    const running = operation?.state === "running" && !selection;
+    const paused = operation?.state === "cancelled";
+    const action =
+      operation?.kind === "update" && !operation.versionSelected
+        ? "更新"
+        : "安装";
+    const target = operation?.targetVersion;
+    const total = operation?.bytesTotal ?? 0;
+    const percent =
+      operation?.stage === "downloading" && total > 0
+        ? Math.min(
+            100,
+            Math.round(((operation.bytesCompleted ?? 0) * 100) / total),
+          )
+        : null;
+    const title =
+      operation?.discarding && running
+        ? "正在退出并恢复"
+        : operation?.cancelRequested && running
+          ? "当前步骤完成后暂停"
+          : operation?.state === "failed"
+            ? `${action}未完成`
+            : operation?.state === "cancelled"
+              ? `${action}已暂停`
+              : selection
+                ? "选择安装实例"
+                : operation
+                  ? stageLabels[operation.stage]
+                  : "正在提交";
+    return (
+      <section
+        aria-label="插件安装状态"
+        className="space-y-2 rounded-md border p-3"
+      >
+        <div className="flex min-h-8 flex-wrap items-center gap-2">
+          <div role="status" className="mr-auto min-w-0 text-body">
+            <span className="font-medium">{title}</span>
+            {target ? (
+              <span className="ml-2 text-muted-foreground">{target}</span>
+            ) : null}
+          </div>
+          {running && operation?.canCancel && onCancel ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={submitting || operation.cancelRequested}
+              onClick={() => void onCancel(operation.operationId)}
+            >
+              暂停
+            </Button>
+          ) : null}
+          {operation?.canDiscard && onDiscard ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={submitting}
+              onClick={onDiscard}
+            >
+              退出
+            </Button>
+          ) : null}
+          {!operation?.discarding &&
+          onContinue &&
+          ((operation?.state === "cancelled" && !operation.discarded) ||
+            operation?.state === "failed") ? (
+            <Button size="sm" disabled={submitting} onClick={onContinue}>
+              继续
+            </Button>
+          ) : null}
+        </div>
+        {operation?.message ? (
+          <p role="alert" className="text-body text-destructive">
+            {operation.message}
+          </p>
+        ) : null}
+        {selection}
+        {running || paused || submitting ? (
+          <Progress
+            aria-label={paused ? "已暂停的处理进度" : "处理进度"}
+            value={percent}
+            className={
+              paused
+                ? "[&_[data-slot=progress-indicator]]:bg-[var(--ds-icon-subtle)]! [&_[data-slot=progress-indicator]]:animate-none!"
+                : undefined
+            }
+          />
+        ) : null}
+      </section>
+    );
+  }
   const notificationKey = `${operation.operationId}:${operation.revision}`;
   if (dismissedOperation === notificationKey) return null;
 
@@ -69,21 +177,6 @@ export function PluginOperationProgress({
   }[operation.kind];
   const installing =
     operation.kind === "install" || operation.kind === "update";
-  if (operation.state === "succeeded") {
-    if (installing) return null;
-    return (
-      <p
-        aria-live="polite"
-        className="text-body text-muted-foreground"
-        role="status"
-      >
-        {actionLabel}完成。
-        {installing && operation.packageId === "rhino"
-          ? "如需加载 Rhino 内插件，请手动重新启动 Rhino。"
-          : null}
-      </p>
-    );
-  }
   if (operation.state === "failed") {
     const rhinoYakResultUnknown =
       installing &&
@@ -106,7 +199,10 @@ export function PluginOperationProgress({
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => setDismissedOperation(notificationKey)}
+            onClick={() => {
+              setDismissedOperation(notificationKey);
+              onDismiss?.();
+            }}
           >
             关闭更新提示
           </Button>

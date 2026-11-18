@@ -2,19 +2,34 @@
 
 from dataclasses import dataclass
 
-from mcp.types import PaginatedRequestParams
+from mcp.types import PaginatedRequestParams, Tool
 
 from ..package.trust import canonical_bytes, digest
 
 
 @dataclass(frozen=True, slots=True)
-class DiscoveredTool:
-    descriptor: object
+class CatalogTool:
+    descriptor: Tool
     fingerprint: str
+
+
+@dataclass(frozen=True, slots=True)
+class DiscoveredTool(CatalogTool):
     session: object
 
     async def call(self, arguments: dict):
         return await self.session.call_tool(self.descriptor.name, arguments)
+
+    def catalog_definition(self) -> CatalogTool:
+        # Approval and MCP invocation metadata must come from the live connection.
+        descriptor = Tool(
+            name=self.descriptor.name,
+            title=self.descriptor.title,
+            description=self.descriptor.description,
+            input_schema=self.descriptor.input_schema,
+            output_schema=self.descriptor.output_schema,
+        )
+        return CatalogTool(descriptor.model_copy(deep=True), self.fingerprint)
 
 
 async def discover_tools(session) -> dict[str, DiscoveredTool]:

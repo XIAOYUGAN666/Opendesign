@@ -113,4 +113,19 @@ describe("useApiServerLifecycle", () => {
     await waitFor(() => expect(result.current.state.phase).toBe("ready"));
     expect(client.getStatus).toHaveBeenCalledTimes(2);
   });
+
+  test("joins an in-flight API startup before completing an explicit retry", async () => {
+    const fake = createClient({ phase: "waitingForReadiness" });
+    const { result } = renderHook(() =>
+      useApiServerLifecycle({ createClient: () => fake.client }),
+    );
+    await waitFor(() =>
+      expect(result.current.state.phase).toBe("waitingForReadiness"),
+    );
+
+    await act(async () => result.current.retry());
+
+    expect(fake.client.retry).toHaveBeenCalledTimes(1);
+    expect(result.current.state).toEqual({ phase: "ready", connection });
+  });
 });

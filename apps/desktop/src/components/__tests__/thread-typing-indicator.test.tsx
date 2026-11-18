@@ -186,8 +186,11 @@ describe("Thread typing indicator", () => {
     render(<Thread autoFocus={false} />);
 
     expect(
-      screen.getByRole("button", { name: "查看任务列表，1/2 项已完成" }),
+      screen.getByRole("button", { name: "收起任务列表，1/2 项已完成" }),
     ).toBeVisible();
+    expect(screen.getByRole("list", { name: "任务列表" })).toHaveTextContent(
+      "检查荷载组合",
+    );
     expect(
       document.querySelector('[data-slot="typing-indicator"]'),
     ).toBeInTheDocument();
@@ -201,7 +204,7 @@ describe("Thread typing indicator", () => {
       indicator.closest('[data-slot="aui_thread-viewport-footer"]'),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Scroll to bottom" }),
+      document.querySelector(".aui-thread-scroll-to-bottom"),
     ).not.toBeInTheDocument();
 
     mockAssistantState.thread.isRunning = false;
@@ -215,7 +218,7 @@ describe("Thread typing indicator", () => {
       document.querySelector('[data-slot="typing-indicator"]'),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Scroll to bottom" }),
+      screen.getByRole("button", { name: "回到底部" }),
     ).toBeInTheDocument();
   });
 });

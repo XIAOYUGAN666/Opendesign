@@ -31,7 +31,8 @@ test("uses notifications for this deletion and offers retry for the failed docum
     expect(failure.description).toBe("Failed.pdf");
     const action = failure.data?.actions?.[0];
     expect(action?.children).toBe("重试清理");
-    action?.onClick?.({} as React.MouseEvent<HTMLButtonElement>);
+    type ActionClick = NonNullable<NonNullable<typeof action>["onClick"]>;
+    action?.onClick?.({} as Parameters<ActionClick>[0]);
     expect(close).toHaveBeenCalledWith(failure.id);
     expect(onRetry).toHaveBeenCalledWith("failed");
   } finally {

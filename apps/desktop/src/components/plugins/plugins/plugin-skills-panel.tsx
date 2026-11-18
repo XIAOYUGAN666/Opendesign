@@ -10,10 +10,7 @@ import { SkillPreviewDialog } from "@/components/plugins/skills/skill-preview-di
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { newRequestId, type PluginClient } from "@/lib/plugins/client";
-import type {
-  PluginSkillsV1,
-  PluginViewV3,
-} from "@/lib/plugins/view-types";
+import type { PluginSkillsV1, PluginViewV3 } from "@/lib/plugins/view-types";
 
 export function PluginSkillsPanel({
   plugin,
@@ -55,26 +52,27 @@ export function PluginSkillsPanel({
     | {
         client: PluginClient;
         value: PluginSkillsV1;
-        viewRevision: number;
+        digest: string | null;
       }
     | undefined
   >(() =>
     cachedCatalog
-      ? { client, value: cachedCatalog, viewRevision: plugin.revision }
+      ? { client, value: cachedCatalog, digest: catalogKey.digest }
       : undefined,
   );
   const catalog =
     loaded?.client === client &&
-    loaded.viewRevision === plugin.revision &&
+    loaded.digest === catalogKey.digest &&
     loaded.value.packageId === plugin.packageId
       ? loaded.value
       : cachedCatalog;
   const [error, setError] = useState(false);
-  const [pending, setPending] = useState(false);
+  const pending = useRef(new Set<string>());
+  const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set());
   const [preview, setPreview] = useState<{
     id: string;
     packageId: string;
-    viewRevision: number;
+    digest: string | null;
     markdown?: string;
     error?: boolean;
   }>();
@@ -82,15 +80,19 @@ export function PluginSkillsPanel({
   const previewRequest = useRef(0);
   useEffect(() => {
     const current = ++generation.current;
-    previewRequest.current += 1;
     if (plugin.installationState !== "notInstalled") {
       const load = () => client.listSkills(plugin.packageId);
       void (sharedCache ? sharedCache.read(catalogKey, load) : load())
         .then((value) => {
           if (generation.current === current) {
-            setLoaded({ client, value, viewRevision: plugin.revision });
+            setLoaded((previous) =>
+              previous?.client === client &&
+              previous.digest === catalogKey.digest &&
+              previous.value.revision > value.revision
+                ? previous
+                : { client, value, digest: catalogKey.digest },
+            );
             setError(false);
-            setPending(false);
           }
         })
         .catch(() => {
@@ -109,13 +111,12 @@ export function PluginSkillsPanel({
     plugin.installationState,
   ]);
   const activePreview =
-    preview?.viewRevision === plugin.revision &&
+    preview?.digest === catalogKey.digest &&
     preview.packageId === plugin.packageId
       ? preview
       : undefined;
   const open = (id: string) => {
     if (!catalog) return;
-    const current = generation.current;
     const request = ++previewRequest.current;
     const key = {
       scope: runtime?.scope ?? "standalone",
@@ -132,7 +133,7 @@ export function PluginSkillsPanel({
     setPreview({
       packageId: plugin.packageId,
       id,
-      viewRevision: plugin.revision,
+      digest: catalogKey.digest,
       markdown: runtime?.cache.peek<string>(key),
     });
     const load = async () =>
@@ -145,32 +146,26 @@ export function PluginSkillsPanel({
       ).markdown;
     void (runtime ? runtime.cache.read(key, load) : load())
       .then((result) => {
-        if (
-          generation.current === current &&
-          previewRequest.current === request
-        )
+        if (previewRequest.current === request)
           setPreview((previous) =>
             previous?.id === id
               ? {
                   id,
                   packageId: plugin.packageId,
-                  viewRevision: plugin.revision,
+                  digest: catalogKey.digest,
                   markdown: result,
                 }
               : previous,
           );
       })
       .catch(() => {
-        if (
-          generation.current === current &&
-          previewRequest.current === request
-        )
+        if (previewRequest.current === request)
           setPreview((previous) =>
             previous?.id === id
               ? {
                   id,
                   packageId: plugin.packageId,
-                  viewRevision: plugin.revision,
+                  digest: catalogKey.digest,
                   error: true,
                 }
               : previous,
@@ -178,9 +173,9 @@ export function PluginSkillsPanel({
       });
   };
   const change = async (id: string, enabled: boolean) => {
-    if (!catalog || pending) return;
-    const current = generation.current;
-    setPending(true);
+    if (!catalog || pending.current.has(id)) return;
+    pending.current.add(id);
+    setSaving(new Set(pending.current));
     setError(false);
     try {
       await client.setSkillEnabled({
@@ -191,27 +186,27 @@ export function PluginSkillsPanel({
         enabled,
       });
       const updated = await client.listSkills(plugin.packageId);
-      if (generation.current === current)
-        setLoaded({ client, value: updated, viewRevision: plugin.revision });
+      setLoaded((previous) =>
+        previous && previous.value.revision > updated.revision
+          ? previous
+          : { client, value: updated, digest: catalogKey.digest },
+      );
       await onRefresh?.();
-      if (generation.current === current)
-        toast.add({
-          title: enabled ? "技能已启用" : "技能已停用",
-          type: "success",
-          timeout: undefined,
-        });
+      toast.add({
+        title: enabled ? "技能已启用" : "技能已停用",
+        type: "success",
+        timeout: undefined,
+      });
     } catch {
-      if (generation.current === current) {
-        setError(true);
-        toast.add({
-          title: "技能操作未完成，请重试",
-          type: "error",
-          timeout: 0,
-        });
-      }
+      toast.add({
+        title: "技能操作未完成，请重试",
+        type: "error",
+        timeout: 0,
+      });
       await onRefresh?.().catch(() => undefined);
     } finally {
-      if (generation.current === current) setPending(false);
+      pending.current.delete(id);
+      setSaving(new Set(pending.current));
     }
   };
   if (plugin.installationState === "notInstalled") return null;
@@ -224,21 +219,24 @@ export function PluginSkillsPanel({
       </section>
     );
   if (catalog.skills.length === 0) return null;
+  const previewSkill = catalog.skills.find(
+    (skill) => skill.skillId === activePreview?.id,
+  );
+  const previewName = previewSkill?.title || previewSkill?.skillId || "";
   return (
     <section aria-label="技能" className="flex flex-col gap-3">
       <h3 className="font-medium">技能 ({catalog.skills.length})</h3>
       <Separator />
-      {!plugin.enabled ? (
-        <p className="text-body text-muted-foreground">
-          插件已关闭，技能当前不可用；原有开关状态会保留。
-        </p>
-      ) : null}
-      {error ? <p role="alert">技能操作失败，请刷新后重试。</p> : null}
-      <ul className="divide-y">
+      <ul
+        className="divide-y"
+        aria-label={
+          !plugin.enabled ? "插件已关闭，原有开关状态会保留" : undefined
+        }
+      >
         {catalog.skills.map((skill) => (
           <li key={skill.skillId} className="flex items-center gap-4 py-3">
             <Button
-              aria-label={`查看技能 ${skill.skillId}`}
+              aria-label={`查看技能 ${skill.title || skill.skillId}`}
               variant="ghost"
               className="h-auto min-w-0 flex-1 shrink justify-start whitespace-normal text-left"
               onClick={() => open(skill.skillId)}
@@ -248,16 +246,20 @@ export function PluginSkillsPanel({
                 className="mr-3 size-9 shrink-0 rounded-[var(--ds-radius-small)] bg-muted p-2"
               />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate">{skill.skillId}</span>
-                <span className="truncate text-body text-muted-foreground">
-                  {skill.description}
-                </span>
+                <span className="truncate">{skill.title || skill.skillId}</span>
+                {skill.description ? (
+                  <span className="truncate text-body text-muted-foreground">
+                    {skill.description}
+                  </span>
+                ) : null}
               </span>
             </Button>
             <Switch
-              aria-label={`启用技能 ${skill.skillId}`}
+              aria-label={`启用技能 ${skill.title || skill.skillId}`}
               checked={skill.enabled}
-              disabled={!nativeRuntime || !plugin.enabled || pending}
+              disabled={
+                !nativeRuntime || !plugin.enabled || saving.has(skill.skillId)
+              }
               onCheckedChange={(enabled) => void change(skill.skillId, enabled)}
             />
           </li>
@@ -271,28 +273,24 @@ export function PluginSkillsPanel({
             setPreview(undefined);
           }
         }}
-        title={activePreview?.id ?? ""}
-        name={activePreview?.id ?? ""}
-        description={
-          catalog.skills.find((skill) => skill.skillId === activePreview?.id)
-            ?.description
-        }
+        title={previewName}
+        name={previewName}
+        description={previewSkill?.description}
         markdown={activePreview?.markdown}
         error={activePreview?.error}
         controlError={error}
         control={
-          activePreview &&
-          catalog.skills.find((skill) => skill.skillId === activePreview.id) ? (
+          previewSkill ? (
             <Switch
-              aria-label={`启用技能 ${activePreview.id}`}
-              checked={
-                catalog.skills.find(
-                  (skill) => skill.skillId === activePreview.id,
-                )?.enabled ?? false
+              aria-label={`启用技能 ${previewName}`}
+              checked={previewSkill.enabled}
+              disabled={
+                !nativeRuntime ||
+                !plugin.enabled ||
+                saving.has(previewSkill.skillId)
               }
-              disabled={!nativeRuntime || !plugin.enabled || pending}
               onCheckedChange={(enabled) =>
-                void change(activePreview.id, enabled)
+                void change(previewSkill.skillId, enabled)
               }
             />
           ) : undefined

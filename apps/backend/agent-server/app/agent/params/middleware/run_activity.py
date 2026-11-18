@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from dataclasses import replace
 from datetime import datetime, timezone
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 from uuid import UUID, uuid4
 
 from langchain.agents import AgentState
@@ -38,6 +38,9 @@ from app.agent.params.middleware.task_sessions import (
     capture_task_messages,
 )
 from langgraph.errors import GraphInterrupt
+
+if TYPE_CHECKING:
+    from app.agent.plugin_runtime.admission.catalog import RunPluginCatalog
 
 _TASK_SCOPE: ContextVar[str | None] = ContextVar("activity_task_scope", default=None)
 _TASK_ATTACHMENT_IDS: ContextVar[tuple[UUID, ...]] = ContextVar("task_attachment_ids", default=())
@@ -116,7 +119,7 @@ class RunActivityMiddleware(AgentMiddleware):
         *,
         effective_run_context: EffectiveRunContext | None,
         scope: Literal["root", "task"] = "root",
-        plugin_catalog: PluginToolCatalog | None = None,
+        plugin_catalog: PluginToolCatalog | RunPluginCatalog | None = None,
     ):
         self.context = effective_run_context
         self.scope = scope
@@ -125,9 +128,13 @@ class RunActivityMiddleware(AgentMiddleware):
     def tool_displays(self, calls) -> tuple[MCPToolDisplay, ...]:
         if self.plugin_catalog is None:
             return ()
+        display_entry = getattr(self.plugin_catalog, "display_entry", None)
         displays = []
         for call in calls:
-            entry = self.plugin_catalog.tools_by_adapter_name.get(call.get("name"))
+            entry = (
+                display_entry(call) if display_entry is not None
+                else self.plugin_catalog.tools_by_adapter_name.get(call.get("name"))
+            )
             if entry is None or entry.plugin_identity is None:
                 continue
             metadata = entry.metadata.get("mcp", {})

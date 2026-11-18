@@ -153,12 +153,6 @@ export function useApiServerLifecycle(
       const snapshot = await client.getStatus();
       if (!mountedRef.current || operationRef.current !== operation) return;
       if (snapshot.phase !== "ready") commitSnapshot(snapshot);
-      if (
-        snapshot.phase === "starting" ||
-        snapshot.phase === "waitingForReadiness"
-      ) {
-        return;
-      }
       const connection = await client.retry();
       if (mountedRef.current && operationRef.current === operation) {
         setState({ phase: "ready", connection });

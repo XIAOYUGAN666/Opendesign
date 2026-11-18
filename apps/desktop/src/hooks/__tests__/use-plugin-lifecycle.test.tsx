@@ -548,6 +548,18 @@ it("merges explicit market discovery without overwriting a newer package event r
   });
 });
 
+it("keeps the existing catalog on a failed background refresh", async () => {
+  const list = jest.fn().mockResolvedValueOnce(browserPluginCatalog);
+  list.mockRejectedValueOnce({ category: "hostUnavailable" });
+  const client = fake({ list });
+  const { result } = renderHook(() => usePluginLifecycle(client));
+  await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+  const previous = result.current.state;
+  await act(async () => result.current.refresh());
+  expect(list).toHaveBeenCalledTimes(2);
+  expect(result.current.state).toBe(previous);
+});
+
 it.each([false, true])(
   "reads Host truth after an action outlives its detail, including rejection=%s",
   async (reject) => {

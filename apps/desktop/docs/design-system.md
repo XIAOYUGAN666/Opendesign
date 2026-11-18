@@ -75,19 +75,21 @@ next-themes 是唯一 Light／Dark／System 主题 owner。页面、Portal、菜
 
 ## 界面状态与反馈
 
+侧栏「新对话」始终可进入对话页。启动等待和历史会话读取使用消息布局的骨架。加载失败时，中央显示「对话加载失败」和适用的「重新加载」操作，技术错误分类仅用于恢复逻辑。启动失败后切页再返回，仍可看到该失败状态。服务就绪后，「新对话」调用现有会话工作流。
+
 启动应用、切换页面或会话、读取页面内容时，使用共享 Skeleton，按目标区域的消息、输入区、卡片或表单结构占位；保留已可用的导航和页面框架。加载界面不显示“初始化连接”“等待 Agent Server 就绪”等实现细节，也不以可见“加载中”文字替代结构占位。该无可见文字要求是本项目的产品决定；形状与尺寸、token 和动效遵循 [ADS Skeleton Usage](https://atlassian.design/components/skeleton/usage)。加载区域使用简洁的可访问名称及 `aria-busy`，占位本身不可聚焦，减少动态效果时停止 pulse。加载结束由实际 owner 的 readiness／读取结果决定，不延长等待来展示动画，不修改原有 runtime、恢复和交互 gate。
 
 读取失败、无权限、状态未知与真实空态分别使用必要说明和实际可用动作，不能永久显示 Skeleton。保存、安装、生成、执行与审批提交属于操作过程，沿各自 owner 的真实反馈机制，不用 Skeleton 隐去重要结果或用户需要处理的信息。
 
-消息内容和分类优先遵循 [ADS 消息指导](design-system-foundations.md#content)及[反馈组件](design-system-components.md#feedback)。上下文提示用 InlineMessage／Popover，区域持续说明用 Section message，全局重要提示按适用 Banner；短通知用现有 Base UI Toast 实现 Flag。
+消息内容和分类优先遵循 [ADS 消息指导](design-system-foundations.md#content)及[反馈组件](design-system-components.md#feedback)。上下文提示用 InlineMessage／Popover，区域持续说明用 Section message，全局重要提示按适用 Banner。短通知使用 Auto-dismiss toast，需要保留以供查看或处理的通知使用 toast group。
 
 全应用共享一个 Toaster 和同一个公开 manager，宿主在 Root Layout 主题内；页面不重复挂 Provider。位置为已批准的中上方适配，其他生命周期、类型、动作、分组和可访问性继续遵守官方指导。
 
-- 行为沿 shadcn Base Toast：不覆盖 Provider 默认 timeout／limit，不建立分组队列、计时适配器或滚动通知列表。当前安装版本默认为 5 秒、同时显示 3 条；hover／focus／窗口失焦的暂停与恢复由 Base UI 原生 store 负责，离开后不擅自重置阅读时间。
-- `timeout: 0` 是调用者明确要求常驻的官方 API；Loading 由原生 Promise／type 机制等待结果，确认完成后用 `timeout: undefined` 恢复 Provider 默认计时。重要错误需要常驻时由实际业务 owner 显式传 0，不按类型全局拦截。
+- 默认通知使用 Base UI 的 5 秒计时，进行中通知等待结果。调用者可以指定时长或使用 timeout: 0 保留通知。Base UI 管理堆叠和计时暂停。
+- `timeout: 0` 表示保留通知。Loading 等待结果，确认完成后可用 `timeout: undefined` 恢复默认计时。
 - 同一操作使用稳定 id 更新；迟到响应先核对当前适用身份，不能更新另一对象。进度变成功等待权威回执；部分完成、失败及未知保持真实含义。
 - 使用官方测高、堆叠索引、位移、缩放、展开、退出和滑动状态；每条可见通知都有自己的原生 Close。超出显示数量的通知沿官方 `data-limited`／`inert` 处理，不自行删除或把所有历史消息展开成滚动列表。F6 与减少动态效果分别验证。
-- 只把 ADS Flag Appearance 的外观、Sonner 的分类与可选 Description 用于 Base Toast；不移植 Flag 的不可关闭模式、分组或 8 秒计时策略。标准状态表面采用成功绿、警告黄、错误红，信息／进行中使用官方 neutral.bold 及对应 inverse。Default／Success／Info／Warning／Error／Promise 仍沿 Base UI 公共 API，Promise 通过同一 id 更新状态。首行图标、body 标题和关闭入口对齐，说明与动作沿标题左边缘排列。位置只提供 Top Center；官方底部堆叠的运动方向相应镜像到顶部，不改其生命周期。详见 [Components](design-system-components.md#feedback)。
+- 默认采用中性表面，appearance 支持信息、成功、警告和错误强调色及折叠详情。顶部居中进出场采用短位移及淡入淡出。Promise 通过同一 id 更新状态。详见 [Components](design-system-components.md#feedback)。
 
 审批明确目标、动作、范围和当前适用状态。使用[官方 ApprovalCard](https://www.assistant-ui.com/elements/approval-card)，按官方 registry 命令导入；通过公开的 `title`、`subtitle`、`command`、label 和三个 decision callback 接回当前 LangGraph 审批 owner。卡片占用 Composer 区域，保留可浏览的对话，不使用全屏 modal、遮罩或额外的结束任务、稍后处理、关闭／重开和批量提交按钮。单项直接提交；同批多项逐项选择，选齐后沿既有协议一次有序提交。Escape 不隐式作出任何决定。
 

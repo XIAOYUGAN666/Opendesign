@@ -17,7 +17,7 @@ class OperationRequest(BaseModel):
 
 class OperationAction(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    action: Literal["select", "continue", "retry", "cancel"]
+    action: Literal["select", "continue", "retry", "cancel", "discard"]
     selectionRequestId: str | None = None
     optionId: str | None = None
 
@@ -28,7 +28,10 @@ class PluginOperationView(BaseModel):
     version: str
     action: Literal["install", "update", "uninstall"]
     stage: Literal["download", "commit", "prepare", "enable", "uninstall"]
-    state: Literal["running", "selection", "completed", "failed", "cancelled"]
+    state: Literal["running", "selection", "completed", "failed", "cancelled", "discarded"]
+    discarding: bool = False
+    pauseRequested: bool = False
+    versionSelected: bool = False
     result: dict | None = None
     progress: dict | None = None
 
@@ -42,8 +45,9 @@ class PluginDiagnostic(BaseModel):
 def _operation_view(record):
     return PluginOperationView.model_validate({"id": record["id"], "pluginId": record["release"]["package_id"],
             "version": record["release"]["version"], "action": record["action"],
-            "stage": record["stage"], "state": record["state"], "result": record.get("result"),
-            "progress": record.get("progress")}).model_dump()
+            "stage": record["stage"], "state": record["state"], "discarding": record.get("discarding", False), "result": record.get("result"),
+            "progress": record.get("progress"), "pauseRequested": record.get("pauseRequested", False),
+            "versionSelected": record.get("versionSelected", False)}).model_dump()
 
 
 async def operations(request):
@@ -73,4 +77,6 @@ async def action(request):
     identity = request.path_params["operationId"]
     if body.action == "cancel":
         return _operation_view(await manager.cancel(identity))
+    if body.action == "discard":
+        return _operation_view(await manager.discard(identity))
     return _operation_view(await manager.resume(identity, body.selectionRequestId, body.optionId))

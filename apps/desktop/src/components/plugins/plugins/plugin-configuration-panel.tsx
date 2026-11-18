@@ -126,10 +126,12 @@ export function PluginConfigurationPanel(props: Props) {
     confirmedRevision: props.plugin.revision,
     generation: 0,
   });
-  if (
+  const configurationIdentityChanged =
     identity.client !== props.client ||
     identity.packageId !== props.plugin.packageId ||
-    identity.version !== props.plugin.pluginVersion ||
+    identity.version !== props.plugin.pluginVersion;
+  if (
+    configurationIdentityChanged ||
     (!pending && props.plugin.revision > identity.confirmedRevision)
   ) {
     setIdentity({
@@ -138,7 +140,7 @@ export function PluginConfigurationPanel(props: Props) {
       version: props.plugin.pluginVersion,
       revision: props.plugin.revision,
       confirmedRevision: props.plugin.revision,
-      generation: identity.generation + 1,
+      generation: identity.generation + Number(configurationIdentityChanged),
     });
     if (pending) setPending(false);
   }
@@ -261,21 +263,34 @@ function ConfigurationContent({
     (config: PluginConfigurationV1, viewRevision: number) => {
       if (config.packageId !== plugin.packageId)
         throw { category: "invalidContract" };
-      setConfigurationRead({ client, value: config, viewRevision });
+      setConfigurationRead((previous) =>
+        previous?.client === client &&
+        (previous.viewRevision > viewRevision ||
+          previous.value.revision > config.revision)
+          ? previous
+          : { client, value: config, viewRevision },
+      );
     },
     [client, plugin.packageId],
   );
   useEffect(() => {
     const captured = scope.current;
+    let current = true;
     void Promise.resolve()
       .then(() => client.getConfiguration(plugin.packageId))
       .then((config) => {
-        if (valid(captured)) accept(config, readRevision);
+        if (current && valid(captured)) {
+          accept(config, readRevision);
+          setLoadingError(undefined);
+        }
       })
       .catch(() => {
-        if (valid(captured))
+        if (current && valid(captured))
           setLoadingError("无法读取插件配置，请刷新插件状态后重试。");
       });
+    return () => {
+      current = false;
+    };
   }, [client, plugin.packageId, readRevision, valid, accept]);
   useEffect(() => {
     if (

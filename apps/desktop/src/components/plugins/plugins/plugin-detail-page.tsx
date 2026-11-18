@@ -19,7 +19,7 @@ export function PluginDetailPage({
   const [interactive, setInteractive] = useState(true);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    heading.current?.focus();
+    heading.current?.focus({ preventScroll: true });
   }, [detail.plugin.packageId]);
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   const lastInteractive = useRef(true);
@@ -54,21 +54,22 @@ export function PluginDetailPage({
   return (
     <div ref={setContent} className="flex h-full min-h-0 flex-col">
       <CatalogBreadcrumb
-        kind="plugin"
+        kind={detail.plugin.catalogKind ?? "plugin"}
         title={detail.plugin.displayName}
         onBack={onClose}
       />
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-8 [scrollbar-gutter:stable] lg:px-8">
         <div className="mx-auto max-w-6xl space-y-8">
-          <header className="flex flex-wrap items-center justify-between gap-4">
+          <header className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
             <div className="flex min-w-0 items-center gap-3">
               <PluginIcon plugin={detail.plugin} className="size-10" />
               <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex min-w-0 items-center gap-2">
                   <h1
                     ref={heading}
                     tabIndex={-1}
-                    className="text-heading-medium"
+                    className="min-w-0 truncate text-heading-medium"
+                    title={detail.plugin.displayName}
                   >
                     {detail.plugin.displayName}
                   </h1>
@@ -78,9 +79,7 @@ export function PluginDetailPage({
                       plugin: detail.plugin,
                     });
                     return status ? (
-                      <span
-                        className="flex items-center gap-1 text-body-small text-muted-foreground"
-                      >
+                      <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-body-small text-muted-foreground">
                         <span
                           className={`size-1.5 rounded-full ${status.tone === "success" ? "bg-[var(--ds-icon-success)]" : "bg-[var(--ds-icon-subtle)]"}`}
                         />
@@ -97,7 +96,7 @@ export function PluginDetailPage({
             </div>
             <div
               ref={setActionsTarget}
-              className="flex flex-wrap items-center gap-2"
+              className="flex items-center justify-end gap-2"
             />
           </header>
           <PluginDetail

@@ -86,7 +86,7 @@ test("real grouped menu, upload activation, approval and edit submission", async
   await start(page);
   await page.getByRole("button", { name: "添加附件和功能" }).click();
   await expect(
-    page.getByRole("menuitem", { name: "Skills", exact: true }),
+    page.getByRole("menuitem", { name: "技能", exact: true }),
   ).toBeVisible();
   const checkbox = page.getByRole("menuitemcheckbox", { name: "联网搜索" });
   await expect(checkbox).toHaveAttribute("aria-checked", "false");
@@ -104,15 +104,16 @@ test("real grouped menu, upload activation, approval and edit submission", async
   await approve(page);
   await finished(page);
   await page.locator('[data-slot="aui_user-message-root"]').last().hover();
-  await page.getByRole("button", { name: "Edit", exact: true }).last().click();
+  await page.getByRole("button", { name: "编辑", exact: true }).last().click();
   await page
     .getByRole("textbox", { name: "编辑消息", exact: true })
     .fill("web:fetch browser edit");
-  await page.getByRole("button", { name: "Update", exact: true }).click();
+  await page.getByRole("button", { name: "发送", exact: true }).click();
   await approve(page);
   await expect(
     page.getByText("Fixture browser edit complete.", { exact: true }),
   ).toBeVisible({ timeout: 45_000 });
+  await expect(page.locator(".aui-branch-picker-root")).toHaveCount(0);
   expect(JSON.stringify(commands)).toContain("input.respond");
   await page.getByRole("button", { name: "新对话", exact: true }).click();
   await page.getByRole("button", { name: "添加附件和功能" }).click();

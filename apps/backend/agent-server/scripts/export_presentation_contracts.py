@@ -7,6 +7,7 @@ from app.agent.params.middleware.context_tokens import ContextUsageRecord, Conte
 from app.agent.params.middleware.file_change import FileChangeArtifactV1
 from app.agent.params.middleware.task_sessions import TaskSessionSummary, TaskSessionTranscript
 from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeContext, KnowledgeSourceReview
+from app.agent.tool_error import ToolErrorArtifactV1
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
@@ -17,6 +18,7 @@ class PresentationContract(BaseModel):
     context_usage: ContextUsageRecord
     context_compaction: ContextCompactionRecord
     file_change_artifact: FileChangeArtifactV1
+    tool_error_artifact: ToolErrorArtifactV1
     task_session_summary: TaskSessionSummary
     task_session_transcript: TaskSessionTranscript
     knowledge_context: KnowledgeContext

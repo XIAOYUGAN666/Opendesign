@@ -1,7 +1,6 @@
 "use client";
 
 import type { PropsWithChildren } from "react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useThreadLoading } from "./thread-loading-context";
@@ -50,21 +49,26 @@ export function ThreadLoadView({
 }) {
   if (!failed) return <ThreadLoadSkeleton />;
   return (
-    <div className="grid h-full min-h-0 place-items-center p-6">
-      <Alert className="max-w-md" variant="destructive">
-        <AlertTitle>对话加载失败</AlertTitle>
-        <AlertDescription>
-          {reason ?? "无法读取本地对话，请重新加载。"}
-        </AlertDescription>
+    <div className="grid h-full min-h-0 place-items-center overflow-y-auto p-4 sm:p-6">
+      <div
+        role="alert"
+        className="flex w-full max-w-sm flex-col items-center gap-3 text-center"
+      >
+        <h2 className="text-body-large font-[number:var(--ds-font-weight-medium)] text-foreground">
+          对话加载失败
+        </h2>
         {title && (
-          <p className="mt-2 truncate text-sm text-muted-foreground">{title}</p>
+          <p className="max-w-full truncate text-sm text-muted-foreground">
+            {title}
+          </p>
         )}
-        {onRetry && (
-          <Button className="mt-3" variant="outline" onClick={onRetry}>
-            重新加载
-          </Button>
+        {reason && <p className="text-sm text-muted-foreground">{reason}</p>}
+        {onRetry ? (
+          <Button onClick={onRetry}>重新加载</Button>
+        ) : (
+          <p className="text-sm text-muted-foreground">请稍后再试。</p>
         )}
-      </Alert>
+      </div>
     </div>
   );
 }
@@ -84,11 +88,6 @@ export function ThreadLoadBoundary({ children }: PropsWithChildren) {
         <ThreadLoadView
           failed={loading.state.phase === "failed"}
           title={loading.state.title}
-          reason={
-            loading.state.error === "timeout"
-              ? "读取对话超时，请重新加载。"
-              : undefined
-          }
           onRetry={loading.retry}
         />
       )}

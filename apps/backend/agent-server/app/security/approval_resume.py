@@ -34,6 +34,7 @@ from app.agent.params.middleware.approval.interrupts import (
     ApprovalInterruptResponse,
     descriptor_hash_for,
 )
+from app.agent.params.middleware.approval.middleware import recorded_mcp_preparation_failure
 from app.agent.params.middleware.approval.normalizer import (
     ActionNormalizer,
     action_from_storage,
@@ -171,6 +172,7 @@ def _end_group(pending):
     if len(call_ids) != len(calls) or not set(public).issubset(call_ids):
         raise ValueError("pending group mismatch")
     identities = []
+    pre_dispatch_denials = {}
     for call in calls:
         records = [
             item
@@ -179,7 +181,16 @@ def _end_group(pending):
             and item["identity"].get("toolCallId") == call["id"]
         ]
         if not records:
-            raise ValueError("missing gate identity")
+            reason = recorded_mcp_preparation_failure(call, pending.permission_evaluations)
+            if (
+                reason is None or call["id"] in public
+                or any(item.get("toolCallId") == call["id"] for item in pending.pending_actions)
+            ):
+                raise ValueError("missing gate identity")
+            # No action identity exists before preparation succeeds. This exact
+            # checkpointed denial is terminal for dispatch and can be abandoned.
+            pre_dispatch_denials[call["id"]] = reason
+            continue
         identity = ActionIdentity.from_storage(records[0]["identity"])
         action = action_from_storage(records[0]["action"])
         if (
@@ -210,6 +221,9 @@ def _end_group(pending):
             if scope.logical_run_id != effective.logical_run_id or action.tool_identity is None:
                 raise ValueError("scope mismatch")
             registry = scope.catalog
+            prepared_catalog = getattr(registry, "prepared_catalog", None)
+            if callable(prepared_catalog):
+                registry = prepared_catalog(call)
             entry = registry.tools_by_adapter_name.get(call["name"])
             if entry is None or entry.identity != action.tool_identity:
                 raise ValueError("tool identity mismatch")
@@ -219,11 +233,17 @@ def _end_group(pending):
         if normalized.storage_value() != action.storage_value():
             raise ValueError("action arguments mismatch")
         identities.append(identity)
-    completed = {
-        m["tool_call_id"]
-        for m in pending.messages[anchor + 1 :]
-        if m.get("type") == "tool"
-    }
+    completed = set()
+    for message in pending.messages[anchor + 1 :]:
+        if message.get("type") != "tool":
+            continue
+        tool_call_id = message["tool_call_id"]
+        if tool_call_id in pre_dispatch_denials and (
+            message.get("status") != "error"
+            or message.get("content") != pre_dispatch_denials[tool_call_id]
+        ):
+            raise ValueError("result conflicts with preparation denial")
+        completed.add(tool_call_id)
     return call_ids, tuple(identities), completed
 
 
@@ -412,7 +432,7 @@ class ApprovalResumeCoordinator:
                         for message in completed_messages
                     ):
                         raise ValueError("completed result has no stable identity")
-                except (KeyError, TypeError, ValueError) as error:
+                except (KeyError, PluginRuntimeError, TypeError, ValueError) as error:
                     _LOGGER.warning(
                         "task end retained stage=unverifiable error=%s",
                         type(error).__name__,

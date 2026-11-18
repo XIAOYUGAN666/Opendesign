@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Boxes, PlugIcon, SettingsIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { isPluginNativeRuntime } from "plugin-client";
 import { SidebarTitle } from "@/components/chat/sidebar-title";
 import {
@@ -26,9 +26,8 @@ type Runtime = NonNullable<ReturnType<typeof useOptionalPluginRuntime>>;
 function packageBusy(runtime: Runtime, packageId: string) {
   const operation = runtime.operations[packageId];
   return (
-    !!runtime.quickActions[packageId] ||
-    operation?.state === "queued" ||
-    operation?.state === "running" ||
+    (operation?.kind !== "update" &&
+      (operation?.state === "queued" || operation?.state === "running")) ||
     (operation?.kind === "uninstall" && operation.state === "failed")
   );
 }
@@ -44,16 +43,26 @@ function PackageToggle({
   icon?: ReactNode;
   checked: boolean;
   disabled: boolean;
-  onChange: (checked: boolean) => void;
+  onChange: (checked: boolean) => Promise<void>;
 }) {
+  const saving = useRef(false);
+  const [pending, setPending] = useState(false);
   return (
     <DropdownMenuCheckboxItem
       indicator="switch"
       className="h-8 data-disabled:pointer-events-auto"
       label={name}
       checked={checked}
-      disabled={disabled}
-      onCheckedChange={onChange}
+      disabled={disabled || pending}
+      onCheckedChange={(enabled) => {
+        if (saving.current) return;
+        saving.current = true;
+        setPending(true);
+        void onChange(enabled).finally(() => {
+          saving.current = false;
+          setPending(false);
+        });
+      }}
       closeOnClick={false}
     >
       {icon}
@@ -83,42 +92,35 @@ function BundledSkills({
   const { packageId, revision, displayName } = plugin;
   const { digest } = bundledSkillCatalogKey(scope, plugin);
   const snapshot = runtime.bundledSkills?.get(packageId);
-  const catalog = snapshot?.catalog;
+  const catalog = snapshot?.digest === digest ? snapshot?.catalog : undefined;
   const current = snapshot?.revision === revision && snapshot.digest === digest;
-  if (current && snapshot.failed)
+  if (!catalog && current && snapshot.failed)
     return <MenuStatus>无法更新 {displayName} 的技能</MenuStatus>;
   if (!catalog) return <MenuStatus>正在读取 {displayName} 的技能…</MenuStatus>;
   return catalog.skills.map((skill) => (
     <PackageToggle
       key={skill.skillId}
-      name={skill.description || skill.skillId}
+      name={skill.title || skill.description || skill.skillId}
       checked={skill.enabled}
       disabled={
-        !current ||
         !plugin.enabled ||
         !isPluginNativeRuntime() ||
         packageBusy(runtime, packageId)
       }
-      onChange={(enabled) => {
-        void runtime
-          .feedback("保存技能设置", () =>
-            runtime.runQuickAction(
-              packageId,
-              async () => {
-                const result = await client.setSkillEnabled({
-                  packageId,
-                  expectedRevision: catalog.revision,
-                  skillId: skill.skillId,
-                  requestId: newRequestId(),
-                  enabled,
-                });
-                window.dispatchEvent(new Event("package-skills-changed"));
-                return result;
-              },
-              (value) => ({ kind: "skillToggle", value }),
-            ),
-          )
-          .catch(() => undefined);
+      onChange={async (enabled) => {
+        try {
+          await client.setSkillEnabled({
+            packageId,
+            expectedRevision: catalog.revision,
+            skillId: skill.skillId,
+            requestId: newRequestId(),
+            enabled,
+          });
+          window.dispatchEvent(new Event("package-skills-changed"));
+          await runtime.refresh(packageId);
+        } catch {
+          toast.add({ title: "技能设置保存失败，请重试", type: "error" });
+        }
       }}
     />
   ));
@@ -170,17 +172,21 @@ export function ComposerPackageMenus() {
           (plugin) => plugin.installationState !== "notInstalled",
         )
       : [];
+  const connectors = plugins.flatMap((plugin) =>
+    (plugin.servers ?? []).map((server) => ({ plugin, server })),
+  );
+  const skillPackages = plugins.filter((plugin) => plugin.hasSkills !== false);
 
   return (
     <>
       <PackageSubmenu
-        name="Skills"
-        manage="管理 Skills"
+        name="技能"
+        manage="管理技能"
         href="/plugins/skills"
         icon={<Boxes aria-hidden="true" />}
       >
         {runtime &&
-          plugins.map((plugin) => (
+          skillPackages.map((plugin) => (
             <BundledSkills
               key={`${runtime.scope}:${plugin.packageId}`}
               runtime={runtime}
@@ -191,7 +197,7 @@ export function ComposerPackageMenus() {
           <MenuStatus>正在读取技能…</MenuStatus>
         ) : runtime?.state.phase === "failed" ? (
           <MenuStatus>部分技能无法读取</MenuStatus>
-        ) : !plugins.length ? (
+        ) : !skillPackages.length ? (
           <MenuStatus>暂无已安装的技能</MenuStatus>
         ) : null}
       </PackageSubmenu>
@@ -202,47 +208,49 @@ export function ComposerPackageMenus() {
         icon={<PlugIcon />}
       >
         {runtime &&
-          plugins
-            .filter((plugin) => runtime.client.hasServers(plugin.packageId))
-            .map((plugin) => (
-              <PackageToggle
-                key={plugin.packageId}
-                name={plugin.displayName}
-                icon={<PluginIcon plugin={plugin} className="size-4" />}
-                checked={plugin.enabled}
-                disabled={
-                  !isPluginNativeRuntime() ||
-                  packageBusy(runtime, plugin.packageId)
+          connectors.map(({ plugin, server }) => (
+            <PackageToggle
+              key={JSON.stringify([plugin.packageId, server.id])}
+              name={
+                plugin.servers?.length === 1
+                  ? plugin.displayName
+                  : `${plugin.displayName} · ${server.id}`
+              }
+              icon={
+                <PluginIcon
+                  plugin={plugin}
+                  role="composerIcon"
+                  className="size-4"
+                />
+              }
+              checked={server.enabled}
+              disabled={
+                !isPluginNativeRuntime() ||
+                !plugin.enabled ||
+                packageBusy(runtime, plugin.packageId)
+              }
+              onChange={async (enabled) => {
+                try {
+                  await runtime.client.saveServerSetting(
+                    plugin.packageId,
+                    ["server", `${plugin.packageId}@official`, server.id],
+                    enabled,
+                  );
+                  await runtime.refresh(plugin.packageId);
+                } catch {
+                  toast.add({
+                    title: "连接器设置保存失败，请重试",
+                    type: "error",
+                  });
                 }
-                onChange={(enabled) => {
-                  void runtime
-                    .feedback("保存连接器设置", () =>
-                      runtime.runQuickAction(
-                        plugin.packageId,
-                        async () => {
-                          const result = await runtime.client.setEnabled({
-                            packageId: plugin.packageId,
-                            expectedRevision: plugin.revision,
-                            requestId: newRequestId(),
-                            enabled,
-                          });
-                          window.dispatchEvent(
-                            new Event("package-skills-changed"),
-                          );
-                          return result;
-                        },
-                        (value) => ({ kind: "pluginToggle", value }),
-                      ),
-                    )
-                    .catch(() => undefined);
-                }}
-              />
-            ))}
+              }}
+            />
+          ))}
         {runtime?.state.phase === "loading" ? (
           <MenuStatus>正在读取连接器…</MenuStatus>
         ) : runtime?.state.phase === "failed" ? (
           <MenuStatus>无法读取连接器</MenuStatus>
-        ) : !plugins.length ? (
+        ) : !connectors.length ? (
           <MenuStatus>暂无已安装的连接器</MenuStatus>
         ) : null}
       </PackageSubmenu>

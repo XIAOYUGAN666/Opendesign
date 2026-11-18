@@ -3,11 +3,13 @@
 import asyncio
 import base64
 import mimetypes
+import re
 from time import time
 
 import httpx
 
-from app.agent.plugin_runtime.marketplace import refresh_official_market
+from app.agent.plugin_runtime.marketplace import _REPOSITORY, _market_bytes, manifest_interface, refresh_official_market
+from app.agent.plugin_runtime.package.trust import digest
 from app.agent.plugin_runtime.package.installed import installed_metadata
 
 from .common import _runtime
@@ -18,6 +20,8 @@ def _project(runtime):
     preferences = runtime.preferences.read()
     packages = {
         package_id: {"id": package_id, "recommendedVersion": recommended,
+                     **{key: value for key, value in runtime.market.presentation(package_id).items()
+                        if key in {"kind", "interface"}},
                      "versions": [release.version for release in releases]}
         for package_id, (recommended, releases) in runtime.market.catalog().items()
     }
@@ -26,8 +30,11 @@ def _project(runtime):
         metadata = installed_metadata(runtime.layout, package)
         qualified = f"{release.package_id}@{release.marketplace}"
         item = packages.setdefault(release.package_id, {"id": release.package_id, "versions": []})
-        extension = metadata.manifest.get("extensions", {}).get("com.openai", {})
         native = metadata.manifest.get("extensions", {}).get("io.github.xiaoyugan666.native", {})
+        interface = manifest_interface(metadata.manifest)
+        market_category = item.get("interface", {}).get("category")
+        if market_category is not None:
+            interface["category"] = market_category
         item.update({
             "installedVersion": release.version,
             "enabled": preferences.values.get(("plugin", release.marketplace, release.package_id), False),
@@ -35,8 +42,9 @@ def _project(runtime):
             "componentsPrepared": runtime.installed.read_available(release) is not None,
             "hasSkills": bool(metadata.skills),
             "hasServers": bool(metadata.servers),
+            "kind": "skill" if metadata.skills and not metadata.servers else "plugin",
             "credentialFields": native.get("secretSlots", []),
-            "interface": extension.get("interface", {}),
+            "interface": interface,
             "servers": [{"id": name, "enabled": preferences.values.get(("server", qualified, name), True)}
                         for name in metadata.servers],
         })
@@ -76,8 +84,32 @@ def _package(runtime, plugin_id):
 
 
 async def asset(request):
-    return await asyncio.to_thread(_asset, _runtime(request), request.path_params["pluginId"],
-                                   request.path_params["assetId"])
+    runtime = _runtime(request)
+    plugin_id = request.path_params["pluginId"]
+    role = request.path_params["assetId"]
+    if role not in {"composerIcon", "logo", "composerIconDark", "logoDark"}:
+        return None
+    existing = await asyncio.to_thread(_asset, runtime, plugin_id, role)
+    if existing is not None:
+        return existing
+    presentation = runtime.market.presentation(plugin_id)
+    path = presentation.get("interface", {}).get(role)
+    if not isinstance(path, str):
+        return None
+    path = path.removeprefix("./")
+    checksum = presentation["assets"].get(path)
+    commit = presentation.get("commit", "")
+    if not checksum or not re.fullmatch(r"[0-9a-f]{40}", commit) or not all(re.fullmatch(r"[\w.-]+", part) and part not in {".", ".."}
+                               for part in path.split("/")):
+        return None
+    content_type = mimetypes.guess_type(path)[0]
+    if content_type not in {"image/png", "image/svg+xml", "image/jpeg", "image/webp"}:
+        return None
+    async with httpx.AsyncClient(timeout=10) as client:
+        raw = await _market_bytes(client, f"https://raw.githubusercontent.com/{_REPOSITORY}/{commit}/published/{plugin_id}/{path}", 512 * 1024)
+    if digest(raw) != checksum:
+        raise ValueError("invalidMarketplacePresentation")
+    return {"dataUri": f"data:{content_type};base64," + base64.b64encode(raw).decode()}
 
 
 def _asset(runtime, plugin_id, role):

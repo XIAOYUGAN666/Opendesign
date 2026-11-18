@@ -13,6 +13,8 @@ from typing import Literal
 
 import httpx
 
+from app.agent.tool_error import safe_tool_error_text
+
 from .environment import ToolEnvironment, load_tool_environment
 from .schemas import (
     WebFetchInput,
@@ -33,9 +35,12 @@ WebDispatchOutcome = Literal["not_dispatched", "known", "unknown"]
 
 
 class WebToolError(RuntimeError):
-    def __init__(self, category: WebErrorCategory, outcome: WebDispatchOutcome) -> None:
+    def __init__(
+        self, category: WebErrorCategory, outcome: WebDispatchOutcome, details: tuple[str, ...] = ()
+    ) -> None:
         self.category = category
         self.outcome = outcome
+        self.details = details
         super().__init__(category)
 
 
@@ -133,12 +138,20 @@ class DeepSeekWebClient:
             headers={"Authorization": "Bearer " + key.get_secret_value(), "Accept": "application/json"},
             extensions={"timeout": timeout.as_dict()},
         )
+        rejected: WebToolError | None = None
         try:
             async with asyncio.timeout(self._environment.web_timeout_seconds):
                 response = await self._http.send(request, stream=True, auth=None, follow_redirects=False)
                 try:
                     if response.status_code != 200:
-                        raise WebToolError(self._status_category(response.status_code, operation), "known")
+                        category = self._status_category(response.status_code, operation)
+                        status = str(response.status_code)
+                        rejected = WebToolError(category, "known", (status,))
+                        try:
+                            detail = await self._error_detail(response, key.get_secret_value())
+                        except httpx.HTTPError:
+                            raise rejected from None
+                        raise WebToolError(category, "known", (status, detail) if detail else (status,))
                     body = bytearray()
                     async for chunk in response.aiter_bytes():
                         body.extend(chunk)
@@ -154,13 +167,38 @@ class DeepSeekWebClient:
         except (httpx.ConnectTimeout, httpx.PoolTimeout):
             raise WebToolError("timeout", "not_dispatched") from None
         except (TimeoutError, httpx.TimeoutException):
+            if rejected is not None:
+                raise rejected from None
             raise WebToolError("timeout", "unknown") from None
         except httpx.ConnectError:
             raise WebToolError("upstream_unavailable", "not_dispatched") from None
         except httpx.DecodingError:
             raise WebToolError("invalid_response", "known") from None
         except httpx.HTTPError:
+            if rejected is not None:
+                raise rejected from None
             raise WebToolError("upstream_unavailable", "unknown") from None
+
+    @staticmethod
+    async def _error_detail(response: httpx.Response, secret: str) -> str | None:
+        media_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
+        if media_type != "text/plain" and media_type != "application/json" and not media_type.endswith("+json"):
+            return None
+        body = bytearray()
+        async for chunk in response.aiter_bytes():
+            if len(body) + len(chunk) > 16384:
+                return None
+            body.extend(chunk)
+        try:
+            if media_type == "text/plain":
+                message = body.decode("utf-8")
+            else:
+                value = json.loads(body)
+                error = value.get("error") if isinstance(value, dict) else None
+                message = error.get("message") if isinstance(error, dict) else None
+        except (ValueError, RecursionError):
+            return None
+        return safe_tool_error_text(message, secrets=(secret,)) if isinstance(message, str) else None
 
     @staticmethod
     def _status_category(status: int, operation: str) -> WebErrorCategory:

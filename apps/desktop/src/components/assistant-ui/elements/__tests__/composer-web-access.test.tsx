@@ -299,7 +299,7 @@ test("test_plus_menu_sections_and_direct_attachment", async () => {
   const user = await openMenu();
   const upload = screen.getByRole("menuitem", { name: "上传和添加文件" });
   const [beforePackages, afterPackages] = screen.getAllByRole("separator");
-  const skills = screen.getByRole("menuitem", { name: "Skills" });
+  const skills = screen.getByRole("menuitem", { name: "技能" });
   const connectors = screen.getByRole("menuitem", { name: "连接器" });
   const checkbox = screen.getByRole("menuitemcheckbox", { name: "联网搜索" });
   const rows = [upload, beforePackages, skills, connectors, afterPackages, checkbox];
@@ -541,7 +541,7 @@ test("test_edit_uses_current_intent_and_model_in_actual_sdk_submission", async (
   await act(async () => {
     runtime.thread.getMessageByIndex(0).composer.setText("Edited search");
   });
-  fireEvent.click(within(edit).getByRole("button", { name: "Update" }));
+  fireEvent.click(within(edit).getByRole("button", { name: "发送" }));
   await waitFor(() => expect(runStarts()).toHaveLength(1));
   expect(configurable(runStarts()[0]!)).toEqual({
     thread_id: "remote-a",

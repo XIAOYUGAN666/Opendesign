@@ -50,7 +50,8 @@ it("test_plain_standard_manifest_displays_correct_identity", () => {
 });
 
 beforeAll(() => {
-  if (!globalThis.structuredClone) globalThis.structuredClone = (value) => JSON.parse(JSON.stringify(value));
+  if (!globalThis.structuredClone)
+    globalThis.structuredClone = (value) => JSON.parse(JSON.stringify(value));
 });
 const mockPush = jest.fn();
 const mockSwitchToThread = jest.fn();
@@ -149,7 +150,9 @@ describe("PluginsPage", () => {
       screen.queryByRole("button", { name: "更新" }),
     ).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
-    expect(await screen.findByRole("menuitem", { name: "更新" })).toBeVisible();
+    expect(
+      await screen.findByRole("menuitem", { name: "更新最新版本" }),
+    ).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "卸载" })).toBeVisible();
   });
 
@@ -189,39 +192,100 @@ describe("PluginsPage", () => {
   });
 
   it("shows each package once when the catalog includes uncategorized packages", async () => {
-    const client = jest.requireActual("@/lib/plugins/e2e-client").createPluginClient();
+    const client = jest
+      .requireActual("@/lib/plugins/e2e-client")
+      .createPluginClient();
     const [first, second] = browserPluginCatalog;
     jest.mocked(createPluginClient).mockReturnValueOnce({
       ...client,
       list: jest.fn().mockResolvedValue([
-        { ...first, presentation: { ...first.presentation, category: "engineering" } },
+        {
+          ...first,
+          presentation: { ...first.presentation, category: "engineering" },
+        },
         { ...second, presentation: { ...second.presentation, category: "" } },
       ]),
     });
 
     renderPage();
     await screen.findByRole("button", { name: second.displayName });
-    expect(screen.getAllByRole("button", { name: first.displayName })).toHaveLength(1);
+    expect(
+      screen.getAllByRole("button", { name: first.displayName }),
+    ).toHaveLength(1);
   });
 
+  it.each([["", "Dlubal RFEM", "Rhino"]])(
+    "separates installed management from discovery (%s)",
+    async (query, shown, hidden) => {
+      mockSearchParams = new URLSearchParams(query);
+      const client = jest
+        .requireActual("@/lib/plugins/e2e-client")
+        .createPluginClient();
+      const [installed, available] = browserPluginCatalog;
+      jest.mocked(createPluginClient).mockReturnValueOnce({
+        ...client,
+        list: jest
+          .fn()
+          .mockResolvedValue([
+            { ...installed, installationState: "installed" },
+            available,
+          ]),
+      });
+      renderPage();
+      expect(await screen.findByRole("button", { name: shown })).toBeVisible();
+      expect(
+        screen.queryByRole("button", { name: hidden }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
   it.each([
-    ["", "Dlubal RFEM", "Rhino"],
-    ["view=discover", "Rhino", "Dlubal RFEM"],
-  ])("separates installed management from discovery (%s)", async (query, shown, hidden) => {
-    mockSearchParams = new URLSearchParams(query);
-    const client = jest.requireActual("@/lib/plugins/e2e-client").createPluginClient();
-    const [installed, available] = browserPluginCatalog;
-    jest.mocked(createPluginClient).mockReturnValueOnce({
-      ...client,
-      list: jest.fn().mockResolvedValue([
-        { ...installed, installationState: "installed" },
-        available,
-      ]),
-    });
-    renderPage();
-    expect(await screen.findByRole("button", { name: shown })).toBeVisible();
-    expect(screen.queryByRole("button", { name: hidden })).not.toBeInTheDocument();
-  });
+    ["plugin", ["Mixed", "MCP only"], ["Skill package"]],
+    ["skill", ["Skill package"], ["Mixed", "MCP only"]],
+  ] as const)(
+    "shows installed and available %s packages in discovery",
+    async (kind, shown, hidden) => {
+      const fixture = jest
+        .requireActual("@/lib/plugins/e2e-client")
+        .createPluginClient();
+      const template = browserPluginCatalog[0];
+      jest.mocked(createPluginClient).mockReturnValueOnce({
+        ...fixture,
+        list: jest.fn(async () => [
+          {
+            ...template,
+            packageId: "mixed",
+            displayName: "Mixed",
+            catalogKind: "plugin" as const,
+            installationState: "installed" as const,
+          },
+          {
+            ...template,
+            packageId: "mcp",
+            displayName: "MCP only",
+            catalogKind: "plugin" as const,
+            installationState: "notInstalled" as const,
+          },
+          {
+            ...template,
+            packageId: "skill",
+            displayName: "Skill package",
+            catalogKind: "skill" as const,
+            installationState: "notInstalled" as const,
+          },
+        ]),
+      });
+      render(
+        <PluginRuntimeProvider>
+          <PluginsPage kind={kind} />
+        </PluginRuntimeProvider>,
+      );
+      for (const name of shown)
+        expect(await screen.findByRole("button", { name })).toBeVisible();
+      for (const name of hidden)
+        expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    },
+  );
 
   it("shows a two-column catalog without opening a detail by default", async () => {
     renderPage();
@@ -241,9 +305,12 @@ describe("PluginsPage", () => {
     const item = await screen.findByRole("button", { name: /Dlubal RFEM/u });
     expect(item.closest('[data-slot="item"]')).not.toHaveTextContent("已连接");
     await user.click(item);
-    expect(mockPush).toHaveBeenCalledWith("/plugins?view=discover&package=dlubal-rfem", {
-      scroll: false,
-    });
+    expect(mockPush).toHaveBeenCalledWith(
+      "/plugins?view=discover&package=dlubal-rfem",
+      {
+        scroll: false,
+      },
+    );
     expect(screen.queryByText("正在安装")).not.toBeInTheDocument();
   });
 

@@ -1,8 +1,13 @@
 "use client";
 import {
+  ActivityToolGroup,
   ToolActivityGroup,
   ToolGroupDisclosureProvider,
 } from "@/components/assistant-ui/elements/tool-ui/tool-group-presentation";
+import { useThreadReadOnly } from "@/components/assistant-ui/elements/thread-readonly";
+import type { PresentationPart } from "@/components/assistant-ui/elements/tool-ui/tool-presentation";
+import { isMcpAppUri } from "@assistant-ui/core";
+import { parseApprovalInterrupt } from "@/lib/agent-server/approval-contract";
 import { ToolUIContextProvider } from "@/components/assistant-ui/elements/tool-ui/tool-ui-context";
 import { ToolFallbackRouter } from "@/components/assistant-ui/elements/tool-ui/tool-fallback-router";
 import { ContextCompaction } from "@/components/assistant-ui/elements/tool-ui/context-compaction";
@@ -138,6 +143,23 @@ export type ActivityScopeInput = {
   pending: boolean;
   error: unknown;
 };
+function commandApprovalPreviews(
+  interrupts: ReturnType<typeof useLangChainInterrupts>,
+): ReadonlyMap<string, string> {
+  const previews = new Map<string, string>();
+  const seen = new Set<string>();
+  for (const interrupt of interrupts) {
+    const parsed = parseApprovalInterrupt(interrupt);
+    if (parsed.status !== "valid") return new Map<string, string>();
+    for (const action of parsed.interrupt.payload.actions) {
+      if (seen.has(action.tool_call_id)) return new Map<string, string>();
+      seen.add(action.tool_call_id);
+      if (action.display.detail)
+        previews.set(action.tool_call_id, action.display.detail);
+    }
+  }
+  return previews;
+}
 function useDerivedRunFacts(input?: ActivityScopeInput) {
   const rootUi = useLangChainState<readonly unknown[]>("ui", EMPTY_UI);
   const ui = input?.ui ?? rootUi;
@@ -161,7 +183,12 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
   const isLoading = input
     ? input.isLoading
     : runtimeLoading || !!stream?.isLoading;
-  const rootPending = useLangChainInterrupts().length > 0;
+  const interrupts = useLangChainInterrupts();
+  const rootPending = interrupts.length > 0;
+  const approvalPreviews = useMemo(
+    () => (input ? undefined : commandApprovalPreviews(interrupts)),
+    [input, interrupts],
+  );
   const rootError = useLangChainError();
   const pending = input ? input.pending : rootPending;
   const error = input ? input.error : rootError;
@@ -418,6 +445,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
     return {
       ...records,
       ...presentation,
+      approvalPreviews,
       previewSources,
       answeringSourceId: candidate?.sourceId,
       isRunning,
@@ -432,6 +460,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
   }, [
     records,
     presentation,
+    approvalPreviews,
     previewSources,
     candidate?.sourceId,
     isRunning,
@@ -473,6 +502,8 @@ type SegmentScope = {
   sources: Facts["sources"];
   pendingSources: Facts["pendingSources"];
   previewSources: Facts["previewSources"];
+  approvalPreviews?: Facts["approvalPreviews"];
+  partIndices?: readonly number[];
   sourceId?: string;
   logicalRunId?: string;
   components?: PartComponents;
@@ -498,6 +529,9 @@ const Segment = memo(function Segment() {
   const liveRunning = useContext(ActivityRunningContext);
   const scope = useContext(SegmentContext)!;
   const message = useAuiState((state) => state.message);
+  const selectedParts = scope.partIndices
+    ? new Set(scope.partIndices.map((index) => message.parts[index]))
+    : undefined;
   const components = useMemo<PartComponents>(
     () => ({
       Text: MarkdownText,
@@ -513,6 +547,11 @@ const Segment = memo(function Segment() {
   const groupBy: React.ComponentProps<
     typeof MessagePrimitive.GroupedParts
   >["groupBy"] = (part, context) => {
+    if (selectedParts) {
+      if (!selectedParts.has(part)) return ["group-omit"];
+      const path = activityGroups(part, context);
+      return path[0] === "group-tool" ? [] : path;
+    }
     const source = partSource(part, message, scope.sources);
     const ids = getSourceMessageIds(part);
     const pendingId = (ids.length ? ids : originalIds(message)).find((id) =>
@@ -543,10 +582,15 @@ const Segment = memo(function Segment() {
       sources={scope.sources}
       sourceId={scope.sourceId}
       externallyOwnedApprovalIds={scope.ownedToolCallIds}
+      approvalPreviews={scope.approvalPreviews}
     >
       <div
         data-slot="activity-segment"
-        className={scope.outside ? "contents" : "flex min-w-0 flex-col gap-3"}
+        className={
+          scope.outside || selectedParts
+            ? "contents"
+            : "flex min-w-0 flex-col gap-3"
+        }
       >
         <MessagePrimitive.GroupedParts groupBy={groupBy} indicator="never">
           {({ part, children }) => {
@@ -578,7 +622,9 @@ const Segment = memo(function Segment() {
               return (
                 <ReasoningRoot streaming={part.status.type === "running"}>
                   <ReasoningTrigger active={part.status.type === "running"} />
-                  <ReasoningContent>{children}</ReasoningContent>
+                  <ReasoningContent className="before:pointer-events-none before:absolute before:inset-s-2 before:inset-y-1 before:z-10 before:border-s before:border-border before:content-['']">
+                    {children}
+                  </ReasoningContent>
                 </ReasoningRoot>
               );
             return <MessagePartComponent components={components} />;
@@ -598,6 +644,8 @@ const ScopedActivityEntry = memo(function ScopedActivityEntry({
     pendingSources,
     previewSources,
     sourceId,
+    partIndices,
+    approvalPreviews,
     logicalRunId,
     components,
     ownedToolCallIds,
@@ -608,6 +656,8 @@ const ScopedActivityEntry = memo(function ScopedActivityEntry({
       pendingSources,
       previewSources,
       sourceId,
+      partIndices,
+      approvalPreviews,
       logicalRunId,
       components,
       ownedToolCallIds,
@@ -617,6 +667,8 @@ const ScopedActivityEntry = memo(function ScopedActivityEntry({
       pendingSources,
       previewSources,
       sourceId,
+      partIndices,
+      approvalPreviews,
       logicalRunId,
       components,
       ownedToolCallIds,
@@ -731,41 +783,142 @@ function ActivityFrame({
           facts.candidates.get(run.logicalRunId)?.sourceId,
         ])
       : runIdentity(run);
-  const entries = useMemo(
-    () =>
-      (facts.entriesByRun.get(run.logicalRunId) ?? [])
-        .filter(({ sourceId }) => {
-          const candidate = facts.candidates.get(run.logicalRunId);
-          return !facts.previewSources.has(sourceId) || candidate?.hasActivity;
-        })
-        .map(({ sourceId, index }) => ({
-          id: sourceId,
-          kind: "commentary" as const,
-          label: "",
-          content: (
-            <ScopedActivityEntry
-              index={index}
-              sources={facts.sources}
-              pendingSources={facts.pendingSources}
-              previewSources={facts.previewSources}
-              sourceId={sourceId}
-              logicalRunId={run.logicalRunId}
-              components={contentComponents}
-              ownedToolCallIds={ownedToolCallIds}
-            />
-          ),
-        })),
-    [
-      facts.entriesByRun,
-      facts.sources,
-      facts.pendingSources,
-      facts.previewSources,
-      facts.candidates,
+  const toolUIs = useAuiState((state) => state.tools.toolUIs);
+  const readOnly = useThreadReadOnly();
+  const live = useContext(ActivityRunningContext) ?? false;
+  const entries = useMemo(() => {
+    const sourcesByIndex = new Map<number, Set<string>>();
+    for (const { sourceId, index } of facts.entriesByRun.get(
       run.logicalRunId,
-      contentComponents,
-      ownedToolCallIds,
-    ],
-  );
+    ) ?? []) {
+      if (
+        facts.previewSources.has(sourceId) &&
+        !facts.candidates.get(run.logicalRunId)?.hasActivity
+      )
+        continue;
+      const sources = sourcesByIndex.get(index) ?? new Set<string>();
+      sources.add(sourceId);
+      sourcesByIndex.set(index, sources);
+    }
+    type Slice = { index: number; sourceId: string; indices: number[] };
+    type Row = {
+      id: string;
+      kind: "tool" | "commentary";
+      slices: Slice[];
+      tools: PresentationPart[];
+      sealed: boolean;
+    };
+    const rows: Row[] = [];
+    for (const [index, owners] of [...sourcesByIndex].sort(
+      ([a], [b]) => a - b,
+    )) {
+      const message = facts.messages[index]!;
+      message.parts.forEach((part, partIndex) => {
+        if (
+          (part.type === "data" && part.name === "run_activity") ||
+          isPreviewText(part, message, facts.previewSources)
+        )
+          return;
+        const source = partSource(part, message, facts.sources);
+        const ids = getSourceMessageIds(part);
+        const pendingId = (ids.length ? ids : originalIds(message)).find(
+          (id) => facts.pendingSources.get(id) === run.logicalRunId,
+        );
+        const sourceId =
+          source?.logicalRunId === run.logicalRunId &&
+          (part.type === "tool-call" ||
+            part.type === "reasoning" ||
+            source.classification === "commentary")
+            ? source.sourceMessageId
+            : pendingId;
+        if (!sourceId || !owners.has(sourceId)) return;
+        const groupedTool =
+          part.type === "tool-call" &&
+          part.toolName !== "task" &&
+          !isMcpAppUri(part.mcp?.app?.resourceUri) &&
+          !toolUIs[part.toolName]?.[0]?.standalone;
+        const kind =
+          groupedTool || part.type === "reasoning" ? "tool" : "commentary";
+        let row = rows.at(-1);
+        if (kind !== "tool" || row?.kind !== "tool") {
+          row = {
+            id: JSON.stringify([sourceId, index, partIndex]),
+            kind,
+            slices: [],
+            tools: [],
+            sealed: true,
+          };
+          rows.push(row);
+        }
+        row.sealed &&= facts.sources.has(sourceId);
+        let slice = row.slices.at(-1);
+        if (
+          slice?.index !== index ||
+          slice.sourceId !== sourceId ||
+          slice.indices.at(-1) !== partIndex - 1
+        ) {
+          slice = { index, sourceId, indices: [] };
+          row.slices.push(slice);
+        }
+        slice.indices.push(partIndex);
+        if (groupedTool) {
+          row.tools.push(
+            !readOnly && ownedToolCallIds.has(part.toolCallId)
+              ? { ...part, status: { type: "requires-action" } }
+              : part,
+          );
+        }
+      });
+    }
+    return rows.map(({ id, kind, slices, tools, sealed }) => {
+      const content = slices.map(({ index, sourceId, indices }) => (
+        <ScopedActivityEntry
+          key={JSON.stringify([sourceId, index, indices[0]])}
+          index={index}
+          partIndices={indices}
+          sources={facts.sources}
+          pendingSources={facts.pendingSources}
+          previewSources={facts.previewSources}
+          approvalPreviews={facts.approvalPreviews}
+          sourceId={sourceId}
+          logicalRunId={run.logicalRunId}
+          components={contentComponents}
+          ownedToolCallIds={ownedToolCallIds}
+        />
+      ));
+      return {
+        id,
+        kind,
+        label: "",
+        content:
+          kind === "tool" && tools.length > 0 ? (
+            <ActivityToolGroup
+              parts={tools}
+              descriptors={[
+                ...new Set(slices.map(({ sourceId }) => sourceId)),
+              ].flatMap(
+                (sourceId) => facts.sources.get(sourceId)?.toolDisplays ?? [],
+              )}
+              live={live}
+              sealed={sealed}
+              identity={JSON.stringify([runIdentity(run), id])}
+            >
+              {content}
+            </ActivityToolGroup>
+          ) : (
+            content
+          ),
+      };
+    });
+  }, [
+    facts,
+    run,
+    toolUIs,
+    readOnly,
+    ownedToolCallIds,
+    contentComponents,
+    live,
+  ]);
   return (
     <RunActivity
       status={status}

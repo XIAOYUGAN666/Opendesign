@@ -468,9 +468,7 @@ export interface paths {
             readonly [name: string]: unknown;
           };
           content: {
-            readonly "application/json": {
-              readonly [key: string]: unknown;
-            };
+            readonly "application/json": components["schemas"]["PluginServersView"];
           };
         };
       };
@@ -812,7 +810,7 @@ export interface components {
       /** Target */
       readonly target: readonly string[];
       /** Value */
-      readonly value: boolean | string | null;
+      readonly value: boolean | ("auto" | "prompt" | "writes") | null;
     };
     /** EndTaskRequestV1 */
     readonly EndTaskRequestV1: {
@@ -853,7 +851,7 @@ export interface components {
        * Action
        * @enum {string}
        */
-      readonly action: "select" | "continue" | "retry" | "cancel";
+      readonly action: "select" | "continue" | "retry" | "cancel" | "discard";
       /**
        * Optionid
        * @default null
@@ -917,8 +915,18 @@ export interface components {
        * @enum {string}
        */
       readonly action: "install" | "update" | "uninstall";
+      /**
+       * Discarding
+       * @default false
+       */
+      readonly discarding: boolean;
       /** Id */
       readonly id: string;
+      /**
+       * Pauserequested
+       * @default false
+       */
+      readonly pauseRequested: boolean;
       /** Pluginid */
       readonly pluginId: string;
       /**
@@ -946,14 +954,71 @@ export interface components {
        * @enum {string}
        */
       readonly state:
-        "running" | "selection" | "completed" | "failed" | "cancelled";
+        | "running"
+        | "selection"
+        | "completed"
+        | "failed"
+        | "cancelled"
+        | "discarded";
       /** Version */
       readonly version: string;
+      /**
+       * Versionselected
+       * @default false
+       */
+      readonly versionSelected: boolean;
+    };
+    /** PluginServerSettings */
+    readonly PluginServerSettings: {
+      /**
+       * Approval
+       * @enum {string}
+       */
+      readonly approval: "auto" | "prompt" | "writes";
+      /**
+       * Authorization
+       * @default null
+       */
+      readonly authorization: string | null;
+      /** Displayname */
+      readonly displayName: string;
+      /** Enabled */
+      readonly enabled: boolean;
+      /** Id */
+      readonly id: string;
+      /** Oauth */
+      readonly oauth: boolean;
+      /** Toolapprovals */
+      readonly toolApprovals: {
+        readonly [key: string]: "auto" | "prompt" | "writes";
+      };
+      /** Tools */
+      readonly tools: readonly components["schemas"]["PluginServerTool"][];
+      /** Toolsdiscovered */
+      readonly toolsDiscovered: boolean;
+    };
+    /** PluginServersView */
+    readonly PluginServersView: {
+      /** Configurationversion */
+      readonly configurationVersion: number;
+      /** Servers */
+      readonly servers: readonly components["schemas"]["PluginServerSettings"][];
+    };
+    /** PluginServerTool */
+    readonly PluginServerTool: {
+      /** Description */
+      readonly description: string;
+      /** Enabled */
+      readonly enabled: boolean;
+      /** Id */
+      readonly id: string;
+      /** Readonly */
+      readonly readOnly: boolean;
     };
     /** PreferenceSaved */
     readonly PreferenceSaved: {
       /** Value */
-      readonly value: boolean | string | null;
+      readonly value: boolean | ("auto" | "prompt" | "writes") | null;
       /** Version */
       readonly version: number;
     };

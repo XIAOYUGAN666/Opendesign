@@ -20,16 +20,49 @@ afterEach(async () => {
   jest.restoreAllMocks();
 });
 
-it.each(["success", "info", "warning", "error"])(
-  "uses the native default timeout for %s without a custom opt-in",
-  (type) => {
+const appearances = ["normal", "success", "info", "warning", "error"] as const;
+
+it.each(appearances)(
+  "auto-dismisses the %s appearance after five seconds",
+  (appearance) => {
     render(<Toaster toastManager={manager} />);
     fireEvent.focus(window);
     const onClose = jest.fn();
-    add(type, { type, onClose });
+    add("notice", { data: { appearance }, onClose });
+    const root = screen.getByText("notice").closest('[data-slot="toast"]');
+    expect(root).toHaveAttribute("data-toast-mode", "auto-dismiss");
+    expect(root).toHaveAttribute("data-appearance", appearance);
     advance(4999);
     expect(onClose).not.toHaveBeenCalled();
     advance(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each(appearances)(
+  "keeps %s group toasts until dismissed and lets users act",
+  async (appearance) => {
+    render(<Toaster toastManager={manager} />);
+    fireEvent.focus(window);
+    const onClose = jest.fn();
+    const onAction = jest.fn();
+    act(() =>
+      manager.addToGroup({
+        title: "notice",
+        data: { appearance, actions: [{ children: "Retry", onClick: onAction }] },
+        onClose,
+      }),
+    );
+    advance(60000);
+    expect(onClose).not.toHaveBeenCalled();
+    const root = screen.getByText("notice").closest('[data-slot="toast"]');
+    expect(root).toHaveAttribute("data-toast-mode", "group");
+    expect(root).toHaveAttribute("data-appearance", appearance);
+    const expand = screen.queryByRole("button", { name: "展开通知" });
+    if (expand) await act(async () => fireEvent.click(expand));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onAction).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: appearance === "normal" ? "Close toast" : "关闭" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   },
 );
@@ -47,23 +80,29 @@ it.each(["success", "info", "warning", "error"])(
   },
 );
 
-it("keeps Loading alive until its owner updates it, then returns to the provider timeout", () => {
+it.each(["auto-dismiss", "group"] as const)("updates loading in place to %s", (mode) => {
   render(<Toaster toastManager={manager} />);
   fireEvent.focus(window);
   const onClose = jest.fn();
-  add("loading", { type: "loading", timeout: 0, onClose });
+  add("loading", { type: "loading", onClose });
   advance(60000);
   expect(onClose).not.toHaveBeenCalled();
+  const root = screen.getByText("loading").closest('[data-slot="toast"]');
+  expect(root).toHaveAttribute("data-toast-state", "loading");
+  expect(root).not.toHaveAttribute("data-toast-mode");
   act(() =>
     manager.update("loading", {
       title: "done",
       type: "success",
-      timeout: undefined,
+      timeout: mode === "group" ? 0 : undefined,
     }),
   );
-  expect(screen.getByText("done")).toBeInTheDocument();
+  expect(screen.getByText("done").closest('[data-slot="toast"]')).toBe(root);
+  expect(root).not.toHaveAttribute("data-toast-state");
+  expect(root).toHaveAttribute("data-toast-mode", mode);
+  expect(root).toHaveAttribute("data-appearance", "success");
   advance(5000);
-  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(onClose).toHaveBeenCalledTimes(mode === "group" ? 0 : 1);
 });
 
 it("honors the caller's custom timeout without substituting an ADS reading timer", () => {

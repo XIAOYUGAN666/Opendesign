@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import logging
+import traceback
 from dataclasses import asdict
 from pathlib import Path
 from threading import Event
@@ -16,11 +18,14 @@ from ..package.installed import installed_metadata
 from ..package.manifest import MarketRelease
 from ..package.trust import read_json
 from ..store.installed import InstalledPackage
-from .download import download_archive
-from .recovery import apply_setup
-from .remove import _remove_tree, uninstall
+from .download import download_official_archive
+from .recovery import _complete_replacement, apply_setup
+from .remove import _remove_tree, clear_plugin_state, uninstall
 from .setup import SetupCancelled, SetupOperation, SetupRequest, run_setup_step
 from .stage import stage_archive
+
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class PackageOperations:
@@ -28,6 +33,9 @@ class PackageOperations:
         self.runtime = runtime
         self.tasks: dict[str, asyncio.Task] = {}
         self.preparing: dict[str, Event] = {}
+        self.downloading: dict[str, asyncio.Task] = {}
+        self.verifying: set[str] = set()
+        self.pause_requested: set[str] = set()
         self.uninstalling: set[str] = set()
         self.uninstall_previews: dict[str, tuple[str, str]] = {}
         self._submission = asyncio.Lock()
@@ -43,7 +51,10 @@ class PackageOperations:
     def read(self, operation_id: str) -> dict:
         record = read_json(self._path(operation_id).read_bytes())
         if record["state"] == "running" and operation_id not in self.tasks:
-            return {**record, "state": "failed", "result": {"type": "failed", "reason": "pluginOperationInterrupted"}}
+            reason = "pluginRestoreFailed" if record.get("discarding") else "pluginOperationInterrupted"
+            return {**record, "state": "failed", "result": {"type": "failed", "reason": reason}}
+        if record["state"] == "running" and operation_id in self.pause_requested:
+            return {**record, "pauseRequested": True}
         return record
 
     def _write(self, record: dict, **values) -> None:
@@ -71,7 +82,8 @@ class PackageOperations:
                 raise ValueError("pluginOperationInProgress")
         if action == "uninstall" and self.uninstall_previews.pop(package_id, None) != (preview_id, current.release.archive_digest):
             raise ValueError("uninstallPreviewRequired")
-        record = {"id": uuid4().hex, "action": action, "release": asdict(release), "stage": "download"}
+        record = {"id": uuid4().hex, "action": action, "release": asdict(release), "stage": "download",
+                  "versionSelected": version is not None}
         self._write(record, state="running", result=None)
         return record
 
@@ -82,7 +94,7 @@ class PackageOperations:
 
     def _resume_record(self, operation_id, selection_id, option_id):
         record = self.read(operation_id)
-        if operation_id in self.tasks or record["state"] not in {"failed", "selection", "running", "cancelled"}:
+        if record.get("discarding") or operation_id in self.tasks or record["state"] not in {"failed", "selection", "running", "cancelled", "discarded"}:
             raise ValueError("pluginOperationInProgress")
         package_id = record["release"]["package_id"]
         latest = self.latest(package_id)
@@ -104,20 +116,97 @@ class PackageOperations:
 
     async def cancel(self, operation_id: str) -> dict:
         async with self._submission:
+            download = self.downloading.get(operation_id)
             cancel = self.preparing.get(operation_id)
-            if cancel is None:
+            if download is not None:
+                download.cancel()
+            elif cancel is not None or operation_id in self.verifying:
+                self.pause_requested.add(operation_id)
+                return await asyncio.to_thread(self.read, operation_id)
+            else:
                 return await asyncio.to_thread(self._cancel_record, operation_id)
             task = self.tasks[operation_id]
-            cancel.set()
         await asyncio.shield(task)
         return await asyncio.to_thread(self.read, operation_id)
 
     def _cancel_record(self, operation_id):
         record = self.read(operation_id)
-        if operation_id in self.tasks or record["state"] not in {"selection", "failed"}:
+        if record.get("discarding") or operation_id in self.tasks or record["state"] not in {"selection", "failed"}:
             raise ValueError("pluginOperationInProgress")
         self._write(record, state="cancelled")
         return record
+
+    async def discard(self, operation_id: str) -> dict:
+        async with self._submission:
+            record = await asyncio.to_thread(self._start_discard, operation_id)
+            task = asyncio.create_task(self._discard(record))
+            self.tasks[operation_id] = task
+            task.add_done_callback(lambda _: self.tasks.pop(operation_id, None))
+            return record.copy()
+
+    def _start_discard(self, operation_id):
+        record = self.read(operation_id)
+        package_id = record["release"]["package_id"]
+        latest = self.latest(package_id)
+        if (record["action"] == "uninstall" or record["stage"] == "enable"
+                or record["state"] not in {"cancelled", "failed", "selection"}
+                or operation_id in self.tasks or latest is None or latest["id"] != operation_id):
+            raise ValueError("pluginOperationInProgress")
+        self._write(record, state="running", discarding=True, result=None)
+        return record
+
+    async def _discard(self, record):
+        try:
+            await asyncio.to_thread(self._restore_previous, record)
+            await asyncio.to_thread(self._write, record, state="discarded", discarding=False, result=None)
+            self.runtime.refresh_loaded_threads()
+        except (ValueError, OSError):
+            await asyncio.to_thread(self._write, record, state="failed", result={
+                "type": "failed", "reason": "pluginRestoreFailed",
+            })
+        except asyncio.CancelledError:
+            await asyncio.to_thread(self._write, record, state="failed", result={
+                "type": "failed", "reason": "pluginRestoreFailed",
+            })
+            raise
+
+    def _restore_previous(self, record):
+        runtime = self.runtime
+        layout = runtime.layout
+        release = MarketRelease(**record["release"])
+        current = self.current(release.package_id)
+        marker = runtime.installed.replacement_path(release)
+        setup_path = layout.transactions / release.marketplace / release.package_id / f"{record['id']}.setup.json"
+        journal = setup_path.with_name(f"{release.version}.json")
+        if marker.is_file() and read_json(marker.read_bytes())["target"] == release.archive_digest:
+            setup = SetupOperation.open(setup_path, record["id"], release.version)
+            if current is None:
+                raise ValueError("stalePluginReplacement")
+            if setup.state.get("stepId") == "prepare":
+                if current.release != release:
+                    restored = self._invoke(current, SetupRequest(record["id"], uuid4().hex, current.release.version, "prepare"))
+                else:
+                    restored = self._invoke(current, SetupRequest(record["id"], uuid4().hex, release.version, "uninstall"))
+                    if restored.get("retained"):
+                        raise ValueError("pluginRestoreFailed")
+                if restored.get("type") != "completed":
+                    raise ValueError("pluginRestoreFailed")
+            if current.release == release:
+                clear_plugin_state(
+                    layout, release, credential_fields=self._release_slots(current),
+                    credential_source=OFFICIAL_REPOSITORY_IDENTITY, preferences=runtime.preferences,
+                    clear_authorization=lambda: runtime.clear_installation_authorization(current.installation_id),
+                )
+            else:
+                _remove_tree(layout.package_cache(release), layout.root)
+                marker.unlink(missing_ok=True)
+        elif journal.is_file() and (current is None or current.release != release):
+            _remove_tree(layout.package_cache(release), layout.root)
+        elif current is not None and current.release == release and record["stage"] != "download":
+            raise ValueError("pluginRestoreFailed")
+        journal.unlink(missing_ok=True)
+        setup_path.unlink(missing_ok=True)
+        self._path(record["id"]).with_suffix(".zip").unlink(missing_ok=True)
 
     def _schedule(self, record, selection_id=None, option_id=None):
         operation_id = record["id"]
@@ -148,7 +237,7 @@ class PackageOperations:
             if package_id in seen:
                 continue
             seen.add(package_id)
-            if record["state"] in {"failed", "selection", "running", "cancelled"}:
+            if record["action"] != "uninstall" or record["state"] != "completed":
                 latest[package_id] = record
         return latest
 
@@ -315,13 +404,18 @@ class PackageOperations:
                         result = await asyncio.to_thread(
                             apply_setup, runtime.installations, package, operation, "prepare",
                             lambda request: self._invoke(package, request, publish_progress, cancel),
-                            selection_request_id=selection_id, option_id=option_id,
+                            selection_request_id=selection_id, option_id=option_id, final_step=False,
                         )
                     finally:
                         self.preparing.pop(record["id"], None)
+                    if record["id"] in self.pause_requested:
+                        self.pause_requested.discard(record["id"])
+                        await asyncio.to_thread(self._write, record, state="cancelled", result=result)
+                        return
                     if result["type"] != "completed":
                         await asyncio.to_thread(self._write, record, state=result["type"], result=result)
                         return
+                    await asyncio.to_thread(_complete_replacement, runtime.installations, package)
                 await asyncio.to_thread(self._write, record, stage="enable")
                 if enable_failed:
                     raise ValueError("initialEnableFailed")
@@ -334,9 +428,19 @@ class PackageOperations:
             await asyncio.to_thread(self._write, record, state="cancelled", result=None)
         except (OSError, ValueError, httpx.HTTPError) as error:
             reason = str(error)
-            if not isinstance(error, ValueError) or reason not in {
+            response = error.response if isinstance(error, httpx.HTTPStatusError) else None
+            safe_reason = reason if isinstance(error, ValueError) and reason.isascii() and reason.isalnum() else None
+            _LOGGER.warning(
+                "Plugin %s %s failed at %s (%s, reason=%s, status=%s, errno=%s, winerror=%s, function=%s)",
+                release.package_id, release.version, record["stage"], type(error).__name__,
+                safe_reason, response.status_code if response is not None else None,
+                getattr(error, "errno", None), getattr(error, "winerror", None),
+                traceback.extract_tb(error.__traceback__)[-1].name,
+            )
+            if safe_reason not in {
                 "elevationCancelled", "elevationUnavailable", "setupTimeout", "setupPipeUnavailable",
-                "invalidSetupPeer", "initialEnableFailed",
+                "invalidSetupPeer", "initialEnableFailed", "releaseUnavailable", "archiveDigestMismatch",
+                "pluginCacheCleanupFailed",
             }:
                 reason = f"pluginOperationFailed.{record['stage']}"
             await asyncio.to_thread(self._write, record, state="failed", result={
@@ -348,6 +452,7 @@ class PackageOperations:
             })
             raise
         finally:
+            self.pause_requested.discard(record["id"])
             if uninstalling:
                 self.uninstalling.discard(release.package_id)
                 runtime.refresh_loaded_threads()
@@ -373,19 +478,43 @@ class PackageOperations:
             recovered = await asyncio.to_thread(runtime.installations.recover_committed_files, release)
             if recovered is not None and recovered.release == release:
                 return recovered
-            await asyncio.to_thread(_remove_tree, cached, runtime.layout.root)
+            try:
+                await asyncio.to_thread(_remove_tree, cached, runtime.layout.root)
+            except OSError as error:
+                raise ValueError("pluginCacheCleanupFailed") from error
         archive = self._path(record["id"]).with_suffix(".zip")
         if runtime.market.select(release.package_id, release.version) != release:
             raise ValueError("releaseUnavailable")
-        await asyncio.to_thread(self._write, record, stage="download")
+        await asyncio.to_thread(self._write, record, stage="download", progress=None)
         await asyncio.to_thread(archive.unlink, missing_ok=True)
-        async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=10)) as client:
-            await download_archive(client, release, archive)
+        def download_progress(count, total):
+            self._write(record, progress={"bytesCompleted": count, "bytesTotal": total})
+
+        download = asyncio.create_task(download_official_archive(release, archive, download_progress))
+        self.downloading[record["id"]] = download
         try:
-            await asyncio.to_thread(self._write, record, stage="commit")
-            staging = await asyncio.to_thread(stage_archive, runtime.layout, release, archive)
-            manifest = read_json(await asyncio.to_thread((staging / "plugin.json").read_bytes))
-            requires_setup = "setup" in manifest.get("extensions", {}).get("ai.opendesign.desktop", {})
-            return await asyncio.to_thread(runtime.installations.commit_files, release, staging, setup_required=requires_setup)
+            await download
+        except asyncio.CancelledError:
+            if asyncio.current_task().cancelling():
+                raise
+            raise SetupCancelled() from None
+        finally:
+            self.downloading.pop(record["id"], None)
+        try:
+            identity = record["id"]
+            self.verifying.add(identity)
+            try:
+                await asyncio.to_thread(self._write, record, stage="commit", progress=None)
+                staging = await asyncio.to_thread(stage_archive, runtime.layout, release, archive)
+            finally:
+                self.verifying.discard(identity)
+            try:
+                if identity in self.pause_requested:
+                    raise SetupCancelled()
+                manifest = read_json(await asyncio.to_thread((staging / "plugin.json").read_bytes))
+                requires_setup = "setup" in manifest.get("extensions", {}).get("ai.opendesign.desktop", {})
+                return await asyncio.to_thread(runtime.installations.commit_files, release, staging, setup_required=requires_setup)
+            finally:
+                await asyncio.to_thread(_remove_tree, staging, runtime.layout.root)
         finally:
             await asyncio.to_thread(archive.unlink, missing_ok=True)

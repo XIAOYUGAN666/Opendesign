@@ -1,3 +1,4 @@
+import { toast } from "@/components/ui/toast";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PluginDetail } from "@/components/plugins/plugins/plugin-detail";
@@ -8,10 +9,7 @@ jest.mock("@/components/plugins/plugins/plugin-skills-panel", () => ({
 }));
 import { createPluginAgentClient } from "@/lib/plugins/agent-client";
 import type { PluginClient } from "@/lib/plugins/client";
-import type {
-  PluginViewV3,
-  PluginOperationV3,
-} from "@/lib/plugins/view-types";
+import type { PluginViewV3, PluginOperationV3 } from "@/lib/plugins/view-types";
 jest.mock("@/lib/plugins/agent-client", () => ({
   ...jest.requireActual("@/lib/plugins/agent-client"),
   createPluginAgentClient: jest.fn(),
@@ -45,8 +43,10 @@ function fixtureClient(overrides: Partial<PluginClient> = {}): PluginClient {
     setupResult: () => undefined,
     versions: () => [],
     serverSettings: async () => [],
-    previewUninstall: async () => ({previewId: "fixture", components: []}),
-    getConfiguration: jest.fn(async () => { throw new Error("unconfigured fixture"); }),
+    previewUninstall: async () => ({ previewId: "fixture", components: [] }),
+    getConfiguration: jest.fn(async () => {
+      throw new Error("unconfigured fixture");
+    }),
     ...overrides,
   } as PluginClient;
 }
@@ -118,7 +118,7 @@ const plugin: PluginViewV3 = {
     retryDisposition: "none",
   },
 };
-it("shows overview points and capabilities separately from information links", async () => {
+it("shows six information rows in order and opens declared links", async () => {
   const openLink = jest.fn().mockResolvedValue(undefined);
   render(
     <PluginDetail
@@ -126,6 +126,8 @@ it("shows overview points and capabilities separately from information links", a
         ...plugin,
         presentation: {
           ...plugin.presentation,
+          author: "OpenDesign team",
+          version: "1.0.0",
           interface: {
             presentationDigest: "sha256:fixture",
             longDescription: "- 创建模型\n- 查看结果",
@@ -149,11 +151,17 @@ it("shows overview points and capabilities separately from information links", a
       .getAllByRole("listitem")
       .map((item) => item.textContent),
   ).toEqual(["创建模型", "查看结果"]);
-  expect(within(overview).getByText("Structural modeling")).toBeVisible();
   expect(
     within(overview).queryByRole("button", { name: "网站" }),
   ).not.toBeInTheDocument();
   const info = screen.getByRole("region", { name: "信息" });
+  expect(
+    within(info)
+      .getAllByRole("term")
+      .map((term) => term.textContent),
+  ).toEqual(["功能", "开发者", "类别", "版本", "网站", "支持"]);
+  expect(within(info).getByText("Structural modeling, Results")).toBeVisible();
+  expect(within(info).getByText("OpenDesign team")).toBeVisible();
   await userEvent.click(within(info).getByRole("button", { name: "网站" }));
   expect(openLink).toHaveBeenCalledWith({
     packageId: "third-package",
@@ -161,6 +169,327 @@ it("shows overview points and capabilities separately from information links", a
     linkRole: "websiteURL",
   });
   expect(within(info).getByRole("button", { name: "支持" })).toBeVisible();
+});
+it("groups connector tools and preserves their preferences when the server is off", async () => {
+  let enabled = true;
+  let discovering = false;
+  let finishSave: (() => void) | undefined;
+  const saveServerSetting = jest.fn(async (_id, target, value) => {
+    if (target[0] === "tool") {
+      await new Promise<void>((resolve) => {
+        finishSave = resolve;
+      });
+    } else {
+      enabled = value;
+      discovering = true;
+    }
+  });
+  render(
+    <PluginDetail
+      plugin={{ ...plugin, installationState: "installed", enabled: true }}
+      client={fixtureClient({
+        saveServerSetting,
+        serverSettings: async () => [
+          {
+            id: "server",
+            displayName: "Connector",
+            enabled,
+            approval: "auto",
+            toolApprovals: { inspect: "prompt" },
+            oauth: false,
+            authorization: null,
+            toolsDiscovered: !discovering,
+            tools: discovering
+              ? []
+              : [
+                  {
+                    id: "inspect",
+                    description: "",
+                    readOnly: true,
+                    enabled: true,
+                  },
+                  {
+                    id: "modify",
+                    description: "",
+                    readOnly: false,
+                    enabled: false,
+                  },
+                ],
+          },
+        ],
+      })}
+      nativeRuntime
+      onRefresh={jest.fn()}
+    />,
+  );
+  const connector = await screen.findByRole("region", { name: "连接器" });
+  const user = userEvent.setup();
+  const reads = within(connector).getByRole("button", { name: /只读工具/ });
+  const writes = within(connector).getByRole("button", { name: /写入工具/ });
+  expect(reads).toHaveAttribute("aria-expanded", "false");
+  await user.click(reads);
+  expect(writes).toHaveAttribute("aria-expanded", "false");
+  await user.click(writes);
+  const read = within(connector).getByRole("group", { name: "只读工具" });
+  const write = within(connector).getByRole("group", { name: "写入工具" });
+  const inspect = within(read).getByRole("switch", { name: "启用 inspect" });
+  const modify = within(write).getByRole("switch", { name: "启用 modify" });
+  await user.click(inspect);
+  expect(inspect).toHaveAttribute("aria-disabled", "true");
+  expect(modify).not.toHaveAttribute("aria-disabled", "true");
+  expect(
+    within(connector).getByRole("switch", { name: "启用 server" }),
+  ).not.toHaveAttribute("aria-disabled", "true");
+  await act(async () => finishSave?.());
+  expect(reads).toHaveAttribute("aria-expanded", "true");
+  expect(writes).toHaveAttribute("aria-expanded", "true");
+  saveServerSetting.mockClear();
+  await user.click(
+    within(connector).getByRole("switch", { name: "启用 server" }),
+  );
+  await waitFor(() => {
+    expect(inspect).toHaveAttribute("aria-disabled", "true");
+    expect(modify).toHaveAttribute("aria-disabled", "true");
+    expect(within(read).getByRole("combobox")).toBeDisabled();
+  });
+  expect(inspect).toBeChecked();
+  expect(modify).not.toBeChecked();
+  expect(within(read).getByRole("combobox")).toHaveTextContent("每次询问");
+  expect(saveServerSetting).toHaveBeenCalledTimes(1);
+  expect(saveServerSetting).toHaveBeenCalledWith(
+    "third-package",
+    ["server", "third-package@official", "server"],
+    false,
+  );
+  const serverSwitch = within(connector).getByRole("switch", {
+    name: "启用 server",
+  });
+  await waitFor(() =>
+    expect(serverSwitch).not.toHaveAttribute("aria-disabled", "true"),
+  );
+  await user.click(serverSwitch);
+  await waitFor(() =>
+    expect(inspect).not.toHaveAttribute("aria-disabled", "true"),
+  );
+  expect(within(connector).getByRole("button", { name: /只读工具/ })).toBe(
+    reads,
+  );
+  expect(reads).toHaveAttribute("aria-expanded", "true");
+  expect(writes).toHaveAttribute("aria-expanded", "true");
+});
+it("sets approval for all tools and shows mixed after an individual change", async () => {
+  let approval: "auto" | "writes" = "auto";
+  let overrides: Record<string, "prompt"> = {};
+  const saveServerSetting = jest.fn(async (_id, target, value) => {
+    if (target[0] === "tool") {
+      overrides = { [target[3]]: value };
+    } else {
+      approval = value;
+      overrides = {};
+    }
+  });
+  render(
+    <PluginDetail
+      plugin={{ ...plugin, installationState: "installed", enabled: true }}
+      client={fixtureClient({
+        saveServerSetting,
+        serverSettings: async () => [
+          {
+            id: "server",
+            displayName: "Connector",
+            enabled: true,
+            approval,
+            toolApprovals: overrides,
+            oauth: false,
+            authorization: null,
+            toolsDiscovered: true,
+            tools: [
+              { id: "inspect", readOnly: true, description: "", enabled: true },
+              {
+                id: "modify",
+                readOnly: false,
+                description: "",
+                enabled: false,
+              },
+            ],
+          },
+        ],
+      })}
+      nativeRuntime
+      onRefresh={jest.fn()}
+    />,
+  );
+  const user = userEvent.setup();
+  const connector = await screen.findByRole("combobox", {
+    name: "server 审批",
+  });
+  expect(screen.queryByText("默认审批")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: /只读工具/ }));
+  await user.click(screen.getByRole("button", { name: /写入工具/ }));
+  const inspect = screen.getByRole("combobox", { name: "inspect 审批" });
+  const modify = screen.getByRole("combobox", { name: "modify 审批" });
+  expect(inspect).toHaveTextContent("自动");
+  await user.click(inspect);
+  const toolMenu = await screen.findByRole("listbox");
+  expect(
+    within(toolMenu)
+      .getAllByRole("option")
+      .map((item) => item.textContent),
+  ).toEqual(["自动", "每次询问"]);
+  await user.click(within(toolMenu).getByRole("option", { name: "每次询问" }));
+  await waitFor(() => expect(connector).toHaveTextContent("混合"));
+  expect(inspect).toHaveTextContent("每次询问");
+  expect(modify).toHaveTextContent("自动");
+
+  await user.click(connector);
+  const list = await screen.findByRole("listbox");
+  const mixed = within(list).getAllByRole("option")[0];
+  expect(mixed).toHaveTextContent("混合");
+  expect(mixed).toHaveAttribute("aria-disabled", "true");
+  expect(mixed.nextElementSibling).toHaveAttribute(
+    "data-slot",
+    "select-separator",
+  );
+  expect(within(list).getByText("根据当前权限模式处理")).toBeVisible();
+  expect(within(list).getByText("每次调用工具前询问")).toBeVisible();
+  expect(within(list).getByText("跳过只读操作，写入操作前询问")).toBeVisible();
+  await user.click(within(list).getByRole("option", { name: /写入询问/ }));
+  expect(saveServerSetting).toHaveBeenCalledTimes(2);
+  expect(saveServerSetting).toHaveBeenLastCalledWith(
+    "third-package",
+    ["server", "third-package@official", "server", "approval"],
+    "writes",
+  );
+  await waitFor(() => expect(connector).toHaveTextContent("写入询问"));
+  expect(inspect).toHaveTextContent("自动");
+  expect(modify).toHaveTextContent("每次询问");
+  await user.click(modify);
+  expect(
+    (await screen.findAllByRole("option")).map((item) => item.textContent),
+  ).toEqual(["自动", "每次询问"]);
+  expect(screen.getByRole("switch", { name: "启用 inspect" })).toBeChecked();
+  expect(screen.getByRole("switch", { name: "启用 modify" })).not.toBeChecked();
+});
+
+it("disables connector settings while showing the saved server choice", async () => {
+  const saveServerSetting = jest.fn();
+  const client = fixtureClient({
+    saveServerSetting,
+    serverSettings: async () => [
+      {
+        id: "server",
+        displayName: "Connector",
+        enabled: true,
+        approval: "auto",
+        toolApprovals: {},
+        oauth: true,
+        authorization: null,
+        toolsDiscovered: false,
+        tools: [],
+      },
+    ],
+  });
+  const detail = (enabled: boolean) => (
+    <PluginDetail
+      plugin={{ ...plugin, installationState: "installed", enabled }}
+      client={client}
+      nativeRuntime
+      onRefresh={jest.fn()}
+    />
+  );
+  const view = render(detail(false));
+  const toggle = await screen.findByRole("switch", { name: "启用 server" });
+  expect(toggle).toBeChecked();
+  expect(toggle).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("combobox", { name: "server 审批" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "授权" })).toBeDisabled();
+  await userEvent.click(toggle);
+  expect(saveServerSetting).not.toHaveBeenCalled();
+  view.rerender(detail(true));
+  expect(toggle).toBeChecked();
+  expect(toggle).not.toHaveAttribute("aria-disabled", "true");
+});
+it("confirms the exact selected version before submitting a replacement", async () => {
+  const startVersion = jest.fn().mockResolvedValue({
+    ...installOperation,
+    kind: "update",
+  });
+  const close = jest.fn();
+  const user = userEvent.setup();
+  render(
+    <PluginDetail
+      plugin={{
+        ...plugin,
+        installationState: "installed",
+        pluginVersion: "1.0.1",
+      }}
+      client={fixtureClient({
+        startVersion,
+        versions: () => ["1.0.2", "1.0.1", "1.0.0"],
+      })}
+      nativeRuntime
+      onRefresh={jest.fn()}
+      onOperationStarted={close}
+    />,
+  );
+  await user.click(screen.getByRole("button", { name: "插件操作" }));
+  await user.click(
+    await screen.findByRole("menuitem", { name: "安装其他版本" }),
+  );
+  const dialog = await screen.findByRole("dialog", { name: "安装其他版本" });
+  expect(within(dialog).getByText("当前版本 1.0.1")).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "安装" })).toBeDisabled();
+  await user.click(within(dialog).getByRole("combobox", { name: "选择版本" }));
+  expect(
+    await screen.findByRole("option", { name: /1.0.1.*当前/ }),
+  ).toHaveAttribute("aria-disabled", "true");
+  await user.click(screen.getByRole("option", { name: "1.0.0" }));
+  expect(startVersion).not.toHaveBeenCalled();
+  await user.click(within(dialog).getByRole("button", { name: "安装 1.0.0" }));
+  await waitFor(() =>
+    expect(startVersion).toHaveBeenCalledWith("third-package", "1.0.0"),
+  );
+  expect(startVersion).toHaveBeenCalledTimes(1);
+  expect(close).toHaveBeenCalled();
+});
+it("locks the menu for the lifetime of the update status without locking the plugin switch", async () => {
+  const setEnabled = jest.fn().mockResolvedValue(undefined);
+  const client = fixtureClient({ setEnabled });
+  const status: PluginOperationV3 = {
+    ...installOperation,
+    kind: "update",
+    state: "running",
+    stage: "downloading",
+    targetVersion: "1.0.0",
+  };
+  const detail = (operation: PluginOperationV3) => (
+    <PluginDetail
+      plugin={{ ...plugin, installationState: "installed", enabled: true }}
+      client={client}
+      nativeRuntime
+      onRefresh={jest.fn()}
+      operation={operation}
+    />
+  );
+  const view = render(detail(status));
+  const menu = screen.getByRole("button", { name: "插件操作" });
+  const toggle = screen.getByRole("switch", { name: "启用插件" });
+  expect(menu).toBeDisabled();
+  await userEvent.click(toggle);
+  expect(setEnabled).toHaveBeenCalledWith(
+    expect.objectContaining({ enabled: false }),
+  );
+  view.rerender(detail({ ...status, state: "cancelled" }));
+  expect(menu).toBeDisabled();
+  expect(toggle).not.toHaveAttribute("aria-disabled", "true");
+  view.rerender(detail({ ...status, state: "failed" }));
+  expect(menu).toBeDisabled();
+  expect(screen.getByRole("region", { name: "插件安装状态" })).toBeVisible();
+  view.rerender(detail({ ...status, state: "cancelled", discarded: true }));
+  expect(menu).toBeEnabled();
+  expect(
+    screen.queryByRole("region", { name: "插件安装状态" }),
+  ).not.toBeInTheDocument();
 });
 it("keeps a failed removal separate from activation and new mutation intents", async () => {
   const retry = jest.fn(async () => undefined);
@@ -187,15 +516,7 @@ it("keeps a failed removal separate from activation and new mutation intents", a
     />,
   );
   expect(screen.getByRole("button", { name: "重试本次卸载" })).toBeEnabled();
-  await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
-  expect(await screen.findByRole("menuitem", { name: "更新" })).toHaveAttribute(
-    "aria-disabled",
-    "true",
-  );
-  expect(screen.getByRole("menuitem", { name: /^卸载$/u })).toHaveAttribute(
-    "aria-disabled",
-    "true",
-  );
+  expect(screen.getByRole("button", { name: "插件操作" })).toBeDisabled();
   expect(
     screen.queryByRole("button", { name: "重试激活" }),
   ).not.toBeInTheDocument();
@@ -221,7 +542,7 @@ it("test_explicit_install_missing_secret_requests_configuration_once", async () 
     setupResult: () => undefined,
     versions: () => [],
     serverSettings: async () => [],
-    previewUninstall: async () => ({previewId: "test", components: []}),
+    previewUninstall: async () => ({ previewId: "test", components: [] }),
     install: jest.fn().mockResolvedValue(installOperation),
     get: jest.fn().mockResolvedValue(missingSecretPlugin),
   } as unknown as PluginClient;
@@ -285,10 +606,10 @@ it.each([true, false])(
         : [],
     };
     const client = {
-    setupResult: () => undefined,
-    versions: () => [],
-    serverSettings: async () => [],
-    previewUninstall: async () => ({previewId: "test", components: []}),
+      setupResult: () => undefined,
+      versions: () => [],
+      serverSettings: async () => [],
+      previewUninstall: async () => ({ previewId: "test", components: [] }),
       install: jest.fn().mockResolvedValue(installOperation),
       get: jest.fn().mockResolvedValue(view),
     } as unknown as PluginClient;
@@ -312,7 +633,7 @@ it("requests configuration only after the locally accepted queued installation s
     setupResult: () => undefined,
     versions: () => [],
     serverSettings: async () => [],
-    previewUninstall: async () => ({previewId: "test", components: []}),
+    previewUninstall: async () => ({ previewId: "test", components: [] }),
     install: jest
       .fn()
       .mockResolvedValue({ ...installOperation, state: "queued" }),
@@ -343,10 +664,10 @@ it.each(["navigation", "notInteractive", "unmount"])(
     let finish!: (operation: PluginOperationV3) => void;
     const prompt = jest.fn();
     const client = {
-    setupResult: () => undefined,
-    versions: () => [],
-    serverSettings: async () => [],
-    previewUninstall: async () => ({previewId: "test", components: []}),
+      setupResult: () => undefined,
+      versions: () => [],
+      serverSettings: async () => [],
+      previewUninstall: async () => ({ previewId: "test", components: [] }),
       install: jest.fn().mockImplementation(
         () =>
           new Promise((resolve) => {
@@ -388,7 +709,7 @@ it("does not open configuration after a sibling dialog obscures the detail page"
     setupResult: () => undefined,
     versions: () => [],
     serverSettings: async () => [],
-    previewUninstall: async () => ({previewId: "test", components: []}),
+    previewUninstall: async () => ({ previewId: "test", components: [] }),
     install: jest.fn().mockImplementation(
       () =>
         new Promise((resolve) => {
@@ -432,10 +753,10 @@ it.each(["failed", "cancelled"] as const)(
   async (state) => {
     const prompt = jest.fn();
     const client = {
-    setupResult: () => undefined,
-    versions: () => [],
-    serverSettings: async () => [],
-    previewUninstall: async () => ({previewId: "test", components: []}),
+      setupResult: () => undefined,
+      versions: () => [],
+      serverSettings: async () => [],
+      previewUninstall: async () => ({ previewId: "test", components: [] }),
       install: jest.fn().mockResolvedValue({ ...installOperation, state }),
       get: jest.fn(),
     } as unknown as PluginClient;
@@ -469,10 +790,10 @@ it.each(["package", "operation", "repair"])(
           : { installationState: "repairRequired" as const }),
     };
     const client = {
-    setupResult: () => undefined,
-    versions: () => [],
-    serverSettings: async () => [],
-    previewUninstall: async () => ({previewId: "test", components: []}),
+      setupResult: () => undefined,
+      versions: () => [],
+      serverSettings: async () => [],
+      previewUninstall: async () => ({ previewId: "test", components: [] }),
       install: jest.fn().mockResolvedValue(installOperation),
       get: jest.fn().mockResolvedValue(view),
     } as unknown as PluginClient;
@@ -491,6 +812,9 @@ it.each(["package", "operation", "repair"])(
   },
 );
 it("does not repeat an unknown mutation", async () => {
+  const notify = jest
+    .spyOn(toast, "add")
+    .mockImplementation(() => "test-toast");
   const update = jest.fn().mockRejectedValue({
     category: "resultUnknown",
     message: "secret should never show",
@@ -504,8 +828,17 @@ it("does not repeat an unknown mutation", async () => {
     />,
   );
   await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
-  await userEvent.click(await screen.findByRole("menuitem", { name: "更新" }));
-  expect(await screen.findByText(/不要重复提交/u)).toBeVisible();
+  await userEvent.click(
+    await screen.findByRole("menuitem", { name: "更新最新版本" }),
+  );
+  await waitFor(() =>
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: expect.stringMatching(/不要重复提交/u),
+      }),
+    ),
+  );
+  notify.mockRestore();
   expect(update).toHaveBeenCalledTimes(1);
   expect(
     screen.queryByText(/secret should never show/u),
@@ -565,7 +898,7 @@ it.each(["repairRequired", "activationPending"] as const)(
       screen.queryByRole("menuitem", { name: /修复安装|继续安装|继续本次/u }),
     ).not.toBeInTheDocument();
     await userEvent.click(
-      await screen.findByRole("menuitem", { name: "更新" }),
+      await screen.findByRole("menuitem", { name: "更新最新版本" }),
     );
     await waitFor(() =>
       expect(update).toHaveBeenCalledWith({
@@ -633,7 +966,9 @@ it("does not carry pending mutation into a replacement package or clear its newe
     setupResult: () => undefined,
     versions: () => [],
     serverSettings: async () => [],
-    previewUninstall: async () => ({previewId: "test", components: []}), setEnabled } as unknown as PluginClient;
+    previewUninstall: async () => ({ previewId: "test", components: [] }),
+    setEnabled,
+  } as unknown as PluginClient;
   const refresh = jest.fn();
   const props = { client, nativeRuntime: true, onRefresh: refresh };
   const { rerender } = render(
@@ -673,7 +1008,7 @@ it("an_uninstall_intent_cannot_change_target_after_package_replacement", async (
       }),
   );
   const props = {
-    client: fixtureClient({uninstall}),
+    client: fixtureClient({ uninstall }),
     nativeRuntime: true,
     onRefresh: jest.fn(),
   };
@@ -687,7 +1022,9 @@ it("an_uninstall_intent_cannot_change_target_after_package_replacement", async (
   await userEvent.click(await screen.findByRole("menuitem", { name: "卸载" }));
   expect(uninstall).not.toHaveBeenCalled();
   const confirmation = await screen.findByRole("dialog");
-  await userEvent.click(within(confirmation).getByRole("button", { name: "卸载" }));
+  await userEvent.click(
+    within(confirmation).getByRole("button", { name: "卸载" }),
+  );
   expect(uninstall).toHaveBeenCalledWith(
     expect.objectContaining({ packageId: plugin.packageId }),
   );

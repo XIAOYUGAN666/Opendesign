@@ -9,8 +9,7 @@ from uuid import UUID, uuid4
 from app.workspace_runtime.environment import load_permission_profile_control_environment
 from app.agent.params.context_schema import AgentRuntimeContext
 
-from .admission.tools import frozen_catalog
-from .catalog import PluginToolCatalog
+from .admission.catalog import RunPluginCatalog
 from .composition import get_plugin_runtime_composition
 from .errors import PluginRuntimeError
 from .skills.snapshot import build_skill_snapshot
@@ -24,7 +23,7 @@ class LogicalPluginScope:
     reference: str
     thread_id: UUID
     logical_run_id: UUID
-    catalog: PluginToolCatalog
+    catalog: RunPluginCatalog
     skills: object
     runtime: object = field(repr=False)
     permission_profile: object | None = field(default=None, repr=False)
@@ -56,7 +55,7 @@ async def capture_logical_scope(thread_id, logical_run_id, *, web_access_enabled
     published = False
     try:
         admitted = await runtime.admit(thread, plugin_references)
-        catalog = frozen_catalog(runtime, admitted)
+        catalog = RunPluginCatalog(runtime, admitted)
         task = asyncio.create_task(asyncio.to_thread(build_skill_snapshot, runtime, admitted))
         try:
             skills = await asyncio.shield(task)

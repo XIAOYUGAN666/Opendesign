@@ -11,6 +11,7 @@ from app.agent.params.middleware.approval.grants import (
 )
 from app.agent.params.middleware.approval.types import NormalizedAction
 from app.agent.params.middleware.approval.presentation import safe_display_for
+from app.agent.plugin_runtime.discovery_contract import PLUGIN_DISCOVERY_TOOL_NAME
 from app.agent.run_context import EffectiveRunContext
 from app.permission_profile.types import PermissionProfile
 
@@ -46,6 +47,7 @@ class PermissionPolicy:
             return (
                 PermissionPolicyDecision("allow", "INTERNAL_CHECKPOINT_ALLOWED", None)
                 if action.tool_name == "write_todos"
+                or (action.tool_name == PLUGIN_DISCOVERY_TOOL_NAME and action.risk == "read_only")
                 or (
                     action.tool_name == "task"
                     and action.normalized_payload.get("subagentType")

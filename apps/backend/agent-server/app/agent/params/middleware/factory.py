@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Awaitable, Callable, Sequence
+from typing import TYPE_CHECKING
 
 from langchain.agents.middleware import (
     AgentMiddleware,
@@ -33,6 +34,9 @@ from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.subagents.knowledge_researcher.visuals import KnowledgeVisualDeliveryMiddleware
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
 from app.agent.run_context import EffectiveRunContext
+
+if TYPE_CHECKING:
+    from app.agent.plugin_runtime.admission.catalog import RunPluginCatalog
 
 _MAX_MODEL_CALLS_PER_RUN = 24
 
@@ -67,7 +71,7 @@ def _composer_task_texts(messages: Sequence[BaseMessage]) -> tuple[str, ...]:
 
 
 def create_composer_reference_middleware(
-    *, plugin_catalog: PluginToolCatalog
+    *, plugin_catalog: PluginToolCatalog | RunPluginCatalog
 ) -> AgentMiddleware:
     @wrap_model_call
     async def composer_references(
@@ -99,7 +103,7 @@ def create_composer_reference_middleware(
             for tool in request.tools
         }
         lines = ["Composer selections for the current user task:"]
-        for plugin, server in plugin_catalog.unavailable_servers:
+        for plugin, server in getattr(plugin_catalog, "unavailable_servers", ()):
             lines.append(f"- The selected plugin {plugin} has an unavailable MCP server: {server}. Continue with available capabilities and explain the limitation in the response when relevant.")
         for kind, identifier in references:
             if kind == "skill":
@@ -112,7 +116,7 @@ def create_composer_reference_middleware(
                     f"- Explicitly selected skill: {skill['name']}. Read {skill['path']} with read_file and follow its instructions for this task."
                 )
             else:
-                tools = [
+                tools = {
                     entry.adapter_tool_name
                     for entry in plugin_catalog.tools_by_adapter_name.values()
                     if (getattr(entry, "package_id", None) or getattr(
@@ -121,12 +125,16 @@ def create_composer_reference_middleware(
                     == identifier
                     and entry.approval_preference != "block"
                     and entry.adapter_tool_name in available_tools
-                ]
+                }
+                tools.update(
+                    tool.name for tool in request.tools if not isinstance(tool, dict)
+                    and (tool.metadata or {}).get("plugin_package_id") == identifier
+                )
                 if not tools:
                     lines.append(f"- The selected plugin {identifier} has no available tools. Continue with the available capabilities and mention the limitation if relevant.")
                     continue
                 lines.append(
-                    f"- Prefer the selected plugin {identifier} for relevant work, using its available tools: {', '.join(tools)}."
+                    f"- Prefer the selected plugin {identifier} for relevant work, using its available tools: {', '.join(sorted(tools))}."
                 )
         lines.append(
             "Other authorized capabilities remain available. Follow existing permissions and approval requirements."
@@ -150,7 +158,7 @@ def create_middleware_param(
     *,
     model_environment: ModelEnvironment,
     logger: logging.Logger,
-    plugin_catalog: PluginToolCatalog | None = None,
+    plugin_catalog: PluginToolCatalog | RunPluginCatalog | None = None,
     workspace_scope: object | None = None,
     effective_run_context: EffectiveRunContext | None = None,
 ) -> list:

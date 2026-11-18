@@ -7,6 +7,10 @@ from typing import Literal, Protocol
 from pydantic import ValidationError
 
 from app.agent.params.tools.schemas import WebFetchInput, WebSearchInput
+from app.agent.plugin_runtime.discovery_contract import (
+    PLUGIN_DISCOVERY_TOOL_NAME,
+    PluginDiscoveryInput,
+)
 
 from app.agent.params.middleware.approval.types import (
     ActionNormalizationError,
@@ -137,6 +141,15 @@ class ActionNormalizer:
         args = tool_call.get("args")
         if not isinstance(name, str) or not name:
             raise ActionNormalizationError("ACTION_UNREGISTERED")
+        if name == PLUGIN_DISCOVERY_TOOL_NAME:
+            try:
+                discovery = PluginDiscoveryInput.model_validate(args)
+            except ValidationError:
+                raise ActionNormalizationError("ACTION_ARGUMENTS_INVALID") from None
+            return _action(
+                kind="internal", tool_name=name,
+                payload={"serverIds": discovery.server_ids}, risk="read_only",
+            )
         if name in {"web_search", "web_fetch"}:
             schema = WebSearchInput if name == "web_search" else WebFetchInput
             try:

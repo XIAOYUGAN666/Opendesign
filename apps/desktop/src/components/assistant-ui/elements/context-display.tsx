@@ -115,7 +115,7 @@ function ContextDisplayContent({
       {children ?? <div className="text-xs">
         <div className="flex items-baseline justify-between gap-6 whitespace-nowrap">
           <span className={getPercentColor(percent)}>
-            {Math.round(percent)}% full
+            已用 {Math.round(percent)}%
           </span>
           <span className="font-mono tabular-nums">
             {formatTokenCount(Math.min(totalTokens, modelContextWindow))} /{" "}
@@ -210,7 +210,7 @@ const ContextDisplayRing: FC<PresetProps> = ({
   usage,
   resetKey,
   content,
-  label = "Context usage",
+  label = "上下文用量",
 }) => (
   <ContextDisplayRoot
     modelContextWindow={modelContextWindow}
@@ -269,7 +269,7 @@ const ContextDisplayBar: FC<PresetProps> = ({
   >
     <ContextDisplayTrigger
       className={cn("px-2 py-1", className)}
-      aria-label="Context usage"
+      aria-label="上下文用量"
     >
       <BarVisual />
     </ContextDisplayTrigger>
@@ -300,7 +300,7 @@ const ContextDisplayText: FC<PresetProps> = ({
     resetKey={resetKey}
   >
     <ContextDisplayTrigger
-      aria-label="Context usage"
+      aria-label="上下文用量"
       className={cn(
         "text-muted-foreground hover:bg-accent hover:text-accent-foreground px-2 py-1 font-mono text-xs tabular-nums",
         className,

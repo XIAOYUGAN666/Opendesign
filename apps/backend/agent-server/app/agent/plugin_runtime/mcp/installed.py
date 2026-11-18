@@ -19,9 +19,15 @@ def resolve_servers(layout, packages, preferences):
         if not preferences.values.get(("plugin", release.marketplace, release.package_id), False):
             continue
         metadata = installed_metadata(layout, package)
-        for name in metadata.servers:
+        extensions = metadata.manifest.get("extensions", {})
+        credentials = extensions.get("ai.opendesign.desktop", {}).get("credentialEnvironment", {})
+        secret_slots = extensions.get("io.github.xiaoyugan666.native", {}).get("secretSlots", [])
+        for name, declaration in metadata.servers.items():
             if preferences.values.get(("server", plugin_id, name), True):
-                yield ServerBinding(package.installation_id, release.version, name, "", plugin_id)
+                yield ServerBinding(
+                    package.installation_id, release.version, name, "", plugin_id,
+                    catalog_cacheable=(declaration["type"] == "stdio" and not credentials.get(name) and not secret_slots),
+                )
 
 
 @asynccontextmanager
@@ -49,7 +55,7 @@ async def connect_installed_server(layout, package, binding, oauth):
 def _stdio_environment(layout, release, metadata, server):
     data = layout.package_data(release)
     data.mkdir(parents=True, exist_ok=True)
-    env = {"PLUGIN_DATA": str(data)}
+    env = {"PLUGIN_DATA": str(data), "PYTHONDONTWRITEBYTECODE": "1"}
     extension = metadata.manifest.get("extensions", {}).get("ai.opendesign.desktop", {})
     slots = extension.get("credentialEnvironment", {}).get(server, {})
     declared_slots = {

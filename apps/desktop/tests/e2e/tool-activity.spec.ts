@@ -19,6 +19,43 @@ const trigger = (page: Page) =>
 const finalAnswer =
   "OpenDesign deterministic streamed answer for chat verification.";
 
+test("keeps original multiline tool failure details through a reload", async ({
+  page,
+}) => {
+  const prompt = "验证工具活动 原文错误";
+  await start(page, prompt);
+  const panel = chain(page).locator('[data-slot="tool-fallback-error"]');
+  async function showError() {
+    await expect(chain(page)).toHaveCount(1);
+    const run = trigger(page);
+    if ((await run.getAttribute("aria-expanded")) === "false")
+      await run.click();
+    const group = chain(page).locator('[data-slot="tool-group-trigger"]');
+    if (
+      (await group.count()) &&
+      (await group.getAttribute("aria-expanded")) === "false"
+    )
+      await group.click();
+    const row = chain(page).locator('[data-slot="tool-fallback-trigger"]');
+    if ((await row.getAttribute("aria-expanded")) === "false")
+      await row.click();
+    await expect(panel).toBeVisible();
+    expect(await panel.textContent()).toContain(
+      "Upstream rejected this call.\nSecond line: <vehicle>.\nAPI key: [REDACTED]",
+    );
+    await expect(panel).not.toContainText("synthetic-ui-test");
+  }
+  await expect(page.getByText(finalAnswer, { exact: true })).toBeVisible();
+  await showError();
+  await page.reload();
+  await page
+    .getByRole("navigation", { name: "主导航" })
+    .getByRole("button", { name: new RegExp(prompt, "u") })
+    .click();
+  await expect(page.getByText(finalAnswer, { exact: true })).toBeVisible();
+  await showError();
+});
+
 test("persists official grouped tools and keeps the answer outside", async ({
   page,
 }) => {
@@ -217,20 +254,16 @@ test("renders and restores an MCP tool image with keyboard zoom", async ({
   await expect(chain(page)).not.toContainText(_viewportBase64Marker());
 
   const zoomTrigger = chain(page).getByRole("button", {
-    name: "Click to zoom image",
+    name: "放大图片",
   });
   await zoomTrigger.click();
-  await expect(
-    page.getByRole("dialog", { name: "Zoomed image" }),
-  ).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "图片预览" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "Zoomed image" })).toBeHidden();
+  await expect(page.getByRole("dialog", { name: "图片预览" })).toBeHidden();
   await expect(zoomTrigger).toBeFocused();
   await zoomTrigger.focus();
   await page.keyboard.press("Enter");
-  await expect(
-    page.getByRole("dialog", { name: "Zoomed image" }),
-  ).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "图片预览" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(zoomTrigger).toBeFocused();
 
@@ -249,7 +282,7 @@ test("renders and restores an MCP tool image with keyboard zoom", async ({
   ).toHaveAttribute("src", /^data:image\/png;base64,/);
 });
 
-test("shows a media delivery error, the captured image, and the later tool result", async ({
+test("shows the failure reason alone and keeps the later tool result", async ({
   page,
 }) => {
   await start(page, "验证图片交付失败后继续");
@@ -260,23 +293,25 @@ test("shows a media delivery error, the captured image, and the later tool resul
     ),
   ).toBeVisible({ timeout: 15_000 });
   await trigger(page).click();
-  await chain(page).locator('[data-slot="tool-group-trigger"]').click();
+  const group = chain(page).locator('[data-slot="tool-group-trigger"]');
+  if ((await group.getAttribute("aria-expanded")) === "false")
+    await group.click();
 
-  await chain(page)
-    .getByRole("button", { name: /Capture viewport.*失败/ })
-    .click();
-  await expect(chain(page).getByText("Error:")).toBeVisible();
+  const failure = chain(page)
+    .locator('[data-slot="tool-fallback-root"]')
+    .filter({
+      has: page.getByRole("button", { name: /Capture viewport.*失败/ }),
+    });
   await expect(
-    chain(page).getByText(
-      "The selected model does not support images returned by tools; this image was not sent.",
-    ),
+    failure.locator('[data-slot="tool-fallback-error"]'),
   ).toBeVisible();
+  await expect(failure).toContainText(
+    "The selected model does not support images returned by tools; this image was not sent.",
+  );
+  await expect(failure.getByText("Viewport capture succeeded.")).toHaveCount(0);
   await expect(
-    chain(page).getByText("Viewport capture succeeded."),
-  ).toBeVisible();
-  await expect(
-    chain(page).getByRole("img", { name: "MCP tool result image" }),
-  ).toHaveAttribute("src", /^data:image\/png;base64,/);
+    failure.getByRole("img", { name: "MCP tool result image" }),
+  ).toHaveCount(0);
   await expect(
     chain(page).getByRole("button", { name: /Followup/ }),
   ).toBeVisible();
@@ -368,25 +403,33 @@ test("keeps mixed reasoning commentary and tool groups on a consistent spacing r
     timeout: 25000,
   });
   await trigger(page).click();
-  const firstReasoning = chain(page)
-    .locator('[data-slot="reasoning-root"]')
-    .first();
-  const gap = await firstReasoning.evaluate((root) => {
-    const next = root.nextElementSibling;
-    return next
-      ? next.getBoundingClientRect().top - root.getBoundingClientRect().bottom
-      : null;
-  });
-  expect(gap).toBe(12);
-  await expect(
-    firstReasoning.locator('[data-slot="reasoning-trigger"]'),
-  ).toHaveCSS("height", "24px");
   await page.screenshot({
     path: "test-results/activity-spacing-collapsed.png",
     animations: "disabled",
   });
   const group = chain(page).locator('[data-slot="tool-group-trigger"]').first();
+  await expect(group).toHaveCSS("height", "32px");
+  await expect(group).toContainText(/\d+ 个工具/);
   await group.click();
+  const firstReasoning = chain(page)
+    .locator('[data-slot="tool-group-root"]')
+    .first()
+    .locator('[data-slot="reasoning-root"]')
+    .first();
+  const thinking = firstReasoning.locator('[data-slot="reasoning-trigger"]');
+  await expect(thinking).toHaveCSS("height", "24px");
+  if ((await thinking.getAttribute("aria-expanded")) === "false")
+    await thinking.click();
+  await expect(
+    firstReasoning.locator('[data-slot="reasoning-content"]'),
+  ).toBeVisible();
+  expect(
+    await firstReasoning
+      .locator('[data-slot="reasoning-content"]')
+      .evaluate(
+        (node) => getComputedStyle(node, "::before").borderInlineStartWidth,
+      ),
+  ).toBe("1px");
   await page.screenshot({
     path: "test-results/activity-spacing-expanded.png",
     animations: "disabled",
@@ -422,11 +465,11 @@ test("renders all classified tool details and preserves captured diff after relo
     .first();
   await expect(
     firstGroup.locator('[data-slot="tool-group-trigger"]'),
-  ).toHaveCSS("height", "24px");
+  ).toHaveCSS("height", "32px");
   const childRows = firstGroup.locator('[data-slot="tool-fallback-trigger"]');
   const firstRowBox = await childRows.nth(0).boundingBox();
   const secondRowBox = await childRows.nth(1).boundingBox();
-  expect(secondRowBox!.y - firstRowBox!.y).toBe(24);
+  expect(secondRowBox!.y - firstRowBox!.y).toBe(32);
   for (let i = 0; i < 15; i++) {
     const call = chain(page).locator(
       `[data-slot="tool-fallback-root"][data-tool-call-id="ui-call-${i}"]`,

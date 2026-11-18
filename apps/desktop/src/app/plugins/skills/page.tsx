@@ -1,5 +1,5 @@
-import { SkillPackagesPage } from "@/components/plugins/skills/skill-packages-page";
+import { PluginsPage } from "@/components/plugins/plugins/plugins-page";
 
 export default function Page() {
-  return <SkillPackagesPage />;
+  return <PluginsPage kind="skill" />;
 }

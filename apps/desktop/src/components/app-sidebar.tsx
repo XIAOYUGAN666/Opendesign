@@ -176,6 +176,7 @@ export function AppSidebar() {
 
 function NewChatGroup({ ready }: { ready: boolean }) {
   const pathname = usePathname();
+  const isChatPage = pathname === "/";
   return (
     <SidebarGroup>
       <SidebarMenu>
@@ -184,8 +185,10 @@ function NewChatGroup({ ready }: { ready: boolean }) {
             <ReadyNewChatButton />
           ) : (
             <SidebarMenuButton
-              disabled
-              render={<button disabled type="button" />}
+              isActive={isChatPage}
+              render={
+                <Link href="/" aria-current={isChatPage ? "page" : undefined} />
+              }
               tooltip="新对话"
             >
               <SquarePen aria-hidden="true" />

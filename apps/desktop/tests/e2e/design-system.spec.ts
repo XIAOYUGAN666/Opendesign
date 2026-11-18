@@ -2,14 +2,14 @@ import type { Locator } from "@playwright/test";
 import { test, expect } from "./fixtures/design-system";
 
 for (const dark of [false, true]) {
-  for (const [type, intent, inverse] of [
-    ["success", "success", "inverse"],
-    ["info", "neutral", "inverse"],
-    ["warning", "warning", "warning-inverse"],
-    ["error", "danger", "inverse"],
-    ["loading", "neutral", "inverse"],
+  for (const [type, intent] of [
+    ["success", "success"],
+    ["info", "information"],
+    ["warning", "warning"],
+    ["error", "danger"],
+    ["loading", "neutral"],
   ]) {
-    test(`typed feedback uses ADS appearance and aligned content (${type}, ${dark ? "dark" : "light"})`, async ({
+    test(`typed feedback uses a shared surface and aligned content (${type}, ${dark ? "dark" : "light"})`, async ({
       page,
       mountCase,
     }) => {
@@ -26,35 +26,35 @@ for (const dark of [false, true]) {
         .locator('[data-slot="toast"]')
         .filter({ hasText: `状态 ${type}` });
       await expect(toast).toBeVisible();
-      const colors = await toast.evaluate(
-        (el, tokens) => {
-          const probe = document.createElement("span");
-          el.append(probe);
-          const resolve = (
-            property: "color" | "backgroundColor",
-            token: string,
-          ) => {
-            probe.style[property] = `var(${token})`;
-            return getComputedStyle(probe)[property];
-          };
-          const result = {
-            background: getComputedStyle(el).backgroundColor,
-            expectedBackground: resolve(
-              "backgroundColor",
-              `--ds-background-${tokens.intent}-bold`,
-            ),
-            border: getComputedStyle(el).borderTopColor,
-            expectedBorder: "rgba(0, 0, 0, 0)",
-            icon: getComputedStyle(
-              el.querySelector('[data-slot="toast-icon"] svg')!,
-            ).color,
-            expectedIcon: resolve("color", `--ds-icon-${tokens.inverse}`),
-          };
-          probe.remove();
-          return result;
-        },
-        { intent, inverse },
-      );
+      const colors = await toast.evaluate((el, intent) => {
+        const probe = document.createElement("span");
+        el.append(probe);
+        const resolve = (
+          property: "color" | "backgroundColor" | "borderTopColor",
+          token: string,
+        ) => {
+          probe.style[property] = `var(${token})`;
+          return getComputedStyle(probe)[property];
+        };
+        const result = {
+          background: getComputedStyle(el).backgroundColor,
+          expectedBackground: resolve(
+            "backgroundColor",
+            "--ds-surface-overlay",
+          ),
+          border: getComputedStyle(el).borderTopColor,
+          expectedBorder: resolve("borderTopColor", "--ds-border"),
+          icon: getComputedStyle(
+            el.querySelector('[data-slot="toast-icon"] svg')!,
+          ).color,
+          expectedIcon: resolve(
+            "color",
+            `--ds-icon-${intent === "neutral" ? "subtle" : intent}`,
+          ),
+        };
+        probe.remove();
+        return result;
+      }, intent);
       expect(colors.background).toBe(colors.expectedBackground);
       expect(colors.border).toBe(colors.expectedBorder);
       expect(colors.icon).toBe(colors.expectedIcon);
@@ -82,7 +82,7 @@ for (const dark of [false, true]) {
         await contrast(toast, '[data-slot="toast-description"]'),
       ).toBeGreaterThanOrEqual(4.5);
       expect(
-        await contrast(toast, '[data-slot="toast-icon"] svg'),
+        await contrast(toast.locator('[data-slot="toast-icon"]'), "svg"),
       ).toBeGreaterThanOrEqual(3);
       expect(await contrast(toast, "button")).toBeGreaterThanOrEqual(4.5);
     });
@@ -144,16 +144,17 @@ test("native stack limits eighteen notifications and each visible Close targets 
   const front = viewport.locator('[data-stack-position="front"]');
   await front.hover();
   await expect(viewport).toHaveAttribute("data-expanded", "");
-  await expect(
-    visible.getByRole("button", { name: "Close toast" }),
-  ).toHaveCount(3);
+  await expect(visible.getByRole("button", { name: "展开通知" })).toHaveCount(
+    3,
+  );
   const middle = viewport.locator('[data-slot="toast"]').filter({
     has: page.getByRole("heading", {
       name: "更新启用状态成功 17",
       exact: true,
     }),
   });
-  await middle.getByRole("button", { name: "Close toast" }).click();
+  await middle.getByRole("button", { name: "展开通知" }).click();
+  await middle.getByRole("button", { name: "关闭", exact: true }).click();
   await expect(middle).toHaveCount(0);
   await expect(visible).toHaveCount(3);
   for (const index of [18, 16, 15]) {
@@ -185,14 +186,12 @@ test("official stack interpolates transforms smoothly on expansion", async ({
   const front = viewport.locator('[data-stack-position="front"]');
   const second = viewport.locator('[data-stack-position="second"]');
   await expect(front).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
-  await expect(second).toHaveCSS(
-    "transition-property",
-    "transform, opacity, height",
-  );
+  await expect(second).toHaveCSS("transition-property", "transform, opacity");
   await expect(second).toHaveCSS(
     "transition-timing-function",
-    "cubic-bezier(0.22, 1, 0.36, 1), ease, ease",
+    "cubic-bezier(0.4, 1, 0.6, 1)",
   );
+  await expect(second).toHaveCSS("transition-duration", "0.2s");
   const collapsed = await second.evaluate(
     (el) => new DOMMatrix(getComputedStyle(el).transform).m42,
   );
@@ -227,6 +226,9 @@ test("notifications of different heights resize without observer errors", async 
   const front = page.locator('[data-stack-position="front"]');
   await front.hover();
   await expect(front).toHaveAttribute("data-expanded", "");
+  await front.getByRole("button", { name: "展开通知" }).click();
+  await expect(front.locator('[data-slot="toast-description"]')).toBeVisible();
+  await page.getByRole("button", { name: "显示成功" }).focus();
   await page.mouse.move(0, 500);
   await expect(front).not.toHaveAttribute("data-expanded", "");
   await front.evaluate(async (node) => {
@@ -257,6 +259,27 @@ test("native toast motion honors reduced-motion preferences", async ({
     "transition-property",
     "none",
   );
+});
+
+test("toast follows a swipe without interpolation and fades on dismissal", async ({
+  page,
+  mountCase,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await mountCase("feedback");
+  await page.getByRole("button", { name: "显示成功" }).click();
+  const toast = page
+    .locator('[data-slot="toast"]')
+    .filter({ hasText: "保存成功" });
+  await expect(toast).toHaveCSS("opacity", "1");
+  const box = (await toast.boundingBox())!;
+  await page.mouse.move(box.x + 48, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 128, box.y + box.height / 2, { steps: 5 });
+  await expect(toast).toHaveAttribute("data-swiping", "");
+  await expect(toast).toHaveCSS("transition-property", "none");
+  await page.mouse.up();
+  await expect(toast).toBeHidden();
 });
 
 for (const dark of [false, true]) {
@@ -407,14 +430,11 @@ for (const dark of [false, true]) {
 }
 
 for (const dark of [false, true]) {
-  for (const [type, role, inverse] of [
-    ["success", "success", "inverse"],
-    ["error", "danger", "inverse"],
-    ["info", "neutral", "inverse"],
-    ["loading", "neutral", "inverse"],
-    ["warning", "warning", "warning-inverse"],
-  ]) {
-    test(`bold ${type} actual roles and contrast (${dark ? "dark" : "light"})`, async ({
+  const variants = ["success", "error", "info", "warning"].flatMap((type) =>
+    (["auto-dismiss", "group"] as const).map((mode) => ({ type, mode })),
+  );
+  for (const { type, mode } of variants) {
+    test(`${mode} toast ${type} appearance expands with readable actions (${dark ? "dark" : "light"})`, async ({
       page,
       mountCase,
     }) => {
@@ -424,53 +444,44 @@ for (const dark of [false, true]) {
         (value) => document.documentElement.classList.toggle("dark", value),
         dark,
       );
-      await page.getByRole("button", { name: type, exact: true }).click();
+      await page
+        .getByRole("button", { name: `${type} ${mode}`, exact: true })
+        .click();
       const toast = page
         .locator('[data-slot="toast"]')
         .filter({ hasText: `通知 ${type}` });
       await expect(toast).toBeVisible();
-      const roles = await toast.evaluate(
-        (el, tokens) => {
-          const probe = document.createElement("span");
-          el.append(probe);
-          const resolve = (
-            property: "color" | "backgroundColor",
-            token: string,
-          ) => {
-            probe.style[property] = `var(${token})`;
-            return getComputedStyle(probe)[property];
-          };
-          const result = {
-            background: getComputedStyle(el).backgroundColor,
-            expectedBackground: resolve(
-              "backgroundColor",
-              `--ds-background-${tokens.role}-bold`,
-            ),
-            text: getComputedStyle(el).color,
-            expectedText: resolve("color", `--ds-text-${tokens.inverse}`),
-            icon: getComputedStyle(
-              el.querySelector('[data-slot="toast-icon"] svg')!,
-            ).color,
-            expectedIcon: resolve("color", `--ds-icon-${tokens.inverse}`),
-          };
-          probe.remove();
-          return result;
-        },
-        { role, inverse },
-      );
-      expect(roles.background).toBe(roles.expectedBackground);
-      expect(roles.text).toBe(roles.expectedText);
-      expect(roles.icon).toBe(roles.expectedIcon);
-      for (const action of await toast.locator("button").all()) {
+      const intent =
+        type === "error" ? "danger" : type === "info" ? "neutral" : type;
+      const boldBackground = await toast.evaluate((node, intent) => {
+        const probe = document.createElement("div");
+        probe.style.backgroundColor = `var(--ds-background-${intent}-bold)`;
+        node.appendChild(probe);
+        const expected = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return expected;
+      }, intent);
+      await expect(toast).toHaveCSS("background-color", boldBackground);
+      await expect(toast).toHaveAttribute("data-toast-mode", mode);
+      await expect(toast.getByText("详情说明")).toBeHidden();
+      await toast.getByRole("button", { name: "展开通知" }).click();
+      for (const name of ["主要动作", "次要动作"]) {
+        await expect(toast.getByRole("button", { name })).toHaveAttribute(
+          "data-variant",
+          "outline",
+        );
         expect(
-          await action.evaluate((el) => getComputedStyle(el).backgroundColor),
-        ).toBe("rgba(0, 0, 0, 0)");
+          await contrast(
+            toast,
+            name === "主要动作"
+              ? '[data-slot="toast-action"]'
+              : 'button:not([data-slot="toast-action"]):not([aria-controls])',
+          ),
+        ).toBeGreaterThanOrEqual(4.5);
       }
       for (const selector of [
         '[data-slot="toast-title"]',
         '[data-slot="toast-description"]',
-        'button[data-slot="toast-action"]',
-        'button:not([data-slot="toast-action"]):not([data-slot="toast-close"])',
       ]) {
         await expect(toast.locator(selector)).toBeVisible();
         expect(
@@ -479,9 +490,13 @@ for (const dark of [false, true]) {
         ).toBeGreaterThanOrEqual(4.5);
       }
       expect(
-        await contrast(toast, '[data-slot="toast-icon"] svg'),
+        await contrast(toast.locator('[data-slot="toast-icon"]'), "svg"),
         `${type} icon`,
       ).toBeGreaterThanOrEqual(3);
+      if (mode === "group") {
+        await toast.getByRole("button", { name: "关闭", exact: true }).click();
+        await expect(toast).toBeHidden();
+      }
     });
   }
 }
@@ -842,6 +857,7 @@ for (const dark of [false, true]) {
       .locator('[data-slot="toast"]')
       .filter({ hasText: "重要错误" });
     await expect(toast).toBeVisible();
+    await toast.getByRole("button", { name: "展开通知" }).click();
     expect(
       await contrast(toast, '[data-slot="toast-description"]'),
     ).toBeGreaterThanOrEqual(4.5);

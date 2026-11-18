@@ -203,7 +203,7 @@ test("official selection inserts a chip without a run, then sends one original m
   await input.fill("保留主草稿");
   const user = page.locator('[data-slot="aui_user-message-root"]');
   await user.hover();
-  await user.getByRole("button", { name: "Edit", exact: true }).click();
+  await user.getByRole("button", { name: "编辑", exact: true }).click();
   const edit = page.getByRole("textbox", { name: "编辑消息" });
   await expect(edit).toContainText("示例技能");
   await expect(edit.locator('[data-directive-type="skill"] svg')).toBeVisible();
@@ -215,7 +215,7 @@ test("official selection inserts a chip without a run, then sends one original m
   await expect(page.getByRole("listbox", { name: "技能" })).toBeVisible();
   await edit.press("Escape");
   await expect(edit).toBeVisible();
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "取消", exact: true }).click();
   await expect(input).toHaveText("保留主草稿");
   expect(submissions).toHaveLength(1);
 });

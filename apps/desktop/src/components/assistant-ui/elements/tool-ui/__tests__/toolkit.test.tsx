@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   AuiConfig,
@@ -33,10 +33,16 @@ function Message() {
 function Scope({
   child = false,
   pending = false,
+  preview,
+  failed = false,
+  failureArtifact,
   webTool,
 }: {
   child?: boolean;
   pending?: boolean;
+  preview?: string;
+  failed?: boolean;
+  failureArtifact?: unknown;
   webTool?: "web_search" | "web_fetch";
 }) {
   const artifact = {
@@ -53,7 +59,12 @@ function Scope({
                 url: "https://docs.langchain.com/",
                 snippet: "检索摘要",
                 date: null,
-                summary: "Long summary", content: "", rerank_score: 2.4, authority: 3, site_name: null, site_icon: null,
+                summary: "Long summary",
+                content: "",
+                rerank_score: 2.4,
+                authority: 3,
+                site_name: null,
+                site_icon: null,
               },
             ],
             fetched_at: "2026-11-07T03:00:00Z",
@@ -94,6 +105,13 @@ function Scope({
             args: { command: "synthetic check" },
             argsText: '{"command":"synthetic check"}',
             result: pending ? undefined : "actual output",
+            ...(failed
+              ? {
+                  isError: true,
+                  result: "PERMISSION_REVIEW_REQUIRED",
+                  artifact: failureArtifact,
+                }
+              : {}),
             ...(webTool
               ? {
                   result: converted.result,
@@ -116,6 +134,7 @@ function Scope({
   const view = (
     <ToolUIContextProvider
       externallyOwnedApprovalIds={pending ? new Set(["c"]) : undefined}
+      approvalPreviews={preview ? new Map([["c", preview]]) : undefined}
     >
       <ThreadPrimitive.Messages components={{ Message }} />
     </ToolUIContextProvider>
@@ -172,15 +191,41 @@ it("resolves a backend renderer through the existing official provider without e
     document.querySelector('[data-slot="terminal-block"]'),
   ).toBeInTheDocument();
 });
-it("shows the original pending approval without simulating command execution", async () => {
-  render(<Scope pending />);
-  await userEvent
-    .setup()
-    .click(screen.getByRole("button", { name: /运行.*等待审批/ }));
-  expect(screen.getByText("等待批准后执行")).toBeVisible();
+it("shows only the public command preview before execution", () => {
+  render(<Scope pending preview="safe command preview" />);
+  const card = screen.getByRole("region", { name: "等待授权执行的工具卡" });
+  expect(within(card).getByText("safe command preview")).toBeVisible();
   expect(
     document.querySelector('[data-slot="terminal-block"]'),
   ).not.toBeInTheDocument();
+  expect(screen.queryByText("actual output")).not.toBeInTheDocument();
+});
+it("shows failure reason without the normal command card", () => {
+  render(<Scope failed />);
+  expect(screen.getByText("PERMISSION_REVIEW_REQUIRED")).toBeVisible();
+  expect(
+    document.querySelector('[data-slot="terminal-block"]'),
+  ).not.toBeInTheDocument();
+});
+it("shows multiline diagnostic text in the failed tool frame", () => {
+  render(
+    <Scope
+      failed
+      failureArtifact={{
+        kind: "tool-error",
+        version: 1,
+        source: "command",
+        outcome: "failed",
+        details: ["Exit code: 7", "first <b>line</b>\nsecond line"],
+      }}
+    />,
+  );
+  const panel = document.querySelector('[data-slot="tool-fallback-error"]');
+  expect(panel?.textContent).toContain(
+    "Exit code: 7\nfirst <b>line</b>\nsecond line",
+  );
+  expect(panel?.querySelector("b")).toBeNull();
+  expect(panel?.textContent).not.toContain("PERMISSION_REVIEW_REQUIRED");
 });
 it("inherits the toolkit inside the existing read-only child scope", async () => {
   render(<Scope child />);

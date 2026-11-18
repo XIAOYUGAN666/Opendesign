@@ -3,12 +3,13 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 from uuid import UUID, uuid4
 
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
 from langchain.agents.middleware.types import ExtendedModelResponse
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.tools import BaseTool
 from langgraph.types import Command
 from langchain.agents.middleware import HumanInTheLoopMiddleware
 from pydantic import ValidationError
@@ -42,14 +43,122 @@ from app.agent.params.middleware.approval.types import (
     ActionIdentity,
     ActionNormalizationError,
     NormalizedAction,
+    canonical_hash,
 )
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
-from app.agent.plugin_runtime.errors import PluginAdmissionError
+from app.agent.plugin_runtime.discovery_contract import PLUGIN_DISCOVERY_TOOL_NAME
+from app.agent.plugin_runtime.errors import McpToolOutcomeUnknown, PluginAdmissionError
 from app.agent.plugin_runtime.errors import PluginRuntimeError
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.tools.client import WebToolError
 from app.agent.params.tools.environment import ToolEnvironment, load_tool_environment
 from app.agent.run_context import EffectiveRunContext
+from app.agent.tool_error import safe_tool_error_text, tool_error_artifact, tool_error_message
+
+
+_MCP_PREPARATION_ERRORS = frozenset(
+    {
+        "toolBindingUnavailable",
+        "mcpConnectionFailed",
+        "mcpStartupTimeout",
+        "mcpAuthorizationRequired",
+        "installationUnavailable",
+        "toolBlocked",
+        "capabilityDrift",
+        "toolIdentityMismatch",
+        "scopeUnavailable",
+        "ACTION_ARGUMENTS_INVALID",
+    }
+)
+_SAFE_MCP_ID = re.compile(r"[A-Za-z0-9_.@-]{1,160}")
+_MAX_REPORTED_MCP_FAILURES = 10
+_MCP_PREPARATION_DENIED_ARGS_SHA256 = "mcpPreparationDeniedArgsSha256"
+
+
+@runtime_checkable
+class _DynamicPluginRegistry(Protocol):
+    @property
+    def discovery_tool(self) -> BaseTool | None: ...
+
+    async def model_catalog(self) -> PluginToolCatalog: ...
+
+    async def prepare_call(
+        self, tool_call: Mapping[str, Any], advertised_catalog: PluginToolCatalog
+    ) -> PluginToolCatalog: ...
+
+    def validate_prepared(self, tool_call: Mapping[str, Any]) -> PluginToolCatalog: ...
+
+
+def _tool_name(tool: BaseTool | dict[str, Any]) -> str | None:
+    return tool.get("name") if isinstance(tool, dict) else tool.name
+
+
+def _safe_preparation_error(error: PluginAdmissionError) -> str:
+    if error.category in _MCP_PREPARATION_ERRORS:
+        return error.category
+    return "toolBindingUnavailable"
+
+
+def _mcp_arguments_hash(tool_call: Mapping[str, object]) -> str | None:
+    arguments = tool_call.get("args")
+    if not isinstance(arguments, dict):
+        return None
+    try:
+        return canonical_hash({"args": arguments})
+    except (TypeError, ValueError):
+        return None
+
+
+def recorded_mcp_preparation_failure(
+    tool_call: Mapping[str, object], evaluations: object
+) -> str | None:
+    """Read exact, pre-permit denial evidence from the current model batch."""
+    if not isinstance(evaluations, (list, tuple)):
+        return None
+    matches = [
+        item for item in evaluations
+        if isinstance(item, dict) and item.get("toolCallId") == tool_call.get("id")
+    ]
+    if len(matches) != 1:
+        return None
+    evaluation = matches[0]
+    reason = evaluation.get("reasonCode")
+    fingerprint = _mcp_arguments_hash(tool_call)
+    if (
+        evaluation.get("toolName") == tool_call.get("name")
+        and evaluation.get("route") == "deny"
+        and "action" in evaluation and evaluation["action"] is None
+        and "identity" in evaluation and evaluation["identity"] is None
+        and isinstance(reason, str) and reason in _MCP_PREPARATION_ERRORS
+        and fingerprint is not None
+        and evaluation.get(_MCP_PREPARATION_DENIED_ARGS_SHA256) == fingerprint
+    ):
+        return reason
+    return None
+
+
+def _with_plugin_readiness(
+    request: ModelRequest, catalog: PluginToolCatalog
+) -> ModelRequest:
+    failures = [
+        f"- {plugin_id} / {server_id}: {reason}"
+        for plugin_id, server_id, reason in catalog.server_failures
+        if reason in _MCP_PREPARATION_ERRORS
+        and _SAFE_MCP_ID.fullmatch(plugin_id)
+        and _SAFE_MCP_ID.fullmatch(server_id)
+    ][:_MAX_REPORTED_MCP_FAILURES]
+    if not failures:
+        return request
+    message = request.system_message or SystemMessage(content=[])
+    note = (
+        "MCP connector status for this model step. Explain a listed failure when it affects the task.\n"
+        + "\n".join(failures)
+    )
+    return request.override(
+        system_message=message.model_copy(
+            update={"content": [*message.content_blocks, {"type": "text", "text": note}]}
+        )
+    )
 
 
 def _last_ai_message(messages: Sequence[object]) -> AIMessage | None:
@@ -99,6 +208,11 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         tool_environment: ToolEnvironment | None = None,
     ) -> None:
         self.registry_service = registry_service or _EmptyRegistryService()
+        self.dynamic_registry = (
+            self.registry_service
+            if isinstance(self.registry_service, _DynamicPluginRegistry)
+            else None
+        )
         self.reviewer = reviewer
         self.workspace_scope = workspace_scope
         self.tool_environment = tool_environment or load_tool_environment()
@@ -259,25 +373,68 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             raise PluginRuntimeError("scopeUnavailable")
         return scope.catalog
 
+    def _require_dynamic_scope(self, effective: EffectiveRunContext | None) -> None:
+        from app.agent.plugin_runtime.run_scope import resolve_logical_scope
+
+        if (
+            self.dynamic_registry is None
+            or effective is None
+            or effective.plugin_scope_ref is None
+        ):
+            raise PluginAdmissionError("scopeUnavailable")
+        try:
+            scope = resolve_logical_scope(effective.plugin_scope_ref, effective.thread_id)
+        except PluginRuntimeError:
+            raise PluginAdmissionError("scopeUnavailable") from None
+        if (
+            scope.logical_run_id != effective.logical_run_id
+            or scope.catalog is not self.dynamic_registry
+        ):
+            raise PluginAdmissionError("scopeUnavailable")
+
     async def awrap_model_call(
         self,
         request: ModelRequest,
         handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
     ) -> ModelResponse | ExtendedModelResponse:
+        effective = self._effective(request.state)
+        dynamic_registry = self.dynamic_registry
+        advertised = PluginToolCatalog()
+        discovery = None
+        if dynamic_registry is not None:
+            tools = [
+                tool for tool in request.tools
+                if _tool_name(tool) != PLUGIN_DISCOVERY_TOOL_NAME
+            ]
+            try:
+                self._require_dynamic_scope(effective)
+                advertised = await dynamic_registry.model_catalog()
+                self._require_dynamic_scope(effective)
+                discovery = dynamic_registry.discovery_tool
+            except PluginRuntimeError:
+                advertised = PluginToolCatalog()
+                self.logger.warning(
+                    "permission evaluation denied stage=scope category=scopeUnavailable"
+                )
+            if discovery is not None:
+                tools.append(discovery)
+            tools.extend(advertised.tools)
+            request = _with_plugin_readiness(request.override(tools=tools), advertised)
         response = await handler(request)
         ai_message = _last_ai_message(response.result)
         if ai_message is None or not ai_message.tool_calls:
             return response
-        effective = self._effective(request.state)
-        registry = await self.registry_service.get_registry_for_runtime(request.runtime)
-        try:
-            registry = self._scope_registry(registry, effective)
-        except PluginRuntimeError as error:
-            category = error.category if error.category in {
-                "scopeUnavailable", "capabilityDrift", "toolIdentityMismatch", "toolBlocked",
-            } else "scopeUnavailable"
-            self.logger.warning("permission evaluation denied stage=scope category=%s", category)
-            registry = PluginToolCatalog()
+        registry = PluginToolCatalog()
+        if dynamic_registry is None:
+            try:
+                registry = self._scope_registry(
+                    await self.registry_service.get_registry_for_runtime(request.runtime), effective
+                )
+            except PluginRuntimeError as error:
+                category = error.category if error.category in {
+                    "scopeUnavailable", "capabilityDrift", "toolIdentityMismatch", "toolBlocked",
+                } else "scopeUnavailable"
+                self.logger.warning("permission evaluation denied stage=scope category=%s", category)
         evaluations: list[dict[str, object]] = []
         pending: list[dict[str, object]] = []
         permits: list[dict[str, object]] = []
@@ -307,13 +464,43 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             seen_ids.add(call_id)
             try:
                 self._web_preflight(tool_call, effective, request.state)
+                if tool_call.get("name") == PLUGIN_DISCOVERY_TOOL_NAME:
+                    if discovery is None:
+                        raise ActionNormalizationError("ACTION_UNREGISTERED")
+                    self._require_dynamic_scope(effective)
+                call_registry = registry
+                if (
+                    dynamic_registry is not None
+                    and tool_call.get("name") in advertised.tools_by_adapter_name
+                ):
+                    self._require_dynamic_scope(effective)
+                    call_registry = await dynamic_registry.prepare_call(tool_call, advertised)
+                    self._require_dynamic_scope(effective)
                 action = self.normalizer.normalize(
                     tool_call,
-                    mcp_registry=registry,
+                    mcp_registry=call_registry,
                     network_mode=effective.sandbox_network_mode,
                 )
                 self._web_credentials(action)
                 identity = self._identity(effective, tool_call, action)
+            except PluginAdmissionError as error:
+                category = _safe_preparation_error(error)
+                self.logger.warning(
+                    "permission evaluation denied stage=plugin_preparation category=%s",
+                    category,
+                )
+                denial = self._evaluation(
+                    tool_call=tool_call,
+                    action=None,
+                    identity=None,
+                    route="deny",
+                    reason_code=category,
+                )
+                fingerprint = _mcp_arguments_hash(tool_call)
+                if fingerprint is not None:
+                    denial[_MCP_PREPARATION_DENIED_ARGS_SHA256] = fingerprint
+                evaluations.append(denial)
+                continue
             except (ActionNormalizationError, ValueError) as error:
                 category = error.category if isinstance(error, ActionNormalizationError) and error.category in {
                     "ACTION_UNREGISTERED", "ACTION_ARGUMENTS_INVALID", "ACTION_PATH_INVALID", "ACTION_UNNORMALIZABLE",
@@ -571,19 +758,46 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         effective = self._effective(request.state)
         if effective is None:
             return _safe_tool_error(tool_call, "PERMISSION_REVIEW_REQUIRED")
-        registry = await self.registry_service.refresh_registry_for_runtime(
-            request.runtime
-        )
+        dynamic_registry = self.dynamic_registry
+        dynamic_tool = None
         try:
             self._web_preflight(tool_call, effective, request.state)
-            registry = self._scope_registry(registry, effective)
-            action = self.normalizer.normalize(
-                tool_call,
-                mcp_registry=registry,
-                network_mode=effective.sandbox_network_mode,
-            )
+            if dynamic_registry is None:
+                registry = self._scope_registry(
+                    await self.registry_service.refresh_registry_for_runtime(request.runtime), effective
+                )
+                action = self.normalizer.normalize(
+                    tool_call,
+                    mcp_registry=registry,
+                    network_mode=effective.sandbox_network_mode,
+                )
+            else:
+                try:
+                    action = self.normalizer.normalize(
+                        tool_call, network_mode=effective.sandbox_network_mode
+                    )
+                except ActionNormalizationError as error:
+                    if error.category != "ACTION_UNREGISTERED":
+                        raise
+                    self._require_dynamic_scope(effective)
+                    reason = recorded_mcp_preparation_failure(
+                        tool_call, request.state.get("permission_evaluations")
+                    )
+                    if reason is not None:
+                        return _safe_tool_error(tool_call, reason)
+                    registry = dynamic_registry.validate_prepared(tool_call)
+                    action = self.normalizer.normalize(
+                        tool_call,
+                        mcp_registry=registry,
+                        network_mode=effective.sandbox_network_mode,
+                    )
+                    dynamic_tool = registry.tools_by_adapter_name[action.tool_name].tool
+            if action.tool_name == PLUGIN_DISCOVERY_TOOL_NAME:
+                self._require_dynamic_scope(effective)
             self._web_credentials(action)
             identity = self._identity(effective, tool_call, action)
+        except PluginAdmissionError as error:
+            return _safe_tool_error(tool_call, _safe_preparation_error(error))
         except ActionNormalizationError as error:
             category = error.category if error.category in {
                 "WEB_ACCESS_DISABLED", "not_configured", "invalid_parameters", "url_not_allowed",
@@ -609,6 +823,8 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
 
         async def invoke_admitted_tool():
             try:
+                if dynamic_tool is not None:
+                    return await handler(request.override(tool=dynamic_tool))
                 if action.kind == "web_read":
                     with bind_web_dispatch(action, identity, enabled=effective.web_access_enabled):
                         # ToolNode consumes the explicit per-call override. This
@@ -618,7 +834,16 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                         if tool is not None and callable(override):
                             return await handler(override(tool=handoff_web_dispatch_tool(tool)))
                         return await handler(request)
-                return await handler(request)
+                result = await handler(request)
+                if action.kind == "execute" and isinstance(result, ToolMessage) and isinstance(result.artifact, dict):
+                    exit_code = result.artifact.get("exit_code")
+                    if type(exit_code) is int and exit_code != 0:
+                        output = result.content if isinstance(result.content, str) else ""
+                        command = tool_call["args"].get("command")
+                        output = safe_tool_error_text(output, secrets=(command,) if isinstance(command, str) else ())
+                        diagnostic = tool_error_artifact("command", "failed", (f"exit_code: {exit_code}", output))
+                        return tool_error_message(tool_call, f"commandExitCode:{exit_code}", diagnostic)
+                return result
             except PluginAdmissionError as error:
                 # Only the local wrapper can issue this before MCP dispatch.
                 # Peer errors and failures after admission retain unknown semantics.
@@ -634,9 +859,14 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                 handler=invoke_admitted_tool,
             )
         except ExecutionGateError as error:
+            if error.diagnostic is not None:
+                return tool_error_message(tool_call, error.category, error.diagnostic)
+            if isinstance(error.__cause__, McpToolOutcomeUnknown):
+                return tool_error_message(tool_call, error.category, error.__cause__.diagnostic)
             return _safe_tool_error(tool_call, error.category)
         except WebToolError as error:
             category = error.category
             if error.outcome == "unknown":
                 category += "; EXECUTION_RESULT_UNKNOWN"
+                return tool_error_message(tool_call, category, tool_error_artifact("web", "unknown", error.details))
             return _safe_tool_error(tool_call, category)

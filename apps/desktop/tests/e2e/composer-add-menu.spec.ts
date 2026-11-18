@@ -1,5 +1,33 @@
 import { expect, test } from "@playwright/test";
 
+test("catalog card slots and adjacent cards keep their positions during installation", async ({
+  page,
+}) => {
+  await page.goto("/plugins?view=discover");
+  const catalog = page.getByRole("list", { name: "插件目录" });
+  const rhino = catalog.getByRole("listitem").filter({
+    has: page.getByRole("button", { name: "Rhino", exact: true }),
+  });
+  const peer = catalog.getByRole("listitem").filter({
+    has: page.getByRole("button", { name: "Dlubal RFEM", exact: true }),
+  });
+  const install = rhino.getByRole("button", { name: "安装", exact: true });
+  await expect(install).toBeVisible();
+  const before = [
+    await rhino.boundingBox(),
+    await peer.boundingBox(),
+    await install.boundingBox(),
+  ];
+  await install.click();
+  const actions = rhino.getByRole("button", { name: "更多操作" });
+  await expect(actions).toBeVisible();
+  expect([
+    await rhino.boundingBox(),
+    await peer.boundingBox(),
+    await actions.boundingBox(),
+  ]).toEqual(before);
+});
+
 test("composer skill settings stay open and match the management page", async ({
   page,
 }, testInfo) => {
@@ -47,7 +75,7 @@ test("composer skill settings stay open and match the management page", async ({
   const add = page.getByRole("button", { name: "添加附件和功能" });
   await add.click();
   const mainMenu = page.getByRole("menu", { name: "添加附件和功能" });
-  const skills = page.getByRole("menuitem", { name: "Skills", exact: true });
+  const skills = page.getByRole("menuitem", { name: "技能", exact: true });
   const upload = mainMenu.getByRole("menuitem", { name: "上传和添加文件" });
   await upload.hover();
   await expect(upload).toBeFocused();
@@ -65,8 +93,8 @@ test("composer skill settings stay open and match the management page", async ({
   await skills.focus();
   await page.keyboard.press("ArrowRight");
 
-  const manage = page.getByRole("menuitem", { name: "管理 Skills" });
-  const submenu = page.getByRole("menu", { name: "Skills" });
+  const manage = page.getByRole("menuitem", { name: "管理技能" });
+  const submenu = page.getByRole("menu", { name: "技能" });
   await expect(manage).toBeFocused();
   await expect
     .poll(async () => {
@@ -86,8 +114,10 @@ test("composer skill settings stay open and match the management page", async ({
   await expect(first).toBeChecked();
   await page.keyboard.press("ArrowDown");
   await expect(first).toBeFocused();
+  const submenuBounds = await submenu.boundingBox();
   await page.keyboard.press("Space");
   await expect(first).not.toBeChecked();
+  expect(await submenu.boundingBox()).toEqual(submenuBounds);
   const rows = submenu.getByRole("menuitemcheckbox");
   await expect(rows).toHaveCount(8);
   const list = submenu.getByRole("group").filter({
@@ -112,11 +142,14 @@ test("composer skill settings stay open and match the management page", async ({
   await manage.click();
   await expect(page).toHaveURL(/\/plugins\/skills/u);
   await expect(
-    page.getByRole("switch", { name: "启用 Fixture First" }),
-  ).not.toBeChecked();
+    page.getByRole("heading", { name: "技能", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Rhino", exact: true }),
+  ).toHaveCount(0);
 });
 
-test("composer connector toggle updates the installed plugin", async ({
+test("composer connector toggle updates MCP Server independently of the plugin", async ({
   page,
 }) => {
   await page.goto("/");
@@ -135,6 +168,38 @@ test("composer connector toggle updates the installed plugin", async ({
   await expect(toggle).toBeVisible();
   await expect(toggle).toBeEnabled();
   await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  const connectorsSection = page.getByRole("region", { name: "连接器" });
+  const writeTools = connectorsSection.getByRole("button", {
+    name: /写入工具/u,
+  });
+  await writeTools.click();
+  await expect(
+    connectorsSection.getByRole("switch", { name: "启用 modify" }),
+  ).toBeVisible();
+  const skillsSection = page.getByRole("region", { name: "技能", exact: true });
+  await expect(
+    skillsSection.getByRole("button", { name: /查看技能/u }),
+  ).toBeVisible();
+  const information = page.getByRole("region", { name: "信息" });
+  const layout = () =>
+    Promise.all(
+      [connectorsSection, skillsSection, information].map((region) =>
+        region.boundingBox(),
+      ),
+    );
+  const before = await layout();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(
+    connectorsSection.getByRole("switch", { name: "启用 modify" }),
+  ).toBeDisabled();
+  await expect(writeTools).toHaveAttribute("aria-expanded", "true");
+  expect(await layout()).toEqual(before);
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  expect(await layout()).toEqual(before);
   await page.getByRole("button", { name: "新对话", exact: true }).click();
   await page.getByRole("button", { name: "添加附件和功能" }).click();
   await page.getByRole("menuitem", { name: "连接器", exact: true }).hover();
@@ -142,7 +207,7 @@ test("composer connector toggle updates the installed plugin", async ({
     name: "Rhino",
     exact: true,
   });
-  await expect(connector).not.toBeChecked();
+  await expect(connector).toBeChecked();
   await expect
     .poll(() =>
       connector
@@ -151,11 +216,14 @@ test("composer connector toggle updates the installed plugin", async ({
     )
     .toBeGreaterThan(0);
   await connector.click();
-  await expect(connector).toBeChecked();
+  await expect(connector).not.toBeChecked();
   await page.getByRole("menuitem", { name: "管理连接器" }).click();
   await expect(page).toHaveURL(/\/plugins\/?$/u);
   await page.getByRole("button", { name: /^Rhino/u }).click();
   await expect(toggle).toBeChecked();
+  await expect(
+    page.getByRole("switch", { name: "启用 rhino", exact: true }),
+  ).not.toBeChecked();
 
   const skillReads = () =>
     page.evaluate(
@@ -171,7 +239,7 @@ test("composer connector toggle updates the installed plugin", async ({
   await page.getByRole("button", { name: "新对话", exact: true }).click();
   const add = page.getByRole("button", { name: "添加附件和功能" });
   await add.click();
-  const skillMenu = page.getByRole("menuitem", { name: "Skills", exact: true });
+  const skillMenu = page.getByRole("menuitem", { name: "技能", exact: true });
   await skillMenu.hover();
   const bundled = page.getByRole("menuitemcheckbox", {
     name: /^Synthetic Rhino workflow/u,

@@ -179,6 +179,31 @@ it("reloads the settings capability after an update even when preference revisio
   await waitFor(() => expect(client.getConfiguration).toHaveBeenCalledTimes(2));
 });
 
+it("keeps a settings dialog and its draft while a preference revision refreshes", async () => {
+  const { client } = host();
+  const panel = (revision: number) => (
+    <PluginConfigurationPanel
+      plugin={{ ...plugin, revision }}
+      client={client as unknown as PluginClient}
+      initialIntent={null}
+      onInitialIntentConsumed={jest.fn()}
+    />
+  );
+  const view = render(panel(plugin.revision));
+  const user = userEvent.setup();
+  await user.click(
+    await screen.findByRole("button", { name: "设置 Dlubal API Key" }),
+  );
+  const dialog = screen.getByRole("dialog");
+  const input = screen.getByLabelText("Dlubal API Key");
+  await user.type(input, "draft-value");
+  view.rerender(panel(plugin.revision + 1));
+  await waitFor(() => expect(client.getConfiguration).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole("dialog")).toBe(dialog);
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue("draft-value");
+});
+
 it("leaves connection state unchanged when the credential write is refused", async () => {
   const user = userEvent.setup();
   const { client, current } = host();

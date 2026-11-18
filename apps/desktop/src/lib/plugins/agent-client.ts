@@ -100,8 +100,18 @@ export function createPluginRequest(
   };
 }
 
+export function parsePluginServers(value: unknown) {
+  return parse<components["schemas"]["PluginServersView"]>(
+    "PluginServersView",
+    value,
+  );
+}
+
 export function parsePluginDiagnostic(value: unknown) {
-  return parse<components["schemas"]["PluginDiagnostic"]>("PluginDiagnostic", value);
+  return parse<components["schemas"]["PluginDiagnostic"]>(
+    "PluginDiagnostic",
+    value,
+  );
 }
 
 export function createPluginSessionClient(connection: AgentServerConnection) {

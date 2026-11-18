@@ -127,6 +127,7 @@ async def test_real_stdio_initialize_discover_call_and_close():
         executable.parent, "./" + executable.name, ["-c", script],
         digest(executable.read_bytes()),
     ) as tools:
+        assert tools.server_name == "test"
         result = await tools["read"].call({})
         assert not result.is_error
         assert result.content[0].text == "real stdio"

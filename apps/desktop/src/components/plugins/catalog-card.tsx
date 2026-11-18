@@ -1,7 +1,6 @@
 "use client";
 import { useId, useState } from "react";
 import {
-  Check,
   MoreHorizontal,
   Plus,
   Settings,
@@ -13,6 +12,7 @@ import {
 import { Item } from "@/components/ui/item";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -29,6 +29,29 @@ import {
   type CatalogEntry,
 } from "@/lib/plugins/catalog-model";
 import type { PluginOperationV3 } from "@/lib/plugins/view-types";
+
+function CatalogCardFrame(props: React.ComponentProps<"div">) {
+  return (
+    <Item
+      {...props}
+      variant="outline"
+      className="group/catalog-card relative grid h-[104px] min-w-0 grid-cols-[36px_minmax(0,1fr)_36px] grid-rows-[minmax(0,1fr)] items-start gap-3 p-[18px] text-left"
+    />
+  );
+}
+
+export function CatalogCardSkeleton() {
+  return (
+    <CatalogCardFrame aria-hidden="true">
+      <Skeleton className="size-9 rounded-[var(--ds-radius-medium)]" />
+      <div className="min-w-0">
+        <Skeleton className="h-5 w-28 max-w-full" />
+        <Skeleton className="mt-1 h-10 w-full" />
+      </div>
+      <Skeleton className="size-6 place-self-center" />
+    </CatalogCardFrame>
+  );
+}
 
 export function CatalogCard({
   entry,
@@ -70,11 +93,7 @@ export function CatalogCard({
       : null;
   const retry = !installed && operation?.state === "failed";
   return (
-    <Item
-      variant="outline"
-      data-menu-open={menuOpen || undefined}
-      className="group/catalog-card relative grid h-[104px] grid-cols-[36px_minmax(0,1fr)_36px] items-start gap-3 p-[18px] text-left"
-    >
+    <CatalogCardFrame data-menu-open={menuOpen || undefined}>
       <Button
         variant="ghost"
         aria-label={title}
@@ -89,21 +108,23 @@ export function CatalogCard({
           <span id={titleId} className="truncate text-body font-medium">
             {title}
           </span>
-          {status ? (
-            <span className="flex shrink-0 items-center gap-1 text-body-small text-muted-foreground">
-              <span
-                aria-hidden="true"
-                className={`size-1.5 rounded-full ${status.tone === "success" ? "bg-[var(--ds-icon-success)]" : status.tone === "warning" ? "bg-[var(--ds-icon-warning)]" : "bg-[var(--ds-icon-subtle)]"}`}
-              />
-              {status.label}
-            </span>
-          ) : null}
+          <span className="flex w-16 shrink-0 items-center gap-1 whitespace-nowrap text-body-small text-muted-foreground">
+            {status ? (
+              <>
+                <span
+                  aria-hidden="true"
+                  className={`size-1.5 shrink-0 rounded-full ${status.tone === "success" ? "bg-[var(--ds-icon-success)]" : status.tone === "warning" ? "bg-[var(--ds-icon-warning)]" : "bg-[var(--ds-icon-subtle)]"}`}
+                />
+                {status.label}
+              </>
+            ) : null}
+          </span>
         </div>
         <p className="mt-1 line-clamp-2 h-10 text-body text-muted-foreground">
           {description}
         </p>
       </div>
-      <div className="relative z-10 self-center">
+      <div className="relative z-10 place-self-center">
         {pending ? (
           <CatalogOperationAction operation={operation!} onCancel={onCancel} />
         ) : installed ? (
@@ -112,16 +133,14 @@ export function CatalogCard({
               render={
                 <Button
                   size="icon"
-                  variant="ghost"
-                  className="group/action"
+                  variant="outline"
                   disabled={busy}
                   aria-label="更多操作"
                   aria-describedby={titleId}
                 />
               }
             >
-              <Check className="group-hover/action:hidden group-focus-visible/action:hidden group-aria-expanded/action:hidden [@media(hover:none)]:hidden" />
-              <MoreHorizontal className="hidden group-hover/action:block group-focus-visible/action:block group-aria-expanded/action:block [@media(hover:none)]:block" />
+              <MoreHorizontal aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={onOpen}>
@@ -167,7 +186,7 @@ export function CatalogCard({
           未完成
         </span>
       ) : null}
-    </Item>
+    </CatalogCardFrame>
   );
 }
 

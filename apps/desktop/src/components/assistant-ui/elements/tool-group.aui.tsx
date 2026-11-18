@@ -99,6 +99,7 @@ function ToolGroupTrigger({
   icon: Icon,
   stateLabel,
   stateError = false,
+  showActivitySpinner = false,
   className,
   ...props
 }: React.ComponentProps<typeof CollapsibleTrigger> & {
@@ -108,7 +109,10 @@ function ToolGroupTrigger({
   icon?: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   stateLabel?: string;
   stateError?: boolean;
+  showActivitySpinner?: boolean;
 }) {
+  const spinning = showActivitySpinner && active;
+  const visibleState = spinning ? stateLabel?.split(" · ").filter((label) => label !== "运行中").join(" · ") : stateLabel;
   const label =
     customLabel ?? `${count} tool ${count === 1 ? "call" : "calls"}`;
 
@@ -144,14 +148,22 @@ function ToolGroupTrigger({
       >
         {label}
       </span>
-      {stateLabel && (
+      {spinning && (
+        <LoaderIcon
+          data-slot="tool-group-activity-spinner"
+          role="img"
+          aria-label="运行中"
+          className="size-3 shrink-0 animate-spin motion-reduce:animate-none"
+        />
+      )}
+      {visibleState && (
         <span
           className={cn(
             "shrink-0 text-xs text-muted-foreground",
             stateError && "text-destructive",
           )}
         >
-          {stateLabel}
+          {visibleState}
         </span>
       )}
       <ChevronDownIcon

@@ -235,6 +235,8 @@ Frontend 已通过 `lib/api-server/` 的 public principal 接入 Workspace catal
 
 Thread List 的标题与正文状态分别由 LangGraph thread metadata 和 checkpoint 提供。页面级加载协调器等待历史与必要的审批、结束回执读取；有效空 Thread 正常显示空态，不根据标题推断消息丢失。已访问 Thread 复用官方 Runtime；重试优先使用官方控制器原位 hydration，保留草稿和附件，不重发运行或审批。Frontend 不从列表中的缓存 `values` 拼接对话，也不覆盖 Agent Server 状态。现有开发态 in-memory 持久化仍不能提供生产级 durability。
 
+聊天界面展示当前对话路径。已发送的用户消息可以编辑并重新提交，编辑栏提供「取消」和「发送」。Desktop 不提供历史分支读取、计数或切换。编辑沿用官方 Runtime 的检查点提交，仅改变对话后续运行，已执行的外部工程操作仍以工程软件中的实际状态为准。
+
 本 app lifetime 内的五类 token 只存在于相应内存/受控 child environment：API public token（Frontend Workspace API）、Tauri internal token（native folder intent）、API agent token（Agent → api-server sync）、Agent UI token（Frontend → Agent Thread/control）和 Agent runtime token（Tauri startup reconcile）。它们的值不进入日志、配置或文档；只有 API public 与 Agent UI token 可经受控 connection DTO 到达 WebView，raw workspace path 只在 Rust/API internal boundary 内流动。
 
 `use-workspace-execution-readiness.ts` 在 Workspace 与 immutable Thread metadata 一致后，通过认证 Agent control API 查询当前 Thread 的安全 readiness；响应只覆盖 binding、该 Thread 的 busy/conflict/apply recovery 等可行动状态。纯对话不等待 E2B readiness，E2B credential/provider/Template 只在首次文件或 shell tool 调用时由 Agent 判断。production client 不读取 Playwright fixture marker。Agent Server 内部负责 Thread task、snapshot/overlay、profile-bound offline 或 online E2B 及 ChangeSet；Frontend 不接收 canonical path、blob key、lease、sandbox ID 或 runtime credential。Composer 不显示沙箱创建、关闭、恢复或清理入口；需要用户决定的同 Thread 文件冲突仍使用现有导出/恢复操作。2026-09-11 的真实 Tauri WebView 已验证：一次人工 native picker 后可连续完成两次 Workspace 文件写回，Workspace footer 只在初始空 Thread 出现，已有对话不残留 warning、shadow 或 selector；新的 Thread-scoped lifecycle 尚无真实 Tauri 验收，完整证据见 `tests/e2e/workspace-execution-tauri-checklist.md`。
@@ -263,11 +265,11 @@ Jest 覆盖 Root Layout、nested layouts/pages、global/chat leaves、主题、l
 
 自动化与 fixture 验证不证明通用 model 质量、真实 RFEM/Rhino 软件行为、生产 MCP tool execution 或 production installer。Approval Card/user resume 已接通，并有独立的 Phase 6 受控生命周期证据；不能据此外推任意硬杀恢复。Rhino 的确定性插件管理用例不证明真实 Tauri WebView、Yak 安装、Bridge 在 Rhino 内载入或 Grasshopper 操作；其真实系统边界以 Rhino checklist 和当前 status 为准。Workspace execution 已演进为 Thread-scoped lifecycle，当前成熟度和真实验收限制以[当前状态](../../../docs/status.md#对话级执行环境与自动生命周期部分实现)为准，历史 Phase 3/5 记录不证明新边界已完整复验。
 
-## 任务计划浮窗
+## 内嵌任务计划
 
-`components/assistant-ui/elements/todo-list.tsx` 在同一个文件保留官方 `TodoList` 与本地 `TodoListPopover` 组合。后者通过现有 `useStreamRuntime` 下的 `useLangChainState("todos")` 订阅当前线程的 graph state，校验官方 `content/status` 输出并将 `pending/in_progress/completed` 转为列表的 `pending/active/done`。文本与重复项序号只用于稳定 React row key，不形成后端任务 ID；前端不保存 Todo 副本，不注册第二个写计划工具。
+`components/assistant-ui/elements/todo-list.tsx` 在同一个文件保留工具历史所用的 `TodoList` 和 Composer 所用的 `TodoListCard`。卡片通过现有 `useStreamRuntime` 下的 `useLangChainState("todos")` 订阅当前线程的 graph state，校验官方 `content/status` 输出并将 `pending/in_progress/completed` 转为列表的 `pending/active/done`。文本与重复项序号用于 React row key，展开状态只属于当前卡片。
 
-`thread.aui.tsx` 的 `ThreadViewportControl` 将 Todo 摘要放在原居中箭头/等待指示器左侧。复用现有 Base UI Popover 的点击、悬停、键盘与 portal 定位；线程切换关闭浮窗，history hydration 期间隐藏旧值，空计划不显示入口。全部完成的计划仍可查看；取消、失败与 interrupt 不改写完成状态，错误只显示安全状态文本。工具活动与审批已有各自产品 owner；Todo 不接管决定或恢复操作。
+`thread.aui.tsx` 在普通 Composer 上方居中显示任务卡，卡片宽度为 Composer 的 90%，间距使用 `--ds-space-050`。`ThreadViewportControl` 保持箭头和等待指示器居中。卡片使用 Base UI Collapsible，默认展开，列表同时最多显示六项并可滚动。收起时单行显示当前任务或完成摘要，超出宽度时显示省略号，只有未完成任务正在运行时显示 Spinner。history hydration 期间隐藏旧值，空计划隐藏卡片，完成后仍可查看。工具活动、审批与恢复由各自的呈现 owner 负责。
 
 ## 相关文档
 

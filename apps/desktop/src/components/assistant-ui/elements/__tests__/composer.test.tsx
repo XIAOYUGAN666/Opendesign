@@ -6,7 +6,7 @@ describe("ComposerSend visual states", () => {
     const { rerender } = render(
       <ComposerSend streaming={false} idle disabled />,
     );
-    const send = screen.getByRole("button", { name: "Send message" });
+    const send = screen.getByRole("button", { name: "发送消息" });
     expect(send).toBeDisabled();
     expect(send).toHaveClass(
       "size-8",
@@ -27,11 +27,11 @@ describe("ComposerSend visual states", () => {
     const { rerender } = render(
       <ComposerSend streaming={false} idle={false} />,
     );
-    const send = screen.getByRole("button", { name: "Send message" });
+    const send = screen.getByRole("button", { name: "发送消息" });
     expect(send).toBeEnabled();
     expect(send).toHaveClass("bg-foreground", "text-background", "size-8");
     rerender(<ComposerSend streaming idle={false} />);
-    expect(screen.getByRole("button", { name: "Stop generating" })).toHaveClass(
+    expect(screen.getByRole("button", { name: "停止生成" })).toHaveClass(
       "bg-foreground",
       "text-background",
       "size-8",

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "next-themes";
-import { Box } from "lucide-react";
+import { Box, Boxes } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PluginClient } from "@/lib/plugins/client";
 import type { PluginViewV3 } from "@/lib/plugins/view-types";
@@ -29,10 +29,15 @@ export function PluginIcon({
   );
   const [loaded, setLoaded] = useState<{ key: string; uri: string }>();
   const [failed, setFailed] = useState<string>();
-  const ui = plugin?.presentation.interface;
+  const skill = plugin?.catalogKind === "skill";
+  const ui = skill ? undefined : plugin?.presentation.interface;
   const asset =
     (resolvedTheme === "dark" ? ui?.assets[`${role}Dark`] : undefined) ??
-    ui?.assets[role];
+    ui?.assets[role] ??
+    (role === "composerIcon"
+      ? (resolvedTheme === "dark" ? ui?.assets.logoDark : undefined) ??
+        ui?.assets.logo
+      : undefined);
   const key =
     plugin && ui && asset
       ? `${plugin.packageId}:${ui.presentationDigest}:${asset.assetId}:${asset.sha256}`
@@ -111,6 +116,8 @@ export function PluginIcon({
           className="size-full object-contain"
           onError={() => setFailed(key)}
         />
+      ) : skill ? (
+        <Boxes className="size-full" />
       ) : (
         <Box className="size-full" />
       )}

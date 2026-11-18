@@ -115,6 +115,12 @@ export interface OpenPluginLinkRequestV1 {
 }
 
 export interface PluginOperationV3 {
+  targetVersion?: string;
+  versionSelected?: boolean;
+  discarded?: boolean;
+  discarding?: boolean;
+  canDiscard?: boolean;
+  message?: string;
   bytesCompleted?: number | null;
   bytesTotal?: number | null;
   canCancel: boolean;
@@ -132,6 +138,10 @@ export interface PluginOperationV3 {
 }
 
 export interface PluginViewV3 {
+  catalogKind?: "plugin" | "skill";
+  inMarketplace?: boolean;
+  hasSkills?: boolean;
+  servers?: readonly { id: string; enabled: boolean }[];
   description?: string | null;
   displayName: string;
   enabled: boolean;
@@ -246,6 +256,7 @@ export interface PluginSkillV1 {
   description: string;
   enabled: boolean;
   skillId: string;
+  title?: string;
 }
 
 export interface PurgePluginRequestV1 {

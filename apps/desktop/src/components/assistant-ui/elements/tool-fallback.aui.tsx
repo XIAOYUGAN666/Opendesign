@@ -33,7 +33,10 @@ import {
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
 import { cn } from "@/lib/utils";
-import { selectToolArtifact } from "@/lib/agent-server/tool-artifact-contract";
+import {
+  readToolErrorArtifact,
+  selectToolArtifact,
+} from "@/lib/agent-server/tool-artifact-contract";
 import type { LucideIcon } from "lucide-react";
 import {
   CollapsibleRoot as Collapsible,
@@ -166,20 +169,21 @@ function ToolFallbackTrigger({
 }) {
   const statusType = status?.type ?? "complete";
   const isRunning = liveRunning ?? statusType === "running";
+  const showActivitySpinner = isRunning && stateLabel === "运行中";
   const failed = isError === true && statusType === "complete";
   const isCancelled =
     status?.type === "incomplete" && status.reason === "cancelled";
 
   const Icon = TypeIcon ?? (failed ? XCircleIcon : statusIconMap[statusType]);
   const label = failed
-    ? "Failed tool"
+    ? "工具失败"
     : statusType === "running"
-      ? "Running tool"
+      ? "执行工具"
       : statusType === "requires-action"
-        ? "Waiting on tool"
+        ? "等待审批"
         : statusType === "incomplete"
-          ? `${isCancelled ? "Cancelled" : "Failed"} tool`
-          : "Used tool";
+          ? isCancelled ? "工具已取消" : "工具失败"
+          : "调用工具";
 
   return (
     <CollapsibleTrigger
@@ -216,11 +220,17 @@ function ToolFallbackTrigger({
       >
         {title ?? (
           <>
-            {label}: <b>{toolName}</b>
+            {label}：<b>{toolName}</b>
           </>
         )}
       </span>
-      {stateLabel && (
+      {showActivitySpinner ? (
+        <LoaderIcon
+          data-slot="tool-fallback-activity-spinner"
+          aria-hidden="true"
+          className="size-3 shrink-0 animate-spin motion-reduce:animate-none"
+        />
+      ) : stateLabel && (
         <span className={cn("shrink-0 text-xs", failed && "text-destructive")}>
           {stateLabel}
         </span>
@@ -263,7 +273,8 @@ function ToolFallbackContent({
     >
       <div
         className={cn(
-          "flex flex-col gap-2 ps-6 pt-1 pb-2 ease-out motion-reduce:animate-none",
+          "relative flex flex-col gap-2 ps-6 pt-1 pb-2 ease-out motion-reduce:animate-none",
+          "before:pointer-events-none before:absolute before:inset-s-2 before:inset-y-1 before:border-s before:border-border before:content-['']",
           "group-data-open/collapsible-content:animate-in group-data-open/collapsible-content:fade-in-0 group-data-open/collapsible-content:blur-in-[2px] group-data-open/collapsible-content:slide-in-from-top-1",
           "group-data-closed/collapsible-content:animate-out group-data-closed/collapsible-content:fade-out-0 group-data-closed/collapsible-content:blur-out-[2px] group-data-closed/collapsible-content:slide-out-to-top-1",
           "group-data-closed/collapsible-content:animation-duration-(--animation-duration) group-data-open/collapsible-content:animation-duration-(--animation-duration)",
@@ -505,21 +516,27 @@ function ToolFallbackError({
   const incompleteError =
     status?.type === "incomplete" ? status.error : undefined;
   if (status?.type !== "incomplete" && !isError) return null;
+  const isCancelled = status?.type === "incomplete" && status.reason === "cancelled";
   const mediaArtifact = mediaDeliveryArtifact(artifact);
+  const diagnostic = isCancelled ? undefined : readToolErrorArtifact(artifact);
+  const detail = diagnostic?.details.join("\n");
   const errorText =
-    incompleteError !== undefined && incompleteError !== null
+    detail ||
+    (incompleteError !== undefined && incompleteError !== null
       ? formatUnknownValue(incompleteError)
       : (mediaArtifact?.failures
           .map((failure) => failure.safe_message)
           .join("\n") ??
         toolResultText(result) ??
-        (isError ? "工具未提供失败原因。" : undefined));
+        (isCancelled ? undefined : "工具未提供失败原因。")));
 
   if (!errorText) return null;
 
-  const isCancelled =
-    status?.type === "incomplete" && status.reason === "cancelled";
-  const headerText = isCancelled ? "取消原因" : "失败原因";
+  const headerText = isCancelled
+    ? "取消原因"
+    : diagnostic?.outcome === "unknown"
+      ? "执行结果未知"
+      : "失败原因";
 
   return (
     <div
@@ -533,7 +550,7 @@ function ToolFallbackError({
       )}
       {...props}
     >
-      <p className="aui-tool-fallback-error-reason break-words whitespace-pre-line">
+      <p className="aui-tool-fallback-error-reason break-words whitespace-pre-wrap">
         <span className="aui-tool-fallback-error-header font-medium">
           {headerText}：
         </span>
@@ -1487,13 +1504,13 @@ const ToolFallbackImpl: React.FC<ComposedToolFallbackProps> = ({
           result={result}
           artifact={artifact}
         />
-        {children === undefined && (
+        {!failed && children === undefined && (
           <ToolFallbackArgs
             argsText={argsText}
             className={cn(isCancelled && "opacity-60")}
           />
         )}
-        {shouldRenderApproval && !approvalOwned && (
+        {!failed && shouldRenderApproval && !approvalOwned && (
           <ToolFallbackApproval
             addResult={addResult}
             resume={resume}
@@ -1523,12 +1540,9 @@ const ToolFallbackImpl: React.FC<ComposedToolFallbackProps> = ({
             }}
           />
         )}
-        {children ?? (
-          <ToolFallbackResult
-            result={isError && artifact === undefined ? undefined : result}
-            artifact={artifact}
-          />
-        )}
+        {!failed && (children ?? (
+          <ToolFallbackResult result={result} artifact={artifact} />
+        ))}
       </ToolFallbackContent>
     </ToolFallbackRoot>
   );

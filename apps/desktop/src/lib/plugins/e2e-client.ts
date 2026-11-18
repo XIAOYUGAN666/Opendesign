@@ -1,5 +1,6 @@
 import { browserPluginCatalog } from "./browser-fixture";
 import type { PluginClient, PluginLifecycleHint } from "./client";
+import type { ServerSettings } from "./management-client";
 import type {
   PluginConfigurationV1,
   PluginOperationV3,
@@ -43,6 +44,10 @@ const plugins = new Map<string, PluginViewV3>(
   ]),
 );
 const configurations = new Map<string, PluginConfigurationV1>();
+const serverApprovals = new Map<
+  string,
+  Pick<ServerSettings, "approval" | "toolApprovals">
+>();
 const fixtureSkills = new Map([
   [
     "dlubal-rfem",
@@ -285,15 +290,99 @@ function begin(
 }
 export function createPluginClient(): PluginClient {
   return {
-    async serverSettings() { return []; },
-    async saveServerSetting() { return; },
-    async authorizeServer() { return; },
-    async startVersion(id) { return begin({packageId: id, expectedRevision: get(id).revision, requestId: crypto.randomUUID()}, "update"); },
-    versions() { return []; },
-    hasServers() { return true; },
-    setupResult() { return undefined; },
-    async selectSetupOption() { throw { category: "operationUnavailable" }; },
-    async previewUninstall() { return {previewId: "fixture-preview", components: []}; },
+    async serverSettings(id) {
+      const plugin = get(id);
+      return (plugin.servers ?? []).map((server) => {
+        const toolsDiscovered = plugin.enabled && server.enabled;
+        return {
+          ...server,
+          displayName: plugin.displayName,
+          ...(serverApprovals.get(JSON.stringify([id, server.id])) ?? {
+            approval: "auto",
+            toolApprovals: {},
+          }),
+          oauth: false,
+          authorization: null,
+          toolsDiscovered,
+          tools: [
+            {
+              id: "inspect",
+              readOnly: true,
+              description: "",
+              enabled: true,
+            },
+            ...(toolsDiscovered
+              ? [
+                  {
+                    id: "modify",
+                    readOnly: false,
+                    description: "",
+                    enabled: true,
+                  },
+                ]
+              : []),
+          ],
+        };
+      });
+    },
+    async saveServerSetting(id, target, value) {
+      const plugin = get(id);
+      if (typeof value === "string" && target.at(-1) === "approval") {
+        const key = JSON.stringify([id, target[2]]);
+        const current = serverApprovals.get(key) ?? {
+          approval: "auto" as const,
+          toolApprovals: {},
+        };
+        serverApprovals.set(
+          key,
+          target[0] === "server"
+            ? { approval: value, toolApprovals: {} }
+            : {
+                ...current,
+                toolApprovals: { ...current.toolApprovals, [target[3]]: value },
+              },
+        );
+        patch(id, { revision: plugin.revision + 1 });
+        return;
+      }
+      if (
+        target.length !== 3 ||
+        target[0] !== "server" ||
+        typeof value !== "boolean"
+      )
+        return;
+      patch(id, {
+        revision: plugin.revision + 1,
+        servers: plugin.servers?.map((server) =>
+          server.id === target[2] ? { ...server, enabled: value } : server,
+        ),
+      });
+    },
+    async authorizeServer() {
+      return;
+    },
+    async startVersion(id) {
+      return begin(
+        {
+          packageId: id,
+          expectedRevision: get(id).revision,
+          requestId: crypto.randomUUID(),
+        },
+        "update",
+      );
+    },
+    versions() {
+      return [];
+    },
+    setupResult() {
+      return undefined;
+    },
+    async selectSetupOption() {
+      throw { category: "operationUnavailable" };
+    },
+    async previewUninstall() {
+      return { previewId: "fixture-preview", components: [] };
+    },
 
     async readAsset(request) {
       const ui = get(request.packageId).presentation.interface;

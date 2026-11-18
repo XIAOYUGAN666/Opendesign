@@ -23,7 +23,7 @@ function Card({
       data-size={size}
       data-surface={surface}
       className={cn(
-        "group/card flex min-w-0 flex-col gap-(--card-spacing) overflow-hidden rounded-[var(--ds-radius-large)] py-(--card-spacing) text-body text-card-foreground has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 [--card-spacing:var(--ds-space-200)] data-[size=sm]:[--card-spacing:var(--ds-space-150)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-[var(--ds-radius-large)] *:[img:last-child]:rounded-b-[var(--ds-radius-large)]",
+        "group/card flex min-w-0 flex-col gap-(--card-spacing) overflow-hidden rounded-[var(--ds-radius-large)] py-(--card-spacing) text-body text-card-foreground has-[>[data-slot=card-footer]]:pb-0 has-[>img:first-child]:pt-0 [--card-spacing:var(--ds-space-200)] data-[size=sm]:[--card-spacing:var(--ds-space-150)] *:[img:first-child]:rounded-t-[var(--ds-radius-large)] *:[img:last-child]:rounded-b-[var(--ds-radius-large)]",
         cardSurfaceClasses[surface],
         className,
       )}
@@ -37,7 +37,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-header"
       className={cn(
-        "group/card-header @container/card-header grid min-w-0 auto-rows-min items-start gap-[var(--ds-space-050)] rounded-t-[var(--ds-radius-large)] px-(--card-spacing) has-data-[slot=card-action]:grid-cols-[minmax(0,1fr)_auto] has-data-[slot=card-description]:grid-rows-[auto_auto] [.border-b]:pb-(--card-spacing)",
+        "group/card-header @container/card-header grid min-w-0 auto-rows-min items-start gap-[var(--ds-space-050)] rounded-t-[var(--ds-radius-large)] px-(--card-spacing) has-[>[data-slot=card-action]]:grid-cols-[minmax(0,1fr)_auto] has-[>[data-slot=card-description]]:grid-rows-[auto_auto] [.border-b]:pb-(--card-spacing)",
         className,
       )}
       {...props}

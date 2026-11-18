@@ -79,6 +79,7 @@ def run_setup_step(
     if len(payload) > MAX_MESSAGE_BYTES:
         raise ValueError("invalidSetupMessage")
     env = {key: value for key, value in os.environ.items() if key.upper() in _SETUP_ENVIRONMENT}
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
     if data_directory is not None:
         data_directory.mkdir(parents=True, exist_ok=True)
         env["PLUGIN_DATA"] = _windows_child_path(data_directory.resolve(strict=True))

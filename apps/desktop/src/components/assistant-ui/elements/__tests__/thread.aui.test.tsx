@@ -70,17 +70,6 @@ function mockNull() {
   return null;
 }
 
-function MockBranchPickerRoot({
-  children,
-  hideWhenSingleBranch,
-  ...props
-}: React.PropsWithChildren<
-  Record<string, unknown> & { hideWhenSingleBranch?: boolean }
->) {
-  void hideWhenSingleBranch;
-  return React.createElement("div", props, children);
-}
-
 function MockMessages({
   children,
 }: {
@@ -160,7 +149,7 @@ jest.mock("@/components/assistant-ui/elements/tool-fallback.aui", () => ({
   ToolFallback: () => null,
 }));
 jest.mock("@/components/assistant-ui/elements/todo-list", () => ({
-  TodoListPopover: () => null,
+  TodoListCard: () => null,
 }));
 jest.mock("@/components/assistant-ui/elements/tooltip-icon-button", () => ({
   TooltipIconButton: mockPrimitive("button"),
@@ -206,13 +195,6 @@ jest.mock("@assistant-ui/react", () => {
       Root: mockNull,
     },
     AuiIf: MockAuiIf,
-    BranchPickerPrimitive: {
-      Count: mockNull,
-      Next: mockNull,
-      Number: mockNull,
-      Previous: mockNull,
-      Root: MockBranchPickerRoot,
-    },
     ComposerPrimitive: {
       Unstable_TriggerPopoverRoot: Primitive,
       AddAttachment: Button,
@@ -314,13 +296,14 @@ describe("Thread generic composition", () => {
     mockGroupedPartsMode = "reasoning";
     mockState.message.composer.isEditing = true;
     const view = render(<Thread sendDisabledReason="请选择项目" />);
-    expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "取消" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
     view.rerender(
       <Thread
         skillItems={[{ id: "new", type: "skill", label: "New skill" }]}
       />,
     );
-    expect(screen.getByRole("button", { name: "Update" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "发送" })).toBeEnabled();
     expect(screen.getByLabelText("编辑消息")).toHaveAttribute(
       "data-submit-mode",
       "enter",
@@ -457,7 +440,7 @@ describe("Thread generic composition", () => {
       "data-submit-mode",
       "none",
     );
-    expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "发送消息" })).toBeDisabled();
   });
 

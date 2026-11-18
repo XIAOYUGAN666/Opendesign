@@ -331,7 +331,7 @@ export function TerminalBlock({
             {output.length > 0 ? (
               <button
                 type="button"
-                aria-label="Copy output"
+                aria-label="复制输出"
                 onClick={() =>
                   copyToClipboard(
                     output.map(({ line }) => plainText(line)).join("\n"),
@@ -418,7 +418,7 @@ export function TerminalBlock({
                 "text-background/45 hover:text-background dark:text-muted-foreground dark:hover:text-foreground",
             )}
           >
-            {expanded ? "Show less" : `Show all ${revealedLines.length} lines`}
+            {expanded ? "收起输出" : `展开全部 ${revealedLines.length} 行`}
           </button>
         ) : null}
         {truncated ? (

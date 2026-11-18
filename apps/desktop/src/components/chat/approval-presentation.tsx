@@ -539,18 +539,19 @@ function ApprovalChoices({
               className="m-0 min-w-0 border-0 p-0"
             >
               <ApprovalCard
-                className="max-w-none"
+                className="approval-composer-card max-w-none"
                 state="request"
                 title={action.display.title}
-                subtitle={action.reason}
-                command={[action.display.summary, action.display.detail]
-                  .filter(Boolean)
-                  .join(" — ")}
-                description={
+                subtitle={action.display.summary}
+                command={action.display.detail ?? undefined}
+                description={[
+                  action.reason,
                   total > 1 && selected
                     ? `已选择：${selected === "deny" ? "拒绝" : selected === "once" ? "允许一次" : `在本对话中允许：${action.grant_descriptor?.display ?? ""}`}`
-                    : undefined
-                }
+                    : undefined,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
                 denyLabel="拒绝"
                 allowOnceLabel="允许一次"
                 alwaysAllowLabel={`在本对话中允许：${action.grant_descriptor?.display ?? ""}`}

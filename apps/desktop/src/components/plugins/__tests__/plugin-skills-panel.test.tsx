@@ -13,6 +13,7 @@ beforeAll(() => {
 });
 
 it("lists signed skills, previews markdown and changes only the selected switch", async () => {
+  const skillId = "plugin-cd434894d3772ed6--workflow";
   const plugin = {
     ...browserPluginCatalog[0],
     installationState: "installed" as const,
@@ -22,11 +23,13 @@ it("lists signed skills, previews markdown and changes only the selected switch"
   const listSkills = jest.fn(async () => ({
     packageId: plugin.packageId,
     revision: 4,
-    skills: [{ skillId: "workflow", description: "A workflow", enabled: true }],
+    skills: [
+      { skillId, title: "workflow", description: "A workflow", enabled: true },
+    ],
   }));
   const readSkill = jest.fn(async () => ({
     packageId: plugin.packageId,
-    skillId: "workflow",
+    skillId,
     revision: 4,
     markdown:
       "---\nname: workflow\ndescription: A workflow\n---\n# Workflow\n\nInstructions",
@@ -46,11 +49,14 @@ it("lists signed skills, previews markdown and changes only the selected switch"
     />,
   );
   expect(await screen.findByText("workflow")).toBeVisible();
+  expect(screen.queryByText(skillId)).not.toBeInTheDocument();
   expect(screen.getByText("技能 (1)")).toBeVisible();
   await userEvent.click(
     screen.getByRole("button", { name: "查看技能 workflow" }),
   );
-  expect(await screen.findByRole("dialog")).toHaveTextContent("Instructions");
+  expect(
+    await screen.findByRole("dialog", { name: "workflow" }),
+  ).toHaveTextContent("Instructions");
   expect(screen.getByRole("dialog")).toHaveTextContent("A workflow");
   expect(screen.getByRole("dialog")).not.toHaveTextContent("name: workflow");
   expect(screen.getByRole("dialog")).toContainElement(
@@ -63,13 +69,14 @@ it("lists signed skills, previews markdown and changes only the selected switch"
   await waitFor(() =>
     expect(setSkillEnabled).toHaveBeenCalledWith(
       expect.objectContaining({
-        skillId: "workflow",
+        skillId,
         enabled: false,
         expectedRevision: 4,
       }),
     ),
   );
   expect(readSkill).toHaveBeenCalledTimes(1);
+  expect(readSkill).toHaveBeenCalledWith(expect.objectContaining({ skillId }));
 });
 
 it("ignores an old preview response after closing and reopening the same skill", async () => {
@@ -126,7 +133,7 @@ it("ignores an old preview response after closing and reopening the same skill",
   expect(screen.getByRole("dialog")).not.toHaveTextContent("Late response");
 });
 
-it("omits an empty skill section and preserves the visible choice when a package is disabled", async () => {
+it("omits an empty skill section and keeps the saved skill choice visible while the package is disabled", async () => {
   const plugin = {
     ...browserPluginCatalog[0],
     installationState: "installed" as const,
@@ -166,5 +173,63 @@ it("omits an empty skill section and preserves the visible choice when a package
   });
   expect(toggle).toBeChecked();
   expect(toggle).toHaveAttribute("aria-disabled", "true");
-  expect(screen.getByText(/原有开关状态会保留/u)).toBeVisible();
+  expect(
+    screen.getByRole("list", { name: /原有开关状态会保留/u }),
+  ).toBeVisible();
+  view.rerender(
+    <PluginSkillsPanel
+      key="next"
+      plugin={{ ...plugin, enabled: true, revision: 5 }}
+      client={client}
+      nativeRuntime
+    />,
+  );
+  expect(toggle).toBeChecked();
+});
+
+it("keeps the skill row and its preview mounted while a plugin preference refreshes", async () => {
+  const plugin = {
+    ...browserPluginCatalog[0],
+    installationState: "installed" as const,
+    enabled: true,
+    revision: 4,
+  };
+  const snapshot = {
+    packageId: plugin.packageId,
+    revision: 4,
+    skills: [{ skillId: "workflow", description: "Fixture", enabled: true }],
+  };
+  const listSkills = jest.fn().mockResolvedValueOnce(snapshot);
+  let completeRefresh!: (value: typeof snapshot) => void;
+  listSkills.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        completeRefresh = resolve;
+      }),
+  );
+  const client = {
+    listSkills,
+    readSkill: jest.fn().mockResolvedValue({ markdown: "# Instructions" }),
+  } as unknown as PluginClient;
+  const view = render(
+    <PluginSkillsPanel plugin={plugin} client={client} nativeRuntime />,
+  );
+  const row = await screen.findByRole("button", { name: "查看技能 workflow" });
+  await userEvent.click(row);
+  const preview = await screen.findByRole("dialog", { name: "workflow" });
+  await screen.findByText("Instructions");
+  view.rerender(
+    <PluginSkillsPanel
+      plugin={{ ...plugin, enabled: false, revision: 5 }}
+      client={client}
+      nativeRuntime
+    />,
+  );
+  expect(screen.getByRole("dialog", { name: "workflow" })).toBe(preview);
+  expect(row).toBeInTheDocument();
+  await act(async () => completeRefresh({ ...snapshot, revision: 5 }));
+  expect(row).toBeInTheDocument();
+  expect(preview).toHaveTextContent("Instructions");
+  await userEvent.keyboard("{Escape}");
+  expect(screen.getByRole("button", { name: "查看技能 workflow" })).toBe(row);
 });

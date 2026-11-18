@@ -518,7 +518,7 @@ test.describe("Next.js App Router chat", () => {
 
     const lastMessage = messages.last();
     const lastActionBar = lastMessage.locator(".aui-assistant-action-bar-root");
-    const copyButton = lastActionBar.getByRole("button", { name: "Copy" });
+    const copyButton = lastActionBar.getByRole("button", { name: "复制" });
 
     await lastMessage.hover();
     await expect(lastActionBar).toHaveCSS("opacity", "1");
@@ -534,6 +534,41 @@ test.describe("Next.js App Router chat", () => {
     await expect(lastActionBar).toHaveCSS("opacity", "1");
     await copyButton.press("Enter");
     await expect(copyButton).toHaveAttribute("data-copied", "true");
+  });
+
+  test("copies the sent message beside the Chinese edit action", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await selectBrowserWorkspace(page);
+    await page
+      .getByRole("textbox", { name: "消息输入框" })
+      .fill("复制这条消息");
+    await page.getByRole("button", { name: "发送消息" }).click();
+    await expect(page.getByText(FULL_ANSWER, { exact: true })).toBeVisible();
+    const userMessage = page.locator('[data-slot="aui_user-message-root"]');
+    await userMessage.hover();
+    const userActions = userMessage.locator(".aui-user-action-bar-root");
+    const editUser = userActions.getByRole("button").first();
+    await expect(editUser).toHaveAccessibleName("编辑");
+    await editUser.hover();
+    await expect(
+      page
+        .locator('[data-slot="tooltip-content"]')
+        .filter({ hasText: /^编辑$/ }),
+    ).toBeVisible();
+    const copyUser = userActions.getByRole("button", {
+      name: "复制",
+      exact: true,
+    });
+    await copyUser.click();
+    await expect(copyUser).toHaveAttribute("data-copied", "true");
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe("复制这条消息");
   });
 
   test("creates a new thread and restores a history item", async ({ page }) => {
@@ -681,7 +716,7 @@ test.describe("Next.js App Router chat", () => {
     ).toBeVisible();
 
     const map = chat.getByRole("navigation", {
-      name: "Conversation map",
+      name: "对话导航",
     });
     const ticks = map.getByRole("button");
 

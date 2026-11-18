@@ -1,5 +1,5 @@
 "use client";
-import { PluginCapabilities, PluginLinks } from "./plugin-presentation";
+import { PluginInformation } from "./plugin-presentation";
 import { OverviewList } from "./overview-list";
 import {
   useCallback,
@@ -19,12 +19,20 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Plus,
   Loader2,
   RefreshCw,
   Settings,
   Trash2,
   MoreHorizontal,
+  History,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -38,7 +46,6 @@ import {
 import { pluginDetailErrorMessage } from "@/lib/plugins/plugin-error-guidance";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "@/components/ui/toast";
-import { CatalogOperationAction } from "@/components/plugins/catalog-card";
 import { PluginActions } from "./plugin-actions";
 import { PluginOperationProgress } from "./plugin-operation-progress";
 import type { PluginQuickActionRunner } from "@/hooks/use-plugin-lifecycle";
@@ -90,6 +97,27 @@ export function PluginDetail({
   readonly onConfigurationIntentConsumed?: () => void;
 }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [operationSubmitting, setOperationSubmitting] = useState(false);
+  const [versionSelection, setVersionSelection] = useState<{
+    packageId: string;
+    version: string | null;
+  }>();
+  const versions = client.versions(plugin.packageId);
+  const currentVersion =
+    plugin.installationState === "notInstalled"
+      ? undefined
+      : plugin.pluginVersion;
+  const hasAlternateVersion = versions.some(
+    (version) => version !== currentVersion,
+  );
+  const versionPickerOpen = versionSelection?.packageId === plugin.packageId;
+  const selectedVersion = versionPickerOpen ? versionSelection.version : null;
+  const canInstallVersion =
+    !!selectedVersion &&
+    versions.includes(selectedVersion) &&
+    selectedVersion !== currentVersion;
+  const openVersionPicker = () =>
+    setVersionSelection({ packageId: plugin.packageId, version: null });
   const management = client;
   const [uninstallPreview, setUninstallPreview] =
     useState<
@@ -170,37 +198,38 @@ export function PluginDetail({
   const [pending, setPending] = useState<{
     key: string;
     token: symbol;
-    intent: "connection" | "operation" | "update";
+    intent: "connection" | "operation" | "update" | "toggle";
   }>();
   const [configurationPending, setConfigurationPending] = useState<{
     key: string;
     client: PluginClient;
     value: boolean;
   }>();
-  const [notice, setNotice] = useState<{
-    key: string;
-    message: string;
-    threadIds?: readonly string[];
-    source?: "metadata" | "reconnect";
-  }>();
+  const [notice, setNotice] = useState<{ key: string; message: string }>();
   const removalFailed =
     operation?.kind === "uninstall" && operation.state === "failed";
+  const operationRunning =
+    operation?.state === "queued" || operation?.state === "running";
+  const toggleBusy =
+    quickActionPending ||
+    (pending?.key === identity && pending.intent === "toggle") ||
+    (operationRunning && operation.kind !== "update");
   const resourceBusy =
+    operationSubmitting ||
     pending?.key === identity ||
     (configurationPending?.key === promptScope &&
       configurationPending.client === client &&
       configurationPending.value) ||
     quickActionPending ||
-    operation?.state === "queued" ||
-    operation?.state === "running";
-  const showError = (error: unknown) => {
+    operationRunning;
+  const showError = (error: unknown, inline = true) => {
     if (currentIdentity.current !== identity) return;
     const category =
       typeof error === "object" && error !== null && "category" in error
         ? String(error.category)
         : "resultUnknown";
     const message = pluginDetailErrorMessage(category);
-    setNotice({ key: identity, message });
+    if (inline) setNotice({ key: promptScope, message });
     toast.add({ title: message, type: "error", timeout: 0 });
   };
   const request = () => ({
@@ -210,19 +239,19 @@ export function PluginDetail({
   });
   const run = async (
     action: () => Promise<unknown>,
-    intent: "operation" | "update" = "operation",
+    intent: "operation" | "update" | "toggle" = "operation",
   ) => {
-    if (resourceBusy) return;
+    if (intent === "toggle" ? toggleBusy : resourceBusy) return;
     const token = Symbol();
     setPending({ key: identity, token, intent });
-    setNotice(undefined);
+    if (intent !== "toggle") setNotice(undefined);
     try {
       await (onRunQuickAction
         ? onRunQuickAction(plugin.packageId, action)
         : action());
       if (currentIdentity.current === identity) await onRefresh();
     } catch (error) {
-      showError(error);
+      showError(error, intent !== "toggle");
     } finally {
       setPending((value) => (value?.token === token ? undefined : value));
     }
@@ -238,79 +267,130 @@ export function PluginDetail({
       operation.state === "cancelled" ||
       operation.state === "queued" ||
       operation.state === "running" ||
-      (startedOperation?.key === identity &&
+      (startedOperation?.key === promptScope &&
         startedOperation.id === operation.operationId))
       ? operation
       : undefined;
   const register = (value: PluginOperationV3) => {
     if (currentIdentity.current === identity) {
-      setStartedOperation({ key: identity, id: value.operationId });
+      setStartedOperation({ key: promptScope, id: value.operationId });
       onOperationStarted?.(value);
     }
+  };
+  const startInstall = async (version?: string) => {
+    const intent = request();
+    const attempt = {
+      packageId: intent.packageId,
+      requestId: intent.requestId,
+      operationId: undefined as string | undefined,
+    };
+    installAttempt.current = attempt;
+    const result = version
+      ? await client.startVersion(intent.packageId, version)
+      : await client.install(intent);
+    if (installAttempt.current !== attempt) return;
+    attempt.operationId = result.operationId;
+    register(result);
+    await inspectInstall(result);
   };
   const installed = plugin.installationState !== "notInstalled";
   const setupResult = operation
     ? management?.setupResult(operation.operationId)
     : undefined;
-  const setupMessage = setupResult?.message ?? (
-    setupResult?.reason === "elevationCancelled"
-      ? "已取消 Windows 管理员授权，可以继续原安装。"
-      : setupResult?.reason === "elevationUnavailable"
-        ? "Windows 管理员授权无法启动，请检查系统状态后重试。"
-        : undefined
-  );
+  const manageOperation = async (action: () => Promise<unknown>) => {
+    if (operationSubmitting) return;
+    setOperationSubmitting(true);
+    try {
+      await action();
+    } catch (error) {
+      const category =
+        typeof error === "object" && error && "category" in error
+          ? String(error.category)
+          : "";
+      toast.add({
+        title:
+          category === "pluginOperationInProgress"
+            ? "插件正在处理当前步骤，请稍后再试。"
+            : category === "resultUnknown"
+              ? pluginDetailErrorMessage(category)
+              : "未能提交插件操作，请刷新状态后重试。",
+        type: "error",
+      });
+    } finally {
+      setOperationSubmitting(false);
+    }
+  };
+  const installOperation =
+    operation?.kind === "install" || operation?.kind === "update"
+      ? operation
+      : undefined;
+  const [dismissedOperation, setDismissedOperation] = useState<string>();
+  const displayedOperation = installOperation?.targetVersion
+    ? installOperation
+    : operationForDisplay;
+  const displayedOperationKey = displayedOperation
+    ? `${displayedOperation.operationId}:${displayedOperation.revision}`
+    : undefined;
+  const visibleOperation =
+    displayedOperation?.state !== "succeeded" &&
+    !displayedOperation?.discarded &&
+    displayedOperationKey !== dismissedOperation
+      ? displayedOperation
+      : undefined;
+  const menuBusy = !!resourceBusy || !!visibleOperation;
+  const selection =
+    setupResult?.selectionRequestId && installOperation ? (
+      <div className="flex flex-wrap gap-2">
+        {setupResult.options?.map((option) => (
+          <Button
+            key={option.id}
+            variant="outline"
+            size="sm"
+            disabled={operationSubmitting}
+            onClick={() =>
+              void manageOperation(async () =>
+                register(
+                  await management.selectSetupOption(
+                    installOperation.operationId,
+                    setupResult.selectionRequestId!,
+                    option.id,
+                  ),
+                ),
+              )
+            }
+          >
+            {option.label}
+          </Button>
+        ))}
+      </div>
+    ) : undefined;
   return (
     <article className="min-w-0">
       <aside aria-label="插件详情" className="flex min-w-0 flex-col gap-8">
-        {setupResult?.selectionRequestId && operation && management ? (
-          <section aria-label="选择安装实例" className="space-y-2">
-            <p>选择安装实例</p>
-            {setupResult.options?.map((option) => (
-              <Button
-                key={option.id}
-                variant="outline"
-                onClick={() => {
-                  void run(async () =>
-                    register(
-                      await management.selectSetupOption(
-                        operation.operationId,
-                        setupResult.selectionRequestId!,
-                        option.id,
-                      ),
-                    ),
-                  );
-                }}
-              >
-                {option.label}
-              </Button>
-            ))}
-          </section>
-        ) : null}
-        {setupMessage ? (
-          <p role="status">{setupMessage}</p>
-        ) : null}
-        {management &&
-        (operation?.state === "failed" || operation?.state === "cancelled") &&
-        !setupResult?.selectionRequestId &&
-        operation.kind !== "uninstall" ? (
-          <Button
-            variant="outline"
-            onClick={() =>
-              void run(async () => {
-                await management.retry(request());
-              })
-            }
-          >
-            继续安装设置
-          </Button>
-        ) : null}
-        {pending?.key === identity && pending.intent === "update" ? (
-          <p role="status" className="text-body text-muted-foreground">
-            正在检查最新版本并准备更新…
-          </p>
-        ) : null}
         <PluginOperationProgress
-          operation={operationForDisplay}
+          operation={visibleOperation}
+          onDismiss={() => setDismissedOperation(displayedOperationKey)}
+          selection={selection}
+          submitting={operationSubmitting}
+          onCancel={
+            onCancelOperation &&
+            ((id) => manageOperation(() => onCancelOperation(id)))
+          }
+          onContinue={
+            installOperation && !selection
+              ? () => void manageOperation(() => management.retry(request()))
+              : undefined
+          }
+          onDiscard={
+            client.discardOperation && installOperation
+              ? () =>
+                  void manageOperation(async () => {
+                    const discard = client.discardOperation;
+                    if (discard)
+                      register(await discard(installOperation.operationId));
+                  })
+              : undefined
+          }
           onRetry={
             onRetryUninstall
               ? (id) => run(() => onRetryUninstall(id))
@@ -328,13 +408,15 @@ export function PluginDetail({
               plugin.presentation.description
             }
           />
-          <PluginCapabilities plugin={plugin} />
         </section>
         {management && installed ? (
           <PluginServerSettings
+            key={JSON.stringify([plugin.packageId, plugin.pluginVersion])}
             client={management}
             packageId={plugin.packageId}
+            packageEnabled={plugin.enabled}
             revision={plugin.revision}
+            onRefresh={onRefresh}
           />
         ) : null}
         {installed ? (
@@ -356,42 +438,48 @@ export function PluginDetail({
           />
         ) : null}
         <PluginActions target={actionsTarget}>
-          <div className="flex flex-wrap gap-2">
-            {operation &&
-            (operation.state === "queued" || operation.state === "running") ? (
-              <CatalogOperationAction
-                operation={operation}
-                onCancel={() => void onCancelOperation?.(operation.operationId)}
-              />
-            ) : !installed ? (
-              <Button
-                disabled={!nativeRuntime || resourceBusy || removalFailed}
-                onClick={() =>
-                  void run(async () => {
-                    const intent = request();
-                    const attempt = {
-                      packageId: intent.packageId,
-                      requestId: intent.requestId,
-                      operationId: undefined as string | undefined,
-                    };
-                    installAttempt.current = attempt;
-                    const result = await client.install(intent);
-                    if (installAttempt.current !== attempt) return;
-                    attempt.operationId = result.operationId;
-                    register(result);
-                    await inspectInstall(result);
-                  })
-                }
-              >
-                <Plus data-icon="inline-start" />
-                安装
-              </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {!installed ? (
+              <>
+                <Button
+                  disabled={!nativeRuntime || menuBusy || removalFailed}
+                  onClick={() => void run(() => startInstall())}
+                >
+                  <Plus data-icon="inline-start" />
+                  安装
+                </Button>
+                {versions.length > 1 ? (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          aria-label="插件操作"
+                          variant="outline"
+                          size="icon"
+                          disabled={menuBusy}
+                        />
+                      }
+                    >
+                      <MoreHorizontal aria-hidden="true" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        disabled={!nativeRuntime || removalFailed}
+                        onClick={openVersionPicker}
+                      >
+                        <History />
+                        选择版本
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : null}
+              </>
             ) : (
               <>
                 <Switch
                   aria-label="启用插件"
                   checked={plugin.enabled}
-                  disabled={!nativeRuntime || resourceBusy || removalFailed}
+                  disabled={!nativeRuntime || toggleBusy || removalFailed}
                   onCheckedChange={(enabled) => {
                     const act = () =>
                       client.setEnabled({ ...request(), enabled });
@@ -399,7 +487,7 @@ export function PluginDetail({
                       void onRunQuickAction(plugin.packageId, act, (value) => ({
                         kind: "pluginToggle",
                         value,
-                      })).catch(showError);
+                      })).catch((error) => showError(error, false));
                       return;
                     }
                     void run(async () => {
@@ -409,7 +497,7 @@ export function PluginDetail({
                         type: "success",
                         timeout: undefined,
                       });
-                    });
+                    }, "toggle");
                   }}
                 />
                 <DropdownMenu>
@@ -417,56 +505,50 @@ export function PluginDetail({
                     render={
                       <Button
                         aria-label="插件操作"
-                        variant="ghost"
+                        variant="outline"
                         size="icon"
-                        disabled={!!resourceBusy}
+                        disabled={menuBusy}
                       />
                     }
                   >
-                    {pending?.key === identity ? (
+                    {pending?.key === identity &&
+                    pending.intent !== "toggle" ? (
                       <Loader2 className="animate-spin" />
                     ) : (
                       <MoreHorizontal aria-hidden="true" />
                     )}
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
+                  <DropdownMenuContent
+                    align="end"
+                    className="w-max max-w-(--available-width)"
+                  >
                     <DropdownMenuGroup>
                       <DropdownMenuItem
-                        disabled={
-                          !nativeRuntime || !!resourceBusy || removalFailed
-                        }
+                        disabled={!nativeRuntime || menuBusy || removalFailed}
                         onClick={() =>
-                          void run(async () => {
+                          void manageOperation(async () => {
                             register(await client.update(request()));
-                          }, "update")
+                          })
                         }
                       >
                         <RefreshCw />
-                        更新
+                        更新最新版本
                       </DropdownMenuItem>
-                      {management
-                        ?.versions(plugin.packageId)
-                        .filter((version) => version !== plugin.pluginVersion)
-                        .map((version) => (
-                          <DropdownMenuItem
-                            key={version}
-                            onClick={() =>
-                              void run(async () =>
-                                register(
-                                  await management.startVersion(
-                                    plugin.packageId,
-                                    version,
-                                  ),
-                                ),
-                              )
-                            }
-                          >
-                            安装版本 {version}
-                          </DropdownMenuItem>
-                        ))}
+                      <DropdownMenuItem
+                        disabled={
+                          !nativeRuntime ||
+                          menuBusy ||
+                          removalFailed ||
+                          !hasAlternateVersion
+                        }
+                        onClick={openVersionPicker}
+                      >
+                        <History />
+                        安装其他版本
+                      </DropdownMenuItem>
                       {installed ? (
                         <DropdownMenuItem
-                          disabled={!nativeRuntime || !!resourceBusy}
+                          disabled={!nativeRuntime || menuBusy}
                           onClick={() => setSettingsOpen(true)}
                         >
                           <Settings />
@@ -476,9 +558,7 @@ export function PluginDetail({
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         variant="destructive"
-                        disabled={
-                          !nativeRuntime || !!resourceBusy || removalFailed
-                        }
+                        disabled={!nativeRuntime || menuBusy || removalFailed}
                         onClick={() =>
                           void run(async () => {
                             setUninstallPreview(
@@ -499,6 +579,76 @@ export function PluginDetail({
             )}
           </div>
         </PluginActions>
+        <Dialog
+          open={versionPickerOpen}
+          onOpenChange={(open) => {
+            if (!open) setVersionSelection(undefined);
+          }}
+        >
+          <DialogContent className="sm:max-w-[380px]">
+            <DialogHeader>
+              <DialogTitle>
+                {installed ? "安装其他版本" : "选择安装版本"}
+              </DialogTitle>
+              <DialogDescription>
+                {currentVersion
+                  ? `当前版本 ${currentVersion}`
+                  : "选择要安装的版本。"}
+              </DialogDescription>
+            </DialogHeader>
+            <Select
+              value={selectedVersion}
+              onValueChange={(version) =>
+                setVersionSelection({ packageId: plugin.packageId, version })
+              }
+            >
+              <SelectTrigger aria-label="选择版本" className="w-full">
+                <SelectValue placeholder="选择版本" />
+              </SelectTrigger>
+              <SelectContent>
+                {versions.map((version) => (
+                  <SelectItem
+                    key={version}
+                    value={version}
+                    disabled={version === currentVersion}
+                  >
+                    {version}
+                    {version === currentVersion ? "　当前" : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <div className="flex justify-end">
+              <Button
+                disabled={
+                  !nativeRuntime ||
+                  menuBusy ||
+                  removalFailed ||
+                  !canInstallVersion
+                }
+                onClick={() => {
+                  if (!canInstallVersion) return;
+                  setVersionSelection(undefined);
+                  void manageOperation(async () => {
+                    if (!installed) {
+                      await startInstall(selectedVersion);
+                      return;
+                    }
+                    register(
+                      await client.startVersion(
+                        plugin.packageId,
+                        selectedVersion,
+                      ),
+                    );
+                  });
+                }}
+              >
+                {canInstallVersion ? `安装 ${selectedVersion}` : "安装"}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
         {management ? (
           <Dialog
             open={!!uninstallPreview}
@@ -545,48 +695,19 @@ export function PluginDetail({
             </DialogContent>
           </Dialog>
         ) : null}
-        {notice?.key === identity ? (
-          <div
-            role="status"
-            className="flex flex-col gap-2 text-body text-muted-foreground"
-          >
+        {notice?.key === promptScope ? (
+          <div role="status" className="text-body text-muted-foreground">
             {notice.message}
           </div>
         ) : null}
         <PluginSkillsPanel
-          key={`${plugin.packageId}:${plugin.revision}`}
+          key={`${plugin.packageId}:${plugin.pluginVersion ?? ""}`}
           plugin={plugin}
           client={client}
           nativeRuntime={nativeRuntime}
           onRefresh={onRefresh}
         />
-        <section aria-label="信息" className="space-y-3">
-          <h3 className="font-medium">信息</h3>
-          <Separator className="h-px w-full" />
-          <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-body">
-            {plugin.presentation.author ? (
-              <>
-                <dt className="text-muted-foreground">开发者</dt>
-                <dd className="min-w-0 break-words">
-                  {plugin.presentation.author}
-                </dd>
-              </>
-            ) : null}
-            <dt className="text-muted-foreground">类别</dt>
-            <dd className="min-w-0 break-words">
-              {plugin.presentation.category}
-            </dd>
-            {(plugin.pluginVersion ?? plugin.presentation.version) ? (
-              <>
-                <dt className="text-muted-foreground">版本</dt>
-                <dd className="min-w-0 break-words">
-                  {plugin.pluginVersion ?? plugin.presentation.version}
-                </dd>
-              </>
-            ) : null}
-          </dl>
-          <PluginLinks plugin={plugin} client={client} />
-        </section>
+        <PluginInformation plugin={plugin} client={client} />
       </aside>
     </article>
   );

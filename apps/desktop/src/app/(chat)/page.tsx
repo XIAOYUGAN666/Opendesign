@@ -3,24 +3,6 @@
 import { MyAssistant, useAgentServerRuntime } from "@/components/MyAssistant";
 import { useApiServerRuntime } from "@/components/api-server-provider";
 import { ThreadLoadView } from "@/components/chat/thread-load-view";
-import type { AgentServerClientError } from "@/lib/agent-server/agent-server-contract";
-
-const ERROR_MESSAGES = {
-  developmentEnvironmentUnavailable:
-    "Agent Server 开发环境不可用。请完成开发环境配置后重新启动 OpenDesign。",
-  portAllocationFailed: "无法为 Agent Server 分配本地端口。",
-  spawnFailed: "Agent Server 启动失败。",
-  readinessTimeout: "等待 Agent Server 就绪超时。",
-  runtimeReconciliationFailed: "Agent Server 状态同步失败，请重试。",
-  serverExited: "Agent Server 已意外退出。",
-  contractViolation: "Desktop 收到了无效的 Agent Server lifecycle 响应。",
-  browserDevelopmentUnavailable:
-    "浏览器完整模式未启用。请使用 pnpm run dev:browser 启动。",
-  browserAgentServerUnavailable:
-    "未连接到浏览器开发用 Agent Server。请确认 127.0.0.1:2024 已启动后重试。",
-  browserAgentServerUnexpectedResponder:
-    "127.0.0.1:2024 不是预期的 Agent Server。请检查端口占用后重试。",
-} satisfies Record<AgentServerClientError["category"], string>;
 
 export default function ChatPage() {
   const { state, retry } = useAgentServerRuntime();
@@ -35,24 +17,23 @@ export default function ChatPage() {
   }
 
   if (state.phase === "failed") {
-    const reconciliationFailed =
-      state.error.category === "runtimeReconciliationFailed";
-    const apiFailed = reconciliationFailed && api.state.phase === "failed";
-    if (reconciliationFailed && api.state.phase !== "ready" && !apiFailed) {
-      return <ThreadLoadView />;
-    }
+    const needsApiRecovery =
+      state.error.category === "runtimeReconciliationFailed" &&
+      api.state.phase !== "ready";
     return (
       <ThreadLoadView
         failed
         reason={
-          apiFailed
-            ? "API Server 未就绪。请确认本机 PostgreSQL 已启动后重新加载。"
-            : ERROR_MESSAGES[state.error.category]
+          needsApiRecovery
+            ? "本地服务未就绪。请确认 PostgreSQL 和 Qdrant 已就绪后重新加载。"
+            : undefined
         }
         onRetry={
           state.error.retryable
             ? () => {
-                const recovery = apiFailed ? api.retry().then(retry) : retry();
+                const recovery = needsApiRecovery
+                  ? api.retry().then(retry)
+                  : retry();
                 void recovery.catch(() => undefined);
               }
             : undefined

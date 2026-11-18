@@ -844,14 +844,11 @@ describe("authoritative root activity composition", () => {
     await user.click(screen.getByRole("button", { name: /已处理/ }));
     expect(screen.getByText("public process")).toBeVisible();
     expect(screen.getAllByText("public process")).toHaveLength(1);
+    await user.click(
+      screen.getByRole("button", { name: /使用了工具.*1 个工具/ }),
+    );
     await user.click(screen.getByRole("button", { name: /已思考/ }));
     expect(screen.getAllByText("public thought")).toHaveLength(1);
-    if (
-      screen
-        .getByRole("button", { name: /使用(?:了)?工具/ })
-        .getAttribute("aria-expanded") === "false"
-    )
-      await user.click(screen.getByRole("button", { name: /使用(?:了)?工具/ }));
     await user.click(screen.getByRole("button", { name: /inspect/ }));
     expect(screen.getAllByText("ordinary result")).toHaveLength(1);
     expect(screen.getByText(/调用子智能体/)).toBeVisible();
@@ -863,6 +860,55 @@ describe("authoritative root activity composition", () => {
     expect(
       screen.queryByText(/schemaVersion|classification|logicalRunId/),
     ).not.toBeInTheDocument();
+  });
+  it("groups across original messages and starts a new group after commentary", async () => {
+    records(
+      summary,
+      ...["first", "second", "bridge", "third"].map((id) => source(id)),
+    );
+    const tool = (id: string): ThreadMessage => ({
+      ...message(id, []),
+      content: [
+        {
+          type: "tool-call",
+          toolCallId: id,
+          toolName: "inspect",
+          args: {},
+          argsText: "{}",
+          result: id,
+        },
+      ],
+    });
+    render(
+      <Scope
+        messages={[
+          {
+            ...message("first", []),
+            content: [{ type: "reasoning", text: "public thought" }],
+          },
+          tool("second"),
+          message("bridge", ["next step"]),
+          tool("third"),
+        ]}
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /用时/ }));
+    const groups = screen.getAllByRole("button", {
+      name: /使用了工具.*1 个工具/,
+    });
+    expect(groups).toHaveLength(2);
+    expect(
+      groups[0]!.compareDocumentPosition(screen.getByText("next step")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen.getByText("next step").compareDocumentPosition(groups[1]!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await user.click(groups[0]!);
+    await user.click(screen.getByRole("button", { name: "已思考" }));
+    expect(screen.getByText("public thought")).toBeVisible();
   });
   it("merged_sources_never_classify_by_equal_text", async () => {
     records(

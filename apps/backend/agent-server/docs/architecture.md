@@ -149,12 +149,18 @@ Desktop 通过现有 LangChain Runtime 的 `useLangChainState("todos")` 读取�
 
 ## MCP 与 approval
 
-签名包声明本机 stdio 或远程 HTTPS Server。已加载 Thread 在后台准备连接与工具目录。普通聊天直接准入；含 `@插件` 的消息有界等待已启用的目标 Server。Run 冻结配置与工具合同；发出工具调用前对照当前版本与实际合同。过期工具走普通工具失败。会话关闭后按订阅和 Run 生命周期回收连接；`/mcp` 查询本会话已有状态。
+签名包声明本机 stdio 或远程 HTTPS Server。Agent Server 在后台准备每个 Thread 的连接，并按当前连接发布 MCP 目录。Run 冻结配置版本、允许参与的 Server 和 Skill 内容。模型每一步读取该范围内当前启用的工具；首步为仍在启动且无缓存的 Server 提供共享短宽限，显式 `@插件` 使本轮有界等待所选包中启用的 Server。
+
+合格的本机连接可在 Agent Server 进程内复用最近成功发现的工具定义。缓存保留发现所需的描述和 schema，与 MCP 会话和审批分开；更新、授权变化和 `notifications/tools/list_changed` 会使相关目录失效。慢启动且无缓存时，模型可调用内部只读发现工具有界等待所选 Server，再在下一步获取实时工具。发现操作只使用初始化和 `tools/list`。
+
+Agent Server 在生成审批前从实时连接确认模型选中的工具、参数合同和风险。每次调用单独固定安装身份、连接代次、目录版本、原始参数和审批身份。恢复与派发继续使用原调用；发现合同、连接或有效启停状态已变化时返回工具错误。主 Agent 与通用子 Agent 使用同一目录与审批机制。会话关闭后按订阅和 Run 生命周期回收连接；`/mcp` 查询当前 Thread 的实际状态。
+
+MCP 失败的文本块和已声明的错误字段经脱敏后写入同一次调用的 `ToolMessage.artifact`。网络工具保留 HTTP 状态和可公开的响应说明，命令工具保留退出码和沙箱输出。模型侧 `content` 使用分类码，UI 从版本化 artifact 读取原文。已确认的工具错误可结算为失败，派发后断连或回执写入失败保留执行结果未知及已获诊断。
 
 审批继续使用官方 interrupt/resume、执行 journal 和 checkpoint。进程内保持原 Run scope，重启后原审批失效。结束任务通过 `/threads/{threadId}/execution/end` 查询或提交现有协调意图。
 ## 参数与扩展边界
 
-Skills 作为官方签名插件包的一部分安装。Run 按准入时的启用偏好构造只读技能快照，关闭 Run 时释放。
+Skills 作为官方签名插件包的一部分安装。Run 按准入时的启用偏好构造只读技能快照，关闭 Run 时释放。Agent Server 在启动时解析配置的绝对状态目录，进程锁与插件存储共享解析后的路径，避免启动器传入的父目录段占用 Windows 路径长度预算。
 
 同名技能的显式引用按来源区分；捕获后源内容变化会使后续快照准入失败，已创建的 Run 快照保持原字节。Host runtime principal 可读取技能状态，以按 generation、revision、技能身份及摘要核对确认。旧资源与应用数据清理及真实 Tauri 验收的状态见 [当前状态](../../../../docs/status.md)。
 

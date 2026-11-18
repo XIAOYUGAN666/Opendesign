@@ -47,6 +47,9 @@ class PreferenceStore:
         for row in doc.get("preferences", []):
             target = tuple(row["target"])
             value = row["value"]
+            # The retired "approve" mode used the same policy as "auto".
+            if value == "approve":
+                value = "auto"
             validate_preference(target, value)
             if target in values:
                 raise ValueError("invalidConfiguration")

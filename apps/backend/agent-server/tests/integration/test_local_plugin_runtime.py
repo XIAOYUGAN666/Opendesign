@@ -1,4 +1,5 @@
 from dataclasses import replace
+from types import SimpleNamespace
 from zipfile import ZipFile, ZipInfo
 
 import pytest
@@ -214,7 +215,10 @@ async def test_market_refresh_and_install_start_allow_async_io(tmp_path, monkeyp
     async def market_bytes(_, url):
         return canonical_bytes({"sha": commit}) if url.endswith("/main") else b"fixture"
 
-    def accept_catalog(*_):
+    monkeypatch.setattr(marketplace.PublisherTrust, "verify_market", lambda *_: (SimpleNamespace(), ()))
+    monkeypatch.setattr(marketplace, "_published_views", lambda *_: {})
+
+    def accept_catalog(*_, **_options):
         runtime.market.replace(1, (release,), {"example": "1.0.0"})
 
     async def run_fixture(*_):
@@ -243,6 +247,88 @@ async def test_market_refresh_and_install_start_allow_async_io(tmp_path, monkeyp
     finally:
         guard.deactivate()
         await runtime.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("proxy_error", [False, True])
+async def test_archive_download_retries_directly_only_after_proxy_failure(tmp_path, monkeypatch, proxy_error):
+    from app.agent.plugin_runtime.install import download
+
+    calls = []
+
+    async def fetch(client, release, target, on_progress=None):
+        calls.append(client.trust_env)
+        assert release == "signed-release"
+        assert target == tmp_path / "download.zip"
+        if client.trust_env and proxy_error:
+            raise httpx.ReadError("proxy dropped the download")
+
+    monkeypatch.setattr(download, "download_archive", fetch)
+    await download.download_official_archive("signed-release", tmp_path / "download.zip")
+    assert calls == ([True, False] if proxy_error else [True])
+
+
+@pytest.mark.asyncio
+async def test_market_projects_signed_uninstalled_skill_without_fetching_archive(tmp_path, monkeypatch):
+    from app.agent.plugin_runtime import marketplace
+    from app.control_api.plugin_management.catalog import _project
+
+    repo = marketplace.OFFICIAL_REPOSITORY_IDENTITY
+    package, version = "example", "1.0.0"
+    key = Ed25519PrivateKey.generate()
+    trust = PublisherTrust({"publishers": {"fixture": {
+        "publicKey": key.public_key().public_bytes_raw().hex(),
+        "scope": {"repositoryIdentity": repo, "marketplacePackages": [package], "releasePackages": [package]},
+    }}})
+    monkeypatch.setattr(PublisherTrust, "official", lambda: trust)
+
+    def signed(payload):
+        payload = {**payload, "publisherKeyId": "fixture"}
+        return canonical_bytes({**payload, "signature": key.sign(
+            canonical_bytes({"signatureSchemaVersion": 1, **payload}),
+        ).hex()})
+
+    from json import loads
+    from time import time
+    now = int(time())
+    checksum = digest(b"fixture")
+    binding = loads(signed({
+        "packageId": package, "pluginVersion": version, "releaseSequence": 1,
+        "archiveUrl": f"https://github.com/{marketplace._REPOSITORY}/releases/download/v1/example.zip",
+        "archiveDigest": checksum, "filesDigest": checksum, "revoked": False,
+    }))
+    window = {"repositoryIdentity": repo, "sequence": 1, "notBefore": now - 1, "expiresAt": now + 60}
+    runtime_snapshot = signed(dict(window, marketplaceSchemaVersion=2, marketplace="official",
+                                   recommended={package: version}, releases=[binding]))
+    manifest = canonical_bytes({"name": package, "version": version, "extensions": {
+        "com.openai": {"interface": {"displayName": "Example Skill"}},
+    }})
+    discovery = canonical_bytes({"plugins": [{"name": package, "category": "Engineering Design"}]})
+    published = signed(dict(window, marketplaceSha256=digest(discovery), releases=[], skillReleases=[{
+        "release": {"packageId": package, "pluginVersion": version},
+        "archive": {"sha256": checksum}, "revoked": False,
+    }], views=[{"packageId": package, "sourcePath": "./published/example",
+                "files": [{"path": "plugin.json", "sha256": digest(manifest)}]}]))
+    def respond(request):
+        path = request.url.path
+        if path.endswith("/main"):
+            return httpx.Response(200, json={"sha": "a" * 40})
+        assert "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/" in path
+        content = {
+            "marketplace.agent.snapshot.json": runtime_snapshot,
+            "marketplace.snapshot.json": published,
+            "marketplace.json": discovery,
+            "plugin.json": manifest,
+        }[path.rsplit("/", 1)[-1]]
+        return httpx.Response(200, content=content)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        await marketplace.refresh_official_market(PluginRuntime(tmp_path).market, client, now)
+    entry, = _project(PluginRuntime(tmp_path))["packages"]
+    assert entry["kind"] == "skill"
+    assert entry["interface"]["displayName"] == "Example Skill"
+    assert entry["interface"]["category"] == "Engineering Design"
+    assert "installedVersion" not in entry
 
 
 @pytest.mark.asyncio
@@ -311,3 +397,75 @@ async def test_next_run_adopts_the_saved_configuration_version(tmp_path, monkeyp
         assert target not in previous.preferences
     finally:
         await runtime.close()
+
+
+@pytest.mark.asyncio
+async def test_pause_and_discard_download_retains_installed_version(tmp_path, monkeypatch):
+    import asyncio
+    from app.agent.plugin_runtime.install import operations
+
+    runtime = PluginRuntime(tmp_path)
+    previous = MarketRelease("official", "example", "1.0.0", 1, digest(b"old"), "https://example.com/old")
+    target = MarketRelease("official", "example", "2.0.0", 2, digest(b"new"), "https://example.com/new")
+    installed = runtime.installed.record(previous, 0)
+    runtime.market.replace(1, (previous, target), {"example": target.version})
+    started = asyncio.Event()
+
+    async def fetch(release, path, on_progress):
+        assert release == target
+        path.write_bytes(b"partial")
+        started.set()
+        try:
+            await asyncio.Future()
+        finally:
+            path.unlink()
+
+    monkeypatch.setattr(operations, "download_official_archive", fetch)
+    record = await runtime.operations.start("example", "update", None)
+    identity = record["id"]
+    await started.wait()
+    assert (await runtime.operations.cancel(identity))["state"] == "cancelled"
+    await runtime.operations.discard(identity)
+    await runtime.operations.tasks[identity]
+    assert runtime.operations.read(identity)["state"] == "discarded"
+    assert runtime.installed.read_available(previous) == installed
+    assert not runtime.operations._path(identity).with_suffix(".zip").exists()
+    await runtime.close()
+
+
+@pytest.mark.asyncio
+async def test_exit_after_setup_restores_previous_package_before_removing_target(tmp_path, monkeypatch):
+    from app.agent.plugin_runtime.install.setup import SetupOperation
+
+    runtime = PluginRuntime(tmp_path)
+    previous = MarketRelease("official", "example", "1.0.0", 1, digest(b"old"), "https://example.com/old")
+    target = MarketRelease("official", "example", "2.0.0", 2, digest(b"new"), "https://example.com/new")
+    original = runtime.installed.record(previous, 0)
+    runtime.layout.transactions.mkdir(parents=True)
+    staged = runtime.layout.transactions / "staged"
+    staged.mkdir()
+    runtime.installations.commit_files(target, staged, setup_required=True)
+    identity = "a" * 32
+    setup_path = runtime.layout.transactions / "official" / "example" / f"{identity}.setup.json"
+    setup = SetupOperation.open(setup_path, identity, target.version)
+    setup.begin("prepare")
+    record = {"id": identity, "action": "update", "stage": "prepare", "release": {
+        field: getattr(target, field) for field in target.__dataclass_fields__
+    }}
+    runtime.operations._write(record, state="cancelled")
+    restored = []
+
+    def invoke(package, request):
+        assert runtime.installed.read_available(previous) is None
+        assert runtime.layout.package_cache(target).is_dir()
+        restored.append((package, request.step_id))
+        return {"type": "completed"}
+
+    monkeypatch.setattr(runtime.operations, "_invoke", invoke)
+    await runtime.operations.discard(identity)
+    await runtime.operations.tasks[identity]
+    assert restored == [(original, "prepare")]
+    assert runtime.installed.read_available(previous) == original
+    assert not runtime.layout.package_cache(target).exists()
+    assert runtime.operations.read(identity)["state"] == "discarded"
+    await runtime.close()

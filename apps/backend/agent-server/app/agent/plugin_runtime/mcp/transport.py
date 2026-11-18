@@ -1,50 +1,122 @@
 """Open standard MCP sessions using the locked SDK transports."""
 
 import asyncio
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from anyio import ClosedResourceError, EndOfStream
 from mcp import ClientSession, StdioServerParameters, stdio_client
-from mcp.client.extension import NotificationBinding
+from mcp.client.session import IncomingMessage
 from mcp.client.streamable_http import streamable_http_client
-from mcp.types import NotificationParams
+from mcp.types import ToolListChangedNotification
 
 from ..install.setup import _windows_child_path
 from ..package.manifest import package_path
 from ..package.trust import digest
-from .discovery import discover_tools
+from .discovery import DiscoveredTool, discover_tools
+
+
+class _ObservedReader:
+    """Observe transport EOF while leaving all reads and dispatch with the SDK."""
+
+    def __init__(self, reader, disconnected: asyncio.Event):
+        self.reader = reader
+        self.disconnected = disconnected
+
+    @property
+    def last_context(self):
+        return getattr(self.reader, "last_context", None)
+
+    async def receive(self):
+        try:
+            return await self.reader.receive()
+        except (EndOfStream, ClosedResourceError):
+            self.disconnected.set()
+            raise
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        try:
+            return await self.receive()
+        except EndOfStream:
+            raise StopAsyncIteration from None
+
+    async def aclose(self):
+        await self.reader.aclose()
+
+    async def __aenter__(self):
+        await self.reader.__aenter__()
+        return self
+
+    async def __aexit__(self, *error):
+        return await self.reader.__aexit__(*error)
+
+
+class SessionTools(dict[str, DiscoveredTool]):
+    def __init__(self, tools: dict[str, DiscoveredTool] | None = None):
+        super().__init__(tools or {})
+        self.server_name: str | None = None
+        self.catalog_revision = 0
+        self.catalog_ready = asyncio.Event()
+        self.disconnected = asyncio.Event()
+        if tools is not None:
+            self.catalog_ready.set()
+        self.on_invalidate: Callable[[], None] | None = None
+
+    def invalidate_catalog(self) -> None:
+        self.catalog_revision += 1
+        self.catalog_ready.clear()
+        self.clear()
+        if self.on_invalidate is not None:
+            self.on_invalidate()
+
+    def publish_catalog(self, tools: dict[str, DiscoveredTool], *, revision: int) -> bool:
+        if revision != self.catalog_revision:
+            return False
+        self.clear()
+        self.update(tools)
+        self.catalog_ready.set()
+        return True
 
 
 @asynccontextmanager
 async def _session_tools(reader, writer):
-    tools = {}
+    tools = SessionTools()
     changed = asyncio.Event()
 
-    async def invalidate(_):
-        changed.set()
+    async def on_message(message: IncomingMessage):
+        if isinstance(message, ToolListChangedNotification):
+            tools.invalidate_catalog()
+            changed.set()
 
-    binding = NotificationBinding(
-        method="notifications/tools/list_changed",
-        params_type=NotificationParams, handler=invalidate,
-    )
     async with ClientSession(
-        reader, writer, read_timeout_seconds=30, notification_bindings=[binding]
+        _ObservedReader(reader, tools.disconnected), writer,
+        read_timeout_seconds=30, message_handler=on_message,
     ) as session:
+        async def list_current_catalog():
+            while True:
+                changed.clear()
+                revision = tools.catalog_revision
+                discovered = await discover_tools(session)
+                if tools.publish_catalog(discovered, revision=revision):
+                    return
+
         try:
             async with asyncio.timeout(15):
-                await session.initialize()
-                tools.update(await discover_tools(session))
+                initialized = await session.initialize()
+                info = initialized.server_info
+                tools.server_name = (info.title or "").strip() or info.name.strip()
+                await list_current_catalog()
         except TimeoutError as error:
             raise ValueError("mcpStartupTimeout") from error
 
         async def refresh():
             while True:
                 await changed.wait()
-                changed.clear()
-                tools.clear()
-                refreshed = await discover_tools(session)
-                if not changed.is_set():
-                    tools.update(refreshed)
+                await list_current_catalog()
 
         async with asyncio.TaskGroup() as group:
             task = group.create_task(refresh())

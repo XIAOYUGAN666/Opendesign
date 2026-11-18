@@ -323,10 +323,10 @@ function SortableKnowledgeCard({
           <DropdownMenuTrigger
             render={
               <Button
-                size="icon-sm"
-                variant="ghost"
+                size="icon"
+                variant="outline"
                 aria-label={`${base.name}的操作`}
-                className="absolute top-[26px] right-3"
+                className="absolute top-6 right-3"
                 onClick={(event) => event.stopPropagation()}
               />
             }

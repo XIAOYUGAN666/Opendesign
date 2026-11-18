@@ -37,7 +37,7 @@ describe("Chat page", () => {
     "booting",
     "startingAgentServer",
     "waitingForReadiness",
-  ] as const)("renders %s as a text-free skeleton", (phase) => {
+  ] as const)("renders %s as a text-free conversation skeleton", (phase) => {
     mockUseRuntime.mockReturnValue({ state: { phase }, retry });
 
     render(<ChatPage />);
@@ -45,7 +45,7 @@ describe("Chat page", () => {
     const status = screen.getByRole("status", { name: "正在加载对话" });
     expect(status.textContent).toBe("");
     expect(status).toHaveAttribute("aria-busy", "true");
-    expect(status.querySelector('[data-slot="skeleton"]')).toBeInTheDocument();
+    expect(status.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(8);
     expect(
       document.querySelector('[data-slot="spinner"]'),
     ).not.toBeInTheDocument();
@@ -53,60 +53,16 @@ describe("Chat page", () => {
   });
 
   test.each([
-    {
-      category: "developmentEnvironmentUnavailable",
-      message:
-        "Agent Server 开发环境不可用。请完成开发环境配置后重新启动 OpenDesign。",
-      error: {
-        category: "developmentEnvironmentUnavailable",
-        retryable: false,
-      },
-    },
-    {
-      category: "portAllocationFailed",
-      message: "无法为 Agent Server 分配本地端口。",
-      error: { category: "portAllocationFailed", retryable: true },
-    },
-    {
-      category: "spawnFailed",
-      message: "Agent Server 启动失败。",
-      error: { category: "spawnFailed", retryable: true },
-    },
-    {
-      category: "readinessTimeout",
-      message: "等待 Agent Server 就绪超时。",
-      error: { category: "readinessTimeout", retryable: true },
-    },
-    {
-      category: "serverExited",
-      message: "Agent Server 已意外退出。",
-      error: { category: "serverExited", retryable: true },
-    },
-    {
-      category: "contractViolation",
-      message: "Desktop 收到了无效的 Agent Server lifecycle 响应。",
-      error: { category: "contractViolation", retryable: true },
-    },
-    {
-      category: "browserDevelopmentUnavailable",
-      message: "浏览器完整模式未启用。请使用 pnpm run dev:browser 启动。",
-      error: { category: "browserDevelopmentUnavailable", retryable: false },
-    },
-    {
-      category: "browserAgentServerUnavailable",
-      message:
-        "未连接到浏览器开发用 Agent Server。请确认 127.0.0.1:2024 已启动后重试。",
-      error: { category: "browserAgentServerUnavailable", retryable: true },
-    },
-    {
-      category: "browserAgentServerUnexpectedResponder",
-      message: "127.0.0.1:2024 不是预期的 Agent Server。请检查端口占用后重试。",
-      error: {
-        category: "browserAgentServerUnexpectedResponder",
-        retryable: true,
-      },
-    },
-  ] as const)("renders $category safely", ({ message, error }) => {
+    { category: "developmentEnvironmentUnavailable", retryable: false },
+    { category: "portAllocationFailed", retryable: true },
+    { category: "spawnFailed", retryable: true },
+    { category: "readinessTimeout", retryable: true },
+    { category: "serverExited", retryable: true },
+    { category: "contractViolation", retryable: true },
+    { category: "browserDevelopmentUnavailable", retryable: false },
+    { category: "browserAgentServerUnavailable", retryable: true },
+    { category: "browserAgentServerUnexpectedResponder", retryable: true },
+  ] as const)("renders $category with generic copy", (error) => {
     mockUseRuntime.mockReturnValue({
       state: { phase: "failed", error },
       retry,
@@ -114,7 +70,9 @@ describe("Chat page", () => {
 
     render(<ChatPage />);
 
-    expect(screen.getByRole("alert")).toHaveTextContent(message);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      error.retryable ? /^对话加载失败重新加载$/ : /^对话加载失败请稍后再试。$/,
+    );
     const button = screen.queryByRole("button", { name: "重新加载" });
     if (error.retryable) {
       expect(button).toBeInTheDocument();
@@ -138,6 +96,9 @@ describe("Chat page", () => {
       });
 
       render(<ChatPage />);
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "本地服务未就绪。请确认 PostgreSQL 和 Qdrant 已就绪后重新加载。",
+      );
       fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
       expect(retryApi).toHaveBeenCalledTimes(1);
       expect(retry).not.toHaveBeenCalled();
@@ -145,6 +106,27 @@ describe("Chat page", () => {
         await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
     },
   );
+
+  test("shows startup recovery when Agent reconciliation failed before the API status settled", async () => {
+    jest.mocked(useApiServerRuntime).mockReturnValue({
+      state: { phase: "waitingForReadiness" },
+      retry: retryApi,
+    });
+    mockUseRuntime.mockReturnValue({
+      state: {
+        phase: "failed",
+        error: { category: "runtimeReconciliationFailed", retryable: true },
+      },
+      retry,
+    });
+
+    render(<ChatPage />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("本地服务未就绪");
+    fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(retryApi).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+  });
 
   test("passes the validated connection to MyAssistant", () => {
     mockUseRuntime.mockReturnValue({

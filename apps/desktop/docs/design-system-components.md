@@ -59,6 +59,8 @@ ApprovalCard 使用[官方 Elements 安装与公开 props](https://www.assistant
 
 ### Button 与 ButtonGroup
 
+插件和知识库主内容区的独立「更多操作」入口使用 `Button` 的 `outline` 和 `icon`，常显省略号及边框，按钮为 32 × 32 CSS px，与同一操作区的开关或标题行垂直居中。
+
 Owner：[button.tsx](../src/components/ui/button.tsx)、[button-group.tsx](../src/components/ui/button-group.tsx)。Button 的部位是文字、可选首尾图标和稳定外框；ButtonGroup 只组合相邻操作，提供 `orientation="horizontal|vertical"`、`ButtonGroupText` 与 `ButtonGroupSeparator`，不接管任一动作。
 
 | 实际 variant                      | 意图与使用                                                                        | 背景／文字／边界                                   |
@@ -106,13 +108,13 @@ import { DownloadIcon } from "lucide-react";
 
 ### Toggle、ToggleGroup、Checkbox、RadioGroup、Switch、Slider
 
-| Owner 与实际 API                                                                                                                                     | 部位、变体和用途                                                                                                                            | 状态与 token                                                                                                                                       |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [toggle.tsx](../src/components/ui/toggle.tsx)／[toggle-group.tsx](../src/components/ui/toggle-group.tsx)：`Toggle`、`ToggleGroup`、`ToggleGroupItem` | `variant="default\|outline"`、`size="default\|sm\|lg"`；组的单／多值和方向用 Base UI typed props。按下选择或过滤，不能代替即时开关          | neutral.subtle；pressed 用 selected 家族；focus 独立外框；disabled 用 disabled 家族。组把 orientation 传给 primitive，方向键按组方向工作           |
-| [checkbox.tsx](../src/components/ui/checkbox.tsx)：`Checkbox`                                                                                        | Root＋Indicator，16px 方框、radius.small；`checked`、`indeterminate`、`onCheckedChange`、`disabled` 用 Base UI contract。配可点击可见 Label | input 默认／hovered／pressed；checked／mixed 用 selected.bold、icon.inverse，mixed 是 minus；disabled 背景／图标及 invalid 边界分别表达            |
-| [radio-group.tsx](../src/components/ui/radio-group.tsx)：`RadioGroup`、`RadioGroupItem`                                                              | 组内互斥值；组名用 fieldset／legend 或 aria-labelledby。16px 圆框、8px 内点为本地 Foundation 映射                                           | input、selected.bold、icon.inverse；disabled、invalid 和焦点独立。方向键和 roving focus 由 Base UI 保持                                            |
-| [switch.tsx](../src/components/ui/switch.tsx)：`Switch`                                                                                              | ADS Toggle 的立即二态映射；`size="sm\|default"` 分别为本地 regular／large 映射，固定可见标签不随开关变字                                    | 关为 neutral.bold，开为 success.bold，各有 hovered／pressed；disabled 为 disabled 背景与图标，不靠整体 opacity；input.toggle 动效遵 reduced-motion |
-| [slider.tsx](../src/components/ui/slider.tsx)：`Slider`                                                                                              | Root／Control／Track／Indicator／Thumb；scalar 为单 thumb，数组为范围；min／max／step、orientation 由 typed Root 提供                       | neutral 轨道、neutral.bold 范围及 thumb，hovered／pressed 和独立焦点；圆形 thumb 与扩展命中区域；input.selection 动效，reduced-motion 静止         |
+| Owner 与实际 API                                                                                                                                     | 部位、变体和用途                                                                                                                            | 状态与 token                                                                                                                                                               |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [toggle.tsx](../src/components/ui/toggle.tsx)／[toggle-group.tsx](../src/components/ui/toggle-group.tsx)：`Toggle`、`ToggleGroup`、`ToggleGroupItem` | `variant="default\|outline"`、`size="default\|sm\|lg"`；组的单／多值和方向用 Base UI typed props。按下选择或过滤，不能代替即时开关          | neutral.subtle；pressed 用 selected 家族；focus 独立外框；disabled 用 disabled 家族。组把 orientation 传给 primitive，方向键按组方向工作                                   |
+| [checkbox.tsx](../src/components/ui/checkbox.tsx)：`Checkbox`                                                                                        | Root＋Indicator，16px 方框、radius.small；`checked`、`indeterminate`、`onCheckedChange`、`disabled` 用 Base UI contract。配可点击可见 Label | input 默认／hovered／pressed；checked／mixed 用 selected.bold、icon.inverse，mixed 是 minus；disabled 背景／图标及 invalid 边界分别表达                                    |
+| [radio-group.tsx](../src/components/ui/radio-group.tsx)：`RadioGroup`、`RadioGroupItem`                                                              | 组内互斥值；组名用 fieldset／legend 或 aria-labelledby。16px 圆框、8px 内点为本地 Foundation 映射                                           | input、selected.bold、icon.inverse；disabled、invalid 和焦点独立。方向键和 roving focus 由 Base UI 保持                                                                    |
+| [switch.tsx](../src/components/ui/switch.tsx)：`Switch`                                                                                              | ADS Toggle 的立即二态映射；`size="sm\|default"` 分别为本地 regular／large 映射，固定可见标签不随开关变字                                    | 关为 border.input 灰轨道，悬停／按下混入 neutral.bold；开为 success.bold；滑块为 icon.inverse；禁用用 disabled；轨道变色与滑块位移用 medium／inout.bold，遵 reduced-motion |
+| [slider.tsx](../src/components/ui/slider.tsx)：`Slider`                                                                                              | Root／Control／Track／Indicator／Thumb；scalar 为单 thumb，数组为范围；min／max／step、orientation 由 typed Root 提供                       | neutral 轨道、neutral.bold 范围及 thumb，hovered／pressed 和独立焦点；圆形 thumb 与扩展命中区域；input.selection 动效，reduced-motion 静止                                 |
 
 Checkbox 的 checked／mixed pressed 使用 `background.selected.bold.pressed` 配 `icon.inverse`，与 unchecked 的 input.pressed 区分。这是针对浅深主题符号对比的本地状态角色修正；发布包参考不替代真实合成后对比验证。
 
@@ -296,6 +298,8 @@ import {
 
 正确：已有列表用 Item，独立内容才用 Card。误用：为每段说明包一层抬升卡片，或为纯容器添加 tabindex 和无行为 hover。Header／Title 的视觉 role 不自动替代正确 HTML heading，调用方用受支持元素组合保持真实标题层级。
 
+交互卡片的加载占位、状态和操作共用固定布局位置。启停、保存和后台刷新保留已显示的卡片与展开项。Card 的底栏和标题操作只影响所属卡片的布局。
+
 <a id="navigation"></a>
 
 ## 导航与可调整区域
@@ -368,6 +372,8 @@ Modal 一次一个，标题可见且可访问；严重性用文字和合适图�
 
 DropdownMenuItem 的 `variant="default\|destructive"` 分别对应普通与破坏性动作，Label／Item／SubTrigger 的 `inset` 只对齐图标列，不改变名称和交互。保持分组标题清楚、标签尽量不截断，嵌套菜单优先限制两层。Tooltip 不用于 disabled 或静态 Lozenge；图标按钮可用它补充同名提示，关键解释仍在可见界面。
 
+插件操作菜单使用简短动词，宽度随菜单项内容调整并受可用空间约束。图标和文字在同一行垂直居中。
+
 Dialog 当前默认宽度 480px、窄窗 max-width 约束是本地 registry／既有几何，不称 ADS 通用宽度 token。长内容需要在真实 viewport 验证滚动、close 和 footer 可达。非交互 Tooltip 与可操作 Popover 严格分开；一个元素不同时复制两套 open state。Caution 的 Drawer／Inline dialog 分别由 Sheet／Popover 承接，Deprecated Onboarding 不作为新 Spotlight 依赖。
 
 ```tsx
@@ -398,7 +404,7 @@ import { Button } from "@/components/ui/button";
 
 <a id="feedback"></a>
 
-## 区域消息、轻量提示、Banner 与 Flag
+## 区域消息、轻量提示、Banner 与 Toast
 
 来源：[Section message](https://atlassian.design/components/section-message/usage)、[Inline message](https://atlassian.design/components/inline-message)、[Banner](https://atlassian.design/components/banner/usage)、[Flag Usage](https://atlassian.design/components/flag/usage)。[Designing messages](design-system-foundations.md#content)拥有内容原则；页面何时选择何类消息由第三份文档承接。
 
@@ -406,29 +412,15 @@ import { Button } from "@/components/ui/button";
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [alert.tsx](../src/components/ui/alert.tsx)：Alert、Title、Description、Action                                                                                                  | `variant="default\|info\|success\|warning\|error\|destructive"`；`presentation="section\|banner\|inline"`；图标、标题、说明及动作 | section 的 radius.large／space.200；banner 无圆角且占布局，warning／error 用 bold 背景及正确 inverse；inline 为紧凑呈现。Alert 默认 role=alert，静态持续说明应按实际用途给安全 role，避免无谓重复播报 |
 | 同文件 `InlineMessage`                                                                                                                                                          | `title`、`variant="info\|success\|warning\|error"`、children；有名 Button 触发 Popover                                            | Lucide 类型图标＋标题，说明在 Popover，关闭归还触发器焦点；不是把静态 alert 缩小的别名                                                                                                                |
-| [toast.tsx](../src/components/ui/toast.tsx)：Toaster、Toast、Action、Close、Content、Description、Portal、Provider、Title、Viewport、createToastManager、toast、useToastManager | Base UI Toast 实际 owner；`FeedbackData` 只承载最多两项 actions；消息 title／description／type／timeout／id 沿 manager 公共 API   | 保留原生计时、逐条关闭、hover／focus、limit、滑动与 Promise；不建立第二份消息 store                                                                                                                   |
+| [toast.tsx](../src/components/ui/toast.tsx)：Toaster、Toast、Action、Close、Content、Description、Portal、Provider、Title、Viewport、createToastManager、toast、useToastManager | Base UI Toast 实际 owner；`FeedbackData` 支持指定外观；每条消息最多两项业务操作，分组入口为 `toast.addToGroup`                    | 原生计时、逐条关闭、hover／focus、limit、滑动与 Promise 均由 Base UI 管理                                                                                                                             |
 
 Alert 的反馈颜色通过 globals 的 feedback 家族回到 Foundations；说明文字使用适合所在表面的前景，不依赖父级 opacity。Toast 的实现继续使用 [shadcn Base Toast](https://ui.shadcn.com/docs/components/base/toast)，外观采用 [ADS Flag Appearance](https://atlassian.design/components/flag/examples#appearance)，分类、可选描述和位置分别参考 Sonner 的 [Types](https://ui.shadcn.com/docs/components/radix/sonner#types)、[Description](https://ui.shadcn.com/docs/components/radix/sonner#description) 和 [Position](https://ui.shadcn.com/docs/components/radix/sonner#position)。不另装 Sonner／Atlaskit，也不并存第二个宿主或 manager。
 
-所有标准状态类型都采用 ADS Appearance 的高强调表面，不需要各页面额外选择样式。背景使用下表角色，文字、说明、图标及动作采用该表面配对的 inverse；warning 使用 warning.inverse。保留透明边框的几何占位。只借用 ADS Appearance 外观，不移植 Atlaskit Flag 的行为：每条可见 Toast 均保留 Base UI Close、原生滑动及计时；不因外观移除关闭按钮，也不按类型改变 Provider 默认计时。
+Auto-dismiss toast 使用 `toast.add`，默认 5 秒关闭。Toast group 使用 `toast.addToGroup`，默认保留，用户可查看说明、执行操作或逐条关闭。原有 `timeout: 0` 同样表示保留。两种形态均支持 `normal`（默认）、`success`（成功）、`info`（信息）、`warning`（警告）、`error`（错误）。调用者可通过 `data.appearance` 指定外观，省略时从已有的 `type` 推导，未指定类型时使用 `normal`。
 
-| 类型／入口                                       | 表面与内容                                                                                               |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| Default：不指定 `type`                           | 中性 overlay 表面；不伪造成功、警告或错误含义                                                            |
-| Success：`success`                               | `color.background.success.bold`，成功图标与 inverse 前景                                                 |
-| Info：`info`                                     | ADS Information Appearance 的 `color.background.neutral.bold`，信息图标与 inverse 前景；不自行改成品牌蓝 |
-| Warning：`warning`                               | `color.background.warning.bold`，警告图标与 warning.inverse 前景                                         |
-| Error：`error`                                   | `color.background.danger.bold`，错误图标与 inverse 前景                                                  |
-| Loading：`loading`                               | 与 Information 同一表面，真实进行状态使用旋转图标                                                        |
-| Promise：`toast.promise` 或同 id 的 `add/update` | 同一通知从 Loading 更新为 Success／Error；Promise 是异步调用模式，不是额外严重性，也不等于工程操作已完成 |
+默认外观使用中性表面和状态图标，说明和链接样式的操作直接显示。四种强调外观采用对应的 bold 语义色、inverse 前景和状态图标。有标题时，说明和操作默认折叠，可通过箭头展开。常驻强调通知在操作区提供关闭入口。进行中使用中性表面与加载图标，由 `type: "loading"` 进入，等待业务操作结束后以原 ID 更新为结果。结果按 `timeout: undefined` 使用宿主默认时长，或按 `timeout: 0` 保留。Base UI 负责计时、暂停、滑动、堆叠和退出清理。
 
-`description` 沿用 Base Toast 可选字段及 Description primitive，参考 Sonner 的标题＋补充说明结构；缺少说明时不渲染空行。说明可换行，保持与标题相同的左边缘和正确对比度。类型化通知的真实动作沿 ADS Appearance 呈现为按钮；不添加调用者未提供的操作。
-
-排版使用同一首行：Lucide 图标 16px、占位 20px，标题采用 body 的 14px／20px，24px 关闭按钮相对首行居中；说明与动作沿标题左边缘排列，缺少说明或 primitive action 时不渲染空槽。横向 padding 为 space.200、纵向 padding 和图文间隔为 space.150，标题使用有意义 heading 并可换行。长说明保留可滚动阅读；不靠额外的透明点击区侵占相邻文字或操作。
-
-Toast 直接保留 Base UI `add/update/close/promise`、Provider props 与真实 id 行为。当前安装版本的 Provider 默认 timeout 为 5000ms、limit 为 3；不另设默认值，不增加 `data.autoDismiss`、不可关闭模式或计时 registry。原生 Loading 不自动到期；`timeout: 0` 保持常驻，`timeout: undefined` 回到 Provider 默认。业务完成通知从旧常驻 Loading 更新时应显式恢复默认 timeout；重要错误需要保留时由实际 owner 传 0，不在渲染组件里覆写任意调用者意图。hover／focus／窗口失焦的暂停、剩余时间恢复及退出清理由原生 store 拥有。
-
-堆叠与动效沿官方 Base Nova Toast 源码：消费 `--toast-index`、`--toast-offset-y`、`--toast-height`、`--toast-frontmost-height` 和 swipe 变量，使用其 transform／opacity／height 过渡与缓动；背景层内容由原生 `data-behind` 与 `data-expanded` 显隐。超出原生 limit 的 Toast 保持 mounted 并沿 `data-limited`／`inert` 处理；不把历史队列换成滚动列表。每条可见通知都可以独立关闭，中间项关闭后由原生 manager 补位。位置只为 Top Center，因此把官方底部定位及纵向运动方向镜像到顶部；减少动态效果时禁用过渡，保留完整操作。
+堆叠沿 Base UI 原生测高、索引、偏移和展开状态。顶部入场与堆叠补位采用 `motion.duration.medium`（200 ms），退场采用 `motion.duration.short`（150 ms）。过渡属性为 transform 和 opacity，高度随测量值即时更新。常规进出场位移为 space.100，滑动期间跟随指针，关闭时沿滑动方向短移淡出。背景层内容由原生 `data-behind` 与 `data-expanded` 显隐。超出原生 limit 的 Toast 沿 `data-limited`／`inert` 处理，每条可见通知均可独立关闭。减少动态效果时禁用过渡，保留完整操作。
 
 ```tsx
 import {
@@ -449,6 +441,12 @@ import { toast } from "@/components/ui/toast";
 toast.add({
   title: "已完成",
   type: "success",
+});
+toast.addToGroup({
+  title: "暂时无法连接",
+  description: "请检查连接后重试。",
+  type: "error",
+  actionProps: { children: "重试", onClick: retry },
 });
 ```
 
@@ -745,8 +743,8 @@ pnpm exec playwright test tests/e2e/design-system.spec.ts
 | <a id="component-s028"></a>S028 [Avatar tag](https://atlassian.design/components/tag/avatar-tag)                                                                                           | 未标注／未核实 | [ui](#objects)：[badge](../src/components/ui/badge.tsx)；已实现但未接通                                                                                                                                | Avatar＋Badge tag；无AvatarTag独立导出                                                             |
 | <a id="component-s029"></a>S029 [Success progress bar](https://atlassian.design/components/progress-bar/success-progress-bar)                                                              | 未标注／未核实 | [ui](#progress)：[progress](../src/components/ui/progress.tsx)；已实现但未接通                                                                                                                         | Progress完成状态＋success.bold；无SuccessProgressBar导出                                           |
 | <a id="component-s030"></a>S030 [Transparent progress bar](https://atlassian.design/components/progress-bar/transparent-progress-bar)                                                      | 未标注／未核实 | [ui](#progress)：[progress](../src/components/ui/progress.tsx)；已实现但未接通                                                                                                                         | ProgressTrack公开样式组合；无TransparentProgressBar导出                                            |
-| <a id="component-s031"></a>S031 [Auto dismiss flag](https://atlassian.design/components/flag/auto-dismiss-flag)                                                                            | 未标注／未核实 | [ui](#feedback)：[toast](../src/components/ui/toast.tsx)；已实现但未接通                                                                                                                               | 原生 Provider 默认计时；重要通知由实际调用者显式 timeout:0                                         |
-| <a id="component-s032"></a>S032 [Flag group](https://atlassian.design/components/flag/flag-group)                                                                                          | 未标注／未核实 | [ui](#feedback)：[toast](../src/components/ui/toast.tsx)；已实现但未接通                                                                                                                               | Base UI 原生 limit／堆叠／展开；不移植 Flag 自有分组                                               |
+| <a id="component-s031"></a>S031 [Auto dismiss flag](https://atlassian.design/components/flag/auto-dismiss-flag)                                                                            | 未标注／未核实 | [ui](#feedback)：Auto-dismiss toast；已实现并接通                                                                                                                                                      | Base UI 计时，默认 5 秒关闭                                                                        |
+| <a id="component-s032"></a>S032 [Flag group](https://atlassian.design/components/flag/flag-group)                                                                                          | 未标注／未核实 | [ui](#feedback)：toast group；已实现并接通                                                                                                                                                             | 默认保留，使用 Base UI 堆叠与展开                                                                  |
 | <a id="component-s033"></a>S033 [Flags provider](https://atlassian.design/components/flag/flags-provider)                                                                                  | 未标注／未核实 | [ui](#feedback)：[toast](../src/components/ui/toast.tsx)；已实现但未接通                                                                                                                               | 现有Toaster／ToastProvider；只挂实际唯一宿主                                                       |
 | <a id="component-s034"></a>S034 [Breadcrumbs](https://atlassian.design/components/breadcrumbs/breadcrumbs)                                                                                 | 未标注／未核实 | [ui](#navigation)：[breadcrumb](../src/components/ui/breadcrumb.tsx)；已实现但未接通                                                                                                                   | Breadcrumb公开部位；当前项和完整层级可达                                                           |
 | <a id="component-s035"></a>S035 [Show](https://atlassian.design/components/primitives/responsive/show)                                                                                     | 未标注／未核实 | [foundation](#primitives-tools)：[globals](../src/app/globals.css)、[foundations.generated](../src/styles/foundations.generated.css)；已实现并接通                                                     | 现有响应CSS／容器查询；不隐藏唯一操作                                                              |

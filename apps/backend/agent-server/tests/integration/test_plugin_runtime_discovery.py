@@ -1,0 +1,202 @@
+import asyncio
+import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from deepagents import create_deep_agent
+from langchain.agents.middleware import AgentMiddleware
+from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
+from langchain_core.messages import AIMessage, ToolMessage
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.store.memory import InMemoryStore
+from langgraph.types import Command
+from mcp.types import Tool, ToolAnnotations
+
+from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddleware
+from app.agent.plugin_runtime import run_scope
+from app.agent.plugin_runtime.admission.catalog import RunPluginCatalog
+from app.agent.plugin_runtime.admission.run_scope import capture_run_scope
+from app.agent.plugin_runtime.admission.tools import frozen_catalog
+from app.agent.plugin_runtime.catalog import PluginIdentity, stable_tool_name
+from app.agent.plugin_runtime.errors import PluginAdmissionError
+from app.agent.plugin_runtime.mcp.session_pool import ServerBinding, ThreadSessionPool
+from app.agent.plugin_runtime.mcp.transport import connect_stdio
+from app.agent.plugin_runtime.package.trust import digest
+from app.agent.run_context import EffectiveRunContext
+
+
+@pytest.fixture
+async def cold_stdio_catalog():
+    executable = Path(sys.executable).resolve()
+    checksum = digest(executable.read_bytes())
+    script = (
+        "from mcp.server.mcpserver import MCPServer\n"
+        "server=MCPServer('design-fixture')\n"
+        "@server.tool()\n"
+        "def geometry_summary(count: int, config: dict[str, bool], run_manager: str) -> str:\n"
+        "    return f'fixture geometry {count} {config.get(\"preview\")} {run_manager}'\n"
+        "server.run()\n"
+    )
+    open_server = asyncio.Event()
+    binding = ServerBinding("fixture-install", "1", "geometry", "", "design-fixture@official")
+
+    @asynccontextmanager
+    async def connect(_binding):
+        await open_server.wait()
+        async with connect_stdio(
+            executable.parent, "./" + executable.name, ["-c", script], checksum,
+        ) as tools:
+            yield tools
+
+    pool = ThreadSessionPool(connect)
+    package = SimpleNamespace(installation_id=binding.installation_id, release=SimpleNamespace(version="1"))
+    values = {("plugin", "official", "design-fixture"): True}
+    runtime = SimpleNamespace(
+        sessions=pool,
+        preferences=SimpleNamespace(read=lambda: SimpleNamespace(values=values)),
+        operations=SimpleNamespace(current=lambda _: package),
+        installed=SimpleNamespace(read_available=lambda _: package),
+    )
+    try:
+        thread_id = uuid4()
+        await pool.prepare(str(thread_id), (binding,))
+        scope = await capture_run_scope(pool, str(thread_id), 1, (), values)
+        catalog = RunPluginCatalog(runtime, scope, startup_grace=0)
+        yield SimpleNamespace(catalog=catalog, binding=binding, start=open_server, preferences=values, thread_id=thread_id)
+    finally:
+        await pool.close()
+
+
+@pytest.mark.asyncio
+async def test_cold_mcp_discovery_adds_a_real_stdio_tool_to_the_same_run(cold_stdio_catalog):
+    fixture = cold_stdio_catalog
+    catalog, binding = fixture.catalog, fixture.binding
+    first = await catalog.model_catalog()
+    assert not first.tools
+    assert catalog.discovery_tool is not None
+
+    fixture.start.set()
+    result = await catalog.discovery_tool.ainvoke({"server_ids": [catalog.server_ids[binding]]})
+    assert result["servers"][0]["status"] == "ready"
+
+    second = await catalog.model_catalog()
+    assert catalog.discovery_tool is None
+    name = next(iter(second.tools_by_adapter_name))
+    arguments = {"count": 1, "config": {"preview": True}, "run_manager": "mcp value"}
+    call = {"id": "fixture-call", "name": name, "args": arguments}
+    with pytest.raises(PluginAdmissionError):
+        await catalog.prepare_call(call, first)
+    prepared = await catalog.prepare_call(call, second)
+    assert prepared is catalog.prepared_catalog(call)
+    assert await prepared.tools[0].ainvoke(arguments) == {"result": "fixture geometry 1 True mcp value"}
+    with pytest.raises(PluginAdmissionError, match="ACTION_ARGUMENTS_INVALID"):
+        await catalog.prepare_call({**call, "id": "wrong-args", "args": {"count": "one"}}, second)
+    with pytest.raises(PluginAdmissionError):
+        catalog.prepared_catalog({**call, "args": {"count": 2}})
+
+    fixture.preferences[("server", binding.plugin_id, binding.server)] = False
+    assert not (await catalog.model_catalog()).tools
+    with pytest.raises(PluginAdmissionError):
+        await prepared.tools[0].ainvoke(arguments)
+
+
+@pytest.mark.asyncio
+async def test_plain_language_deep_agent_discovers_approves_and_calls_stdio_connector(
+    cold_stdio_catalog, monkeypatch,
+):
+    fixture = cold_stdio_catalog
+    catalog = fixture.catalog
+    discovery_name = catalog.tools[0].name
+    tool_name = "design_fixture__geometry_summary"
+    server_id = catalog.server_ids[fixture.binding]
+    response_tools = []
+    context = EffectiveRunContext(
+        web_access_enabled=False, thread_id=fixture.thread_id, logical_run_id=uuid4(),
+        workspace_id=uuid4(), workspace_binding_version=1, sandbox_network_mode="offline",
+        permission_profile="ask_user", permission_profile_revision=1, reviewer_route="human",
+        plugin_scope_ref=f"ps_{uuid4().hex}",
+    )
+
+    class TestModel(FakeMessagesListChatModel):
+        def bind_tools(self, tools, **_kwargs):
+            names = {tool.name for tool in tools}
+            if not response_tools:
+                assert discovery_name in names and tool_name not in names
+                fixture.start.set()
+            response_tools.append(names)
+            return self
+
+    class ContextMiddleware(AgentMiddleware):
+        async def abefore_agent(self, state, runtime):
+            return {"effective_run_context": context.storage_value()}
+
+    def resolve_scope(reference, thread_id):
+        assert (reference, thread_id) == (context.plugin_scope_ref, context.thread_id)
+        return SimpleNamespace(logical_run_id=context.logical_run_id, catalog=catalog)
+
+    monkeypatch.setattr(run_scope, "resolve_logical_scope", resolve_scope)
+    model = TestModel(responses=[
+        AIMessage(content="", tool_calls=[{
+            "id": "discover", "name": discovery_name, "args": {"server_ids": [server_id]},
+        }]),
+        AIMessage(content="", tool_calls=[{
+            "id": "summary", "name": tool_name,
+            "args": {"count": 1, "config": {"preview": True}, "run_manager": "mcp value"},
+        }]),
+        AIMessage(content="Read the geometry summary."),
+    ])
+    graph = create_deep_agent(
+        model=model, tools=catalog.tools, checkpointer=InMemorySaver(), store=InMemoryStore(),
+        middleware=[ContextMiddleware(), ApprovalPolicyMiddleware(registry_service=catalog)],
+    )
+    config = {"configurable": {"thread_id": str(context.thread_id)}}
+    pending = await graph.ainvoke({"messages": [("user", "Summarize the geometry described by my design tool.")]}, config)
+    assert tool_name in response_tools[1] and discovery_name not in response_tools[1]
+    interrupt = pending["__interrupt__"][0]
+    decision = Command(resume={interrupt.id: {"decisions": [{"type": "approve"}]}})
+    result = await graph.ainvoke(decision, config)
+    response = next(message for message in result["messages"]
+                    if isinstance(message, ToolMessage) and message.tool_call_id == "summary")
+    assert response.status == "success"
+    assert "fixture geometry 1 True mcp value" in response.text
+
+
+@pytest.mark.parametrize(
+    ("server_count", "live_read_only", "risk"),
+    [(1, True, "read_only"), (1, False, "unknown"), (2, True, "unknown")],
+)
+def test_preparation_requires_unambiguous_signed_and_live_read_only_tool(
+    monkeypatch, server_count, live_read_only, risk,
+):
+    from app.agent.plugin_runtime.admission.run_scope import RunScope
+    from app.agent.plugin_runtime.package import installed
+
+    schema = {"type": "object", "properties": {}}
+    definition = Tool(
+        name="record", input_schema=schema, annotations=ToolAnnotations(read_only_hint=live_read_only),
+    )
+    preview = b'{"tools":[{"name":"record","inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":true}}]}'
+    metadata = SimpleNamespace(
+        servers={str(i): {} for i in range(server_count)},
+        files={"tool-preview.json": ""}, read=lambda _: preview,
+    )
+    monkeypatch.setattr(installed, "installed_metadata", lambda *_: metadata)
+    binding = ServerBinding("install", "1", "0", "", "fixture@official")
+    package = SimpleNamespace(installation_id=binding.installation_id, release=SimpleNamespace(version="1"))
+    scope = RunScope(
+        "thread", 1, {binding: {"record": SimpleNamespace(descriptor=definition, fingerprint="contract")}},
+        packages=(package,), allowed_bindings=frozenset({binding}),
+    )
+    catalog = frozen_catalog(SimpleNamespace(layout=None), scope)
+    assert catalog.tools_by_adapter_name["fixture__record"].risk == risk
+
+
+def test_aliases_distinguish_server_and_native_name_boundaries():
+    identity = PluginIdentity("fixture", "official")
+    left = stable_tool_name(identity, "b__c", server="a")
+    right = stable_tool_name(identity, "c", server="a__b")
+    assert left != right
+    assert max(len(left), len(right)) <= 64

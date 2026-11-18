@@ -432,7 +432,7 @@ function useLazyFlipSide(): {
 function ModelSelectorFocusAnchor() {
   return (
     <div className="sr-only">
-      <CommandInput readOnly aria-label="Model" />
+      <CommandInput readOnly aria-label="模型" />
     </div>
   );
 }
@@ -676,7 +676,7 @@ function ModelSelectorEffort({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           data-slot="model-selector-effort-content"
-          aria-label={typeof label === "string" ? label : "Reasoning effort"}
+          aria-label={typeof label === "string" ? label : "推理强度"}
           side="right"
           align="end"
           sideOffset={() => getSubmenuOffset(2)}

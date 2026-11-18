@@ -16,6 +16,7 @@ export type ToolUIScope = {
   sources?: ReadonlyMap<string, SourceActivityRecord>;
   sourceId?: string;
   externallyOwnedApprovalIds?: ReadonlySet<string>;
+  approvalPreviews?: ReadonlyMap<string, string>;
 };
 const Context = createContext<ToolUIScope>({});
 export function useToolUIContext() {

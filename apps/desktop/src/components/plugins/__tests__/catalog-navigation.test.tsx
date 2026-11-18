@@ -13,7 +13,7 @@ const props = {
   refreshing: false,
   categories: ["Engineering Design"],
 };
-it("keeps_the_market_title_for_both_types_and_has_no_running_filter", () => {
+it("labels the plugin and skill views and has no running filter", () => {
   const { rerender } = render(<CatalogHeader {...props} />);
   expect(screen.getByRole("heading", { name: "插件" })).toBeInTheDocument();
   expect(
@@ -21,7 +21,7 @@ it("keeps_the_market_title_for_both_types_and_has_no_running_filter", () => {
   ).toBeInTheDocument();
   expect(screen.queryByText("已运行")).not.toBeInTheDocument();
   rerender(<CatalogHeader {...props} kind="skill" />);
-  expect(screen.getByRole("heading", { name: "插件" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "技能" })).toBeInTheDocument();
   expect(
     screen.getByRole("searchbox", { name: "搜索技能" }),
   ).toBeInTheDocument();

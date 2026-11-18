@@ -45,7 +45,7 @@ export function PluginItem({
   };
   return (
     <CatalogCard
-      entry={{ kind: "plugin", plugin }}
+      entry={{ kind: plugin.catalogKind ?? "plugin", plugin }}
       operation={runtime?.operations[plugin.packageId] ?? null}
       busy={
         !isPluginNativeRuntime() ||

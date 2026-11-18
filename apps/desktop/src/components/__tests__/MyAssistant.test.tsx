@@ -1207,7 +1207,7 @@ describe("unified thread loading integration", () => {
       });
       fireEvent.click(screen.getByRole("button", { name: "open C" }));
       await act(async () => jest.advanceTimersByTime(10_000));
-      expect(screen.getByRole("alert")).toHaveTextContent("读取对话超时");
+      expect(screen.getByRole("alert")).toHaveTextContent("对话加载失败");
       fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
       expect(mockSwitch.mock.calls.map(([id]) => id)).toEqual(["C", "C"]);
       expect(mockEndTask).not.toHaveBeenCalled();
@@ -1224,7 +1224,7 @@ describe("unified thread loading integration", () => {
         await Promise.resolve();
       });
       await act(async () => jest.advanceTimersByTime(10_000));
-      expect(screen.getByRole("alert")).toHaveTextContent("读取对话超时");
+      expect(screen.getByRole("alert")).toHaveTextContent("对话加载失败");
       expect(mockEndTask).not.toHaveBeenCalled();
     } finally {
       jest.useRealTimers();

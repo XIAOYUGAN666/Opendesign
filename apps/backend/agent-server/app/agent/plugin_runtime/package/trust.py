@@ -92,3 +92,6 @@ class PublisherTrust:
                 binding.revoked, binding.filesDigest,
             ))
         return snapshot, tuple(releases)
+
+    def verify_marketplace_envelope(self, envelope: dict, repository: str, packages: set[str]) -> None:
+        self._verify(envelope, repository, "marketplacePackages", packages)

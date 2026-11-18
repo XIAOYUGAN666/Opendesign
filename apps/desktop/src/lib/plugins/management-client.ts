@@ -1,7 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openDesktopUrl } from "@/lib/desktop/window";
 import { createTauriAgentServerLifecycleClient } from "@/lib/agent-server/agent-server-lifecycle";
-import { createPluginRequest, parsePluginDiagnostic } from "./agent-client";
+import {
+  createPluginRequest,
+  parsePluginDiagnostic,
+  parsePluginServers,
+} from "./agent-client";
+import type { components } from "./generated/agent-contract";
 import type { PluginClient } from "./client";
 import type { PluginOperationV3, PluginViewV3 } from "./view-types";
 
@@ -13,7 +18,9 @@ type Package = {
   enabled?: boolean;
   enablePending?: boolean;
   componentsPrepared?: boolean;
-  hasServers?: boolean;
+  kind?: PluginViewV3["catalogKind"];
+  hasSkills?: boolean;
+  servers?: PluginViewV3["servers"];
   credentialFields?: { fieldId: string; componentId: string }[];
   operation?: Operation;
   interface?: Record<string, unknown>;
@@ -22,7 +29,18 @@ type Operation = {
   id: string;
   pluginId: string;
   action: "install" | "update" | "uninstall";
-  state: "running" | "completed" | "failed" | "selection" | "cancelled";
+  version: string;
+  discarding?: boolean;
+  pauseRequested?: boolean;
+  versionSelected?: boolean;
+  progress?: { bytesCompleted?: number; bytesTotal?: number | null };
+  state:
+    | "running"
+    | "completed"
+    | "failed"
+    | "selection"
+    | "cancelled"
+    | "discarded";
   stage: "download" | "commit" | "prepare" | "enable" | "uninstall";
   result?: {
     reason?: string;
@@ -40,20 +58,8 @@ export type InstalledSkill = {
   packageEnabled: boolean;
   content?: string;
 };
-export type ApprovalMode = "auto" | "prompt" | "writes" | "approve";
-export type ServerSettings = {
-  id: string;
-  enabled: boolean;
-  approval: ApprovalMode;
-  oauth: boolean;
-  authorization?: string;
-  tools: {
-    id: string;
-    description: string;
-    enabled: boolean;
-    approval: ApprovalMode | null;
-  }[];
-};
+export type ServerSettings = components["schemas"]["PluginServerSettings"];
+export type ApprovalMode = ServerSettings["approval"];
 
 const assetRoles = ["logo", "composerIcon", "logoDark", "composerIconDark"];
 const operationStage = {
@@ -72,6 +78,7 @@ export function createPluginManagementClient() {
   >();
   const listeners = new Set<(value: PluginOperationV3) => void>();
   let knownVersion = 0;
+  let hydrationAttempted = false;
   let lastConnection:
     { agentServerUrl: string; uiAccessToken: string } | undefined;
   const packages = new Map<string, Package>();
@@ -89,6 +96,7 @@ export function createPluginManagementClient() {
       lastConnection.uiAccessToken !== state.connection.uiAccessToken
     ) {
       knownVersion = 0;
+      hydrationAttempted = false;
       packages.clear();
       operations.clear();
       uninstallPreviews.clear();
@@ -98,7 +106,10 @@ export function createPluginManagementClient() {
       `/plugin-runtime${path}`,
       {
         method,
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body:
+          body === undefined
+            ? undefined
+            : JSON.stringify(typeof body === "function" ? body() : body),
       },
     )) as T;
   }
@@ -113,12 +124,14 @@ export function createPluginManagementClient() {
     const signature = `${item.id}/${version ?? ""}`;
     const pendingOperation = [...operations.values()]
       .reverse()
-      .find(
-        ({ value }) => value.pluginId === item.id,
-      );
+      .find(({ value }) => value.pluginId === item.id);
     return {
       schemaVersion: 3,
       packageId: item.id,
+      catalogKind: item.kind,
+      inMarketplace: !!item.recommendedVersion,
+      hasSkills: item.hasSkills,
+      servers: item.servers,
       displayName: name,
       pluginVersion: version,
       enabled: !!item.enabled,
@@ -141,6 +154,10 @@ export function createPluginManagementClient() {
       operationId: pendingOperation?.value.id,
       presentation: {
         name,
+        author:
+          typeof presentation.developerName === "string"
+            ? presentation.developerName
+            : undefined,
         iconKey: item.id,
         version,
         category:
@@ -224,24 +241,62 @@ export function createPluginManagementClient() {
       packageId: value.pluginId,
       operationId: value.id,
       kind: value.action,
+      versionSelected: value.versionSelected,
+      targetVersion: value.version,
+      bytesCompleted: value.progress?.bytesCompleted,
+      bytesTotal: value.progress?.bytesTotal,
+      discarded: value.state === "discarded",
+      discarding: value.discarding,
+      canDiscard:
+        value.action !== "uninstall" &&
+        value.stage !== "enable" &&
+        ["cancelled", "failed", "selection"].includes(value.state),
       state:
         value.state === "completed"
           ? "succeeded"
-          : value.state === "selection"
-            ? "running"
-            : value.state,
+          : value.state === "discarded"
+            ? "cancelled"
+            : value.state === "selection"
+              ? "running"
+              : value.state,
       stage:
         value.state === "completed" ? "completed" : operationStage[value.stage],
       canCancel:
-        value.state === "selection" ||
-        value.state === "failed" ||
-        (value.state === "running" && value.stage === "prepare"),
-      cancelRequested: false,
+        !value.discarding &&
+        value.action !== "uninstall" &&
+        value.state === "running" &&
+        (value.stage === "download" ||
+          value.stage === "commit" ||
+          value.stage === "prepare"),
+      cancelRequested: value.pauseRequested === true,
       revision,
       startedAtMs: started,
       updatedAtMs: now,
+      message:
+        value.state === "failed"
+          ? (value.result?.message ??
+            (
+              {
+                pluginRestoreFailed: "未能恢复操作前的插件状态，请重试退出。",
+                "pluginOperationFailed.download":
+                  "无法下载插件包，请检查网络后重试。",
+                "pluginOperationFailed.commit":
+                  "无法校验或保存插件包，请重试。",
+                "pluginOperationFailed.prepare": "插件组件准备失败，请重试。",
+                pluginCacheCleanupFailed:
+                  "旧版本文件暂时无法清理，请稍后继续。",
+                releaseUnavailable:
+                  "该版本已不在可安装目录中，请选择其他版本。",
+                archiveDigestMismatch: "插件包校验失败，请重新下载。",
+                pluginOperationInterrupted: "安装过程已中断，可以继续。",
+                elevationCancelled: "已取消 Windows 管理员授权。",
+                elevationUnavailable: "无法打开 Windows 管理员授权。",
+                initialEnableFailed: "插件已安装，启用未完成。",
+              } as Record<string, string>
+            )[value.result?.reason ?? ""])
+          : undefined,
       error:
-        value.state === "failed" && typeof value.result?.message !== "string"
+        value.state === "failed" && !value.result?.message
           ? "resultUnknown"
           : null,
     };
@@ -267,22 +322,39 @@ export function createPluginManagementClient() {
     );
   };
 
+  let preferenceWrites = Promise.resolve();
+  function savePreference(
+    packageId: string,
+    target: string[],
+    value: boolean | ApprovalMode | null,
+  ) {
+    const save = preferenceWrites.then(async () => {
+      const reply = await request<{ version: number; value: typeof value }>(
+        `/packages/${encodeURIComponent(packageId)}/configuration`,
+        "PATCH",
+        () => ({ target, value, expectedVersion: knownVersion }),
+      );
+      knownVersion = Math.max(knownVersion, reply.version);
+      return reply;
+    });
+    preferenceWrites = save.then(
+      () => undefined,
+      () => undefined,
+    );
+    return save;
+  }
+
   async function setPreference(
     packageId: string,
     target: string[],
     enabled: boolean,
   ) {
-    const reply = await request<{ version: number; value: boolean }>(
-      `/packages/${encodeURIComponent(packageId)}/configuration`,
-      "PATCH",
-      {
-        target,
-        value: enabled,
-        expectedVersion: knownVersion,
-      },
-    );
-    knownVersion = Math.max(knownVersion, reply.version);
-    return { packageId, enabled: reply.value, revision: reply.version };
+    const reply = await savePreference(packageId, target, enabled);
+    return {
+      packageId,
+      enabled: reply.value === true,
+      revision: reply.version,
+    };
   }
 
   const skillList = () =>
@@ -316,19 +388,29 @@ export function createPluginManagementClient() {
     | "authorizeServer"
     | "startVersion"
     | "versions"
-    | "hasServers"
     | "setupResult"
     | "selectSetupOption"
     | "previewUninstall"
   > = {
     list: async () => {
       const result = await list();
-      return result.length ? result : await list(true);
+      if (!result.length) return await list(true);
+      if (
+        !hydrationAttempted &&
+        result.some((item) => item.inMarketplace && !item.catalogKind)
+      ) {
+        hydrationAttempted = true;
+        return await list(true).catch(() => result);
+      }
+      return result;
     },
     refreshMarketplace: () => list(true),
     get,
     install: ({ packageId }) => start(packageId, "install"),
-    update: ({ packageId }) => start(packageId, "update"),
+    async update({ packageId }) {
+      await list(true);
+      return start(packageId, "update");
+    },
     uninstall: ({ packageId }) => start(packageId, "uninstall"),
     purge: ({ packageId }) => start(packageId, "uninstall"),
     setEnabled: ({ packageId, enabled }) =>
@@ -348,7 +430,8 @@ export function createPluginManagementClient() {
           .filter((item) => item.pluginId === `${packageId}@official`)
           .map((item) => ({
             skillId: item.id,
-            description: item.title,
+            title: item.title,
+            description: item.description ?? "",
             enabled: item.enabled,
           })),
       };
@@ -422,6 +505,17 @@ export function createPluginManagementClient() {
       return { ...(await get(packageId)), operationId: operation.operationId };
     },
     getOperation,
+    async discardOperation(id) {
+      const operation = projectOperation(
+        await request<Operation>(
+          `/operations/${encodeURIComponent(id)}/actions`,
+          "POST",
+          { action: "discard" },
+        ),
+      );
+      listeners.forEach((listener) => listener(operation));
+      return operation;
+    },
     async cancelOperation(id) {
       return projectOperation(
         await request<Operation>(
@@ -464,12 +558,30 @@ export function createPluginManagementClient() {
     },
     async subscribeOperations(listener) {
       listeners.add(listener);
+      const delivered = new Map<string, number>();
+      const polling = new Set<string>();
+      const deliver = (operation: PluginOperationV3) => {
+        if ((delivered.get(operation.operationId) ?? 0) >= operation.revision)
+          return;
+        delivered.set(operation.operationId, operation.revision);
+        listener(operation);
+      };
       const timer = setInterval(() => {
         for (const [id, entry] of operations) {
-          if (entry.value.state === "running")
+          if (entry.value.state === "running" && !polling.has(id)) {
+            polling.add(id);
             void getOperation(id)
-              .then(listener)
-              .catch(() => undefined);
+              .then(deliver)
+              .catch(() => undefined)
+              .finally(() => polling.delete(id));
+          } else if (
+            entry.value.state !== "running" &&
+            delivered.has(id) &&
+            (delivered.get(id) ?? 0) < entry.revision
+          ) {
+            // A catalog read can observe completion before the next poll.
+            deliver(projectOperation(entry.value));
+          }
         }
       }, 500);
       return () => {
@@ -482,14 +594,16 @@ export function createPluginManagementClient() {
     ...base,
     async diagnose(id: string) {
       return parsePluginDiagnostic(
-        await request(`/packages/${encodeURIComponent(id)}/diagnostics`, "POST"),
+        await request(
+          `/packages/${encodeURIComponent(id)}/diagnostics`,
+          "POST",
+        ),
       );
     },
     async serverSettings(id: string) {
-      const result = await request<{
-        configurationVersion: number;
-        servers: ServerSettings[];
-      }>(`/packages/${encodeURIComponent(id)}/servers`);
+      const result = parsePluginServers(
+        await request(`/packages/${encodeURIComponent(id)}/servers`),
+      );
       knownVersion = Math.max(knownVersion, result.configurationVersion);
       return result.servers;
     },
@@ -498,12 +612,7 @@ export function createPluginManagementClient() {
       target: string[],
       value: boolean | ApprovalMode | null,
     ) {
-      const result = await request<{ version: number }>(
-        `/packages/${encodeURIComponent(id)}/configuration`,
-        "PATCH",
-        { target, value, expectedVersion: knownVersion },
-      );
-      knownVersion = Math.max(knownVersion, result.version);
+      await savePreference(id, target, value);
     },
     async authorizeServer(id: string, server: string) {
       return await request(
@@ -511,9 +620,13 @@ export function createPluginManagementClient() {
         "POST",
       );
     },
-    startVersion: (id: string, version: string) => start(id, "update", version),
+    startVersion: (id: string, version: string) =>
+      start(
+        id,
+        packages.get(id)?.installedVersion ? "update" : "install",
+        version,
+      ),
     versions: (id: string) => packages.get(id)?.versions ?? [],
-    hasServers: (id: string) => packages.get(id)?.hasServers ?? false,
     setupResult: (operationId: string) =>
       operations.get(operationId)?.value.result,
     async selectSetupOption(

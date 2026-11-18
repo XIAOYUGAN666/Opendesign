@@ -2,10 +2,12 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Literal, get_args
 
 PreferenceTarget = tuple[str, ...]
 PreferenceValue = str | bool
-APPROVAL_MODES = frozenset({"auto", "prompt", "writes", "approve"})
+ApprovalMode = Literal["auto", "prompt", "writes"]
+APPROVAL_MODES = frozenset(get_args(ApprovalMode))
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,7 +26,10 @@ def validate_preference(target: PreferenceTarget, value: PreferenceValue | None)
     if not target or not all(isinstance(part, str) and part for part in target):
         raise ValueError("invalidPreference")
     kind = target[0]
-    approval = kind in {"server", "tool"} and target[-1] == "approval"
+    approval = (
+        (kind == "server" and len(target) == 4 or kind == "tool" and len(target) == 5)
+        and target[-1] == "approval"
+    )
     expected = {"plugin": {2, 3}, "skill": {3}, "server": {3}, "tool": {4}}.get(kind, set())
     length = len(target) - int(approval)
     if length not in expected or (

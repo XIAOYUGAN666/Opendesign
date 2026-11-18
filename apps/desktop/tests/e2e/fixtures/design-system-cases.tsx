@@ -103,10 +103,7 @@ function Cases({ id }: { id: string }) {
     return (
       <div className="h-full w-full min-w-0">
         {id === "page-loading" ? (
-          <ThreadLoadView
-            title="会话标题"
-            reason="正在等待 Agent Server 就绪…"
-          />
+          <ThreadLoadView />
         ) : (
           <ThreadLoadSkeleton readOnly />
         )}
@@ -175,25 +172,29 @@ function Cases({ id }: { id: string }) {
   if (id === "bold")
     return (
       <Toaster toastManager={manager}>
-        {["success", "error", "info", "loading", "warning"].map((type) => (
-          <Button
-            key={type}
-            onClick={() =>
-              manager.add({
-                title: `通知 ${type}`,
-                description: "详情说明",
-                type,
-                timeout: 0,
-                actionProps: { children: "主要动作" },
-                data: {
-                  actions: [{ children: "次要动作" }],
-                },
-              })
-            }
-          >
-            {type}
-          </Button>
-        ))}
+        {(["success", "error", "info", "warning"] as const).flatMap((type) =>
+          [false, true].map((persistent) => (
+            <Button
+              key={`${type}-${persistent}`}
+              onClick={() => {
+                const options = {
+                  title: `通知 ${type}`,
+                  description: "详情说明",
+                  type,
+                  actionProps: { children: "主要动作" },
+                  data: {
+                    appearance: type,
+                    actions: [{ children: "次要动作" }],
+                  },
+                };
+                if (persistent) manager.addToGroup(options);
+                else manager.add(options);
+              }}
+            >
+              {`${type} ${persistent ? "group" : "auto-dismiss"}`}
+            </Button>
+          )),
+        )}
       </Toaster>
     );
   if (id === "form-extra")
@@ -276,7 +277,11 @@ function Cases({ id }: { id: string }) {
             <SelectCase />
             <Button
               onClick={() =>
-                manager.add({ title: "弹窗内通知", type: "error" })
+                manager.add({
+                  title: "弹窗内通知",
+                  type: "error",
+                  data: { appearance: "normal" },
+                })
               }
             >
               弹窗内发送通知
@@ -361,9 +366,9 @@ function Cases({ id }: { id: string }) {
         </Button>
         <Button
           onClick={() => {
-            manager.add({ title: "较早消息", type: "error", timeout: 0 });
-            manager.add({ title: "中间消息", type: "error", timeout: 0 });
-            manager.add({ title: "最新消息", type: "error", timeout: 0 });
+            manager.addToGroup({ title: "较早消息" });
+            manager.addToGroup({ title: "中间消息" });
+            manager.addToGroup({ title: "最新消息" });
           }}
         >
           显示通知组
@@ -391,7 +396,10 @@ function Cases({ id }: { id: string }) {
                   "这是一条需要换行阅读的操作说明，用于验证图标与首行标题、说明、操作按钮的对齐。",
                 type,
                 timeout: 0,
-                data: { actions: [{ children: "查看详情" }] },
+                data: {
+                  appearance: "normal",
+                  actions: [{ children: "查看详情" }],
+                },
               })
             }
           >

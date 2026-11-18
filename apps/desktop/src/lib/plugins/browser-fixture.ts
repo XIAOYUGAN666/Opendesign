@@ -7,6 +7,7 @@ export const browserPluginCatalog: readonly PluginViewV3[] = Object.freeze(
     Object.freeze({
       schemaVersion: 3,
       packageId,
+      servers: [{ id: packageId, enabled: true }],
       displayName,
       description: null,
       pluginVersion: null,

@@ -4,6 +4,7 @@ import mediaSchema from "./media-result.schema.generated.json";
 import type {
   FileChangeArtifactV1,
   FileChangeIdentity,
+  ToolErrorArtifactV1,
 } from "./generated/presentation-contract";
 import type { MediaDeliveryArtifactV1 } from "./media-result-contract.generated";
 
@@ -15,6 +16,24 @@ const validChange = ajv.compile<FileChangeArtifactV1>({
   $ref: "#/$defs/FileChangeArtifactV1",
 });
 const validMedia = ajv.compile<MediaDeliveryArtifactV1>(mediaSchema);
+const validToolError = ajv.compile<ToolErrorArtifactV1>({
+  $defs: schema.$defs,
+  $ref: "#/$defs/ToolErrorArtifactV1",
+});
+
+export function readToolErrorArtifact(
+  value: unknown,
+): ToolErrorArtifactV1 | undefined {
+  const artifact = selectToolArtifact(value, undefined).originalArtifact;
+  if (
+    validToolError(artifact) &&
+    artifact.kind === "tool-error" &&
+    artifact.version === 1
+  ) {
+    return artifact;
+  }
+  return undefined;
+}
 const identityKeys = [
   "threadId",
   "logicalRunId",

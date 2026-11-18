@@ -9,27 +9,30 @@ export function ToolCallFrame({
   part,
   children,
   resultLabel,
+  title,
 }: {
   part: ToolCallMessagePartProps;
   children: ReactNode;
   resultLabel?: string;
+  title?: string;
 }) {
   const scope = useToolUIScope(part);
   const waiting =
     !scope.readOnly && scope.externallyOwnedApprovalIds?.has(part.toolCallId);
-  const presentation = presentTool(
-    waiting ? { ...part, status: { type: "requires-action" } } : part,
-    scope,
-  );
+  const status = waiting
+    ? { type: "requires-action" as const, reason: "interrupt" as const }
+    : part.status;
+  const presentation = presentTool({ ...part, status }, scope);
   const owned =
     scope.readOnly || scope.externallyOwnedApprovalIds?.has(part.toolCallId);
   return (
     <ToolFallback
       {...part}
+      status={status}
       approvalOwned={!!owned}
       presentation={{
         icon: presentation.Icon,
-        title: presentation.title,
+        title: title ?? presentation.title,
         stateLabel: presentation.stateLabel ?? resultLabel,
         liveRunning: presentation.liveRunning,
       }}

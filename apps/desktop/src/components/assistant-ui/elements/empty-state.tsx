@@ -94,7 +94,7 @@ export function EmptyStateComposer({
       </span>
       <button
         type="button"
-        aria-label="Send"
+        aria-label="发送"
         onClick={onSend}
         disabled={!onSend}
         className={cn(

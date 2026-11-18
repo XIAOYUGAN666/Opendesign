@@ -230,7 +230,8 @@ export function usePluginLifecycle(clientOverride?: PluginClient) {
       } catch (caught) {
         if (valid() && currentRead()) {
           if (marketplace) setMarketplaceError(safeError(caught));
-          else publish({ phase: "failed", error: safeError(caught) });
+          else if (stateRef.current.phase !== "ready")
+            publish({ phase: "failed", error: safeError(caught) });
         }
       }
     },

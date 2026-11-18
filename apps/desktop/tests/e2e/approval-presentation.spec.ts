@@ -68,7 +68,7 @@ test("approval cards stay within the composer footprint without extra chrome or 
 test("multiple approvals scroll inside the composer pane in a short narrow window", async ({
   page,
 }, testInfo) => {
-  await page.setViewportSize({ width: 760, height: 480 });
+  await page.setViewportSize({ width: 760, height: 400 });
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await start(page, "phase6 多项 narrow composer");
   const pane = page.getByRole("region", { name: "待确认的操作" });
@@ -79,7 +79,7 @@ test("multiple approvals scroll inside the composer pane in a short narrow windo
   ).toBe(true);
   const box = await pane.boundingBox();
   expect(box!.y).toBeGreaterThanOrEqual(0);
-  expect(box!.y + box!.height).toBeLessThanOrEqual(480);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(400);
   expect(box!.x + box!.width).toBeLessThanOrEqual(760);
   await region.evaluate((node) => {
     node.scrollTop = node.scrollHeight;
@@ -210,14 +210,14 @@ test("switching away clears local choices and rehydrates only the selected Threa
   await start(page, "phase6 switch 多项 无范围");
   const deny = page.getByRole("button", { name: "拒绝", exact: true });
   await deny.first().click();
-  await expect(page.getByText("已选择：拒绝", { exact: true })).toBeVisible();
+  await expect(page.getByText(/已选择：拒绝/)).toBeVisible();
   const navigation = page.getByRole("navigation", { name: "主导航" });
   await navigation.getByRole("button", { name: "新对话", exact: true }).click();
   await expect(page.locator('[data-slot="approval-card"]')).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "消息输入框" })).toBeVisible();
   await navigation.getByRole("button", { name: /phase6 swit/u }).click();
   await expect(page.locator('[data-slot="approval-card"]')).toHaveCount(2);
-  await expect(page.getByText("已选择：拒绝", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/已选择：拒绝/)).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "消息输入框" })).toHaveCount(
     0,
   );

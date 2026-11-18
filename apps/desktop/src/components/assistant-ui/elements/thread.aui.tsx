@@ -36,7 +36,10 @@ import { File } from "@/components/assistant-ui/elements/file";
 import { ThreadFollowupSuggestions } from "@/components/assistant-ui/elements/follow-up-suggestions.aui";
 import { Image } from "@/components/assistant-ui/elements/image";
 import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
-import { MessageActions } from "@/components/assistant-ui/elements/message-actions";
+import {
+  CopyMessageAction,
+  MessageActions,
+} from "@/components/assistant-ui/elements/message-actions";
 import {
   Reasoning,
   ReasoningRoot,
@@ -45,7 +48,7 @@ import {
   ReasoningText,
 } from "@/components/assistant-ui/elements/reasoning.aui";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
-import { TodoListPopover } from "@/components/assistant-ui/elements/todo-list";
+import { TodoListCard } from "@/components/assistant-ui/elements/todo-list";
 import {
   ToolGroupContent,
   ToolGroupRoot,
@@ -77,7 +80,6 @@ import {
   ActionBarPrimitive,
   AuiIf,
   type AssistantState,
-  BranchPickerPrimitive,
   ComposerPrimitive,
   ErrorPrimitive,
   MessagePrimitive,
@@ -528,15 +530,18 @@ const ThreadRoot: FC<
                 <AuiIf condition={(s) => !s.thread.isEmpty}>
                   <>
                     <ThreadFollowupSuggestions />
-                    <Composer
-                      {...references}
-                      autoFocus={autoFocus}
-                      modelSelection={modelSelection}
-                      webAccess={webAccess}
-                      sendDisabledReason={sendDisabledReason}
-                      actionBarLeading={ComposerActionBarLeading}
-                      contextUsage={ComposerContextUsage}
-                    />
+                    <div className="mx-auto flex w-full min-w-0 max-w-(--composer-max-width) flex-col gap-(--ds-space-050)">
+                      <TodoListCard />
+                      <Composer
+                        {...references}
+                        autoFocus={autoFocus}
+                        modelSelection={modelSelection}
+                        webAccess={webAccess}
+                        sendDisabledReason={sendDisabledReason}
+                        actionBarLeading={ComposerActionBarLeading}
+                        contextUsage={ComposerContextUsage}
+                      />
+                    </div>
                   </>
                 </AuiIf>
               </ViewportFooterInteraction>
@@ -571,13 +576,8 @@ const ThreadMessage: FC = () => {
 
 const ThreadViewportControl: FC = () => {
   return (
-    <div className="pointer-events-none absolute inset-x-0 -top-12 z-10 h-9">
-      <div className="absolute inset-y-0 right-[calc(50%+1.5rem)] left-0 flex items-center justify-end [&>*]:pointer-events-auto">
-        {!useThreadReadOnly() && <TodoListPopover />}
-      </div>
-      <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2">
-        <ThreadScrollToBottom />
-      </div>
+    <div className="absolute -top-12 left-1/2 z-10 -translate-x-1/2">
+      <ThreadScrollToBottom />
     </div>
   );
 };
@@ -596,7 +596,7 @@ const ThreadScrollToBottom: FC = () => {
           />
         ) : (
           <TooltipIconButton
-            tooltip="Scroll to bottom"
+            tooltip="回到底部"
             variant="outline"
             className="aui-thread-scroll-to-bottom dark:border-border dark:bg-background dark:hover:bg-accent rounded-full p-4 disabled:invisible"
           />
@@ -1069,7 +1069,6 @@ export function AssistantMessageShell({
         data-slot="aui_assistant-message-footer"
         className={cn("ms-2 flex items-center", ACTION_BAR_HEIGHT)}
       >
-        {!readOnly && <BranchPicker />}
         {!readOnly && (actions === undefined ? <MessageActions /> : actions)}
       </div>
     </MessagePrimitive.Root>
@@ -1239,13 +1238,6 @@ export const UserMessage: FC = () => {
           {!readOnly && <UserActionBar />}
         </div>
       </div>
-
-      {!readOnly && (
-        <BranchPicker
-          data-slot="aui_user-branch-picker"
-          className="col-span-full col-start-1 row-start-3 -me-1 justify-end"
-        />
-      )}
     </MessagePrimitive.Root>
   );
 };
@@ -1254,15 +1246,16 @@ const UserActionBar: FC = () => {
   return (
     <ActionBarPrimitive.Root
       hideWhenRunning
-      className="aui-user-action-bar-root flex flex-col items-end"
+      className="aui-user-action-bar-root flex items-center gap-1"
     >
       <ActionBarPrimitive.Edit
         render={
-          <TooltipIconButton tooltip="Edit" className="aui-user-action-edit" />
+          <TooltipIconButton tooltip="编辑" className="aui-user-action-edit" />
         }
       >
         <PencilIcon />
       </ActionBarPrimitive.Edit>
+      <CopyMessageAction />
     </ActionBarPrimitive.Root>
   );
 };
@@ -1343,7 +1336,7 @@ const EditComposer: FC<EditComposerOptions> = ({
                   />
                 }
               >
-                Cancel
+                取消
               </ComposerPrimitive.Cancel>
               <ComposerPrimitive.Send
                 disabled={Boolean(sendDisabledReason)}
@@ -1351,40 +1344,12 @@ const EditComposer: FC<EditComposerOptions> = ({
                   <Button size="sm" className="h-8 rounded-full px-3.5" />
                 }
               >
-                Update
+                发送
               </ComposerPrimitive.Send>
             </div>
           </ComposerPrimitive.Root>
         </ComposerPrimitive.Unstable_TriggerPopoverRoot>
       </div>
     </MessagePrimitive.Root>
-  );
-};
-
-const BranchPicker: FC<BranchPickerPrimitive.Root.Props> = ({
-  className,
-  ...rest
-}) => {
-  return (
-    <BranchPickerPrimitive.Root
-      hideWhenSingleBranch
-      className={cn(
-        "aui-branch-picker-root text-muted-foreground -ms-2 me-2 inline-flex items-center text-xs",
-        className,
-      )}
-      {...rest}
-    >
-      <BranchPickerPrimitive.Previous
-        render={<TooltipIconButton tooltip="Previous" />}
-      >
-        <ChevronLeftIcon />
-      </BranchPickerPrimitive.Previous>
-      <span className="aui-branch-picker-state font-medium">
-        <BranchPickerPrimitive.Number /> / <BranchPickerPrimitive.Count />
-      </span>
-      <BranchPickerPrimitive.Next render={<TooltipIconButton tooltip="Next" />}>
-        <ChevronRightIcon />
-      </BranchPickerPrimitive.Next>
-    </BranchPickerPrimitive.Root>
   );
 };

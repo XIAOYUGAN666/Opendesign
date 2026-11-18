@@ -107,6 +107,27 @@ async def test_real_wrapper_preserves_error_and_gate_fact(monkeypatch, outcome, 
     assert next(iter(store.values.values()))["state"] == state
 
 @pytest.mark.asyncio
+async def test_web_http_failure_preserves_body_and_status_without_credentials():
+    import httpx
+    from pydantic import SecretStr
+    from app.agent.params.tools.client import DeepSeekWebClient, WebToolError
+    from app.agent.params.tools.environment import ToolEnvironment
+    from app.agent.params.tools.schemas import WebSearchInput
+
+    async def transport(_request):
+        return httpx.Response(429, json={
+            "error": {"message": "Rate limited.\nCredential used: synthetic-web-token"},
+        })
+
+    environment = ToolEnvironment(deepseek_search_api_key=SecretStr("synthetic-web-token"))
+    async with httpx.AsyncClient(transport=httpx.MockTransport(transport)) as http:
+        with pytest.raises(WebToolError) as captured:
+            await DeepSeekWebClient(http, environment).search(WebSearchInput(query="contract"))
+    assert captured.value.outcome == "known"
+    assert captured.value.details == ("429", "Rate limited.\nCredential used: [REDACTED]")
+
+
+@pytest.mark.asyncio
 async def test_chat_model_switch_does_not_change_web_credential(monkeypatch):
     import httpx
     from app.agent.params.model.environment import ModelEnvironment

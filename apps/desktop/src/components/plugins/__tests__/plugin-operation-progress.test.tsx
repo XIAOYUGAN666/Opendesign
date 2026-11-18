@@ -213,17 +213,54 @@ describe("PluginOperationProgress", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("更新未完成");
   });
 });
-it.each(["uninstall", "purge"] as const)(
-  "labels successful %s without claiming installation",
+it.each(["install", "update", "uninstall", "purge"] as const)(
+  "leaves no layout element after successful %s",
   (kind) => {
-    render(
+    const view = render(
       <PluginOperationProgress
-        operation={operation({ kind, state: "succeeded", stage: "completed" })}
+        operation={operation({
+          kind,
+          targetVersion: "1.2.3",
+          state: "succeeded",
+          stage: "completed",
+        })}
       />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent(
-      kind === "purge" ? "清理完成" : "卸载完成",
-    );
-    expect(screen.getByRole("status")).not.toHaveTextContent("安装完成");
+    expect(view.container).toBeEmptyDOMElement();
   },
 );
+
+it("keeps the pause and recovery actions in one installation status section", async () => {
+  const pause = jest.fn().mockResolvedValue(undefined);
+  const onContinue = jest.fn();
+  const onDiscard = jest.fn();
+  const running = operation({
+    kind: "update",
+    targetVersion: "1.2.3",
+    bytesCompleted: 256,
+    bytesTotal: 1024,
+  });
+  const view = render(
+    <PluginOperationProgress operation={running} onCancel={pause} />,
+  );
+  const section = screen.getByRole("region", { name: "插件安装状态" });
+  const progress = screen.getByRole("progressbar");
+  await userEvent.click(screen.getByRole("button", { name: "暂停" }));
+  expect(pause).toHaveBeenCalledWith(running.operationId);
+  view.rerender(
+    <PluginOperationProgress
+      operation={{ ...running, state: "cancelled", canDiscard: true }}
+      onContinue={onContinue}
+      onDiscard={onDiscard}
+    />,
+  );
+  expect(screen.getByRole("region", { name: "插件安装状态" })).toBe(section);
+  expect(section).toHaveTextContent("更新已暂停");
+  const paused = screen.getByRole("progressbar", { name: "已暂停的处理进度" });
+  expect(paused).toBe(progress);
+  expect(paused).toHaveAttribute("aria-valuenow", "25");
+  await userEvent.click(screen.getByRole("button", { name: "继续" }));
+  await userEvent.click(screen.getByRole("button", { name: "退出" }));
+  expect(onContinue).toHaveBeenCalledTimes(1);
+  expect(onDiscard).toHaveBeenCalledTimes(1);
+});

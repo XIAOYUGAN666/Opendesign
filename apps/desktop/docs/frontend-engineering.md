@@ -52,7 +52,10 @@ Playwright 可用 `E2E_FRONTEND_PORT` 指定独立前端端口，夹具同步扩
 
 ## 插件工具权限
 
-详情的 MCP 配置区展示各 Server 的启用、默认审批、授权以及发现过的工具。单项工具覆盖所属 Server 默认策略。当前 Thread 连接状态通过聊天中的 `/mcp` 查看。
+详情的「连接器」展示 MCP Server 的启用、审批、授权和工具列表。连接器可选择「自动」「每次询问」「写入询问」，单项工具可选择「自动」和「每次询问」。
+在连接器上选择策略会统一设置下属工具。单项策略与连接器策略不同时，连接器下拉框显示「混合」，菜单顶部用分隔线区分该状态和可选策略。
+连接器选择「写入询问」时，只读工具显示「自动」，写入工具显示「每次询问」。
+调整审批与启停分别保存。当前 Thread 的连接状态通过聊天中的 `/mcp` 查看。
 
 ## 技术基线
 
@@ -180,7 +183,7 @@ function RootLayoutShell() {
 
 当前 Thread 的 `RunActivityFactsProvider` 只从官方 Runtime 派生一次运行记录、来源归属和消息索引，供根消息与页脚共用；它不持有第二份消息或任务状态。派生结果按当前 Thread、消息与 UI 事实引用更新，保留分支和来源校验。Thread components 与 segment scope 保持稳定引用；普通消息使用稳定、无编辑参数的官方 children factory，只有编辑 Composer 订阅编辑门禁与引用候选，减少权限、项目读取和 Composer 更新引起的无关呈现。加载期限、核对和失败规则不因此改变。性能验收必须分别记录真实 Tauri 的历史、END、项目就绪、审批读取和绘制，简化传输 fixture 的成绩不能代替完整产品切回结果。
 
-运行区由 `RootUserMessage` 复用官方 UserMessage，通过 `thread.aui.tsx` 的窄 UserMessage component override 固定在原用户消息下方；官方 Runtime 仍是消息、运行和取消状态的 owner。发送后、服务端 summary 到达前显示闪动的“正在思考”；计时从服务端 `startedAt` 开始，避免切换时钟造成归零。summary 的 `userMessageId` 决定归属，当前轮未分类内容只从原消息作用域派生，不新建消息或复制 transcript；新一轮开始不能使上一轮的未确认记录重新运行。运行和等待审批时过程保持展开；当前最新、尚未分类且含文本但没有工具调用的来源可以作为暂时展示的流式回答，正文开始输出时折叠过程，继续接收后续文本。若同一来源随后出现工具调用或被分类为过程，则重新归入展开的过程。结束记录尚未到达时，界面保留最后一次计时或使用官方 Runtime 观察到的流结束时间；没有可用时间的历史记录显示破折号，不伪造用时或改变服务端终态。用户重开选择只属于展示。审批使用现有 Dialog/ApprovalCard，关闭弹窗不提交或取消授权；自动 reviewer 没有 Desktop 呈现组件。
+运行区由 `RootUserMessage` 复用官方 UserMessage，通过 `thread.aui.tsx` 的窄 UserMessage component override 固定在原用户消息下方；官方 Runtime 仍是消息、运行和取消状态的 owner。发送后、服务端 summary 到达前显示闪动的“正在思考”；计时从服务端 `startedAt` 开始，避免切换时钟造成归零。summary 的 `userMessageId` 决定归属，当前轮未分类内容只从原消息作用域派生，不新建消息或复制 transcript；新一轮开始不能使上一轮的未确认记录重新运行。运行和等待审批时过程保持展开；当前最新、尚未分类且含文本但没有工具调用的来源可以作为暂时展示的流式回答，正文开始输出时折叠过程，继续接收后续文本。若同一来源随后出现工具调用或被分类为过程，则重新归入展开的过程。结束记录尚未到达时，界面保留最后一次计时或使用官方 Runtime 观察到的流结束时间；没有可用时间的历史记录显示破折号，不伪造用时或改变服务端终态。用户重开选择只属于展示。审批使用输入框位置的现有 ApprovalCard，自动 reviewer 没有 Desktop 呈现组件。
 
 验证入口是 `run-activity-presentation.test.tsx`、`task-presentation.test.tsx`、
 `source-presentation.test.tsx` 与装配／审批／Thread 测试。Browser、Tauri 和真实 Provider 证据分别报告。
@@ -195,7 +198,7 @@ function RootLayoutShell() {
 
 `components/assistant-ui/elements/` 仍只保留 generic assistant-ui presentation。Workspace-specific semantics 不写入官方元素；`thread.aui.tsx` 只接收安全的 disabled reason 和可选 Composer footer，footer 是初始空 Thread 中白色 Composer 下方的独立承托层，`WorkspacePreflightBar` 只显示项目选择、类型和紧凑的 Thread 冲突/恢复操作；不可操作 gate 的文字原因保留给 Send 的无障碍说明，对话开始后整个 footer 不再渲染。`useWorkspaceExecutionReadiness` 将当前 assistant-ui Thread ID 纳入请求和缓存键；普通对话不受远端 E2B 是否已启动或回收影响，只有服务端返回的 Workspace/binding/当前 Thread workspace 冲突状态参与 Send gate。Frontend 不管理沙箱或展示生命周期提示。
 
-Todo 展示直接消费同一 runtime 的 `useLangChainState("todos")`。`todo-list.tsx` 内的 `TodoListPopover` 校验并派生展示数据，与官方 `TodoList` 同文件；不新增 Store、Runtime、独立 hook 或 `todo-list-popover.tsx`。`ThreadViewportControl` 保持箭头/等待指示器居中，Todo 入口独立位于左侧；浮窗使用现有 shadcn/Base UI Popover 的原生 `openOnHover` 行为。
+Todo 展示直接消费同一 runtime 的 `useLangChainState("todos")`。`todo-list.tsx` 内的 `TodoListCard` 校验并派生展示数据，与官方 `TodoList` 同文件。卡片在 Composer 上方居中，复用 shadcn/Base UI Collapsible。展开时最多可见六项，短窗口内进一步限制高度，超出范围的任务可在列表中滚动。收起的摘要和展开的任务标题均单行省略，鼠标悬停超长标题 450 ms 后以 40 px/s 滑至末尾，移开后复位。减少动态效果时直接显示末尾。重新展开时将当前任务滚入视野，Escape 收起时将焦点还给触发器。`ThreadViewportControl` 保持箭头和等待指示器居中。
 
 ## 分类 Tool UI 的目录与注册
 
@@ -205,7 +208,7 @@ Todo 展示直接消费同一 runtime 的 `useLangChainState("todos")`。`todo-l
 
 ## 官方 source 规则
 
-`components/ui/`、`components/assistant-ui/elements/` 与其 hooks 是官方生成 source，保留官方路径、文件名、大小写和 package-compatible 内容。新增组件先阅读官方文档，执行 `pnpm exec shadcn info --json`、对应 registry `view`/`--dry-run`，再生成；产品布局和 Workspace 语义写在相邻 `components/chat/workspace-*` owner，不复制官方 Thread。已确认的局部组合包括主 Composer 的官方 `ComposerPrimitive` Runtime 示例、Tool Timeline 的稳定 id/step renderer seam，以及底部 Todo 控件：官方 Thread 没有对应的 Composer/底部控件 slot，因此只修改本地 `thread.aui.tsx` 的对应区域；按产品文件合并要求，Todo 浮窗与官方列表同放 `todo-list.tsx`。这些组合不新增私有 slot、权威 state 或 runtime adapter；更新 registry 时须保留这些局部组合。
+`components/ui/`、`components/assistant-ui/elements/` 与其 hooks 是官方生成 source，保留官方路径、文件名、大小写和 package-compatible 内容。新增组件先阅读官方文档，执行 `pnpm exec shadcn info --json`、对应 registry `view`/`--dry-run`，再生成；产品布局和 Workspace 语义写在相邻 `components/chat/workspace-*` owner，不复制官方 Thread。已确认的局部组合包括主 Composer 的官方 `ComposerPrimitive` Runtime 示例、Tool Timeline 的稳定 id/step renderer seam，以及底部 Todo 控件：官方 Thread 没有对应的 Composer/底部控件 slot，因此只修改本地 `thread.aui.tsx` 的对应区域；按产品文件合并要求，Todo 内嵌卡与官方列表同放 `todo-list.tsx`。这些组合不新增私有 slot、权威 state 或 runtime adapter；更新 registry 时须保留这些局部组合。
 
 ## 官方技能的适用边界
 
@@ -304,6 +307,13 @@ Prettier 的唯一配置入口是 Desktop 根 `.prettierrc.json`；保留当前�
 `next build` 必须生成 `out/index.html`、`out/_next/` 与本地 `.woff2`，且 `out/` 不得包含 Google Fonts 运行时 URL。Jest/fixture E2E 可验证 typed plugin client 与 RFEM/Rhino detail presentation；deterministic E2E 不证明真实 Tauri WebView、Credential Manager、Yak、Rhino/Grasshopper calls 或生产 release。Rhino live 状态以 [真实系统 checklist](../tests/e2e/rhino-plugin-tauri-checklist.md) 为准。
 
 ### 权限设置与审批契约
+
+运行活动按可见过程文字划分工具组。连续工具和思考可以跨来源消息进入同一个组，仍从各自的原消息作用域渲染。组内计数只包括工具调用。独立呈现的工具界面和子任务继续使用各自的 renderer。工具组、单项工具和思考的展开层级由竖线标明；运行中的工具组和工具用转圈标识，运行区原有标题、计时和横向分隔线沿用现有实现。失败工具的详情只显示失败原因。
+
+待审批的命令在原工具组中展开安全命令预览，工具结果随运行时返回后显示。原位预览只使用已验证 interrupt 的展示字段。输入框位置的审批卡分别显示工具种类、动作说明、原因和可用的执行详情；按钮始终位于卡片底部。授权选项保持服务端声明的范围。
+
+工具失败详情使用现有 `ToolFallbackError`。React LangChain runtime 传递同一次调用的错误状态与 artifact。前端校验 Agent Server 导出的错误契约，再以纯文本显示保留的错误原文和换行。执行结果未知使用独立提示，缺少错误 artifact 时沿已有工具结果和运行状态展示路径。
+
 
 权限选择器修改新运行的默认策略，已运行/待审批任务保留冻结权限。Hook 对首次读取、refresh 和 mutation 统一使用 request generation，保存中刷新等待同一 mutation；失败后读取权威 `{record}`，不保留全局资源恢复状态。读回成功可发送并显示保存未确认提示，读回失败提供重新读取。
 

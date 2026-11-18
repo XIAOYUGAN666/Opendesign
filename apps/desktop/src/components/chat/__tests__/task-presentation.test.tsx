@@ -189,7 +189,7 @@ describe("native task delegation summary", () => {
     ]);
     render(<Scope messages={[message]} />);
     const trigger = screen.getByRole("button", {
-      name: /Failed tool: capture_viewport/,
+      name: /工具失败：\s*capture_viewport/,
     });
     expect(trigger).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("失败原因：")).toBeVisible();

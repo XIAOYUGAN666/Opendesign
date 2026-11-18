@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from deepagents.backends.protocol import BackendProtocol, SandboxBackendProtocol
 from deepagents.middleware.filesystem import FilesystemMiddleware
@@ -29,6 +29,9 @@ from app.agent.params.tools.result_read import create_result_reader
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
 from app.agent.run_context import EffectiveRunContext
 
+if TYPE_CHECKING:
+    from app.agent.plugin_runtime.admission.catalog import RunPluginCatalog
+
 _APPROVED_FILESYSTEM_TOOLS = [
     "ls",
     "read_file",
@@ -48,7 +51,7 @@ def assemble_agent_params(
     backend: SandboxBackendProtocol | None = None,
     workspace_execution: bool = False,
     workspace_scope: object | None = None,
-    plugin_catalog: PluginToolCatalog | None = None,
+    plugin_catalog: PluginToolCatalog | RunPluginCatalog | None = None,
     skills_root: Path | None = None,
     skills_sources: tuple[str, ...] | None = None,
     attachment_backend: BackendProtocol | None = None,

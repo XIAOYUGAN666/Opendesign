@@ -137,7 +137,7 @@ describe("AppSidebar", () => {
   });
 
   function renderSidebar(
-    phase: "failed" | "ready" = "failed",
+    phase: "failed" | "ready" | "booting" = "failed",
     listStatus: "ready" | "loading" | "error" = "ready",
     hasMore = false,
   ) {
@@ -152,10 +152,12 @@ describe("AppSidebar", () => {
                 uiAccessToken: "agent-ui-access-token",
               },
             }
-          : {
-              phase: "failed",
-              error: { category: "serverExited", retryable: true },
-            },
+          : phase === "failed"
+            ? {
+                phase: "failed",
+                error: { category: "serverExited", retryable: true },
+              }
+            : { phase },
       retry,
     });
     mockUseThreadListStatus.mockReturnValue({
@@ -194,16 +196,30 @@ describe("AppSidebar", () => {
     expect(header).toHaveClass("h-12");
   });
 
-  it("keeps new chat in place but disables it while Agent Server has failed", () => {
-    renderSidebar();
+  it.each(["booting", "failed"] as const)(
+    "keeps new chat selected and navigable from / while %s",
+    (phase) => {
+      renderSidebar(phase);
 
-    expect(screen.getByRole("button", { name: "新对话" })).toBeDisabled();
-    expect(screen.getByText("暂时不可用")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "插件" })).toHaveAttribute(
-      "href",
-      "/plugins",
-    );
-  });
+      expect(screen.getByRole("link", { name: "新对话" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+    },
+  );
+
+  it.each(["/knowledge", "/plugins"])(
+    "links back to recovery from %s",
+    (path) => {
+      mockUsePathname.mockReturnValue(path);
+      renderSidebar();
+
+      const newChat = screen.getByRole("link", { name: "新对话" });
+      expect(newChat).toHaveAttribute("href", "/");
+      expect(newChat).not.toHaveAttribute("aria-current");
+      expect(screen.getByText("暂时不可用")).toBeInTheDocument();
+    },
+  );
 
   it("places knowledge immediately below new chat and marks the route active", () => {
     mockUsePathname.mockReturnValue("/knowledge");

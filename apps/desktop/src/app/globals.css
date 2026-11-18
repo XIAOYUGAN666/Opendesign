@@ -283,6 +283,11 @@
   font: var(--ds-font-code);
 }
 
+[data-slot="run-activity"] [data-slot="tool-group-trigger"],
+[data-slot="run-activity"] [data-slot="tool-fallback-trigger"] {
+  min-height: var(--ds-space-400);
+}
+
 /* Official assistant-ui ApprovalCard stays registry-identical. This bridge
    applies our foundations through its public className/data-slot seam. The
    source fingerprint in adoption.json requires review on upstream updates. */
@@ -314,6 +319,41 @@
   border-radius: var(--ds-radius-large);
   font: var(--ds-font-code);
   overflow-wrap: anywhere;
+}
+
+.approval-composer-card[data-slot="approval-card"] {
+  gap: var(--ds-space-100);
+}
+
+.approval-composer-card[data-slot="approval-card"] > div:first-child {
+  align-items: flex-start;
+  gap: var(--ds-space-100);
+}
+
+.approval-composer-card[data-slot="approval-card"] > div:first-child > span {
+  width: var(--ds-space-200);
+  height: var(--ds-space-200);
+  background: transparent;
+}
+
+.approval-composer-card[data-slot="approval-card"] > div:first-child > div {
+  gap: var(--ds-space-050);
+}
+
+.approval-composer-card[data-slot="approval-card"] > div:first-child > div > p:first-child {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.approval-composer-card[data-slot="approval-card"] > div:first-child > div > p:nth-child(2) {
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.approval-composer-card[data-slot="approval-card"] > div.font-mono {
+  white-space: pre-wrap;
+  line-height: 1.5;
 }
 
 [data-slot="approval-card"] button {

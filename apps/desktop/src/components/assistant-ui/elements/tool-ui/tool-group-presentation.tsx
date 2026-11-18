@@ -12,7 +12,10 @@ import {
   ToolGroupTrigger,
   ToolGroupContent,
 } from "@/components/assistant-ui/elements/tool-group.aui";
-import type { SourceActivityRecord } from "@/lib/agent-server/generated/presentation-contract";
+import type {
+  MCPToolDisplay,
+  SourceActivityRecord,
+} from "@/lib/agent-server/generated/presentation-contract";
 import { useToolUIContext } from "./tool-ui-context";
 import { useThreadReadOnly } from "@/components/assistant-ui/elements/thread-readonly";
 import {
@@ -56,12 +59,8 @@ export function ToolActivityGroup({
   const message = useAuiState((s) => s.message);
   const runtimeLive = useAuiState((s) => s.thread.isRunning);
   const live = liveRunning ?? runtimeLive;
-  const choices = useContext(Choices);
   const scope = useToolUIContext();
   const readOnly = useThreadReadOnly();
-  const [local, setLocal] = useState<
-    { value: boolean; key?: string; first?: string } | undefined
-  >(undefined);
   const parts = group.indices.flatMap((index) =>
     message.parts[index]?.type === "tool-call"
       ? [
@@ -77,10 +76,6 @@ export function ToolActivityGroup({
         ]
       : [],
   );
-  const summary = summarizeToolGroup(parts, {
-    liveRunning: live,
-    descriptors: source?.toolDisplays,
-  });
   const first = parts[0]?.toolCallId;
   const key =
     source && first
@@ -93,7 +88,43 @@ export function ToolActivityGroup({
           firstToolCallId: first,
         })
       : undefined;
-  const sealed = !!source || !live;
+  return (
+    <ActivityToolGroup
+      parts={parts}
+      descriptors={source?.toolDisplays}
+      live={live}
+      sealed={!!source || !live}
+      identity={key}
+    >
+      {children}
+    </ActivityToolGroup>
+  );
+}
+
+export function ActivityToolGroup({
+  parts,
+  descriptors,
+  live,
+  sealed,
+  identity,
+  children,
+}: {
+  parts: readonly PresentationPart[];
+  descriptors?: readonly MCPToolDisplay[];
+  live: boolean;
+  sealed: boolean;
+  identity?: string;
+  children: ReactNode;
+}) {
+  const choices = useContext(Choices);
+  const first = parts[0]?.toolCallId;
+  const [local, setLocal] = useState<{
+    value: boolean;
+    key?: string;
+    first?: string;
+  }>();
+  const summary = summarizeToolGroup(parts, { liveRunning: live, descriptors });
+  const key = identity;
   const terminal = parts.every((part) =>
     ["complete", "incomplete"].includes(part.status?.type ?? ""),
   );
@@ -119,12 +150,19 @@ export function ToolActivityGroup({
       <ToolGroupTrigger
         count={parts.length}
         icon={summary.Icon}
-        label={summary.title || "使用了工具"}
+        label={
+          parts.length
+            ? (summary.title || "使用了工具") + " · " + parts.length + " 个工具"
+            : "已思考"
+        }
         active={summary.liveRunning}
+        showActivitySpinner
         stateLabel={summary.stateLabel || undefined}
         stateError={summary.failedCount > 0}
       />
-      <ToolGroupContent>{children}</ToolGroupContent>
+      <ToolGroupContent>
+        <div className="ms-2 border-s border-border ps-4">{children}</div>
+      </ToolGroupContent>
     </ToolGroupRoot>
   );
 }

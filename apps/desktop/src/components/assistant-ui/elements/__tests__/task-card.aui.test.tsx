@@ -76,7 +76,7 @@ function Scope() {
   );
 }
 
-it("shows tool image errors and their original images in subagent transcripts", async () => {
+it("shows only the failure reason for a failed image tool", async () => {
   const user = userEvent.setup();
   render(<Scope />);
 
@@ -84,16 +84,13 @@ it("shows tool image errors and their original images in subagent transcripts", 
     screen.getByRole("button", { name: /Inspect the current view/ }),
   );
   const failedTool = screen.getByRole("button", {
-    name: /Failed tool: capture_viewport/,
+    name: /工具失败：\s*capture_viewport/,
   });
   expect(failedTool).toHaveAttribute("aria-expanded", "true");
 
   expect(screen.getByText("失败原因：")).toBeVisible();
   expect(screen.getByText("This model cannot receive tool images.")).toBeVisible();
-  expect(screen.getByText("Viewport capture succeeded.")).toBeVisible();
-  expect(screen.getByAltText("MCP tool result image")).toHaveAttribute(
-    "src",
-    "data:image/png;base64,AQIDBA==",
-  );
+  expect(screen.queryByText("Viewport capture succeeded.")).not.toBeInTheDocument();
+  expect(screen.queryByAltText("MCP tool result image")).not.toBeInTheDocument();
   expect(document.body).not.toHaveTextContent("AQIDBA==");
 });

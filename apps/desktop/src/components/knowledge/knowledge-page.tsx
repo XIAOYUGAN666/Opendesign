@@ -204,7 +204,9 @@ function KnowledgeContent() {
   const menu = base ? (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button size="icon" variant="ghost" aria-label="知识库操作" />}
+        render={
+          <Button size="icon" variant="outline" aria-label="知识库操作" />
+        }
       >
         <MoreHorizontalIcon />
       </DropdownMenuTrigger>

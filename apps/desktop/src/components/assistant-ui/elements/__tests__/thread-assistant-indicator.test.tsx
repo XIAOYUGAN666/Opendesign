@@ -114,7 +114,7 @@ jest.mock("@/components/assistant-ui/elements/tool-fallback.aui", () => ({
   ToolFallback: mockNull,
 }));
 jest.mock("@/components/assistant-ui/elements/todo-list", () => ({
-  TodoListPopover: mockNull,
+  TodoListCard: mockNull,
 }));
 jest.mock("@/components/assistant-ui/elements/tooltip-icon-button", () => ({
   TooltipIconButton: mockButton,

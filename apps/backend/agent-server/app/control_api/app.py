@@ -59,13 +59,13 @@ _SANDBOX_RECONCILE_INTERVAL_SECONDS = 15
 
 def _agent_state_dir(environment: Mapping[str, str]) -> Path:
     configured = environment.get("AGENT_SERVER_STATE_DIR", "").strip()
-    if configured:
-        state_dir = Path(configured)
-        if not state_dir.is_absolute():
-            raise AgentSandboxOwnerLockError("AGENT_SANDBOX_OWNER_UNAVAILABLE")
-        return state_dir
-
     try:
+        if configured:
+            state_dir = Path(configured)
+            if not state_dir.is_absolute():
+                raise AgentSandboxOwnerLockError("AGENT_SANDBOX_OWNER_UNAVAILABLE")
+            # Remove launcher traversal segments before appending plugin paths.
+            return state_dir.resolve()
         runtime_state_directory = "".join((".", "langgraph", "_", "api"))
         return Path.cwd() / runtime_state_directory
     except OSError as error:
@@ -75,14 +75,15 @@ def _agent_state_dir(environment: Mapping[str, str]) -> Path:
 @asynccontextmanager
 async def _lifespan(app: Starlette) -> AsyncIterator[None]:
     try:
-        owner = AgentSandboxOwnerLock.acquire(_agent_state_dir(os.environ))
+        state_dir = _agent_state_dir(os.environ)
+        owner = AgentSandboxOwnerLock.acquire(state_dir)
     except AgentSandboxOwnerLockError as error:
         raise RuntimeError(error.category) from error
     app.state.sandbox_owner = owner
     reconciler_task: asyncio.Task[None] | None = None
     app.state.sandbox_reconciler_task = None
     try:
-        local_plugin_runtime = await asyncio.to_thread(PluginRuntime, _agent_state_dir(os.environ))
+        local_plugin_runtime = await asyncio.to_thread(PluginRuntime, state_dir)
         app.state.local_plugin_runtime = local_plugin_runtime
         get_plugin_runtime_composition().local_runtime = local_plugin_runtime
         local_plugin_runtime.start()

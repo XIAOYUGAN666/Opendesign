@@ -16,9 +16,9 @@ jest.mock("@/components/ui/toast", () => ({
 
 const operation: PluginOperationV3 = {
   schemaVersion: 3,
-  operationId: "host-install-1",
+  operationId: "host-uninstall-1",
   packageId: "dlubal-rfem",
-  kind: "install",
+  kind: "uninstall",
   state: "running",
   stage: "downloading",
   revision: 1,
@@ -43,7 +43,7 @@ beforeEach(() => {
   );
 });
 
-it("updates the Host operation notification only after a newer receipt and opts confirmed success into auto dismissal", () => {
+it("updates the uninstall notification only after a newer receipt and opts confirmed success into auto dismissal", () => {
   operations = { [operation.packageId]: operation };
   const view = render(<PluginRuntimeProvider>Catalog</PluginRuntimeProvider>);
   expect(toast.add).toHaveBeenCalledWith(
@@ -85,6 +85,29 @@ it.each(["failed", "cancelled"] as const)(
     );
   },
 );
+
+it("shows a fresh update result once and ignores completed history on mount", () => {
+  const completed = {
+    ...operation,
+    kind: "update",
+    state: "succeeded",
+  } as const;
+  operations = { [completed.packageId]: completed };
+  const view = render(<PluginRuntimeProvider>Catalog</PluginRuntimeProvider>);
+  expect(toast.add).not.toHaveBeenCalled();
+  operations = {
+    [completed.packageId]: { ...completed, state: "running", revision: 2 },
+  };
+  view.rerender(<PluginRuntimeProvider>Catalog</PluginRuntimeProvider>);
+  operations = { [completed.packageId]: { ...completed, revision: 3 } };
+  view.rerender(<PluginRuntimeProvider>Catalog</PluginRuntimeProvider>);
+  operations = { [completed.packageId]: { ...completed, revision: 4 } };
+  view.rerender(<PluginRuntimeProvider>Catalog</PluginRuntimeProvider>);
+  expect(toast.add).toHaveBeenCalledTimes(1);
+  expect(toast.add).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "更新完成", type: "success" }),
+  );
+});
 
 it("does not report a quick action success until its owner promise settles", async () => {
   let runtime!: ReturnType<typeof usePluginRuntime>;
