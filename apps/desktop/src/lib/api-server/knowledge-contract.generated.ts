@@ -2611,6 +2611,7 @@ export interface operations {
   list_chunks_api_v1_knowledge_bases__knowledge_base_id__documents__document_id__chunks_get: {
     parameters: {
       query?: {
+        versionId?: string | null;
         page?: number;
         pageSize?: 10 | 20 | 50 | 100;
         search?: string;

@@ -14,6 +14,7 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
     BrowseRequest,
     BrowseResult,
     EvidenceValidity,
+    PublicationSnapshotView,
     ReadRequest,
     ReadResult,
     ResearchContextView,
@@ -67,6 +68,13 @@ class KnowledgeSearchClient:
 
     async def open(self, request: ResearchOpenRequest) -> ResearchContextView:
         return await self._post("research-contexts", request, ResearchContextView, status=201)
+
+    async def open_publication_snapshot(
+        self, request: ResearchOpenRequest
+    ) -> PublicationSnapshotView:
+        return await self._post(
+            "publication-snapshots", request, PublicationSnapshotView, status=201
+        )
 
     async def read(self, context_id: UUID, request: ReadRequest) -> ReadResult:
         return await self._post(f"research-contexts/{context_id}/read", request, ReadResult)

@@ -92,6 +92,35 @@ def _open_request():
     })
 
 
+async def test_publication_snapshot_uses_internal_data_endpoint() -> None:
+    snapshot_id = UUID(int=95)
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/internal/v1/knowledge/publication-snapshots"
+        assert request.headers["authorization"] == "Bearer synthetic"
+        assert json.loads(request.content)["scope"] == {"kind": "all_active_global"}
+        return httpx.Response(201, json={
+            "id": str(snapshot_id),
+            "expiresAt": "2030-01-01T00:00:00Z",
+            "catalogRevision": 0,
+            "knowledgeBaseIds": [],
+            "members": [],
+            "index": None,
+        })
+
+    client = KnowledgeSearchClient(
+        environment={
+            "API_SERVER_URL": "http://127.0.0.1:8124",
+            "API_SERVER_AGENT_TOKEN": "synthetic",
+        },
+        transport=httpx.MockTransport(respond),
+    )
+    snapshot = await client.open_publication_snapshot(_open_request())
+    assert snapshot.id == snapshot_id
+    assert snapshot.index is None
+    assert not snapshot.members
+
+
 @pytest.mark.asyncio
 async def test_client_rejects_non_loopback_without_sending():
     def unexpected(_):

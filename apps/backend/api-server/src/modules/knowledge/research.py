@@ -16,6 +16,7 @@ from src.modules.common.exceptions import ApiAuthorizationDenied
 from src.modules.knowledge.artifacts.manifest import GenerationManifest, PrivateArtifactModel
 from src.modules.knowledge.artifacts.store import ArtifactStore, ArtifactStoreError
 from src.modules.knowledge.exceptions import KnowledgeSearchFailure
+from src.modules.knowledge.integrations.qdrant import REVISION_COLLECTION
 from src.modules.knowledge.models import (
     CanonicalRevision,
     GenerationCanonicalRevision,
@@ -33,6 +34,9 @@ from src.modules.knowledge.retrieval.contracts import (
     EvidenceLocator,
     EvidenceValidity,
     KnowledgeSearchScope,
+    PublicationSnapshotView,
+    PublishedIndexView,
+    PublishedRevisionView,
     SafeSearchCorrelation,
 )
 
@@ -224,6 +228,48 @@ class ResearchService:
         *,
         principal: Principal,
     ) -> ResearchContext:
+        context, _ = await self._open(scope, correlation, principal=principal)
+        return context
+
+    async def open_publication_snapshot(
+        self,
+        scope: KnowledgeSearchScope,
+        correlation: SafeSearchCorrelation,
+        *,
+        principal: Principal,
+    ) -> PublicationSnapshotView:
+        context, manifest = await self._open(scope, correlation, principal=principal)
+        return PublicationSnapshotView(
+            id=context.id,
+            expires_at=context.expires_at,
+            catalog_revision=context.catalog_revision,
+            knowledge_base_ids=context.base_ids,
+            members=tuple(
+                PublishedRevisionView(
+                    knowledge_base_id=member.knowledge_base_id,
+                    document_id=member.document_id,
+                    source_revision_id=member.source_revision_id,
+                    canonical_revision_id=member.canonical_revision_id,
+                )
+                for member in context.members
+            ),
+            index=PublishedIndexView(
+                collection=REVISION_COLLECTION,
+                generation_id=manifest.generation_id,
+                profile_sha256=manifest.profile.sha256,
+                profile=manifest.profile,
+            )
+            if manifest is not None
+            else None,
+        )
+
+    async def _open(
+        self,
+        scope: KnowledgeSearchScope,
+        correlation: SafeSearchCorrelation,
+        *,
+        principal: Principal,
+    ) -> tuple[ResearchContext, GenerationManifest | None]:
         self._authorize(principal, correlation)
         await self.release_expired()
         now = self._clock()
@@ -243,7 +289,7 @@ class ResearchService:
                 expires_at=now + self._ttl,
             )
             self._insert(session, context, principal)
-        return context
+        return context, manifest
 
     @staticmethod
     def _insert(session: AsyncSession, context: ResearchContext, principal: Principal) -> None:

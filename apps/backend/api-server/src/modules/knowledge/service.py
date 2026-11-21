@@ -129,6 +129,7 @@ from src.modules.knowledge.schemas import (
     KnowledgePreviewView,
     LocalFileIngestionRequest,
     UrlIngestionRequest,
+    VersionedLocalFileIngestionRequest,
 )
 
 
@@ -848,9 +849,14 @@ class KnowledgeService:
         async with self.session_factory() as session:
             await self._get_document_row(session, base_id, document_id)
             await self._get_base_row(session, base_id)
-            canonical = await current_canonical(session, document_id)
-            if canonical is None:
-                raise KnowledgeIngestionStateMismatch()
+            if query.version_id is None:
+                canonical = await current_canonical(session, document_id)
+                if canonical is None:
+                    raise KnowledgeIngestionStateMismatch()
+            else:
+                canonical = await session.get(CanonicalRevision, query.version_id)
+                if canonical is None or canonical.document_id != document_id:
+                    raise KnowledgeAssetNotFound()
             reader = CanonicalReader(self.session_factory, self.store)
             metadata = await reader.load_browse_metadata(session, canonical)
             manifest = await reader.load_read_manifest(canonical)
@@ -911,7 +917,9 @@ class KnowledgeService:
                         else uuid5(canonical.id, f"chunk-content:{row.chunk_id}"),
                         location=row.location,
                         source_links=row.source_links,
-                        editable_fields=editable_fields(row.content),
+                        editable_fields=editable_fields(row.content)
+                        if query.version_id is None
+                        else (),
                         origin=row.origin,
                     )
                 )
@@ -1282,8 +1290,17 @@ class KnowledgeService:
                         )
                     )
                     continue
-                accepted = await self._commit_staged_local_file(
-                    knowledge_base_id, job_id, job_key, staged, store
+                accepted = await self._commit_staged_source(
+                    knowledge_base_id,
+                    job_id,
+                    job_key,
+                    staged,
+                    store,
+                    source_kind=SourceKind.LOCAL_FILE,
+                    display_url=None,
+                    admission=request
+                    if isinstance(request, VersionedLocalFileIngestionRequest)
+                    else None,
                 )
                 outcomes.append(accepted)
         finally:
@@ -1592,6 +1609,7 @@ class KnowledgeService:
         *,
         source_kind: SourceKind,
         display_url: str | None,
+        admission: VersionedLocalFileIngestionRequest | None = None,
     ) -> KnowledgeIngestionView:
         async with operation_claim(self.session_factory, job_id, wait=True):
             return await self._reserve_staged_source(
@@ -1602,6 +1620,7 @@ class KnowledgeService:
                 store,
                 source_kind=source_kind,
                 display_url=display_url,
+                admission=admission,
             )
 
     async def _reserve_staged_source(
@@ -1614,6 +1633,7 @@ class KnowledgeService:
         *,
         source_kind: SourceKind,
         display_url: str | None,
+        admission: VersionedLocalFileIngestionRequest | None = None,
     ) -> KnowledgeIngestionView:
         async with self.session_factory.begin() as session:
             base = await session.scalar(
@@ -1626,15 +1646,6 @@ class KnowledgeService:
                 store.discard_staged(staged)
                 raise KnowledgeBaseNotWritable(knowledge_base_id)
 
-            identity_document = await session.scalar(
-                select(KnowledgeDocument)
-                .where(
-                    KnowledgeDocument.knowledge_base_id == knowledge_base_id,
-                    KnowledgeDocument.source_identity_sha256 == staged.source_identity_sha256,
-                    KnowledgeDocument.state != DocumentState.DELETED,
-                )
-                .with_for_update()
-            )
             # Same-key retries are checked again under the base admission lock.
             prior = await session.scalar(
                 select(KnowledgeIngestionJob).where(
@@ -1645,17 +1656,21 @@ class KnowledgeService:
             if prior is not None:
                 store.discard_staged(staged)
                 return self._ingestion_view(prior)
-            duplicate_source = await session.scalar(
-                select(SourceRevision)
-                .join(KnowledgeDocument, KnowledgeDocument.id == SourceRevision.document_id)
-                .where(
-                    SourceRevision.knowledge_base_id == knowledge_base_id,
-                    SourceRevision.sha256 == staged.sha256,
-                    KnowledgeDocument.source_kind == source_kind,
-                    KnowledgeDocument.state != DocumentState.DELETED,
+            duplicate_source = (
+                await session.scalar(
+                    select(SourceRevision)
+                    .join(KnowledgeDocument, KnowledgeDocument.id == SourceRevision.document_id)
+                    .where(
+                        SourceRevision.knowledge_base_id == knowledge_base_id,
+                        SourceRevision.sha256 == staged.sha256,
+                        KnowledgeDocument.source_kind == source_kind,
+                        KnowledgeDocument.state != DocumentState.DELETED,
+                    )
+                    .order_by(SourceRevision.created_at, SourceRevision.id)
+                    .limit(1)
                 )
-                .order_by(SourceRevision.created_at, SourceRevision.id)
-                .limit(1)
+                if admission is None
+                else None
             )
             if duplicate_source is not None:
                 store.discard_staged(staged)
@@ -1686,20 +1701,59 @@ class KnowledgeService:
                 session.add(job)
                 await session.flush()
                 return self._ingestion_view(job)
-            document = identity_document
+            document = None
+            if admission is None:
+                document = await session.scalar(
+                    select(KnowledgeDocument)
+                    .where(
+                        KnowledgeDocument.knowledge_base_id == knowledge_base_id,
+                        KnowledgeDocument.source_identity_sha256 == staged.source_identity_sha256,
+                        KnowledgeDocument.state != DocumentState.DELETED,
+                    )
+                    .with_for_update()
+                )
+            elif admission.replace_document_id is not None:
+                try:
+                    document = await self._get_document_row(
+                        session, knowledge_base_id, admission.replace_document_id
+                    )
+                except KnowledgeDocumentNotFound:
+                    store.discard_staged(staged)
+                    raise
             if document is None:
+                document_id = uuid4()
+                display_name = staged.display_name
+                if admission is not None:
+                    names = set(
+                        await session.scalars(
+                            select(KnowledgeDocument.display_name).where(
+                                KnowledgeDocument.knowledge_base_id == knowledge_base_id,
+                                KnowledgeDocument.state != DocumentState.DELETED,
+                            )
+                        )
+                    )
+                    filename = PurePosixPath(display_name)
+                    ordinal = 1
+                    while display_name in names:
+                        ending = f" ({ordinal}){filename.suffix}"
+                        display_name = filename.stem[: 255 - len(ending)] + ending
+                        ordinal += 1
                 document = KnowledgeDocument(
-                    id=uuid4(),
+                    id=document_id,
                     knowledge_base_id=knowledge_base_id,
                     source_kind=source_kind,
-                    source_identity_sha256=staged.source_identity_sha256,
-                    display_name=staged.display_name,
+                    source_identity_sha256=(
+                        hashlib.sha256(document_id.bytes).hexdigest()
+                        if admission is not None
+                        else staged.source_identity_sha256
+                    ),
+                    display_name=display_name,
                     display_url=display_url,
                     state=DocumentState.PROCESSING,
                 )
                 session.add(document)
                 await session.flush()
-            else:
+            elif admission is None:
                 document.display_name = staged.display_name
                 document.display_url = display_url
             candidate_id = uuid4()
@@ -1711,7 +1765,7 @@ class KnowledgeService:
                 candidate_canonical_id=candidate_id,
                 source_kind=source_kind,
                 idempotency_key=job_key,
-                display_name=staged.display_name,
+                display_name=document.display_name,
                 stage=IngestionStage.ACCEPTED,
                 progress=0,
                 checkpoint_json={

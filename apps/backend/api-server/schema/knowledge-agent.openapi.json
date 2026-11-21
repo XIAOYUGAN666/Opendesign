@@ -1039,6 +1039,123 @@
         "title": "PrintedPageReadTarget",
         "type": "object"
       },
+      "PublicationSnapshotView": {
+        "additionalProperties": false,
+        "properties": {
+          "catalogRevision": {
+            "minimum": 0.0,
+            "title": "Catalogrevision",
+            "type": "integer"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "index": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishedIndexView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "knowledgeBaseIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Knowledgebaseids",
+            "type": "array"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/PublishedRevisionView"
+            },
+            "title": "Members",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "expiresAt",
+          "catalogRevision",
+          "knowledgeBaseIds",
+          "members",
+          "index"
+        ],
+        "title": "PublicationSnapshotView",
+        "type": "object"
+      },
+      "PublishedIndexView": {
+        "additionalProperties": false,
+        "properties": {
+          "collection": {
+            "title": "Collection",
+            "type": "string"
+          },
+          "generationId": {
+            "format": "uuid",
+            "title": "Generationid",
+            "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/RepresentationProfile"
+          },
+          "profileSha256": {
+            "title": "Profilesha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "collection",
+          "generationId",
+          "profileSha256",
+          "profile"
+        ],
+        "title": "PublishedIndexView",
+        "type": "object"
+      },
+      "PublishedRevisionView": {
+        "additionalProperties": false,
+        "properties": {
+          "canonicalRevisionId": {
+            "format": "uuid",
+            "title": "Canonicalrevisionid",
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "title": "Documentid",
+            "type": "string"
+          },
+          "knowledgeBaseId": {
+            "format": "uuid",
+            "title": "Knowledgebaseid",
+            "type": "string"
+          },
+          "sourceRevisionId": {
+            "format": "uuid",
+            "title": "Sourcerevisionid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "knowledgeBaseId",
+          "documentId",
+          "sourceRevisionId",
+          "canonicalRevisionId"
+        ],
+        "title": "PublishedRevisionView",
+        "type": "object"
+      },
       "ReadItem": {
         "additionalProperties": false,
         "properties": {
@@ -1170,6 +1287,189 @@
           "items"
         ],
         "title": "ReadResult",
+        "type": "object"
+      },
+      "RepresentationProfile": {
+        "additionalProperties": false,
+        "description": "Immutable representation settings frozen with each generation.",
+        "properties": {
+          "chunk_budget": {
+            "default": 1024,
+            "maximum": 32000.0,
+            "minimum": 128.0,
+            "title": "Chunk Budget",
+            "type": "integer"
+          },
+          "chunk_encoding_name": {
+            "const": "cl100k_base",
+            "default": "cl100k_base",
+            "title": "Chunk Encoding Name",
+            "type": "string"
+          },
+          "chunk_encoding_policy": {
+            "const": "ordinary-source-v1",
+            "default": "ordinary-source-v1",
+            "title": "Chunk Encoding Policy",
+            "type": "string"
+          },
+          "chunk_overlap": {
+            "default": 128,
+            "maximum": 4096.0,
+            "minimum": 0.0,
+            "title": "Chunk Overlap",
+            "type": "integer"
+          },
+          "chunking_version": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Chunking Version",
+            "type": "string"
+          },
+          "effective_content_version": {
+            "const": "fragments-current-visual-v2",
+            "default": "fragments-current-visual-v2",
+            "title": "Effective Content Version",
+            "type": "string"
+          },
+          "full_text_scoring": {
+            "const": true,
+            "default": true,
+            "title": "Full Text Scoring",
+            "type": "boolean"
+          },
+          "index_schema_version": {
+            "default": "knowledge-index-v1",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Index Schema Version",
+            "type": "string"
+          },
+          "normalizer_version": {
+            "default": "normalized-native-v2",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Normalizer Version",
+            "type": "string"
+          },
+          "page_render_version": {
+            "default": "page-render-v1",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Page Render Version",
+            "type": "string"
+          },
+          "parser_contract_version": {
+            "default": "mineru-cloud-v1",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Parser Contract Version",
+            "type": "string"
+          },
+          "representation_manifest_version": {
+            "const": "content-references-v2",
+            "default": "content-references-v2",
+            "title": "Representation Manifest Version",
+            "type": "string"
+          },
+          "sparse_model": {
+            "const": "qdrant-bm25-multilingual",
+            "default": "qdrant-bm25-multilingual",
+            "title": "Sparse Model",
+            "type": "string"
+          },
+          "splitter_implementation": {
+            "const": "langchain-text-splitters-1.1.2",
+            "default": "langchain-text-splitters-1.1.2",
+            "title": "Splitter Implementation",
+            "type": "string"
+          },
+          "text_dimensions": {
+            "const": 2048,
+            "default": 2048,
+            "title": "Text Dimensions",
+            "type": "integer"
+          },
+          "text_document_task": {
+            "const": "document",
+            "default": "document",
+            "title": "Text Document Task",
+            "type": "string"
+          },
+          "text_embedding_model": {
+            "const": "text-embedding-v4",
+            "default": "text-embedding-v4",
+            "title": "Text Embedding Model",
+            "type": "string"
+          },
+          "text_envelope_version": {
+            "const": "nfd-utf8-dual-limit-v1",
+            "default": "nfd-utf8-dual-limit-v1",
+            "title": "Text Envelope Version",
+            "type": "string"
+          },
+          "text_payload_byte_budget": {
+            "default": 8064,
+            "maximum": 8064.0,
+            "minimum": 1.0,
+            "title": "Text Payload Byte Budget",
+            "type": "integer"
+          },
+          "text_preprocessing_version": {
+            "default": "utf8-v1",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Text Preprocessing Version",
+            "type": "string"
+          },
+          "text_query_task": {
+            "const": "query",
+            "default": "query",
+            "title": "Text Query Task",
+            "type": "string"
+          },
+          "tokenizer": {
+            "const": "multilingual",
+            "default": "multilingual",
+            "title": "Tokenizer",
+            "type": "string"
+          },
+          "tokenizer_implementation": {
+            "const": "tiktoken-0.14.0",
+            "default": "tiktoken-0.14.0",
+            "title": "Tokenizer Implementation",
+            "type": "string"
+          },
+          "version": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Version",
+            "type": "string"
+          },
+          "visual_dimensions": {
+            "const": 2560,
+            "default": 2560,
+            "title": "Visual Dimensions",
+            "type": "integer"
+          },
+          "visual_embedding_model": {
+            "const": "qwen3-vl-embedding",
+            "default": "qwen3-vl-embedding",
+            "title": "Visual Embedding Model",
+            "type": "string"
+          },
+          "visual_preprocessing_version": {
+            "default": "verified-raster-v2",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Visual Preprocessing Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "chunking_version"
+        ],
+        "title": "RepresentationProfile",
         "type": "object"
       },
       "ResearchContextView": {
@@ -1860,6 +2160,109 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/internal/v1/knowledge/publication-snapshots": {
+      "post": {
+        "operationId": "open_publication_snapshot_api_internal_v1_knowledge_publication_snapshots_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResearchOpenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationSnapshotView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Open Publication Snapshot"
+      }
+    },
     "/api/internal/v1/knowledge/research-contexts": {
       "post": {
         "operationId": "open_research_context_api_internal_v1_knowledge_research_contexts_post",

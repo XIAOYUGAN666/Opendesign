@@ -8,6 +8,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 
+from src.modules.knowledge.retrieval.profile import RepresentationProfile
+
 
 class RetrievalWireModel(BaseModel):
     model_config = ConfigDict(
@@ -129,6 +131,27 @@ class ResearchOpenRequest(RetrievalWireModel):
 class ResearchContextView(RetrievalWireModel):
     id: UUID
     expires_at: datetime
+
+
+class PublishedRevisionView(RetrievalWireModel):
+    knowledge_base_id: UUID
+    document_id: UUID
+    source_revision_id: UUID
+    canonical_revision_id: UUID
+
+
+class PublishedIndexView(RetrievalWireModel):
+    collection: str
+    generation_id: UUID
+    profile_sha256: str
+    profile: RepresentationProfile
+
+
+class PublicationSnapshotView(ResearchContextView):
+    catalog_revision: int = Field(ge=0)
+    knowledge_base_ids: tuple[UUID, ...]
+    members: tuple[PublishedRevisionView, ...]
+    index: PublishedIndexView | None
 
 
 class ResearchValidateRequest(RetrievalWireModel):

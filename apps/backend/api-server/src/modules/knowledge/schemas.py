@@ -216,6 +216,16 @@ class LocalFileIngestionRequest(KnowledgeSchema):
         return self
 
 
+class VersionedLocalFileIngestionRequest(LocalFileIngestionRequest):
+    replace_document_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def require_one_replacement_file(self) -> VersionedLocalFileIngestionRequest:
+        if self.replace_document_id is not None and len(self.files) != 1:
+            raise ValueError("a document replacement requires exactly one file")
+        return self
+
+
 KnowledgePointKind = Literal[
     "text_chunk", "image", "chart", "table", "formula", "code", "auxiliary"
 ]
@@ -308,6 +318,7 @@ KnowledgeChunkContent = Annotated[
 
 
 class KnowledgeChunkQuery(KnowledgeSchema):
+    version_id: UUID | None = None
     page: int = Field(default=1, ge=1)
     page_size: Literal[10, 20, 50, 100] = 10
     search: str = Field(default="", max_length=255)

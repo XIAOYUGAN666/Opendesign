@@ -12,6 +12,8 @@ pub struct KnowledgeNativeContract {
     pub knowledge_ingestion_policy_view: KnowledgeIngestionPolicyView,
 
     pub knowledge_ingestion_view: KnowledgeIngestionView,
+
+    pub versioned_local_file_ingestion_request: VersionedLocalFileIngestionRequest,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -311,4 +313,24 @@ pub enum IngestionStage {
 
     #[serde(rename = "terminal_failed")]
     TerminalFailed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionedLocalFileIngestionRequest {
+    pub files: Vec<LocalFileSelection>,
+
+    pub idempotency_key: uuid::Uuid,
+
+    pub replace_document_id: Option<uuid::Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalFileSelection {
+    pub ordinal: i64,
+
+    pub selected_path: String,
 }

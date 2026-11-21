@@ -169,6 +169,98 @@ class PrintedPageReadTarget(BaseModel):
     label: str = Field(..., max_length=80, min_length=1, title='Label')
 
 
+class PublishedRevisionView(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    canonical_revision_id: UUID = Field(
+        ..., alias='canonicalRevisionId', title='Canonicalrevisionid'
+    )
+    document_id: UUID = Field(..., alias='documentId', title='Documentid')
+    knowledge_base_id: UUID = Field(
+        ..., alias='knowledgeBaseId', title='Knowledgebaseid'
+    )
+    source_revision_id: UUID = Field(
+        ..., alias='sourceRevisionId', title='Sourcerevisionid'
+    )
+
+
+class RepresentationProfile(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    chunk_budget: int = Field(1024, ge=128, le=32000, title='Chunk Budget')
+    chunk_encoding_name: Literal['cl100k_base'] = Field(
+        'cl100k_base', title='Chunk Encoding Name'
+    )
+    chunk_encoding_policy: Literal['ordinary-source-v1'] = Field(
+        'ordinary-source-v1', title='Chunk Encoding Policy'
+    )
+    chunk_overlap: int = Field(128, ge=0, le=4096, title='Chunk Overlap')
+    chunking_version: str = Field(
+        ..., max_length=128, min_length=1, title='Chunking Version'
+    )
+    effective_content_version: Literal['fragments-current-visual-v2'] = Field(
+        'fragments-current-visual-v2', title='Effective Content Version'
+    )
+    full_text_scoring: Literal[True] = Field(True, title='Full Text Scoring')
+    index_schema_version: str = Field(
+        'knowledge-index-v1', max_length=128, min_length=1, title='Index Schema Version'
+    )
+    normalizer_version: str = Field(
+        'normalized-native-v2', max_length=128, min_length=1, title='Normalizer Version'
+    )
+    page_render_version: str = Field(
+        'page-render-v1', max_length=128, min_length=1, title='Page Render Version'
+    )
+    parser_contract_version: str = Field(
+        'mineru-cloud-v1', max_length=128, min_length=1, title='Parser Contract Version'
+    )
+    representation_manifest_version: Literal['content-references-v2'] = Field(
+        'content-references-v2', title='Representation Manifest Version'
+    )
+    sparse_model: Literal['qdrant-bm25-multilingual'] = Field(
+        'qdrant-bm25-multilingual', title='Sparse Model'
+    )
+    splitter_implementation: Literal['langchain-text-splitters-1.1.2'] = (
+        Field('langchain-text-splitters-1.1.2', title='Splitter Implementation')
+    )
+    text_dimensions: Literal[2048] = Field(2048, title='Text Dimensions')
+    text_document_task: Literal['document'] = Field(
+        'document', title='Text Document Task'
+    )
+    text_embedding_model: Literal['text-embedding-v4'] = Field(
+        'text-embedding-v4', title='Text Embedding Model'
+    )
+    text_envelope_version: Literal['nfd-utf8-dual-limit-v1'] = Field(
+        'nfd-utf8-dual-limit-v1', title='Text Envelope Version'
+    )
+    text_payload_byte_budget: int = Field(
+        8064, ge=1, le=8064, title='Text Payload Byte Budget'
+    )
+    text_preprocessing_version: str = Field(
+        'utf8-v1', max_length=128, min_length=1, title='Text Preprocessing Version'
+    )
+    text_query_task: Literal['query'] = Field('query', title='Text Query Task')
+    tokenizer: Literal['multilingual'] = Field('multilingual', title='Tokenizer')
+    tokenizer_implementation: Literal['tiktoken-0.14.0'] = Field(
+        'tiktoken-0.14.0', title='Tokenizer Implementation'
+    )
+    version: str = Field(..., max_length=128, min_length=1, title='Version')
+    visual_dimensions: Literal[2560] = Field(2560, title='Visual Dimensions')
+    visual_embedding_model: Literal['qwen3-vl-embedding'] = Field(
+        'qwen3-vl-embedding', title='Visual Embedding Model'
+    )
+    visual_preprocessing_version: str = Field(
+        'verified-raster-v2',
+        max_length=128,
+        min_length=1,
+        title='Visual Preprocessing Version',
+    )
+
+
 class ResearchContextView(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -308,6 +400,17 @@ class PageLocation(BaseModel):
     region: PageRegion | None = None
 
 
+class PublishedIndexView(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    collection: str = Field(..., title='Collection')
+    generation_id: UUID = Field(..., alias='generationId', title='Generationid')
+    profile: RepresentationProfile
+    profile_sha256: str = Field(..., alias='profileSha256', title='Profilesha256')
+
+
 class ResearchOpenRequest(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -441,6 +544,23 @@ class LocationReadTarget(BaseModel):
         | ImageLocation
         | UnknownLocation
     ) = Field(..., discriminator='kind', title='Location')
+
+
+class PublicationSnapshotView(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    catalog_revision: int = Field(
+        ..., alias='catalogRevision', ge=0, title='Catalogrevision'
+    )
+    expires_at: AwareDatetime = Field(..., alias='expiresAt', title='Expiresat')
+    id: UUID = Field(..., title='Id')
+    index: PublishedIndexView | None
+    knowledge_base_ids: list[UUID] = Field(
+        ..., alias='knowledgeBaseIds', title='Knowledgebaseids'
+    )
+    members: list[PublishedRevisionView] = Field(..., title='Members')
 
 
 class ReadRequest(BaseModel):

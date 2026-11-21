@@ -23,6 +23,7 @@ from src.modules.knowledge.reading import KnowledgeReader, read_query_image
 from src.modules.knowledge.research import ResearchService
 from src.modules.knowledge.retrieval.contracts import (
     EvidenceValidity,
+    PublicationSnapshotView,
     ResearchContextView,
     ResearchOpenRequest,
     ResearchValidateRequest,
@@ -42,6 +43,7 @@ from src.modules.knowledge.schemas import (
     KnowledgeImageIntakeView,
     KnowledgeIngestionView,
     LocalFileIngestionRequest,
+    VersionedLocalFileIngestionRequest,
 )
 from src.modules.knowledge.service import KnowledgeService
 
@@ -57,6 +59,17 @@ AgentPrincipal = Annotated[Principal, Depends(require_agent_principal)]
 ResearchOwner = Annotated[ResearchService, Depends(get_knowledge_research)]
 EvidenceReader = Annotated[KnowledgeReader, Depends(get_knowledge_reader)]
 AttachmentOwner = Annotated[AttachmentService, Depends(get_attachment_service)]
+
+
+@agent_knowledge_router.post(
+    "/publication-snapshots", response_model=PublicationSnapshotView, status_code=201
+)
+async def open_publication_snapshot(
+    request: ResearchOpenRequest, principal: AgentPrincipal, service: ResearchOwner
+) -> PublicationSnapshotView:
+    return await service.open_publication_snapshot(
+        request.scope, request.correlation, principal=principal
+    )
 
 
 @agent_knowledge_router.post(
@@ -170,6 +183,17 @@ async def accept_chunk_image(
 async def accept_local_files(
     knowledge_base_id: UUID,
     request: LocalFileIngestionRequest,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> tuple[KnowledgeIngestionView, ...]:
+    return await service.accept_local_files(knowledge_base_id, request)
+
+
+@router.post(
+    "/{knowledge_base_id}/document-intakes", response_model=tuple[KnowledgeIngestionView, ...]
+)
+async def accept_versioned_local_files(
+    knowledge_base_id: UUID,
+    request: VersionedLocalFileIngestionRequest,
     service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
 ) -> tuple[KnowledgeIngestionView, ...]:
     return await service.accept_local_files(knowledge_base_id, request)

@@ -74,6 +74,8 @@
 - [ ] 用 PostgreSQL 持久化文档身份、不可变原件修订、处理结果版本及各自 manifest、版本来源依赖、发布成员和快照所需字段。数据接口输出快照的集合、profile、已发布成员范围及有效期。目录分页、按定位批量回读、产物读取和发布校验各自有 typed 契约，调用方凭原件修订、处理结果版本、切块和范围取得权威内容。历史引用接口须兼容既有会话。
 - [ ] 生成并核对 Business API 权威 OpenAPI 与两端消费类型。迁移在临时 PostgreSQL 验证空库及已有资料的升级，记录历史引用如何在切换前继续解析。运行 `uv run --frozen pytest tests/integration/knowledge/test_revision_contract.py -q`，提交推送 `feat(knowledge): version source assets and publication contracts`。
 
+实现映射：数据库现有 `SourceRevision` 和 `CanonicalRevision` 分别是原件修订与处理结果版本，继续使用现有表和迁移链。新契约以 `publication-snapshots` 读取发布范围，以 `versionId` 读取指定处理结果的只读切块。新文件意图通过 Native 的 `document-intakes` 契约区分普通上传和明确替换，随任务 13 替换旧文件接线。编译产物的独立来源依赖与退役随任务 6、8 和 9 扩展。
+
 ### 3. 改接 MinerU 官方解析和定位产物
 
 **落位**　Business API 的 `integrations/mineru.py`、`ingestion/sources/`、`ingestion/stages/parse.py`、`normalize.py`、`checkpoints.py` 与 `representation/`。

@@ -49,14 +49,21 @@ const nativeNames = [
   "KnowledgeIngestionPolicyView",
   "KnowledgeDownloadView",
   "KnowledgeImageIntakeView",
+  "VersionedLocalFileIngestionRequest",
 ];
+const nativeSchemas = {
+  ...schemas,
+  LocalFileSelection: internal.components.schemas.LocalFileSelection,
+  VersionedLocalFileIngestionRequest:
+    internal.components.schemas.VersionedLocalFileIngestionRequest,
+};
 const native = {
   type: "object",
   properties: Object.fromEntries(
     nativeNames.map((name) => [name, { $ref: `#/components/schemas/${name}` }]),
   ),
   required: nativeNames,
-  components: document.components,
+  components: { ...document.components, schemas: nativeSchemas },
 };
 const input = new JSONSchemaInput(undefined);
 await input.addSource({
@@ -74,7 +81,7 @@ let rust = result.lines.join("\n") + "\n";
 // The qualified Native subset contains only integers, UUIDs, strings and enums.
 // Preserve the API's UUID format as Rust Uuid instead of quicktype's string mapping.
 const uuidFields = new Set(
-  Object.values(schemas).flatMap((schema) =>
+  Object.values(nativeSchemas).flatMap((schema) =>
     Object.entries(schema.properties ?? {})
       .filter(
         ([, value]) =>
