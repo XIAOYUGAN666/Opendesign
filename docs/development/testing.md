@@ -1,5 +1,7 @@
 # 测试
 
+知识检索重构的原生契约有两项独立证据。API Server 的 `tests/compatibility/knowledge/test_qdrant_query_contract.py` 使用 `RUN_KNOWLEDGE_QDRANT_LIVE=1` 和 `KNOWLEDGE_TEST_QDRANT_URL` 指向临时 Qdrant 1.20 服务，检验中文全文、分库 IDF、混合融合、分组与分页。Agent Server 的 `tests/integration/test_knowledge_native_contract.py` 验证原生 `task` 的关联与结构化回传；显式设置 `RUN_KNOWLEDGE_RESEARCHER_LUNA_LIVE_TESTS=1` 后追加真实 Luna 合成工具与原生输出探针。临时 Qdrant v1.20.0 通过查询探针，Luna 通过工具与 `ProviderStrategy` 共用探针，原生任务夹具通过 `ToolStrategy` 回传探针。两项都用合成数据，和实际资料端到端验收分别记录。
+
 ## 知识库管理与分块修订验证
 
 API `uv run --frozen python scripts/export_knowledge_openapi.py --check` 与 Desktop `pnpm run check:knowledge-contracts` 检查同源合同。分类/修订/资产 tests 位于 API `tests/unit/modules/knowledge`、`tests/integration/knowledge`，只操作临时 PostgreSQL/artifact/vector double。DDL 为 0010；开发清理工具默认 dry-run，`--execute` 只清理已核定 knowledge 数据、不备份，保护 Workspace、附件及外部原件。

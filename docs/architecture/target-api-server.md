@@ -6,7 +6,7 @@
 
 ## 职责
 
-Knowledge 管理 slice 包含库顺序、文档元数据/启停、七类分块修订、批量逐项结果、完整预览和原件资格。API 继续拥有 PostgreSQL 版本、私有不可变资产及单个 Qdrant collection；Provider 准备不持文档长锁，最终短事务 CAS 发布。PDF 自动分段/合并原页映射，不设确认门。测试语料可按开发授权直接清理，不提供旧模型兼容分支；实际能力以[API 架构](../../apps/backend/api-server/docs/architecture.md)和[当前状态](../status.md)为准。
+Knowledge 管理 slice 包含库顺序、文档元数据/启停、分块修订、批量逐项结果、完整预览和原件资格。API 拥有 PostgreSQL 版本、私有不可变资产及 Qdrant 写入。兼容索引配置共享集合，正文、元数据和知识编译产物按记录类型发布。Provider 准备不持文档长锁，最终短事务 CAS 发布。PDF 分段结果映射回原件页；实际能力以[API 架构](../../apps/backend/api-server/docs/architecture.md)和[当前状态](../status.md)为准。
 
 api-server 是独立的本地 FastAPI business API，拥有 OpenDesign business data、business rule、business database、authentication、authorization、admin、cache、rate limit 与 async business task。
 
@@ -39,7 +39,7 @@ Knowledge 是 api-server 的 `modules/knowledge` 业务模块。PostgreSQL 拥�
 
 开发库从旧物理索引升级时，在无并发摄取的窗口内让一个入库操作完成共享索引的首次发布。此次构建复用当前有效目录、已校验原件和解析产物。发布前，旧物理索引的检索由新运行时报告为暂不可用。共享索引发布后，普通上传继承已发布且保持有效的文档回执。旧物理索引不可回滚，清理由运维限定在已核定的开发 collection。
 
-Desktop 只能通过 public typed API 呈现 catalog/job，并由 Tauri 的窄原生 picker 把路径直接提交给 internal intake；路径、provider credential、artifact locator 和 Qdrant client 不进入 WebView 或 Agent Server。当前同一 knowledge module 已实现窄 internal retrieval route，Agent Server 的 `knowledge-researcher` 只调用该 route，不能直连 Qdrant；旧 Neo4j 产品子代理不再作为回退。多文档质量基线、真实 Agent/Tauri 问答与 release-ready 仍须独立验收，当前没有 reranker。
+Desktop 通过 public typed API 管理目录、任务和原件，由 Tauri 的窄原生 picker 向 intake 提交路径。知识检索的目标读端由 Agent Server 内知识子智能体实现，经官方 SDK 按发布快照查询。Business API 提供发布快照、目录和定位读取，并继续拥有索引写入、撤回与发布。旧 internal retrieval route 随切换退役；实际运行接线见当前架构。 [ADR 0011](adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md)
 
 这些是 Phase 0B 接受的目标决策。Phase 1/3 已将 Workspace、唯一 primary WorkspaceBinding、短期 WorkspaceFolderIntent、snapshot、Thread task/overlay、Thread 内 lease、ChangeSet 与 apply journal 接入 api-server；该实现仍需通过真实 PostgreSQL migration、并发提交及 crash recovery gate。admin、cache、rate limit 与通用业务 task queue 仍属后续目标。
 

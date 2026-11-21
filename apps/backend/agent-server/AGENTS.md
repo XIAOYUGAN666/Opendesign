@@ -11,6 +11,8 @@
 - Store namespace 与 metadata 优先使用 LangGraph 官方 extension point 和职责名称；不得新增产品前缀的运行字段。旧 namespace 只能由独立的一次性迁移材料读取，正常 runtime 不兼容读取。
 - Workspace-bound Thread metadata 由 Agent Server 的 Auth hook 强制校验：UI 只能创建、搜索、读取和更新已绑定且仍 active/available 的 Thread，Workspace 与 binding version 不可重指派；只有访问 Workspace 目录的文件/命令工具才需要 E2B，本地只读挂载与纯回答不启动 E2B，且不得回退到 host 执行。
 
+知识检索重构时，知识子智能体的专用检索实现使用官方 SDK 只读查询 Qdrant。它按 Business API 的已发布范围查询和核验证据；写入、撤回、发布和原件事实源仍由 Business API 管理。
+
 在本目录验证 focused contract：
 
 ~~~powershell
