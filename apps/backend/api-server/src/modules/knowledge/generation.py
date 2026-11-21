@@ -92,6 +92,7 @@ def representation_partitions(
                         "artifacts": tuple(dict.fromkeys(u.content_reference for u in units)),
                         "chunk_content": None,
                         "enrichment": None,
+                        "compilation": None,
                     }
                 )
             )
@@ -107,6 +108,7 @@ def representation_partitions(
                     "artifacts": tuple(dict.fromkeys(u.content_reference for u in units)),
                     "chunk_content": None,
                     "enrichment": None,
+                    "compilation": None,
                 }
             )
         )

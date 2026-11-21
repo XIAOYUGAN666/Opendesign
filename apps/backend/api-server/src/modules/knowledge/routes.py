@@ -8,6 +8,7 @@ from fastapi.responses import StreamingResponse
 
 from src.infrastructure.auth.principals import Principal, require_public_principal
 from src.interfaces.api.dependencies import get_knowledge_service
+from src.modules.knowledge.ingestion.compilation.contracts import CompilationPlan
 from src.modules.knowledge.ingestion.stages.enrich import EnrichmentPlan
 from src.modules.knowledge.schemas import (
     DeletionView,
@@ -18,6 +19,7 @@ from src.modules.knowledge.schemas import (
     DocumentMetadataBatchItem,
     DocumentMetadataPatch,
     DocumentMetadataView,
+    DocumentReprocessingCommand,
     EmptyKnowledgeCommand,
     KnowledgeBaseCreate,
     KnowledgeBaseDetailView,
@@ -44,6 +46,37 @@ from src.modules.knowledge.schemas import (
 from src.modules.knowledge.service import KnowledgeService
 
 router = APIRouter(tags=["knowledge"], dependencies=[Depends(require_public_principal)])
+
+
+@router.get("/knowledge-bases/{base_id}/compilation", response_model=CompilationPlan)
+async def get_compilation(
+    base_id: UUID,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> CompilationPlan:
+    return await service.get_compilation(base_id)
+
+
+@router.put("/knowledge-bases/{base_id}/compilation", response_model=CompilationPlan)
+async def set_compilation(
+    base_id: UUID,
+    plan: CompilationPlan,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> CompilationPlan:
+    return await service.set_compilation(base_id, plan)
+
+
+@router.post(
+    "/knowledge-bases/{base_id}/documents/reprocess",
+    response_model=list[KnowledgeIngestionView],
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def reprocess_documents(
+    base_id: UUID,
+    command: DocumentReprocessingCommand,
+    idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> tuple[KnowledgeIngestionView, ...]:
+    return await service.reprocess_documents(base_id, command, idempotency_key)
 
 
 @router.get("/knowledge-bases/{base_id}/enrichment", response_model=EnrichmentPlan)

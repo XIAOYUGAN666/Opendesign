@@ -36,6 +36,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/knowledge-bases/{base_id}/compilation": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Compilation */
+    get: operations["get_compilation_api_v1_knowledge_bases__base_id__compilation_get"];
+    /** Set Compilation */
+    put: operations["set_compilation_api_v1_knowledge_bases__base_id__compilation_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/knowledge-bases/{base_id}/documents/metadata": {
     parameters: {
       query?: never;
@@ -51,6 +69,23 @@ export interface paths {
     head?: never;
     /** Patch Batch Metadata */
     patch: operations["patch_batch_metadata_api_v1_knowledge_bases__base_id__documents_metadata_patch"];
+    trace?: never;
+  };
+  "/api/v1/knowledge-bases/{base_id}/documents/reprocess": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reprocess Documents */
+    post: operations["reprocess_documents_api_v1_knowledge_bases__base_id__documents_reprocess_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/v1/knowledge-bases/{base_id}/documents/{document_id}/chunking": {
@@ -522,6 +557,55 @@ export interface components {
        */
       version?: string;
     };
+    /** CompilationPlan */
+    CompilationPlan: {
+      /**
+       * Compiler Version
+       * @default ragflow-e2a3e29
+       * @constant
+       */
+      compiler_version?: "ragflow-e2a3e29";
+      /**
+       * Templates
+       * @default []
+       */
+      templates?: components["schemas"]["CompilationTemplate"][];
+    };
+    /** CompilationTemplate */
+    CompilationTemplate: {
+      /**
+       * Context Tokens
+       * @default 16384
+       */
+      context_tokens?: number;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind:
+        | "page_index"
+        | "tree"
+        | "graph"
+        | "mindmap"
+        | "timeline"
+        | "wiki"
+        | "claims";
+      /**
+       * Language
+       * @default 中文
+       */
+      language?: string;
+      /**
+       * Model
+       * @default qwen-plus
+       */
+      model?: string;
+      /**
+       * Prompt
+       * @default
+       */
+      prompt?: string;
+    };
     /**
      * DeletionState
      * @enum {string}
@@ -674,6 +758,11 @@ export interface components {
       values: {
         [key: string]: string | number | boolean | string[];
       };
+    };
+    /** DocumentReprocessingCommand */
+    DocumentReprocessingCommand: {
+      /** Documentids */
+      documentIds: string[];
     };
     /**
      * DocumentState
@@ -2085,6 +2174,180 @@ export interface operations {
       };
     };
   };
+  get_compilation_api_v1_knowledge_bases__base_id__compilation_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        base_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CompilationPlan"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+    };
+  };
+  set_compilation_api_v1_knowledge_bases__base_id__compilation_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        base_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CompilationPlan"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CompilationPlan"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+    };
+  };
   patch_batch_metadata_api_v1_knowledge_bases__base_id__documents_metadata_patch: {
     parameters: {
       query?: never;
@@ -2107,6 +2370,97 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DocumentMetadataView"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+    };
+  };
+  reprocess_documents_api_v1_knowledge_bases__base_id__documents_reprocess_post: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        base_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DocumentReprocessingCommand"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["KnowledgeIngestionView"][];
         };
       };
       /** @description Bad Request */

@@ -109,6 +109,74 @@
         "title": "ChunkingPlan",
         "type": "object"
       },
+      "CompilationPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "compiler_version": {
+            "const": "ragflow-e2a3e29",
+            "default": "ragflow-e2a3e29",
+            "title": "Compiler Version",
+            "type": "string"
+          },
+          "templates": {
+            "default": [],
+            "items": { "$ref": "#/components/schemas/CompilationTemplate" },
+            "maxItems": 7,
+            "title": "Templates",
+            "type": "array"
+          }
+        },
+        "title": "CompilationPlan",
+        "type": "object"
+      },
+      "CompilationTemplate": {
+        "additionalProperties": false,
+        "properties": {
+          "context_tokens": {
+            "default": 16384,
+            "maximum": 131072,
+            "minimum": 2048,
+            "title": "Context Tokens",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "page_index",
+              "tree",
+              "graph",
+              "mindmap",
+              "timeline",
+              "wiki",
+              "claims"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "language": {
+            "default": "中文",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Language",
+            "type": "string"
+          },
+          "model": {
+            "default": "qwen-plus",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "prompt": {
+            "default": "",
+            "maxLength": 8000,
+            "title": "Prompt",
+            "type": "string"
+          }
+        },
+        "required": ["kind"],
+        "title": "CompilationTemplate",
+        "type": "object"
+      },
       "DeletionState": {
         "enum": ["deleting", "delete_failed", "deleted"],
         "title": "DeletionState",
@@ -397,6 +465,21 @@
           "manualFields"
         ],
         "title": "DocumentMetadataView",
+        "type": "object"
+      },
+      "DocumentReprocessingCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "documentIds": {
+            "items": { "format": "uuid", "type": "string" },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Documentids",
+            "type": "array"
+          }
+        },
+        "required": ["documentIds"],
+        "title": "DocumentReprocessingCommand",
         "type": "object"
       },
       "DocumentState": {

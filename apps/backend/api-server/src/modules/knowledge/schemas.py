@@ -102,6 +102,16 @@ class DocumentMetadataView(KnowledgeSchema):
     manual_fields: tuple[str, ...]
 
 
+class DocumentReprocessingCommand(KnowledgeSchema):
+    document_ids: tuple[UUID, ...] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def unique(self) -> DocumentReprocessingCommand:
+        if len(set(self.document_ids)) != len(self.document_ids):
+            raise ValueError("duplicate document")
+        return self
+
+
 class KnowledgeBaseView(KnowledgeSchema):
     id: UUID
     name: str = Field(min_length=1, max_length=120)

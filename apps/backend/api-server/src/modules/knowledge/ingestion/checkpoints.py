@@ -205,6 +205,9 @@ class IntakeCheckpoint(BaseModel):
     media_type: str = Field(alias="mediaType", min_length=1, max_length=255)
     suffix: str = Field(pattern=r"^\.[a-zA-Z0-9]{1,16}$")
     source_identity_sha256: str = Field(alias="sourceIdentitySha256", pattern=r"^[0-9a-f]{64}$")
+    reuse_canonical_id: UUID | None = Field(
+        default=None, alias="reuseCanonicalId", exclude_if=lambda value: value is None
+    )
 
 
 class IngestionCheckpoint(PrivateArtifactModel):

@@ -12,6 +12,7 @@ from typing import Literal
 from uuid import UUID, uuid5
 
 from PIL import Image, UnidentifiedImageError
+from pydantic import TypeAdapter
 
 from src.modules.knowledge.artifacts.manifest import (
     CanonicalManifest,
@@ -24,11 +25,14 @@ from src.modules.knowledge.artifacts.store import (
     ArtifactStore,
     ArtifactStoreError,
 )
+from src.modules.knowledge.ingestion.compilation.contracts import DocumentProduct
+from src.modules.knowledge.ingestion.compilation.evidence import SourceScope
 from src.modules.knowledge.ingestion.stages.chunk import (
     KnowledgeChunk,
     KnowledgeChunker,
     chunks_jsonl,
 )
+from src.modules.knowledge.ingestion.stages.compile import CompilationFailed, DocumentCompiler
 from src.modules.knowledge.ingestion.stages.coverage import (
     source_page_gaps,
     unverified_pdf_page_gaps,
@@ -58,6 +62,25 @@ from src.modules.knowledge.retrieval.profile import (
 )
 
 RepresentationKind = Literal["text", "page_visual", "region_visual", "navigation"]
+_PRODUCTS = TypeAdapter(tuple[DocumentProduct, ...])
+
+
+def read_compilation(
+    store: ArtifactStore,
+    artifact: GenerationArtifact,
+) -> tuple[DocumentProduct, ...]:
+    if artifact.size_bytes > 100_000_000:
+        raise ValueError("compilation receipt exceeds byte budget")
+    with store.open_verified(_reference(artifact)) as stream:
+        data = stream.read(100_000_001)
+    products = _PRODUCTS.validate_json(data)
+    expected = (artifact.knowledge_base_id, artifact.document_id, artifact.version_id)
+    if any(
+        (item.knowledge_base_id, item.document_id, item.canonical_revision_id) != expected
+        for item in products
+    ):
+        raise ValueError("compilation receipt revision mismatch")
+    return products
 
 
 def read_enrichment_receipt(
@@ -161,11 +184,16 @@ def representation_input_sha256(
 
 class RepresentationBuilder:
     def __init__(
-        self, reader: CanonicalReader, store: ArtifactStore, transformer: Transformer | None = None
+        self,
+        reader: CanonicalReader,
+        store: ArtifactStore,
+        transformer: Transformer | None = None,
+        compiler: DocumentCompiler | None = None,
     ) -> None:
         self._reader = reader
         self._store = store
         self._transformer = transformer
+        self._compiler = compiler
 
     async def build(
         self, canonical: CanonicalRevision, profile: RepresentationProfile
@@ -175,9 +203,65 @@ class RepresentationBuilder:
         # PDF rasterization, hashing, chunking and artifact I/O must not block the
         # API event loop. PDFium itself has an all-call mutex in PageRenderer.
         result = await asyncio.to_thread(self._build, manifest, source, profile)
-        if manifest.enrichment is None or not manifest.enrichment.enabled:
-            return result
-        return await self._enrich(manifest, result)
+        if manifest.enrichment is not None and manifest.enrichment.enabled:
+            result = await self._enrich(manifest, result)
+        if manifest.compilation is not None and manifest.compilation.templates:
+            result = await self._compile(manifest, result)
+        if result.enrichment or result.compilation:
+            ids = _reference(manifest.source).ids
+            path = PurePosixPath(f"representations/{profile.sha256}/manifest.json")
+            await asyncio.to_thread(
+                self._store.write_immutable, ids, path, BytesIO(result.to_bytes())
+            )
+        return result
+
+    def _chunks(self, artifact: GenerationArtifact) -> tuple[KnowledgeChunk, ...]:
+        with self._store.open_verified(_reference(artifact)) as stream:
+            return tuple(KnowledgeChunk.model_validate_json(line) for line in stream)
+
+    async def _compile(
+        self,
+        canonical: CanonicalManifest,
+        result: RepresentationManifest,
+    ) -> RepresentationManifest:
+        plan = canonical.compilation
+        if self._compiler is None or result.chunk_content is None or plan is None:
+            raise CompilationFailed("Compiler unavailable")
+        ids = _reference(result.chunk_content).ids
+        path = PurePosixPath(f"representations/{result.profile.sha256}/compilation.json")
+        reference = await asyncio.to_thread(
+            self._store.recover_immutable, ids, path, max_bytes=100_000_000
+        )
+        if reference is None:
+            chunks = await asyncio.to_thread(self._chunks, result.chunk_content)
+            scope = SourceScope(
+                ids.knowledge_base_id,
+                ids.document_id,
+                canonical.source_revision_id,
+                ids.version_id,
+            )
+            products = await self._compiler.run(scope, chunks, plan)
+            payload = canonical_json_bytes([item.model_dump(mode="json") for item in products])
+            if len(payload) > 100_000_000:
+                raise CompilationFailed("compilation receipt exceeds byte budget")
+            record = await asyncio.to_thread(
+                self._store.write_immutable, ids, path, BytesIO(payload)
+            )
+            reference = self._store.reference(ids, record)
+        artifact = generation_artifact(reference)
+        saved = await asyncio.to_thread(read_compilation, self._store, artifact)
+        if tuple(item.template for item in saved) != plan.templates or any(
+            item.source_revision_id != canonical.source_revision_id
+            or item.compiler_version != plan.compiler_version
+            for item in saved
+        ):
+            raise CompilationFailed("compilation receipt does not match its frozen configuration")
+        return result.model_copy(
+            update={
+                "artifacts": (*result.artifacts, artifact),
+                "compilation": artifact,
+            }
+        )
 
     async def _enrich(
         self, canonical: CanonicalManifest, result: RepresentationManifest
@@ -192,13 +276,7 @@ class RepresentationBuilder:
             self._store.recover_immutable, ids, path, max_bytes=100_000_000
         )
         if reference is None:
-
-            def load_chunks() -> tuple[KnowledgeChunk, ...]:
-                assert result.chunk_content is not None
-                with self._store.open_verified(_reference(result.chunk_content)) as stream:
-                    return tuple(KnowledgeChunk.model_validate_json(line) for line in stream)
-
-            chunks = await asyncio.to_thread(load_chunks)
+            chunks = await asyncio.to_thread(self._chunks, result.chunk_content)
 
             async def load_images(chunk: KnowledgeChunk) -> tuple[str, ...]:
                 return await asyncio.to_thread(self._images, ids, chunk)
@@ -217,16 +295,12 @@ class RepresentationBuilder:
         await asyncio.to_thread(
             read_enrichment_receipt, self._store, artifact, canonical.canonical_revision_id
         )
-        final = result.model_copy(
+        return result.model_copy(
             update={
                 "artifacts": (*result.artifacts, artifact),
                 "enrichment": artifact,
             }
         )
-        await asyncio.to_thread(
-            self._store.write_immutable, ids, root / "manifest.json", BytesIO(final.to_bytes())
-        )
-        return final
 
     def _images(self, ids: ArtifactIds, chunk: KnowledgeChunk) -> tuple[str, ...]:
         images: list[str] = []
@@ -259,7 +333,10 @@ class RepresentationBuilder:
         ids = _reference(canonical.source).ids
         if source.id != canonical.source_revision_id:
             raise ValueError("representation source identity mismatch")
-        pending_enrichment = canonical.enrichment is not None and canonical.enrichment.enabled
+        has_async_products = bool(
+            (canonical.enrichment is not None and canonical.enrichment.enabled)
+            or (canonical.compilation is not None and canonical.compilation.templates)
+        )
         path = PurePosixPath(f"representations/{profile.sha256}/manifest.json")
         # Deterministic regeneration makes reuse verify semantics as well as each
         # whole-file hash. Immutable writes reject a corrupt/divergent old file.
@@ -710,7 +787,7 @@ class RepresentationBuilder:
             coverage="partial" if unique_gaps else "complete",
             coverage_gaps=unique_gaps,
         )
-        if pending_enrichment:
+        if has_async_products:
             return result
         expected = result.to_bytes()
         try:

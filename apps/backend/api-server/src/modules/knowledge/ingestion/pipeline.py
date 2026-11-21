@@ -47,8 +47,10 @@ from src.modules.knowledge.ingestion.checkpoints import (
     write_operation_checkpoint,
 )
 from src.modules.knowledge.ingestion.chunking.registry import ChunkingPlan
+from src.modules.knowledge.ingestion.compilation.contracts import CompilationPlan
 from src.modules.knowledge.ingestion.errors import PipelineStageFailure
 from src.modules.knowledge.ingestion.stages.chunk import ChunkingError
+from src.modules.knowledge.ingestion.stages.compile import CompilationFailed
 from src.modules.knowledge.ingestion.stages.coverage import inventory_pdf_pages, source_page_gaps
 from src.modules.knowledge.ingestion.stages.embed import EmbeddingRecoveryCache
 from src.modules.knowledge.ingestion.stages.enrich import EnrichmentFailed, EnrichmentPlan
@@ -124,6 +126,7 @@ class PipelineJob:
     display_name: str
     chunking: ChunkingPlan | None = None
     enrichment: EnrichmentPlan | None = None
+    compilation: CompilationPlan | None = None
 
     @property
     def ids(self) -> ArtifactIds:
@@ -148,6 +151,9 @@ def _pipeline_job(job: KnowledgeIngestionJob) -> PipelineJob:
         ChunkingPlan.model_validate(job.chunking_plan) if job.chunking_plan is not None else None,
         EnrichmentPlan.model_validate(job.enrichment_plan)
         if job.enrichment_plan is not None
+        else None,
+        CompilationPlan.model_validate(job.compilation_plan)
+        if job.compilation_plan is not None
         else None,
     )
 
@@ -395,6 +401,7 @@ class DefaultPipelineStageRunner:
             normalizer_version=self.profile.normalizer_version,
             chunking=job.chunking,
             enrichment=job.enrichment,
+            compilation=job.compilation,
             inventory=inventory,
             blocks=bodies,
             assets=(*self.sources.load_prepared_artifacts(job), *assets),
@@ -590,7 +597,7 @@ class KnowledgePipeline:
                         ),
                     )
                     return
-                except EnrichmentFailed:
+                except (EnrichmentFailed, CompilationFailed):
                     await self._failure(
                         job,
                         PipelineStageFailure(

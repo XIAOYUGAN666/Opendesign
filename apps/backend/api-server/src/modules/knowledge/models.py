@@ -68,6 +68,9 @@ class KnowledgeBase(Base):
     enrichment_plan: Mapped[dict[str, Any]] = mapped_column(
         JSONB, server_default=text("'{}'::jsonb")
     )
+    compilation_plan: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, server_default=text("'{}'::jsonb")
+    )
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     state: Mapped[KnowledgeBaseState] = mapped_column(
         String(20), nullable=False, server_default="active"
@@ -233,6 +236,7 @@ class KnowledgeIngestionJob(Base):
     )
     chunking_plan: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     enrichment_plan: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    compilation_plan: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     source_url_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     provider_request_ids_json: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb")

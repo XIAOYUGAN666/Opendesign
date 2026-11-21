@@ -137,6 +137,9 @@ class RepresentationManifest(PrivateArtifactModel):
     enrichment: GenerationArtifact | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    compilation: GenerationArtifact | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     coverage: Literal["complete", "partial"]
     coverage_gaps: tuple[str, ...] = Field(max_length=100_000)
 
@@ -171,7 +174,7 @@ class RepresentationManifest(PrivateArtifactModel):
         if len({a.relative_path.casefold() for a in self.artifacts}) != len(self.artifacts):
             raise ValueError("duplicate representation artifact")
         by_path = {a.relative_path: a for a in self.artifacts}
-        for reference in (self.chunk_content, self.enrichment):
+        for reference in (self.chunk_content, self.enrichment, self.compilation):
             if reference and by_path.get(reference.relative_path) != reference:
                 raise ValueError("unlisted derived artifact")
         if any(

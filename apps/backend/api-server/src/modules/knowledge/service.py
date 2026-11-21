@@ -70,6 +70,7 @@ from src.modules.knowledge.ingestion.chunking.registry import (
     compatible_templates,
     resolve_template,
 )
+from src.modules.knowledge.ingestion.compilation.contracts import CompilationPlan
 from src.modules.knowledge.ingestion.sources.local_file import LocalFileSource, LocalFileSourceError
 from src.modules.knowledge.ingestion.sources.pdf_segments import (
     PdfSegmenter,
@@ -118,6 +119,7 @@ from src.modules.knowledge.schemas import (
     DocumentDeletionView,
     DocumentMetadataBatch,
     DocumentMetadataView,
+    DocumentReprocessingCommand,
     KnowledgeBaseCreate,
     KnowledgeBaseDetailView,
     KnowledgeBaseOrderCommand,
@@ -1269,6 +1271,104 @@ class KnowledgeService:
             base = await self._get_base_row(session, base_id)
             return EnrichmentPlan.model_validate(base.enrichment_plan)
 
+    async def get_compilation(self, base_id: UUID) -> CompilationPlan:
+        async with self.session_factory() as session:
+            base = await self._get_base_row(session, base_id)
+            return CompilationPlan.model_validate(base.compilation_plan)
+
+    async def set_compilation(self, base_id: UUID, plan: CompilationPlan) -> CompilationPlan:
+        async with self.session_factory.begin() as session:
+            base = await self._lock_settings_base(session, base_id)
+            base.compilation_plan = plan.model_dump(mode="json")
+            return plan
+
+    async def reprocess_documents(
+        self,
+        base_id: UUID,
+        command: DocumentReprocessingCommand,
+        idempotency_key: UUID,
+    ) -> tuple[KnowledgeIngestionView, ...]:
+        outcomes = []
+        async with self.session_factory.begin() as session:
+            base = await self._lock_settings_base(session, base_id)
+            reader = CanonicalReader(self.session_factory, self.store)
+            for document_id in command.document_ids:
+                document = await self._get_document_row(session, base_id, document_id)
+                job_key = uuid5(idempotency_key, f"reprocess:{document_id}")
+                job = await session.scalar(
+                    select(KnowledgeIngestionJob).where(
+                        KnowledgeIngestionJob.knowledge_base_id == base_id,
+                        KnowledgeIngestionJob.idempotency_key == job_key,
+                    )
+                )
+                if job is None:
+                    job = await session.scalar(
+                        select(KnowledgeIngestionJob)
+                        .where(
+                            KnowledgeIngestionJob.document_id == document_id,
+                            KnowledgeIngestionJob.stage.not_in(
+                                (
+                                    IngestionStage.PUBLISHED,
+                                    IngestionStage.DUPLICATE,
+                                    IngestionStage.ACTION_REQUIRED,
+                                    IngestionStage.RETRYABLE_FAILED,
+                                    IngestionStage.TERMINAL_FAILED,
+                                    IngestionStage.CANCELED,
+                                )
+                            ),
+                        )
+                        .order_by(KnowledgeIngestionJob.created_at.desc())
+                        .limit(1)
+                    )
+                if job is not None:
+                    outcomes.append(self._ingestion_view(job))
+                    continue
+                canonical = await current_canonical(session, document_id)
+                if canonical is None:
+                    raise KnowledgeRevisionConflict()
+                manifest = await reader.load_read_manifest(canonical)
+                source = await reader.load_source(canonical)
+                suffix = PurePosixPath(manifest.source.relative_path).suffix
+                job = KnowledgeIngestionJob(
+                    id=uuid4(),
+                    knowledge_base_id=base_id,
+                    document_id=document_id,
+                    source_revision_id=source.id,
+                    candidate_canonical_id=uuid4(),
+                    source_kind=source.source_kind,
+                    display_name=document.display_name,
+                    idempotency_key=job_key,
+                    stage=IngestionStage.ACCEPTED,
+                    progress=0,
+                    chunking_plan=resolve_template(
+                        "source" + suffix,
+                        base.chunk_template,
+                        document.chunk_template,
+                    )
+                    .freeze()
+                    .model_dump(mode="json"),
+                    enrichment_plan=base.enrichment_plan,
+                    compilation_plan=base.compilation_plan,
+                    checkpoint_json={
+                        "intake": {
+                            "sha256": source.sha256,
+                            "sizeBytes": source.size_bytes,
+                            "mediaType": source.source_mime_type,
+                            "suffix": suffix,
+                            "sourceIdentitySha256": document.source_identity_sha256,
+                            "reuseCanonicalId": str(canonical.id),
+                        }
+                    },
+                )
+                session.add(job)
+                await session.flush()
+                await session.refresh(job)
+                outcomes.append(self._ingestion_view(job))
+        for outcome in outcomes:
+            if outcome.stage in {IngestionStage.ACCEPTED, IngestionStage.SOURCE_PREPARED}:
+                await self._enqueue(outcome.id)
+        return tuple(outcomes)
+
     async def set_enrichment(self, base_id: UUID, plan: EnrichmentPlan) -> EnrichmentPlan:
         async with self.session_factory.begin() as session:
             base = await self._lock_settings_base(session, base_id)
@@ -1950,6 +2050,7 @@ class KnowledgeService:
                 if admission is not None
                 else None,
                 enrichment_plan=base.enrichment_plan if admission is not None else None,
+                compilation_plan=base.compilation_plan if admission is not None else None,
                 stage=IngestionStage.ACCEPTED,
                 progress=0,
                 checkpoint_json={
@@ -2299,6 +2400,24 @@ async def _finish_source_intake(
                     source_record.relative_path,
                 ):
                     raise ValueError("source measurement mismatch")
+            reuse = expected.get("reuseCanonicalId")
+            if isinstance(reuse, str):
+                previous = await session.get(CanonicalRevision, UUID(reuse))
+                if (
+                    previous is None
+                    or previous.document_id != document.id
+                    or previous.source_revision_id != job.source_revision_id
+                ):
+                    raise ValueError("reprocessing source ownership mismatch")
+                previous_ids = ArtifactIds(knowledge_base_id, document_id, previous.id)
+
+                def copy_source() -> None:
+                    with store.open_verified(
+                        store.reference(previous_ids, source_record)
+                    ) as stream:
+                        store.write_immutable(ids, source_record.relative_path, stream)
+
+                await run_in_threadpool(copy_source)
             with store.open_verified(store.reference(ids, source_record)) as stream:
                 stream.read(1)
         except (KeyError, TypeError, ValueError, OSError, ArtifactStoreError):

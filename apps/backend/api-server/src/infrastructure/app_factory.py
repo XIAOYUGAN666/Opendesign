@@ -34,6 +34,7 @@ from src.modules.knowledge.ingestion.pipeline import (
     compose_knowledge_worker,
 )
 from src.modules.knowledge.ingestion.sources.url import AioHttpPinnedTransport, UrlSourceRouter
+from src.modules.knowledge.ingestion.stages.compile import DocumentCompiler
 from src.modules.knowledge.ingestion.stages.embed import EmbeddingRecoveryCache, EmbeddingStage
 from src.modules.knowledge.ingestion.stages.enrich import Transformer
 from src.modules.knowledge.ingestion.stages.indexing import KnowledgeIndexingStage
@@ -252,6 +253,9 @@ def create_app(
                             reader,
                             store,
                             Transformer(integrations.enrichment)
+                            if integrations.enrichment
+                            else None,
+                            DocumentCompiler(integrations.enrichment, integrations.embeddings)
                             if integrations.enrichment
                             else None,
                         ),

@@ -125,6 +125,8 @@
 
 参考 [RAGFlow Compiler](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/ingestion/component/knowledge_compiler/component.go#L140)、[编译记录类型](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/ingestion/knowledge_compile/storage.md#L29)。
 
+实现映射：文档级编译收据按处理结果保存全部选中产物，记录携带原件及处理版本、原始切块、定位和经核对的引句范围。RAPTOR 按相邻向量分段后生成摘要，图谱与时间线先提取节点再提取关系。按选定文档重处理时沿用已存原件并冻结当前版本设置，所有选中产物就绪后进入发布。任务 7 消费产物投影，任务 8 和 9 完成依赖撤回及库级增量发布。
+
 ### 7. 写入正式索引并处理向量模型切换
 
 **落位**　Business API 的 `indexing/`、`integrations/qdrant.py`、`ingestion/stages/embed.py`、`ingestion/stages/indexing.py` 与发布 profile 接口。
