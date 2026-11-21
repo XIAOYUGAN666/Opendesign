@@ -28,6 +28,9 @@ from src.modules.knowledge.artifacts.store import ArtifactStore
 from src.modules.knowledge.composition import KnowledgeIntegrations
 from src.modules.knowledge.deletion import KnowledgeDeletionCoordinator
 from src.modules.knowledge.generation import GenerationCoordinator
+from src.modules.knowledge.indexing.qdrant import KnowledgeQdrantIndex
+from src.modules.knowledge.indexing.rebuild import IndexProfileCoordinator
+from src.modules.knowledge.indexing.stage import IndexProjectionStage
 from src.modules.knowledge.ingestion.pipeline import (
     DefaultPipelineStageRunner,
     KnowledgePipeline,
@@ -39,6 +42,7 @@ from src.modules.knowledge.ingestion.stages.embed import EmbeddingRecoveryCache,
 from src.modules.knowledge.ingestion.stages.enrich import Transformer
 from src.modules.knowledge.ingestion.stages.indexing import KnowledgeIndexingStage
 from src.modules.knowledge.ingestion.stages.parse import MinerUParseStage
+from src.modules.knowledge.ingestion.worker import KnowledgeWorker
 from src.modules.knowledge.integrations.bailian import BailianProvider
 from src.modules.knowledge.integrations.concurrency import (
     ConcurrencyLimitedMinerU,
@@ -153,6 +157,7 @@ def _default_knowledge_integrations(
         vector_store=QdrantKnowledgeStore(client),
         reranker=embeddings,
         enrichment=embeddings,
+        dense=embeddings,
     )
 
 
@@ -236,6 +241,7 @@ def create_app(
                     await integrations.vector_store.verify_server_capability()
                 worker = knowledge_worker
                 deletion = None
+                index_profiles = None
                 service: KnowledgeService
                 if integrations is not None:
                     sessions = app.state.session_factory
@@ -245,6 +251,18 @@ def create_app(
                         CanonicalWriter(sessions, store),
                     )
                     cache = EmbeddingRecoveryCache(store)
+                    hybrid_index = None
+                    if integrations.dense is not None and isinstance(
+                        integrations.vector_store, QdrantKnowledgeStore
+                    ):
+                        hybrid_index = IndexProjectionStage(
+                            sessions,
+                            store,
+                            reader,
+                            KnowledgeQdrantIndex(integrations.vector_store.client),
+                            integrations.dense,
+                        )
+                        index_profiles = IndexProfileCoordinator(sessions, hybrid_index)
                     coordinator = GenerationCoordinator(
                         sessions,
                         store,
@@ -261,6 +279,7 @@ def create_app(
                         ),
                         EmbeddingStage(integrations.embeddings, store, cache),
                         KnowledgeIndexingStage(integrations.vector_store),
+                        hybrid_index=hybrid_index,
                     )
                     publication = PublicationService(sessions, store)
                     deletion = KnowledgeDeletionCoordinator(
@@ -312,6 +331,7 @@ def create_app(
                             revision_publisher=revisions,
                             deletion_runner=deletion.resume,
                             document_batch_runner=run_batch,
+                            profile_runner=index_profiles.run if index_profiles else None,
                         )
                 service = KnowledgeService(
                     app.state.session_factory,
@@ -319,6 +339,10 @@ def create_app(
                     url_source_router_factory=knowledge_url_source_router_factory,
                     worker=worker,
                     deletion_coordinator=deletion,
+                    index_profiles=index_profiles,
+                    profile_enqueue=worker.enqueue_profile
+                    if isinstance(worker, KnowledgeWorker)
+                    else None,
                 )
                 app.state.knowledge_service = service
                 app.state.knowledge_research = ResearchService(

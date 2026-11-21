@@ -228,6 +228,65 @@
         "title": "DeletionView",
         "type": "object"
       },
+      "DenseEncoding": {
+        "additionalProperties": false,
+        "properties": {
+          "compatibility_space": {
+            "anyOf": [
+              { "maxLength": 100, "minLength": 1, "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Compatibility Space"
+          },
+          "dimensions": {
+            "default": 2048,
+            "maximum": 4096,
+            "minimum": 1,
+            "title": "Dimensions",
+            "type": "integer"
+          },
+          "document_task": {
+            "const": "document",
+            "default": "document",
+            "title": "Document Task",
+            "type": "string"
+          },
+          "model": {
+            "default": "text-embedding-v4",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "preprocessing": {
+            "const": "utf8-v1",
+            "default": "utf8-v1",
+            "title": "Preprocessing",
+            "type": "string"
+          },
+          "provider": {
+            "const": "dashscope",
+            "default": "dashscope",
+            "title": "Provider",
+            "type": "string"
+          },
+          "query_task": {
+            "const": "query",
+            "default": "query",
+            "title": "Query Task",
+            "type": "string"
+          },
+          "revision": {
+            "default": "provider-default",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "title": "DenseEncoding",
+        "type": "object"
+      },
       "DocumentChunkingCommand": {
         "additionalProperties": false,
         "properties": {
@@ -579,6 +638,41 @@
         },
         "required": ["kind"],
         "title": "ImageLocation",
+        "type": "object"
+      },
+      "IndexProfileView": {
+        "additionalProperties": false,
+        "properties": {
+          "active": { "$ref": "#/components/schemas/KnowledgeIndexProfile" },
+          "error": {
+            "anyOf": [
+              { "maxLength": 40, "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Error"
+          },
+          "rebuildId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Rebuildid"
+          },
+          "requested": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/KnowledgeIndexProfile" },
+              { "type": "null" }
+            ]
+          },
+          "state": {
+            "default": "active",
+            "enum": ["active", "queued", "running", "failed", "applied"],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": ["active"],
+        "title": "IndexProfileView",
         "type": "object"
       },
       "IngestionStage": {
@@ -1827,6 +1921,26 @@
         },
         "required": ["assetIds", "kind"],
         "title": "KnowledgeImageContent",
+        "type": "object"
+      },
+      "KnowledgeIndexProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "encoding": { "$ref": "#/components/schemas/DenseEncoding" },
+          "qdrant_schema": {
+            "const": "hybrid-rag-v1",
+            "default": "hybrid-rag-v1",
+            "title": "Qdrant Schema",
+            "type": "string"
+          },
+          "vector_input": {
+            "default": "body",
+            "enum": ["body", "questions", "summary"],
+            "title": "Vector Input",
+            "type": "string"
+          }
+        },
+        "title": "KnowledgeIndexProfile",
         "type": "object"
       },
       "KnowledgeIngestionPolicyView": {

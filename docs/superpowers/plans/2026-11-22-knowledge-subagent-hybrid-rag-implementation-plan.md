@@ -138,6 +138,8 @@
 
 参考 [RAGFlow Indexer](https://ragflow.io/docs/v1.0.0/configure_indexer_component)、[Qdrant 原生搜索](https://qdrant.tech/documentation/search/)。
 
+实现映射：原始切块、文档元数据和编译记录共享兼容的物理集合，分别按类型查询。原始切块同点保存 Qdrant 全文和可选稠密向量。模型配置的兼容身份独立于集合，整库向量重建写入目标编码下的点位并记录完成回执。当前发布范围核对后才切换配置。任务 8 将这些回执接入发布快照、失败补偿和退役。
+
 ### 8. 发布文档版本、取消、重试和写入补偿
 
 **落位**　Business API 的 `generation.py`、`publication.py`、`ingestion/pipeline.py`、`worker.py`、`checkpoints.py`、`integrations/qdrant.py`。更新已有进度接口和接线。

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
@@ -61,6 +61,8 @@ from src.modules.knowledge.exceptions import (
     KnowledgeRevisionConflict,
 )
 from src.modules.knowledge.generation import MembershipAdmission
+from src.modules.knowledge.indexing.profile import KnowledgeIndexProfile
+from src.modules.knowledge.indexing.rebuild import IndexProfileCoordinator, IndexProfileView
 from src.modules.knowledge.ingestion.checkpoints import (
     load_operation_checkpoint,
     write_operation_checkpoint,
@@ -71,6 +73,7 @@ from src.modules.knowledge.ingestion.chunking.registry import (
     resolve_template,
 )
 from src.modules.knowledge.ingestion.compilation.contracts import CompilationPlan
+from src.modules.knowledge.ingestion.compilation.evidence import SourceScope
 from src.modules.knowledge.ingestion.sources.local_file import LocalFileSource, LocalFileSourceError
 from src.modules.knowledge.ingestion.sources.pdf_segments import (
     PdfSegmenter,
@@ -199,6 +202,32 @@ class KnowledgeService:
     url_source_router_factory: Callable[[ArtifactStore], UrlSourceRouter] | None = None
     worker: KnowledgeEnqueuer | None = None
     deletion_coordinator: KnowledgeDeletionCoordinator | None = None
+    index_profiles: IndexProfileCoordinator | None = None
+    profile_enqueue: Callable[[UUID], Awaitable[None]] | None = None
+
+    async def get_index_profile(
+        self, base_id: UUID, rebuild_id: UUID | None = None
+    ) -> IndexProfileView:
+        if self.index_profiles is None:
+            async with self.session_factory() as session:
+                base = await self._get_base_row(session, base_id)
+                return IndexProfileView(
+                    active=KnowledgeIndexProfile.model_validate(base.index_profile)
+                )
+        return await self.index_profiles.read(base_id, rebuild_id)
+
+    async def set_index_profile(
+        self,
+        base_id: UUID,
+        profile: KnowledgeIndexProfile,
+        key: UUID,
+    ) -> IndexProfileView:
+        if self.index_profiles is None or self.profile_enqueue is None:
+            raise KnowledgeIngestionConfigurationRequired()
+        result = await self.index_profiles.request(base_id, profile, key)
+        if result.rebuild_id is not None and result.state in {"queued", "running"}:
+            await self.profile_enqueue(result.rebuild_id)
+        return result
 
     async def _metadata_receipt(
         self,
@@ -1408,10 +1437,32 @@ class KnowledgeService:
                     for name, value in document.manual_metadata.items()
                     if name not in item.values or item.values[name] is not None
                 } | changes
+                previous_revision = document.metadata_revision
                 if document.manual_metadata != metadata:
                     document.manual_metadata = metadata
                     document.metadata_revision += 1
-                updated[document.id] = await self._metadata_view(document, base, manifest)
+                view = await self._metadata_view(document, base, manifest)
+                if (
+                    self.index_profiles is not None
+                    and view.canonical_revision_id is not None
+                    and previous_revision != document.metadata_revision
+                ):
+                    canonical = await session.get(CanonicalRevision, view.canonical_revision_id)
+                    if canonical is None:
+                        raise KnowledgeRevisionConflict()
+                    profile = KnowledgeIndexProfile.model_validate(base.index_profile)
+                    await self.index_profiles.stage.publish_metadata(
+                        session,
+                        SourceScope(
+                            base.id, document.id, canonical.source_revision_id, canonical.id
+                        ),
+                        profile,
+                        previous_revision,
+                        document.metadata_revision,
+                        plan.metadata_fields,
+                        view.values,
+                    )
+                updated[document.id] = view
             return tuple(updated[item.document_id] for item in command.documents)
 
     async def _lock_settings_base(self, session: AsyncSession, base_id: UUID) -> KnowledgeBase:

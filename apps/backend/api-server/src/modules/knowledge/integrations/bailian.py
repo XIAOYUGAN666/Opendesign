@@ -23,6 +23,7 @@ from src.modules.knowledge.composition import (
     RequestGuard,
     RerankBatch,
 )
+from src.modules.knowledge.indexing.profile import DenseEncoding
 from src.modules.knowledge.ingestion.stages.enrich import EnrichmentFailed
 from src.modules.knowledge.provider_policy import BEIJING_PROFILE as PROFILE
 from src.modules.knowledge.retrieval.profile import text_embedding_token_bound
@@ -319,12 +320,22 @@ class BailianProvider:
         query: bool,
         visual: bool,
         guard: RequestGuard | None,
+        encoding: DenseEncoding | None = None,
     ) -> EmbeddingBatch:
         self._unique(items)
         vectors: dict[str, tuple[float, ...]] = {}
         failures: dict[str, str] = {}
         pending: list[EmbeddingInput] = []
-        model = PROFILE.visual_model if visual else PROFILE.text_model
+        model = (
+            PROFILE.visual_model if visual else encoding.model if encoding else PROFILE.text_model
+        )
+        dimensions = (
+            PROFILE.visual_dimensions
+            if visual
+            else encoding.dimensions
+            if encoding
+            else PROFILE.text_dimensions
+        )
         observation = ProviderObservation(model)
         for item in items:
             error = self._invalid(
@@ -372,10 +383,10 @@ class BailianProvider:
                 path = "/services/embeddings/multimodal-embedding/multimodal-embedding"
             else:
                 payload = {
-                    "model": PROFILE.text_model,
+                    "model": model,
                     "input": {"texts": [i.text for i in batch]},
                     "parameters": {
-                        "dimension": PROFILE.text_dimensions,
+                        "dimension": dimensions,
                         "text_type": "query" if query else "document",
                     },
                 }
@@ -395,7 +406,7 @@ class BailianProvider:
                 error,
                 field="embeddings",
                 index_field="index" if visual else "text_index",
-                dimensions=PROFILE.visual_dimensions if visual else PROFILE.text_dimensions,
+                dimensions=dimensions,
             )
             vectors.update(result)
             failures.update(failed)
@@ -405,6 +416,16 @@ class BailianProvider:
         self, items: tuple[EmbeddingInput, ...], *, query: bool, guard: RequestGuard | None = None
     ) -> EmbeddingBatch:
         return await self._embed(items, query=query, visual=False, guard=guard)
+
+    async def embed_dense(
+        self,
+        items: tuple[EmbeddingInput, ...],
+        *,
+        encoding: DenseEncoding,
+        query: bool,
+        guard: RequestGuard | None = None,
+    ) -> EmbeddingBatch:
+        return await self._embed(items, query=query, visual=False, guard=guard, encoding=encoding)
 
     async def embed_visual(
         self, items: tuple[EmbeddingInput, ...], *, query: bool, guard: RequestGuard | None = None

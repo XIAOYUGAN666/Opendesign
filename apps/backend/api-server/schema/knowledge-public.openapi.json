@@ -275,6 +275,71 @@
         "title": "DeletionView",
         "type": "object"
       },
+      "DenseEncoding": {
+        "additionalProperties": false,
+        "properties": {
+          "compatibility_space": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compatibility Space"
+          },
+          "dimensions": {
+            "default": 2048,
+            "maximum": 4096.0,
+            "minimum": 1.0,
+            "title": "Dimensions",
+            "type": "integer"
+          },
+          "document_task": {
+            "const": "document",
+            "default": "document",
+            "title": "Document Task",
+            "type": "string"
+          },
+          "model": {
+            "default": "text-embedding-v4",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "preprocessing": {
+            "const": "utf8-v1",
+            "default": "utf8-v1",
+            "title": "Preprocessing",
+            "type": "string"
+          },
+          "provider": {
+            "const": "dashscope",
+            "default": "dashscope",
+            "title": "Provider",
+            "type": "string"
+          },
+          "query_task": {
+            "const": "query",
+            "default": "query",
+            "title": "Query Task",
+            "type": "string"
+          },
+          "revision": {
+            "default": "provider-default",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "title": "DenseEncoding",
+        "type": "object"
+      },
       "DocumentChunkingCommand": {
         "additionalProperties": false,
         "properties": {
@@ -767,6 +832,65 @@
           "kind"
         ],
         "title": "ImageLocation",
+        "type": "object"
+      },
+      "IndexProfileView": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "$ref": "#/components/schemas/KnowledgeIndexProfile"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "rebuildId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rebuildid"
+          },
+          "requested": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KnowledgeIndexProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "default": "active",
+            "enum": [
+              "active",
+              "queued",
+              "running",
+              "failed",
+              "applied"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "active"
+        ],
+        "title": "IndexProfileView",
         "type": "object"
       },
       "IngestionStage": {
@@ -2532,6 +2656,32 @@
           "assetIds"
         ],
         "title": "KnowledgeImageContent",
+        "type": "object"
+      },
+      "KnowledgeIndexProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "encoding": {
+            "$ref": "#/components/schemas/DenseEncoding"
+          },
+          "qdrant_schema": {
+            "const": "hybrid-rag-v1",
+            "default": "hybrid-rag-v1",
+            "title": "Qdrant Schema",
+            "type": "string"
+          },
+          "vector_input": {
+            "default": "body",
+            "enum": [
+              "body",
+              "questions",
+              "summary"
+            ],
+            "title": "Vector Input",
+            "type": "string"
+          }
+        },
+        "title": "KnowledgeIndexProfile",
         "type": "object"
       },
       "KnowledgeIngestionPolicyView": {
@@ -4899,6 +5049,257 @@
           }
         ],
         "summary": "Set Enrichment",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/v1/knowledge-bases/{base_id}/index-profile": {
+      "get": {
+        "operationId": "get_index_profile_api_v1_knowledge_bases__base_id__index_profile_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "base_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Base Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rebuild_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rebuild Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndexProfileView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Index Profile",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "put": {
+        "operationId": "set_index_profile_api_v1_knowledge_bases__base_id__index_profile_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "base_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Base Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeIndexProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndexProfileView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Index Profile",
         "tags": [
           "knowledge"
         ]

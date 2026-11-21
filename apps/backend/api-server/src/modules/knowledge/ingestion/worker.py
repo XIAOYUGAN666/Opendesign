@@ -16,16 +16,17 @@ from src.modules.knowledge.models import (
     KnowledgeDeletionJob,
     KnowledgeIngestionJob,
     KnowledgeMutation,
+    KnowledgeProfileRebuild,
 )
 
 logger = logging.getLogger(__name__)
-RecoveryKind = Literal["deletion", "ingestion", "mutation"]
+RecoveryKind = Literal["deletion", "ingestion", "mutation", "profile"]
 RecoveryPageLoader = Callable[[RecoveryKind, UUID | None, int], Awaitable[tuple[UUID, ...]]]
 
 
 @dataclass(frozen=True, slots=True)
 class _Work:
-    kind: Literal["operation", "deletion", "recovery"]
+    kind: Literal["operation", "deletion", "recovery", "profile"]
     identifier: UUID | None = None
     phase: RecoveryKind = "deletion"
     cursor: UUID | None = None
@@ -70,6 +71,7 @@ class KnowledgeWorker:
         shutdown_grace_seconds: float = 10.0,
         revision_publisher: RevisionPublisherPort | None = None,
         document_batch_runner: Callable[[UUID], Awaitable[None]] | None = None,
+        profile_runner: Callable[[UUID], Awaitable[None]] | None = None,
     ) -> None:
         if concurrency < 1 or shutdown_grace_seconds <= 0:
             raise ValueError("knowledge worker budgets must be positive")
@@ -78,6 +80,7 @@ class KnowledgeWorker:
         self.pipeline = pipeline
         self.revision_publisher = revision_publisher
         self.document_batch_runner = document_batch_runner
+        self.profile_runner = profile_runner
         self.session_factory = session_factory
         self.concurrency = concurrency
         self.recovery_page_loader = recovery_page_loader
@@ -110,6 +113,9 @@ class KnowledgeWorker:
     async def enqueue_deletion(self, job_id: UUID) -> None:
         await self._schedule(_Work("deletion", job_id))
 
+    async def enqueue_profile(self, job_id: UUID) -> None:
+        await self._schedule(_Work("profile", job_id))
+
     async def _schedule(self, work: _Work, *, internal: bool = False) -> None:
         async with self._schedule_lock:
             if self._stopped or (not self._accepting and not internal):
@@ -120,7 +126,7 @@ class KnowledgeWorker:
                 return
             self._scheduled.add(work)
             self._queue.put_nowait(
-                (10 if work.kind == "operation" else 0, next(self._sequence), work)
+                (10 if work.kind in {"operation", "profile"} else 0, next(self._sequence), work)
             )
 
     async def recover_nonterminal(self) -> int:
@@ -145,15 +151,20 @@ class KnowledgeWorker:
         ):
             raise RuntimeError("invalid knowledge recovery page")
         for identifier in ids:
+            kind: Literal["deletion", "profile", "operation"] = (
+                work.phase if work.phase in ("deletion", "profile") else "operation"
+            )
             await self._schedule(
-                _Work("deletion" if work.phase == "deletion" else "operation", identifier),
+                _Work(kind, identifier),
                 internal=True,
             )
         if len(ids) == limit:
             await self._schedule(_Work("recovery", phase=work.phase, cursor=ids[-1]), internal=True)
-        elif work.phase != "mutation":
+        elif work.phase in ("deletion", "ingestion"):
             phase: RecoveryKind = "ingestion" if work.phase == "deletion" else "mutation"
             await self._schedule(_Work("recovery", phase=phase), internal=True)
+        elif work.phase == "mutation" and self.profile_runner is not None:
+            await self._schedule(_Work("recovery", phase="profile"), internal=True)
         else:
             self._recovering = False
 
@@ -209,6 +220,13 @@ class KnowledgeWorker:
                     if notified and self._accepting:
                         await self._schedule(work)
                     continue
+                if work.kind == "profile":
+                    if self.profile_runner is not None and work.identifier is not None:
+                        try:
+                            await self.profile_runner(work.identifier)
+                        except Exception:  # noqa: BLE001 -- durable recovery resumes a pending rebuild.
+                            logger.error("Knowledge profile rebuild interrupted")
+                    continue
                 job_id = work.identifier
                 assert job_id is not None
                 generation = await self._current_generation(job_id)
@@ -263,6 +281,12 @@ class KnowledgeWorker:
             elif kind == "ingestion":
                 model = KnowledgeIngestionJob
                 query = select(model.id).where(model.stage.in_(_NONTERMINAL))
+            elif kind == "profile":
+                profile = KnowledgeProfileRebuild
+                query = select(profile.id).where(profile.state.in_(("queued", "running")))
+                if cursor is not None:
+                    query = query.where(profile.id > cursor)
+                return tuple(await session.scalars(query.order_by(profile.id).limit(limit)))
             elif self.revision_publisher is not None:
                 model = KnowledgeMutation
                 query = select(model.id).where(

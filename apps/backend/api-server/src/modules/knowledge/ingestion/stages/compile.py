@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
+from itertools import batched
 
 from pydantic import TypeAdapter
 
@@ -68,17 +69,6 @@ _PROMPTS: dict[RecordRole, str] = {
 
 class CompilationFailed(RuntimeError):
     pass
-
-
-def packs[T](items: Iterable[T], size: int) -> Iterator[tuple[T, ...]]:
-    batch: list[T] = []
-    for item in items:
-        batch.append(item)
-        if len(batch) == size:
-            yield tuple(batch)
-            batch.clear()
-    if batch:
-        yield tuple(batch)
 
 
 def _inputs(
@@ -172,7 +162,7 @@ class DocumentCompiler:
             return result + tuple((edge_role, item) for item in edges)
 
         result: list[tuple[RecordRole, DraftRecord]] = []
-        for group in packs(_inputs(chunks, budget), self.workers):
+        for group in batched(_inputs(chunks, budget), self.workers):
             async with asyncio.TaskGroup() as tasks:
                 calls = [tasks.create_task(consume(batch)) for batch in group]
             for call in calls:

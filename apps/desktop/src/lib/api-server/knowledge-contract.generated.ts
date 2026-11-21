@@ -142,6 +142,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/knowledge-bases/{base_id}/index-profile": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Index Profile */
+    get: operations["get_index_profile_api_v1_knowledge_bases__base_id__index_profile_get"];
+    /** Set Index Profile */
+    put: operations["set_index_profile_api_v1_knowledge_bases__base_id__index_profile_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/knowledge-bases/{knowledge_base_id}": {
     parameters: {
       query?: never;
@@ -638,6 +656,50 @@ export interface components {
        */
       updatedAt: string;
     };
+    /** DenseEncoding */
+    DenseEncoding: {
+      /** Compatibility Space */
+      compatibility_space?: string | null;
+      /**
+       * Dimensions
+       * @default 2048
+       */
+      dimensions?: number;
+      /**
+       * Document Task
+       * @default document
+       * @constant
+       */
+      document_task?: "document";
+      /**
+       * Model
+       * @default text-embedding-v4
+       */
+      model?: string;
+      /**
+       * Preprocessing
+       * @default utf8-v1
+       * @constant
+       */
+      preprocessing?: "utf8-v1";
+      /**
+       * Provider
+       * @default dashscope
+       * @constant
+       */
+      provider?: "dashscope";
+      /**
+       * Query Task
+       * @default query
+       * @constant
+       */
+      query_task?: "query";
+      /**
+       * Revision
+       * @default provider-default
+       */
+      revision?: string;
+    };
     /** DocumentChunkingCommand */
     DocumentChunkingCommand: {
       /** Template */
@@ -823,6 +885,21 @@ export interface components {
        */
       kind: "image";
       region?: components["schemas"]["PageRegion"] | null;
+    };
+    /** IndexProfileView */
+    IndexProfileView: {
+      active: components["schemas"]["KnowledgeIndexProfile"];
+      /** Error */
+      error?: string | null;
+      /** Rebuildid */
+      rebuildId?: string | null;
+      requested?: components["schemas"]["KnowledgeIndexProfile"] | null;
+      /**
+       * State
+       * @default active
+       * @enum {string}
+       */
+      state?: "active" | "queued" | "running" | "failed" | "applied";
     };
     /**
      * IngestionStage
@@ -1535,6 +1612,22 @@ export interface components {
       kind: "image";
       /** Recognizedtext */
       recognizedText?: string | null;
+    };
+    /** KnowledgeIndexProfile */
+    KnowledgeIndexProfile: {
+      encoding?: components["schemas"]["DenseEncoding"];
+      /**
+       * Qdrant Schema
+       * @default hybrid-rag-v1
+       * @constant
+       */
+      qdrant_schema?: "hybrid-rag-v1";
+      /**
+       * Vector Input
+       * @default body
+       * @enum {string}
+       */
+      vector_input?: "body" | "questions" | "summary";
     };
     /** KnowledgeIngestionPolicyView */
     KnowledgeIngestionPolicyView: {
@@ -2987,6 +3080,184 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["EnrichmentPlan"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+    };
+  };
+  get_index_profile_api_v1_knowledge_bases__base_id__index_profile_get: {
+    parameters: {
+      query?: {
+        rebuild_id?: string | null;
+      };
+      header?: never;
+      path: {
+        base_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IndexProfileView"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+    };
+  };
+  set_index_profile_api_v1_knowledge_bases__base_id__index_profile_put: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        base_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["KnowledgeIndexProfile"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IndexProfileView"];
         };
       };
       /** @description Bad Request */

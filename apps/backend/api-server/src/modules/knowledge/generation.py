@@ -24,6 +24,8 @@ from src.modules.knowledge.artifacts.manifest import (
     PrivateArtifactModel,
 )
 from src.modules.knowledge.artifacts.store import ArtifactStore
+from src.modules.knowledge.indexing.profile import KnowledgeIndexProfile
+from src.modules.knowledge.indexing.stage import IndexProjectionStage
 from src.modules.knowledge.ingestion.checkpoints import (
     CacheAttempt,
     FrozenCanonical,
@@ -36,6 +38,7 @@ from src.modules.knowledge.ingestion.checkpoints import (
     write_operation_checkpoint,
 )
 from src.modules.knowledge.ingestion.stages.embed import EmbeddingStage
+from src.modules.knowledge.ingestion.stages.enrich import EnrichmentPlan
 from src.modules.knowledge.ingestion.stages.indexing import KnowledgeIndexingStage
 from src.modules.knowledge.management import command_hash
 from src.modules.knowledge.models import (
@@ -462,6 +465,7 @@ class GenerationCoordinator:
         builder: RepresentationBuilder,
         embedding: EmbeddingStage,
         indexing: KnowledgeIndexingStage,
+        hybrid_index: IndexProjectionStage | None = None,
     ) -> None:
         self.sessions = session_factory
         self.store = store
@@ -469,6 +473,7 @@ class GenerationCoordinator:
         self.builder = builder
         self.embedding = embedding
         self.indexing = indexing
+        self.hybrid_index = hybrid_index
 
     async def prepare(
         self,
@@ -1022,6 +1027,31 @@ class GenerationCoordinator:
             if entry.canonical_revision_id not in working:
                 continue
             representations = await self._representation(entry, reservation)
+            if self.hybrid_index is not None and representations.chunk_content is not None:
+                canonical_manifest = await self.reader.load_manifest(await self._canonical(entry))
+                async with self.sessions() as session:
+                    base = await session.get(KnowledgeBase, entry.knowledge_base_id)
+                    document = await session.get(KnowledgeDocument, entry.document_id)
+                    if base is None or document is None:
+                        raise GenerationConflict("hybrid index owner unavailable")
+                    selected = KnowledgeIndexProfile.model_validate(base.index_profile)
+                    metadata_fields = EnrichmentPlan.model_validate(
+                        base.enrichment_plan
+                    ).metadata_fields
+
+                async def guard() -> None:
+                    await self._load(operation_id, manifest)
+
+                await self.hybrid_index.build(
+                    canonical_manifest,
+                    representations,
+                    selected,
+                    title=document.display_name,
+                    metadata_revision=document.metadata_revision,
+                    manual_metadata=document.manual_metadata,
+                    metadata_fields=metadata_fields,
+                    guard=guard,
+                )
             for ordinal, partition in enumerate(representation_partitions(representations)):
                 key = (entry.canonical_revision_id, ordinal)
                 progress = next(

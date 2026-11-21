@@ -8,6 +8,8 @@ from fastapi.responses import StreamingResponse
 
 from src.infrastructure.auth.principals import Principal, require_public_principal
 from src.interfaces.api.dependencies import get_knowledge_service
+from src.modules.knowledge.indexing.profile import KnowledgeIndexProfile
+from src.modules.knowledge.indexing.rebuild import IndexProfileView
 from src.modules.knowledge.ingestion.compilation.contracts import CompilationPlan
 from src.modules.knowledge.ingestion.stages.enrich import EnrichmentPlan
 from src.modules.knowledge.schemas import (
@@ -46,6 +48,25 @@ from src.modules.knowledge.schemas import (
 from src.modules.knowledge.service import KnowledgeService
 
 router = APIRouter(tags=["knowledge"], dependencies=[Depends(require_public_principal)])
+
+
+@router.get("/knowledge-bases/{base_id}/index-profile")
+async def get_index_profile(
+    base_id: UUID,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+    rebuild_id: UUID | None = None,
+) -> IndexProfileView:
+    return await service.get_index_profile(base_id, rebuild_id)
+
+
+@router.put("/knowledge-bases/{base_id}/index-profile")
+async def set_index_profile(
+    base_id: UUID,
+    profile: KnowledgeIndexProfile,
+    idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> IndexProfileView:
+    return await service.set_index_profile(base_id, profile, idempotency_key)
 
 
 @router.get("/knowledge-bases/{base_id}/compilation", response_model=CompilationPlan)

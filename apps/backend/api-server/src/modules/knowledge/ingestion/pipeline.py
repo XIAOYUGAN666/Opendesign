@@ -704,6 +704,7 @@ def compose_knowledge_worker(
     revision_publisher: RevisionPublisherPort,
     deletion_runner: Callable[[UUID], Awaitable[object]],
     document_batch_runner: Callable[[UUID], Awaitable[None]],
+    profile_runner: Callable[[UUID], Awaitable[None]] | None = None,
     shutdown_grace_seconds: float = 10.0,
 ) -> KnowledgeWorker:
     return KnowledgeWorker(
@@ -713,5 +714,6 @@ def compose_knowledge_worker(
         revision_publisher=revision_publisher,
         deletion_runner=deletion_runner,
         document_batch_runner=document_batch_runner,
+        profile_runner=profile_runner,
         shutdown_grace_seconds=shutdown_grace_seconds,
     )
