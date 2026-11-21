@@ -10,6 +10,8 @@ from src.infrastructure.auth.principals import Principal, require_public_princip
 from src.interfaces.api.dependencies import get_knowledge_service
 from src.modules.knowledge.schemas import (
     DeletionView,
+    DocumentChunkingCommand,
+    DocumentChunkingView,
     DocumentDeletionView,
     EmptyKnowledgeCommand,
     KnowledgeBaseCreate,
@@ -37,6 +39,31 @@ from src.modules.knowledge.schemas import (
 from src.modules.knowledge.service import KnowledgeService
 
 router = APIRouter(tags=["knowledge"], dependencies=[Depends(require_public_principal)])
+
+
+@router.get(
+    "/knowledge-bases/{base_id}/documents/{document_id}/chunking",
+    response_model=DocumentChunkingView,
+)
+async def get_document_chunking(
+    base_id: UUID,
+    document_id: UUID,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> DocumentChunkingView:
+    return await service.get_document_chunking(base_id, document_id)
+
+
+@router.put(
+    "/knowledge-bases/{base_id}/documents/{document_id}/chunking",
+    response_model=DocumentChunkingView,
+)
+async def set_document_chunking(
+    base_id: UUID,
+    document_id: UUID,
+    command: DocumentChunkingCommand,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> DocumentChunkingView:
+    return await service.set_document_chunking(base_id, document_id, command.template)
 
 
 @router.get(

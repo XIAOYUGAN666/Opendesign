@@ -36,6 +36,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/knowledge-bases/{base_id}/documents/{document_id}/chunking": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Document Chunking */
+    get: operations["get_document_chunking_api_v1_knowledge_bases__base_id__documents__document_id__chunking_get"];
+    /** Set Document Chunking */
+    put: operations["set_document_chunking_api_v1_knowledge_bases__base_id__documents__document_id__chunking_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/knowledge-bases/{knowledge_base_id}": {
     parameters: {
       query?: never;
@@ -387,6 +405,70 @@ export interface components {
     ApiErrorEnvelope: {
       error: components["schemas"]["ApiErrorBody"];
     };
+    /** ChunkingPlan */
+    ChunkingPlan: {
+      /**
+       * Delimiters
+       * @default ! ? ; 。 ； ！ ？
+       */
+      delimiters?: string;
+      /**
+       * Hierarchy
+       * @default 0
+       */
+      hierarchy?: number;
+      /**
+       * Include Heading Content
+       * @default false
+       */
+      include_heading_content?: boolean;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind:
+        | "general"
+        | "token"
+        | "title"
+        | "manual"
+        | "table"
+        | "qa"
+        | "page"
+        | "one";
+      /**
+       * Name
+       * @enum {string}
+       */
+      name:
+        | "general"
+        | "token"
+        | "laws"
+        | "book"
+        | "paper"
+        | "manual"
+        | "table"
+        | "qa"
+        | "presentation"
+        | "picture"
+        | "one";
+      /**
+       * Overlap Percent
+       * @default 0
+       */
+      overlap_percent?: number;
+      /** Title Mode */
+      title_mode?: ("hierarchy" | "group") | null;
+      /**
+       * Token Budget
+       * @default 512
+       */
+      token_budget?: number;
+      /**
+       * Version
+       * @default ragflow-e2a3e29
+       */
+      version?: string;
+    };
     /**
      * DeletionState
      * @enum {string}
@@ -418,6 +500,60 @@ export interface components {
        * Format: date-time
        */
       updatedAt: string;
+    };
+    /** DocumentChunkingCommand */
+    DocumentChunkingCommand: {
+      /** Template */
+      template:
+        | (
+            | "general"
+            | "token"
+            | "laws"
+            | "book"
+            | "paper"
+            | "manual"
+            | "table"
+            | "qa"
+            | "presentation"
+            | "picture"
+            | "one"
+          )
+        | null;
+    };
+    /** DocumentChunkingView */
+    DocumentChunkingView: {
+      /** Compatible */
+      compatible: (
+        | "general"
+        | "token"
+        | "laws"
+        | "book"
+        | "paper"
+        | "manual"
+        | "table"
+        | "qa"
+        | "presentation"
+        | "picture"
+        | "one"
+      )[];
+      effective: components["schemas"]["ChunkingPlan"];
+      published?: components["schemas"]["ChunkingPlan"] | null;
+      /** Template */
+      template:
+        | (
+            | "general"
+            | "token"
+            | "laws"
+            | "book"
+            | "paper"
+            | "manual"
+            | "table"
+            | "qa"
+            | "presentation"
+            | "picture"
+            | "one"
+          )
+        | null;
     };
     /** DocumentDeletionView */
     DocumentDeletionView: {
@@ -508,6 +644,23 @@ export interface components {
     };
     /** KnowledgeBaseCreate */
     KnowledgeBaseCreate: {
+      /**
+       * Chunktemplate
+       * @default general
+       * @enum {string}
+       */
+      chunkTemplate?:
+        | "general"
+        | "token"
+        | "laws"
+        | "book"
+        | "paper"
+        | "manual"
+        | "table"
+        | "qa"
+        | "presentation"
+        | "picture"
+        | "one";
       /** Description */
       description?: string | null;
       /** Name */
@@ -515,6 +668,23 @@ export interface components {
     };
     /** KnowledgeBaseDetailView */
     KnowledgeBaseDetailView: {
+      /**
+       * Chunktemplate
+       * @default general
+       * @enum {string}
+       */
+      chunkTemplate?:
+        | "general"
+        | "token"
+        | "laws"
+        | "book"
+        | "paper"
+        | "manual"
+        | "table"
+        | "qa"
+        | "presentation"
+        | "picture"
+        | "one";
       /**
        * Createdat
        * Format: date-time
@@ -562,6 +732,22 @@ export interface components {
     };
     /** KnowledgeBasePatch */
     KnowledgeBasePatch: {
+      /** Chunktemplate */
+      chunkTemplate?:
+        | (
+            | "general"
+            | "token"
+            | "laws"
+            | "book"
+            | "paper"
+            | "manual"
+            | "table"
+            | "qa"
+            | "presentation"
+            | "picture"
+            | "one"
+          )
+        | null;
       /** Description */
       description?: string | null;
       /** Name */
@@ -576,6 +762,23 @@ export interface components {
     KnowledgeBaseState: "active" | "deleting" | "delete_failed" | "deleted";
     /** KnowledgeBaseView */
     KnowledgeBaseView: {
+      /**
+       * Chunktemplate
+       * @default general
+       * @enum {string}
+       */
+      chunkTemplate?:
+        | "general"
+        | "token"
+        | "laws"
+        | "book"
+        | "paper"
+        | "manual"
+        | "table"
+        | "qa"
+        | "presentation"
+        | "picture"
+        | "one";
       /**
        * Createdat
        * Format: date-time
@@ -1665,6 +1868,182 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["KnowledgeBaseOrderView"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+    };
+  };
+  get_document_chunking_api_v1_knowledge_bases__base_id__documents__document_id__chunking_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        base_id: string;
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentChunkingView"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+    };
+  };
+  set_document_chunking_api_v1_knowledge_bases__base_id__documents__document_id__chunking_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        base_id: string;
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DocumentChunkingCommand"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentChunkingView"];
         };
       };
       /** @description Bad Request */

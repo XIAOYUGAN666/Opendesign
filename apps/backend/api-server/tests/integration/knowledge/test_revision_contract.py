@@ -10,7 +10,11 @@ from src.modules.knowledge.exceptions import KnowledgeSearchFailure
 from src.modules.knowledge.models import KnowledgeBase, KnowledgeIngestionJob
 from src.modules.knowledge.research import ResearchService
 from src.modules.knowledge.retrieval.contracts import AllActiveGlobalScope
-from src.modules.knowledge.schemas import KnowledgeChunkQuery, VersionedLocalFileIngestionRequest
+from src.modules.knowledge.schemas import (
+    KnowledgeBasePatch,
+    KnowledgeChunkQuery,
+    VersionedLocalFileIngestionRequest,
+)
 from src.modules.knowledge.service import KnowledgeService
 from tests.integration.knowledge.test_actual_ingestion import setup
 from tests.integration.knowledge.test_actual_revisions import edit, ingested, publisher, submit
@@ -107,7 +111,9 @@ def test_same_name_upload_and_explicit_replacement(postgres_url, tmp_path):
         try:
             base_id = uuid4()
             async with factory.begin() as session:
-                session.add(KnowledgeBase(id=base_id, name="revision contract"))
+                session.add(
+                    KnowledgeBase(id=base_id, name="revision contract", chunk_template="laws")
+                )
             owner = KnowledgeService(
                 factory, ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024 * 1024)
             )
@@ -124,20 +130,31 @@ def test_same_name_upload_and_explicit_replacement(postgres_url, tmp_path):
             key = uuid4()
             first = await upload(key=key)
             assert (await upload(key=key)).id == first.id
+            assert first.document_id is not None
+            await owner.patch_base(base_id, KnowledgeBasePatch(chunk_template="general"))
             second = await upload()
             assert second.document_id != first.document_id
             assert second.display_name != first.display_name
 
             Image.new("RGB", (3, 3), "black").save(source)
+            applied = await owner.set_document_chunking(base_id, first.document_id, "picture")
+            assert applied.effective.name == "picture"
             replaced = await upload(first.document_id)
             assert replaced.document_id == first.document_id
             assert replaced.display_name == first.display_name
             async with factory() as session:
-                revisions = {
-                    (await session.get(KnowledgeIngestionJob, item.id)).source_revision_id
+                jobs = [
+                    await session.get(KnowledgeIngestionJob, item.id)
                     for item in (first, second, replaced)
-                }
-            assert None not in revisions and len(revisions) == 3
+                ]
+                revisions = set()
+                plans = []
+                for job in jobs:
+                    assert job is not None and job.source_revision_id and job.chunking_plan
+                    revisions.add(job.source_revision_id)
+                    plans.append(job.chunking_plan["name"])
+            assert len(revisions) == 3
+            assert plans == ["picture", "general", "picture"]
         finally:
             await engine.dispose()
 

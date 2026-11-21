@@ -46,6 +46,7 @@ from src.modules.knowledge.ingestion.checkpoints import (
     require_processable_operation,
     write_operation_checkpoint,
 )
+from src.modules.knowledge.ingestion.chunking.registry import ChunkingPlan
 from src.modules.knowledge.ingestion.errors import PipelineStageFailure
 from src.modules.knowledge.ingestion.stages.chunk import ChunkingError
 from src.modules.knowledge.ingestion.stages.coverage import inventory_pdf_pages, source_page_gaps
@@ -120,6 +121,7 @@ class PipelineJob:
     checkpoint_json: dict[str, object]
     source_kind: SourceKind
     display_name: str
+    chunking: ChunkingPlan | None = None
 
     @property
     def ids(self) -> ArtifactIds:
@@ -141,6 +143,7 @@ def _pipeline_job(job: KnowledgeIngestionJob) -> PipelineJob:
         dict(job.checkpoint_json),
         SourceKind(job.source_kind),
         job.display_name,
+        ChunkingPlan.model_validate(job.chunking_plan) if job.chunking_plan is not None else None,
     )
 
 
@@ -321,7 +324,9 @@ class DefaultPipelineStageRunner:
                 size_bytes=reference.size_bytes,
                 sha256=reference.sha256,
             )
-        inputs = await asyncio.to_thread(self.artifacts.load, job, loaded.checkpoint)
+        inputs = await asyncio.to_thread(
+            self.artifacts.load, job, loaded.checkpoint, source_name=reference.relative_path.name
+        )
         normalizer = MinerUNormalizer(
             job.candidate_canonical_id, inputs.assets, source_image=source_image
         )
@@ -383,6 +388,7 @@ class DefaultPipelineStageRunner:
             source_reference=reference,
             parser_version=self.profile.parser_contract_version,
             normalizer_version=self.profile.normalizer_version,
+            chunking=job.chunking,
             inventory=inventory,
             blocks=bodies,
             assets=(*self.sources.load_prepared_artifacts(job), *assets),

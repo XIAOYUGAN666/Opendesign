@@ -42,6 +42,97 @@
         "title": "ApiErrorEnvelope",
         "type": "object"
       },
+      "ChunkingPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "delimiters": {
+            "default": "\n ! ? ; 。 ； ！ ？",
+            "title": "Delimiters",
+            "type": "string"
+          },
+          "hierarchy": {
+            "default": 0,
+            "title": "Hierarchy",
+            "type": "integer"
+          },
+          "include_heading_content": {
+            "default": false,
+            "title": "Include Heading Content",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "general",
+              "token",
+              "title",
+              "manual",
+              "table",
+              "qa",
+              "page",
+              "one"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "enum": [
+              "general",
+              "token",
+              "laws",
+              "book",
+              "paper",
+              "manual",
+              "table",
+              "qa",
+              "presentation",
+              "picture",
+              "one"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "overlap_percent": {
+            "default": 0,
+            "exclusiveMaximum": 100.0,
+            "minimum": 0.0,
+            "title": "Overlap Percent",
+            "type": "integer"
+          },
+          "title_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "hierarchy",
+                  "group"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title Mode"
+          },
+          "token_budget": {
+            "default": 512,
+            "maximum": 32000.0,
+            "minimum": 1.0,
+            "title": "Token Budget",
+            "type": "integer"
+          },
+          "version": {
+            "default": "ragflow-e2a3e29",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "ChunkingPlan",
+        "type": "object"
+      },
       "DeletionState": {
         "enum": [
           "deleting",
@@ -110,6 +201,109 @@
           "updatedAt"
         ],
         "title": "DeletionView",
+        "type": "object"
+      },
+      "DocumentChunkingCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "template": {
+            "anyOf": [
+              {
+                "enum": [
+                  "general",
+                  "token",
+                  "laws",
+                  "book",
+                  "paper",
+                  "manual",
+                  "table",
+                  "qa",
+                  "presentation",
+                  "picture",
+                  "one"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template"
+          }
+        },
+        "required": [
+          "template"
+        ],
+        "title": "DocumentChunkingCommand",
+        "type": "object"
+      },
+      "DocumentChunkingView": {
+        "additionalProperties": false,
+        "properties": {
+          "compatible": {
+            "items": {
+              "enum": [
+                "general",
+                "token",
+                "laws",
+                "book",
+                "paper",
+                "manual",
+                "table",
+                "qa",
+                "presentation",
+                "picture",
+                "one"
+              ],
+              "type": "string"
+            },
+            "title": "Compatible",
+            "type": "array"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/ChunkingPlan"
+          },
+          "published": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChunkingPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "template": {
+            "anyOf": [
+              {
+                "enum": [
+                  "general",
+                  "token",
+                  "laws",
+                  "book",
+                  "paper",
+                  "manual",
+                  "table",
+                  "qa",
+                  "presentation",
+                  "picture",
+                  "one"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template"
+          }
+        },
+        "required": [
+          "template",
+          "compatible",
+          "effective"
+        ],
+        "title": "DocumentChunkingView",
         "type": "object"
       },
       "DocumentDeletionView": {
@@ -260,6 +454,24 @@
       "KnowledgeBaseCreate": {
         "additionalProperties": false,
         "properties": {
+          "chunkTemplate": {
+            "default": "general",
+            "enum": [
+              "general",
+              "token",
+              "laws",
+              "book",
+              "paper",
+              "manual",
+              "table",
+              "qa",
+              "presentation",
+              "picture",
+              "one"
+            ],
+            "title": "Chunktemplate",
+            "type": "string"
+          },
           "description": {
             "anyOf": [
               {
@@ -288,6 +500,24 @@
       "KnowledgeBaseDetailView": {
         "additionalProperties": false,
         "properties": {
+          "chunkTemplate": {
+            "default": "general",
+            "enum": [
+              "general",
+              "token",
+              "laws",
+              "book",
+              "paper",
+              "manual",
+              "table",
+              "qa",
+              "presentation",
+              "picture",
+              "one"
+            ],
+            "title": "Chunktemplate",
+            "type": "string"
+          },
           "createdAt": {
             "format": "date-time",
             "title": "Createdat",
@@ -418,6 +648,30 @@
       "KnowledgeBasePatch": {
         "additionalProperties": false,
         "properties": {
+          "chunkTemplate": {
+            "anyOf": [
+              {
+                "enum": [
+                  "general",
+                  "token",
+                  "laws",
+                  "book",
+                  "paper",
+                  "manual",
+                  "table",
+                  "qa",
+                  "presentation",
+                  "picture",
+                  "one"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chunktemplate"
+          },
           "description": {
             "anyOf": [
               {
@@ -472,6 +726,24 @@
       "KnowledgeBaseView": {
         "additionalProperties": false,
         "properties": {
+          "chunkTemplate": {
+            "default": "general",
+            "enum": [
+              "general",
+              "token",
+              "laws",
+              "book",
+              "paper",
+              "manual",
+              "table",
+              "qa",
+              "presentation",
+              "picture",
+              "one"
+            ],
+            "title": "Chunktemplate",
+            "type": "string"
+          },
           "createdAt": {
             "format": "date-time",
             "title": "Createdat",
@@ -3034,6 +3306,250 @@
           }
         ],
         "summary": "Reorder Bases",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/v1/knowledge-bases/{base_id}/documents/{document_id}/chunking": {
+      "get": {
+        "operationId": "get_document_chunking_api_v1_knowledge_bases__base_id__documents__document_id__chunking_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "base_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Base Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentChunkingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Document Chunking",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "put": {
+        "operationId": "set_document_chunking_api_v1_knowledge_bases__base_id__documents__document_id__chunking_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "base_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Base Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentChunkingCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentChunkingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Document Chunking",
         "tags": [
           "knowledge"
         ]

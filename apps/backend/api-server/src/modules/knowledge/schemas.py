@@ -24,6 +24,7 @@ from src.modules.knowledge.enums import (
     KnowledgeErrorCategory,
     SourceKind,
 )
+from src.modules.knowledge.ingestion.chunking.registry import ChunkingPlan, ChunkTemplateName
 from src.modules.knowledge.representation.formats import (
     NativeLocationKind,
     ParserRoute,
@@ -41,12 +42,16 @@ class KnowledgeSchema(BaseModel):
 class KnowledgeBaseCreate(KnowledgeSchema):
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=1000)
+    chunk_template: ChunkTemplateName = Field(
+        default="general", exclude_if=lambda value: value == "general"
+    )
 
 
 class KnowledgeBasePatch(KnowledgeSchema):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=1000)
     sort_order: int | None = Field(default=None, ge=0)
+    chunk_template: ChunkTemplateName | None = None
 
     @model_validator(mode="after")
     def require_change(self) -> KnowledgeBasePatch:
@@ -56,6 +61,8 @@ class KnowledgeBasePatch(KnowledgeSchema):
             raise ValueError("knowledge base name cannot be null")
         if "sort_order" in self.model_fields_set and self.sort_order is None:
             raise ValueError("knowledge base sort order cannot be null")
+        if "chunk_template" in self.model_fields_set and self.chunk_template is None:
+            raise ValueError("knowledge base chunk template cannot be null")
         return self
 
 
@@ -71,6 +78,9 @@ class KnowledgeBaseView(KnowledgeSchema):
     id: UUID
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=1000)
+    chunk_template: ChunkTemplateName = Field(
+        default="general", exclude_if=lambda value: value == "general"
+    )
     sort_order: int = Field(ge=0)
     state: KnowledgeBaseState
     document_count: int = Field(ge=0)
@@ -224,6 +234,17 @@ class VersionedLocalFileIngestionRequest(LocalFileIngestionRequest):
         if self.replace_document_id is not None and len(self.files) != 1:
             raise ValueError("a document replacement requires exactly one file")
         return self
+
+
+class DocumentChunkingCommand(KnowledgeSchema):
+    template: ChunkTemplateName | None
+
+
+class DocumentChunkingView(KnowledgeSchema):
+    template: ChunkTemplateName | None
+    compatible: tuple[ChunkTemplateName, ...]
+    effective: ChunkingPlan
+    published: ChunkingPlan | None = None
 
 
 KnowledgePointKind = Literal[

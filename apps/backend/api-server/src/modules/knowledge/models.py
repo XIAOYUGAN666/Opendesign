@@ -37,6 +37,7 @@ from src.modules.knowledge.enums import (
     KnowledgeErrorCategory,
     SourceKind,
 )
+from src.modules.knowledge.ingestion.chunking.registry import ChunkTemplateName
 from src.modules.knowledge.schemas import PROCESSING_LOG_LIMIT, KnowledgeProcessingLog
 
 _KNOWLEDGE_ERROR_SQL = ", ".join(f"'{item.value}'" for item in KnowledgeErrorCategory)
@@ -61,6 +62,9 @@ class KnowledgeBase(Base):
     id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    chunk_template: Mapped[ChunkTemplateName] = mapped_column(
+        String(32), nullable=False, server_default="general"
+    )
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     state: Mapped[KnowledgeBaseState] = mapped_column(
         String(20), nullable=False, server_default="active"
@@ -114,6 +118,7 @@ class KnowledgeDocument(Base):
     source_identity_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     display_name: Mapped[str] = mapped_column(String(255), nullable=False)
     display_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    chunk_template: Mapped[ChunkTemplateName | None] = mapped_column(String(32))
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
     state: Mapped[DocumentState] = mapped_column(
@@ -219,6 +224,7 @@ class KnowledgeIngestionJob(Base):
     checkpoint_json: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
+    chunking_plan: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     source_url_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     provider_request_ids_json: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb")

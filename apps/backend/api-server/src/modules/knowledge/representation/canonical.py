@@ -27,6 +27,7 @@ from src.modules.knowledge.artifacts.manifest import (
 from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactReference, ArtifactStore
 from src.modules.knowledge.classification import classify_content
 from src.modules.knowledge.enums import SourceKind
+from src.modules.knowledge.ingestion.chunking.registry import ChunkingPlan
 from src.modules.knowledge.ingestion.stages.normalize import (
     AssetReference,
     NormalizedBlock,
@@ -563,6 +564,7 @@ class CanonicalWriter:
         assets: tuple[ArtifactReference, ...],
         parent_canonical_revision_id: UUID | None = None,
         current_mutation_id: UUID | None = None,
+        chunking: ChunkingPlan | None = None,
     ) -> CanonicalManifest:
         """Prepare immutable files only. Operation checkpoint remains the caller's state."""
         ids = ArtifactIds(
@@ -608,6 +610,7 @@ class CanonicalWriter:
             source_revision_id=source_revision_id,
             parser_version=parser_version,
             normalizer_version=normalizer_version,
+            chunking=chunking,
             parent_canonical_revision_id=parent_canonical_revision_id,
             mutation_id=current_mutation_id,
             source=records[0],

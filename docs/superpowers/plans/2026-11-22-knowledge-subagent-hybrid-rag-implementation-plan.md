@@ -100,6 +100,8 @@
 
 参考 [RAGFlow 格式分派](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/service/document/document_parser_selection.go#L111)、[内置模板](https://github.com/infiniflow/ragflow/tree/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/ingestion/pipeline/template)。
 
+实现映射：新文件任务冻结模板及参数，随处理结果保存。库设置和文档覆盖影响后续处理，切块编辑沿用已发布处理结果中的模板。派生切块以版本化产物保存正文、邻块 ID 和同版来源位置，供索引与阅读按相同版本消费。
+
 ### 5. 实现 Transformer 与手动元数据
 
 **落位**　新增 Business API 的 `ingestion/stages/enrich.py`，修改 `schemas.py`、`routes.py`、`indexing/` 和工作流接线。

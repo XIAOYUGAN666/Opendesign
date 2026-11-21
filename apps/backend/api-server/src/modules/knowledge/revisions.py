@@ -390,6 +390,7 @@ class KnowledgeRevisionPublisher:
                 source_reference=_reference(parent_manifest.source),
                 parser_version=parent.parser_version,
                 normalizer_version=parent.normalizer_version,
+                chunking=parent_manifest.chunking,
                 inventory=parent_manifest.inventory,
                 blocks=revised_bodies,
                 assets=assets,

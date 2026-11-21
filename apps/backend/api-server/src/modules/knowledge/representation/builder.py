@@ -22,7 +22,7 @@ from src.modules.knowledge.artifacts.store import (
     ArtifactStore,
     ArtifactStoreError,
 )
-from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunker
+from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunker, chunks_jsonl
 from src.modules.knowledge.ingestion.stages.coverage import (
     source_page_gaps,
     unverified_pdf_page_gaps,
@@ -195,13 +195,28 @@ class RepresentationBuilder:
                 gaps.append(f"fragment_ownership_unavailable:{block.block_id}")
         pages: dict[int, PageAsset] = {}
         invalid_locations: set[UUID] = set()
-        chunker = KnowledgeChunker(
-            canonical.canonical_revision_id,
-            chunk_size=profile.chunk_budget,
-            chunk_overlap=profile.chunk_overlap,
-            encoding_name=profile.chunk_encoding_name,
-            text_payload_byte_budget=profile.text_payload_byte_budget,
-        )
+        if canonical.chunking is None:
+            chunker = KnowledgeChunker(
+                canonical.canonical_revision_id,
+                chunk_size=profile.chunk_budget,
+                chunk_overlap=profile.chunk_overlap,
+                encoding_name=profile.chunk_encoding_name,
+                text_payload_byte_budget=profile.text_payload_byte_budget,
+            )
+        else:
+            chunker = KnowledgeChunker.for_template(
+                canonical.canonical_revision_id,
+                canonical.chunking,
+                encoding_name=profile.chunk_encoding_name,
+                text_payload_byte_budget=profile.text_payload_byte_budget,
+            )
+            if canonical.chunking.kind == "page":
+                blocks = tuple(
+                    body.block.model_copy(update={"page_index": body.location.slide_number - 1})
+                    if body.location.kind == "slide"
+                    else body.block
+                    for body in active
+                )
         chunks = chunker.chunk(blocks)
         if not active:
             gaps.append("no_effective_blocks")
@@ -411,8 +426,30 @@ class RepresentationBuilder:
                     exact={"section_path": section},
                 )
 
+        chunk_content = None
+        if canonical.chunking is not None:
+            chunks = tuple(
+                chunk.model_copy(
+                    update={
+                        "source_locations": tuple(
+                            dict.fromkeys(
+                                by_id[block_id].location
+                                for block_id in chunk.block_ids
+                                if block_id not in invalid_locations
+                            )
+                        ),
+                    }
+                )
+                for chunk in chunks
+            )
+            chunk_content = write(
+                PurePosixPath(f"representations/{profile.sha256}/chunks.jsonl"),
+                chunks_jsonl(chunks),
+            )
         text_ordinal = 0
         for chunk in chunks:
+            if not chunk.content.strip():
+                continue
             related = tuple(by_id[block_id] for block_id in chunk.block_ids)
             first = related[0]
             location = (
@@ -566,6 +603,7 @@ class RepresentationBuilder:
             profile=profile,
             units=tuple(units),
             artifacts=tuple(artifacts.values()),
+            chunk_content=chunk_content,
             coverage="partial" if unique_gaps else "complete",
             coverage_gaps=unique_gaps,
         )

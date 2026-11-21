@@ -2,27 +2,37 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from io import BytesIO
+from itertools import groupby
 from pathlib import PurePosixPath
 from uuid import UUID, uuid5
 
 import tiktoken
 from langchain_text_splitters import MarkdownHeaderTextSplitter, RecursiveCharacterTextSplitter
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.modules.knowledge.artifacts.manifest import ArtifactRecord
 from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactStore
 from src.modules.knowledge.classification import classify_content
+from src.modules.knowledge.ingestion.chunking.registry import ChunkingPlan
+from src.modules.knowledge.ingestion.chunking.tables import (
+    html_question_answer_rows,
+    html_row_fragments,
+)
 from src.modules.knowledge.ingestion.stages.coverage import (
     CoverageLedger,
     coverage_json,
 )
 from src.modules.knowledge.ingestion.stages.normalize import (
+    AssetReference,
     NormalizedBlock,
     TextFormat,
     is_empty_source_text,
 )
+from src.modules.knowledge.retrieval.contracts import SourceLocation
 from src.modules.knowledge.retrieval.profile import TEXT_PAYLOAD_BYTE_CAP, text_payload_nfd_bytes
 
 _MARKDOWN_HEADERS = [("#" * level, f"Header {level}") for level in range(1, 7)]
@@ -63,9 +73,19 @@ class KnowledgeChunk(BaseModel):
     section_path: tuple[str, ...] = ()
     page_range: tuple[int, int] | None = None
     bbox_list: tuple[tuple[float, float, float, float], ...] = ()
-    content: str = Field(min_length=1)
+    source_locations: tuple[SourceLocation, ...] = Field(
+        default=(), exclude_if=lambda value: not value
+    )
+    content: str
     text_format: TextFormat
-    token_count: int = Field(gt=0)
+    token_count: int = Field(ge=0)
+    asset_refs: tuple[AssetReference, ...] = Field(default=(), exclude_if=lambda value: not value)
+
+    @model_validator(mode="after")
+    def require_content_or_media(self) -> KnowledgeChunk:
+        if not self.content.strip() and not self.asset_refs:
+            raise ValueError("chunk requires source text or media")
+        return self
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,10 +106,13 @@ class KnowledgeChunker:
         chunk_overlap: int = 120,
         encoding_name: str = "cl100k_base",
         text_payload_byte_budget: int = TEXT_PAYLOAD_BYTE_CAP,
+        separators: list[str] | None = None,
+        template: ChunkingPlan | None = None,
     ) -> None:
         if chunk_size < 1 or chunk_overlap < 0 or chunk_overlap >= chunk_size:
             raise ValueError("chunk token budget is invalid")
         self.version_id = version_id
+        self.template = template
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
         if not 1 <= text_payload_byte_budget <= TEXT_PAYLOAD_BYTE_CAP:
@@ -101,7 +124,11 @@ class KnowledgeChunker:
             strip_whitespace=False,
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap,
-            separators=["\n\n", "\n", "。", "．", ".", "，", ",", "、", " ", ""],
+            separators=(
+                separators
+                if separators is not None
+                else ["\n\n", "\n", "。", "．", ".", "，", ",", "、", " ", ""]
+            ),
         )
         self.markdown_splitter = MarkdownHeaderTextSplitter(
             headers_to_split_on=_MARKDOWN_HEADERS,
@@ -109,11 +136,53 @@ class KnowledgeChunker:
             return_each_line=True,
         )
 
+    @classmethod
+    def for_template(
+        cls,
+        version_id: UUID,
+        template: ChunkingPlan,
+        *,
+        encoding_name: str = "cl100k_base",
+        text_payload_byte_budget: int = TEXT_PAYLOAD_BYTE_CAP,
+    ) -> KnowledgeChunker:
+        separators = list(dict.fromkeys(template.delimiters)) + [""]
+        return cls(
+            version_id,
+            chunk_size=template.token_budget,
+            chunk_overlap=template.token_budget * template.overlap_percent // 100,
+            encoding_name=encoding_name,
+            text_payload_byte_budget=text_payload_byte_budget,
+            separators=separators,
+            template=template,
+        )
+
     def chunk(self, blocks: tuple[NormalizedBlock, ...]) -> tuple[KnowledgeChunk, ...]:
+        ordered = tuple(sorted(blocks, key=lambda item: item.reading_order))
+        if self.template is not None and self.template.kind == "one":
+            return self._linked_chunks(
+                _whole_pieces((ordered,), include_asset_only=self.template.name == "picture")
+            )
+        if self.template is not None and self.template.kind == "page":
+            pages = (
+                tuple(group)
+                for _, group in groupby(
+                    ordered,
+                    key=lambda block: (
+                        (block.page_index, None)
+                        if block.page_index is not None
+                        else (None, block.block_id)
+                    ),
+                )
+            )
+            return self._linked_chunks(_whole_pieces(pages))
+        if self.template is not None and self.template.kind == "qa":
+            return self._linked_chunks(_qa_pieces(ordered))
+        if self.template is not None and self.template.kind in {"title", "manual"}:
+            return self._linked_chunks(_title_pieces(ordered, self.template))
         pieces: list[_Piece] = []
         continuations: dict[UUID, list[NormalizedBlock]] = {}
         blocks_by_id = {block.block_id: block for block in blocks}
-        for block in sorted(blocks, key=lambda item: item.reading_order):
+        for block in ordered:
             if block.sub_type in {
                 "cross_page_table_continuation",
                 "cross_page_text_continuation",
@@ -175,7 +244,10 @@ class KnowledgeChunker:
                 )
                 for piece in packed
             )
-        drafts = tuple(self._to_chunk(piece, ordinal) for ordinal, piece in enumerate(packed))
+        return self._linked_chunks(packed)
+
+    def _linked_chunks(self, pieces: tuple[_Piece, ...]) -> tuple[KnowledgeChunk, ...]:
+        drafts = tuple(self._to_chunk(piece, ordinal) for ordinal, piece in enumerate(pieces))
         return tuple(
             chunk.model_copy(
                 update={
@@ -285,6 +357,22 @@ class KnowledgeChunker:
         assert block.text is not None
         caption = "\n".join(value for value in block.captions if value.strip())
         conditions = "\n".join(value for value in block.footnotes if value.strip())
+        if (
+            self.template is not None
+            and self.template.kind == "table"
+            and block.text_format == TextFormat.HTML
+        ):
+            html_rows = html_row_fragments(block.text) or (block.text,)
+            return tuple(
+                _Piece(
+                    row + ("\n" + conditions if conditions else ""),
+                    (block,),
+                    block.section_path,
+                    TextFormat.HTML,
+                    sealed=True,
+                )
+                for row in html_rows
+            )
         lines = block.text.splitlines()
         nonempty = [i for i, line in enumerate(lines) if line.strip()]
         header_count = (
@@ -299,6 +387,18 @@ class KnowledgeChunker:
         prefix = "\n\n".join(value for value in (caption, conditions, "\n".join(header)) if value)
         complete = block.text
         full_content = "\n\n".join(value for value in (caption, conditions, complete) if value)
+        if self.template is not None and self.template.kind == "table" and rows:
+            return tuple(
+                _Piece(
+                    prefix + "\n" + row,
+                    (block,),
+                    block.section_path,
+                    TextFormat.MARKDOWN,
+                    sealed=True,
+                )
+                for row in rows
+                if row.strip()
+            )
         if self._fits(full_content) or not rows:
             return (
                 _Piece(
@@ -412,6 +512,9 @@ class KnowledgeChunker:
             content=piece.content,
             text_format=piece.text_format,
             token_count=self._count(piece.content),
+            asset_refs=tuple(
+                dict.fromkeys(asset for block in piece.blocks for asset in block.asset_refs)
+            ),
         )
 
     def _count(self, content: str) -> int:
@@ -474,6 +577,158 @@ def _extend_section_path(base: tuple[str, ...], metadata: dict[str, object]) -> 
             continue
         result.append(value)
     return tuple(result)
+
+
+def _whole_pieces(
+    groups: Iterable[tuple[NormalizedBlock, ...]], *, include_asset_only: bool = False
+) -> tuple[_Piece, ...]:
+    result: list[_Piece] = []
+    for group in groups:
+        content = "\n\n".join(
+            text
+            for block in group
+            for text in (*block.captions, block.text, *block.footnotes)
+            if text and text.strip()
+        )
+        if content or (include_asset_only and any(block.asset_refs for block in group)):
+            result.append(
+                _Piece(content, group, group[0].section_path, TextFormat.MARKDOWN, sealed=True)
+            )
+    return tuple(result)
+
+
+_QUESTION = re.compile(r"^\s*(?:Question|Q|问题|问)\s*[:：]\s*(.+)$", re.IGNORECASE)
+_ANSWER = re.compile(r"^\s*(?:Answer|A|回答|答)\s*[:：]\s*(.*)$", re.IGNORECASE)
+
+_LAW_HEADINGS = (
+    re.compile(r"^第[零一二三四五六七八九十百\d]+(?:分?编|部分)"),
+    re.compile(r"^第[零一二三四五六七八九十百\d]+章"),
+    re.compile(r"^第[零一二三四五六七八九十百\d]+节"),
+    re.compile(r"^第[零一二三四五六七八九十百\d]+条"),
+    re.compile(r"^[（(][零一二三四五六七八九十百\d]+[)）]"),
+)
+_NUMBERED_HEADING = re.compile(r"^\d{1,2}(?:\.\d{1,2}){1,4}(?=\s|$)")
+_MARKDOWN_HEADING = re.compile(r"^(#{1,6})\s+\S")
+
+
+def _heading_level(block: NormalizedBlock) -> int | None:
+    text = (block.text or "").strip()
+    if not text:
+        return None
+    if matched := _MARKDOWN_HEADING.match(text):
+        return len(matched[1])
+    if block.type != "title":
+        return None
+    level = block.raw_block.get("text_level")
+    content = block.raw_block.get("content")
+    if level is None and isinstance(content, dict):
+        level = content.get("level")
+    if isinstance(level, str) and level in {"1", "2", "3", "4", "5", "6"}:
+        level = int(level)
+    if type(level) is int and 1 <= level <= 6:
+        return level
+    for depth, pattern in enumerate(_LAW_HEADINGS, 1):
+        if pattern.match(text):
+            return depth
+    if matched := _NUMBERED_HEADING.match(text):
+        return matched[0].count(".") + 1
+    return len(block.section_path) + 1
+
+
+def _title_pieces(
+    blocks: tuple[NormalizedBlock, ...], template: ChunkingPlan
+) -> tuple[_Piece, ...]:
+    classified = tuple((block, _heading_level(block)) for block in blocks)
+    levels = sorted({level for _, level in classified if level is not None})
+    target = (
+        levels[min(len(levels), template.hierarchy) - 1] if levels and template.hierarchy else None
+    )
+    ancestors: list[tuple[int, NormalizedBlock]] = []
+    body: list[NormalizedBlock] = []
+    pieces: list[_Piece] = []
+
+    def flush() -> None:
+        titles = tuple(block for _, block in ancestors)
+        heading_content = titles if template.include_heading_content else ()
+        group = (*heading_content, *body)
+        for item in _whole_pieces((group,)):
+            sources = tuple({b.block_id: b for b in (*titles, *item.blocks)}.values())
+            path = tuple(block.text for block in titles if block.text)
+            pieces.append(_Piece(item.content, sources, path, item.text_format, sealed=True))
+        body.clear()
+
+    for block, level in classified:
+        if level is None or (target is not None and level > target):
+            body.append(block)
+            continue
+        flush()
+        while ancestors and ancestors[-1][0] >= level:
+            ancestors.pop()
+        ancestors.append((level, block))
+        if template.title_mode == "group":
+            body.append(block)
+    flush()
+    return tuple(pieces)
+
+
+def _qa_pieces(blocks: tuple[NormalizedBlock, ...]) -> tuple[_Piece, ...]:
+    pieces: list[_Piece] = []
+    question = ""
+    answers: list[str] = []
+    sources: list[NormalizedBlock] = []
+
+    def flush() -> None:
+        if question and answers:
+            answer = "\n".join(answers).strip()
+            if answer:
+                pieces.append(
+                    _Piece(
+                        f"Question: {question}\tAnswer: {answer}",
+                        tuple({source.block_id: source for source in sources}.values()),
+                        sources[0].section_path,
+                        TextFormat.PLAIN,
+                        sealed=True,
+                    )
+                )
+        answers.clear()
+        sources.clear()
+
+    for block in blocks:
+        if block.text is None:
+            continue
+        if block.type == "table" and block.text_format == TextFormat.HTML:
+            flush()
+            question = ""
+            for q, a in html_question_answer_rows(block.text):
+                pieces.append(
+                    _Piece(
+                        f"Question: {q}\tAnswer: {a}",
+                        (block,),
+                        block.section_path,
+                        TextFormat.PLAIN,
+                        sealed=True,
+                    )
+                )
+            continue
+        if block.type == "title":
+            flush()
+            matched = _QUESTION.fullmatch(block.text)
+            question = matched[1] if matched else block.text.strip()
+            sources.append(block)
+            continue
+        for line in block.text.splitlines():
+            if matched := _QUESTION.fullmatch(line):
+                flush()
+                question = matched[1].strip()
+                sources.append(block)
+            elif question:
+                answer_match = _ANSWER.fullmatch(line)
+                text = answer_match[1] if answer_match else line
+                if text.strip():
+                    answers.append(text.strip())
+                    sources.append(block)
+    flush()
+    return tuple(pieces)
 
 
 def _is_markdown_separator(value: str) -> bool:

@@ -18,6 +18,8 @@ from src.modules.knowledge.artifacts.store import (
     ArtifactStoreError,
     _filesystem_path,
 )
+from src.modules.knowledge.ingestion.chunking.registry import resolve_template
+from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunk
 from src.modules.knowledge.ingestion.stages.normalize import MinerUNormalizer, SegmentRepresentation
 from src.modules.knowledge.models import CanonicalRevision, SourceRevision
 from src.modules.knowledge.representation.builder import RepresentationBuilder
@@ -85,6 +87,7 @@ def materialize(
     unknown=False,
     table_merges=None,
     locations=None,
+    chunking=None,
 ):
     normalized = (
         MinerUNormalizer(ids.version_id, {})
@@ -139,6 +142,7 @@ def materialize(
         source_reference=reference,
         parser_version="mineru-cloud-v1",
         normalizer_version="normalized-v1",
+        chunking=chunking,
         inventory=inventory,
         blocks=bodies,
         assets=(),
@@ -171,6 +175,33 @@ def read(store, reference):
 def profile(**updates):
     return RepresentationProfile(
         version="v1", chunking_version="c1", chunk_budget=128, chunk_overlap=16, **updates
+    )
+
+
+async def test_frozen_one_template_persists_a_chunk_with_both_original_page_locations(tmp_path):
+    store, ids, source, ref = setup_source(tmp_path, data=pdf_bytes(pages=2))
+    configuration = resolve_template("manual.pdf", "one").freeze()
+    builder, canonical, manifest, bodies = materialize(
+        store,
+        ids,
+        source,
+        ref,
+        [
+            {"type": "text", "text": "First page.", "page_idx": 0},
+            {"type": "text", "text": "Second page.", "page_idx": 1},
+        ],
+        chunking=configuration,
+    )
+    assert manifest.chunking == configuration
+    result = await builder.build(canonical, profile())
+    assert result.chunk_content is not None
+    (record,) = read(store, result.chunk_content).splitlines()
+    chunk = KnowledgeChunk.model_validate_json(record)
+    assert chunk.content == "First page.\n\nSecond page."
+    assert chunk.block_ids == tuple(body.block.block_id for body in bodies)
+    assert tuple(item.physical_page for item in chunk.source_locations if item.kind == "page") == (
+        1,
+        2,
     )
 
 

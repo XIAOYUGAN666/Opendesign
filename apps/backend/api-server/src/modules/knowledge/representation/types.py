@@ -131,6 +131,9 @@ class RepresentationManifest(PrivateArtifactModel):
     profile: RepresentationProfile
     units: tuple[RepresentationUnit, ...] = Field(max_length=200_000)
     artifacts: tuple[GenerationArtifact, ...] = Field(max_length=200_000)
+    chunk_content: GenerationArtifact | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     coverage: Literal["complete", "partial"]
     coverage_gaps: tuple[str, ...] = Field(max_length=100_000)
 
@@ -165,6 +168,11 @@ class RepresentationManifest(PrivateArtifactModel):
         if len({a.relative_path.casefold() for a in self.artifacts}) != len(self.artifacts):
             raise ValueError("duplicate representation artifact")
         by_path = {a.relative_path: a for a in self.artifacts}
+        if (
+            self.chunk_content
+            and by_path.get(self.chunk_content.relative_path) != self.chunk_content
+        ):
+            raise ValueError("unlisted chunk content")
         if any(
             by_path.get(u.content_reference.relative_path) != u.content_reference
             for u in self.units

@@ -11,6 +11,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from src.modules.knowledge.ingestion.chunking.registry import ChunkingPlan
 from src.modules.knowledge.retrieval.contracts import SourceLocation
 from src.modules.knowledge.retrieval.profile import RepresentationProfile, canonical_json_bytes
 
@@ -151,6 +152,7 @@ class CanonicalManifest(PrivateArtifactModel):
     source_revision_id: UUID
     parser_version: str = Field(min_length=1, max_length=255)
     normalizer_version: str = Field(min_length=1, max_length=255)
+    chunking: ChunkingPlan | None = Field(default=None, exclude_if=lambda value: value is None)
     parent_canonical_revision_id: UUID | None = None
     mutation_id: UUID | None = None
     source: GenerationArtifact

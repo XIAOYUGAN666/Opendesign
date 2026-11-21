@@ -171,7 +171,7 @@ def test_knowledge_migration_upgrade_preserves_workspace_and_refuses_retired_dow
 
     import pytest
 
-    with pytest.raises(RuntimeError, match="irreversible"):
+    with pytest.raises(RuntimeError, match="require the document revision runtime"):
         command.downgrade(config, "0004_allow_pre_snapshot_abort")
     assert KNOWLEDGE_TABLES <= set(inspect(engine).get_table_names())
     engine.dispose()

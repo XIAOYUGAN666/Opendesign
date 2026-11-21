@@ -428,10 +428,12 @@ class MinerUArtifactLoader:
         self.store = store
         self.source_loader = source_loader or MinerUSourceLoader(store)
 
-    def load(self, job: PipelineJob, checkpoint: IngestionCheckpoint) -> MinerUNormalizationInputs:
+    def load(
+        self, job: PipelineJob, checkpoint: IngestionCheckpoint, *, source_name: str | None = None
+    ) -> MinerUNormalizationInputs:
         try:
             ids = ArtifactIds(job.knowledge_base_id, job.document_id, job.candidate_canonical_id)
-            capability = format_for_name(job.display_name)
+            capability = format_for_name(source_name or job.display_name)
             html_source = job.source_kind == SourceKind.WEB_PAGE or (
                 capability is not None and capability.family == "html"
             )

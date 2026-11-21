@@ -63,6 +63,11 @@ from src.modules.knowledge.ingestion.checkpoints import (
     load_operation_checkpoint,
     write_operation_checkpoint,
 )
+from src.modules.knowledge.ingestion.chunking.registry import (
+    ChunkTemplateName,
+    compatible_templates,
+    resolve_template,
+)
 from src.modules.knowledge.ingestion.sources.local_file import LocalFileSource, LocalFileSourceError
 from src.modules.knowledge.ingestion.sources.pdf_segments import (
     PdfSegmenter,
@@ -101,6 +106,7 @@ from src.modules.knowledge.representation.canonical import CanonicalReader, Cano
 from src.modules.knowledge.representation.formats import FORMATS
 from src.modules.knowledge.schemas import (
     DeletionView,
+    DocumentChunkingView,
     DocumentDeletionView,
     KnowledgeBaseCreate,
     KnowledgeBaseDetailView,
@@ -1102,6 +1108,7 @@ class KnowledgeService:
                 id=uuid4(),
                 name=request.name,
                 description=request.description,
+                chunk_template=request.chunk_template,
                 sort_order=0,
                 state=KnowledgeBaseState.ACTIVE,
             )
@@ -1203,6 +1210,49 @@ class KnowledgeService:
             await session.flush()
             await session.refresh(item)
             return await self._base_view_with_counts(session, item)
+
+    async def get_document_chunking(self, base_id: UUID, document_id: UUID) -> DocumentChunkingView:
+        async with self.session_factory() as session:
+            base = await self._get_base_row(session, base_id)
+            document = await self._get_document_row(session, base_id, document_id)
+            return await self._document_chunking_view(session, base, document)
+
+    async def set_document_chunking(
+        self, base_id: UUID, document_id: UUID, template: ChunkTemplateName | None
+    ) -> DocumentChunkingView:
+        async with self.session_factory.begin() as session:
+            base = await session.get(KnowledgeBase, base_id, with_for_update=True)
+            if base is None or base.state == KnowledgeBaseState.DELETED:
+                raise KnowledgeBaseNotFound()
+            if base.state != KnowledgeBaseState.ACTIVE:
+                raise KnowledgeBaseNotWritable(base_id)
+            document = await self._get_document_row(session, base_id, document_id)
+            document.chunk_template = template
+            view = await self._document_chunking_view(session, base, document)
+            if template is not None and template not in view.compatible:
+                raise KnowledgeChunkContentInvalid()
+            return view
+
+    async def _document_chunking_view(
+        self, session: AsyncSession, base: KnowledgeBase, document: KnowledgeDocument
+    ) -> DocumentChunkingView:
+        canonical = await current_canonical(session, document.id)
+        published = None
+        filename = document.display_name
+        if canonical is not None:
+            manifest = await CanonicalReader(self.session_factory, self.store).load_read_manifest(
+                canonical
+            )
+            filename = PurePosixPath(manifest.source.relative_path).name
+            published = manifest.chunking
+        return DocumentChunkingView(
+            template=document.chunk_template,
+            compatible=compatible_templates(filename),
+            effective=resolve_template(
+                filename, base.chunk_template, document.chunk_template
+            ).freeze(),
+            published=published,
+        )
 
     async def list_documents(self, knowledge_base_id: UUID) -> list[KnowledgeDocumentView]:
         async with self.session_factory() as session:
@@ -1766,6 +1816,13 @@ class KnowledgeService:
                 source_kind=source_kind,
                 idempotency_key=job_key,
                 display_name=document.display_name,
+                chunking_plan=resolve_template(
+                    "source" + staged.suffix, base.chunk_template, document.chunk_template
+                )
+                .freeze()
+                .model_dump(mode="json")
+                if admission is not None
+                else None,
                 stage=IngestionStage.ACCEPTED,
                 progress=0,
                 checkpoint_json={
@@ -1918,6 +1975,7 @@ class KnowledgeService:
             id=item.id,
             name=item.name,
             description=item.description,
+            chunk_template=item.chunk_template,
             sort_order=item.sort_order,
             state=item.state,
             document_count=document_count,
