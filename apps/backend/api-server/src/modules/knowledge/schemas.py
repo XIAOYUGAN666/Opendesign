@@ -25,6 +25,7 @@ from src.modules.knowledge.enums import (
     SourceKind,
 )
 from src.modules.knowledge.ingestion.chunking.registry import ChunkingPlan, ChunkTemplateName
+from src.modules.knowledge.ingestion.stages.enrich import MetadataValue
 from src.modules.knowledge.representation.formats import (
     NativeLocationKind,
     ParserRoute,
@@ -72,6 +73,33 @@ class UrlIngestionRequest(KnowledgeSchema):
 
 class EmptyKnowledgeCommand(KnowledgeSchema):
     pass
+
+
+class DocumentMetadataPatch(KnowledgeSchema):
+    values: dict[str, MetadataValue | None] = Field(min_length=1, max_length=100)
+    expected_revision: int | None = Field(default=None, ge=0)
+
+
+class DocumentMetadataBatchItem(DocumentMetadataPatch):
+    document_id: UUID
+
+
+class DocumentMetadataBatch(KnowledgeSchema):
+    documents: tuple[DocumentMetadataBatchItem, ...] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def unique_documents(self) -> DocumentMetadataBatch:
+        if len({item.document_id for item in self.documents}) != len(self.documents):
+            raise ValueError("duplicate document")
+        return self
+
+
+class DocumentMetadataView(KnowledgeSchema):
+    document_id: UUID
+    canonical_revision_id: UUID | None
+    revision: int
+    values: dict[str, MetadataValue]
+    manual_fields: tuple[str, ...]
 
 
 class KnowledgeBaseView(KnowledgeSchema):

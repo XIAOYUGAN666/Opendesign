@@ -391,6 +391,7 @@ class KnowledgeRevisionPublisher:
                 parser_version=parent.parser_version,
                 normalizer_version=parent.normalizer_version,
                 chunking=parent_manifest.chunking,
+                enrichment=parent_manifest.enrichment,
                 inventory=parent_manifest.inventory,
                 blocks=revised_bodies,
                 assets=assets,

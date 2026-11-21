@@ -112,6 +112,8 @@
 
 参考 [RAGFlow Transformer](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/ingestion/component/extractor.go#L750)。
 
+实现映射：内容增强随入库任务冻结，结果以同版切块标识保存到派生产物。Business API 提供库级配置和原子单篇、批量元数据编辑，手工编辑的版本独立于正文，发布后按对应正文修订读取自动字段。任务 7 和 8 消费这两份数据，发布索引时采用当前手工值与本次修订的自动值。模型调用通过现有百炼集成和官方文本、视觉生成接口。
+
 ### 6. 生成文档级编译产物和库级贡献
 
 **落位**　新增 Business API 的 `ingestion/compilation/`、`ingestion/stages/compile.py`，修改 `artifacts/`、`schemas.py`、`ingestion/pipeline.py`。

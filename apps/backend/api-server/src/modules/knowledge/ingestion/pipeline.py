@@ -51,6 +51,7 @@ from src.modules.knowledge.ingestion.errors import PipelineStageFailure
 from src.modules.knowledge.ingestion.stages.chunk import ChunkingError
 from src.modules.knowledge.ingestion.stages.coverage import inventory_pdf_pages, source_page_gaps
 from src.modules.knowledge.ingestion.stages.embed import EmbeddingRecoveryCache
+from src.modules.knowledge.ingestion.stages.enrich import EnrichmentFailed, EnrichmentPlan
 from src.modules.knowledge.ingestion.stages.normalize import (
     AssetReference,
     MinerUNormalizationError,
@@ -122,6 +123,7 @@ class PipelineJob:
     source_kind: SourceKind
     display_name: str
     chunking: ChunkingPlan | None = None
+    enrichment: EnrichmentPlan | None = None
 
     @property
     def ids(self) -> ArtifactIds:
@@ -144,6 +146,9 @@ def _pipeline_job(job: KnowledgeIngestionJob) -> PipelineJob:
         SourceKind(job.source_kind),
         job.display_name,
         ChunkingPlan.model_validate(job.chunking_plan) if job.chunking_plan is not None else None,
+        EnrichmentPlan.model_validate(job.enrichment_plan)
+        if job.enrichment_plan is not None
+        else None,
     )
 
 
@@ -389,6 +394,7 @@ class DefaultPipelineStageRunner:
             parser_version=self.profile.parser_contract_version,
             normalizer_version=self.profile.normalizer_version,
             chunking=job.chunking,
+            enrichment=job.enrichment,
             inventory=inventory,
             blocks=bodies,
             assets=(*self.sources.load_prepared_artifacts(job), *assets),
@@ -577,6 +583,14 @@ class KnowledgePipeline:
                     await self._failure(job, PipelineStageFailure(error.category, retryable=False))
                     return
                 except ChunkingError:
+                    await self._failure(
+                        job,
+                        PipelineStageFailure(
+                            KnowledgeErrorCategory.COVERAGE_INCOMPLETE, retryable=True
+                        ),
+                    )
+                    return
+                except EnrichmentFailed:
                     await self._failure(
                         job,
                         PipelineStageFailure(

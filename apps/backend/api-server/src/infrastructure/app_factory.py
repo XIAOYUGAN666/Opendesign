@@ -35,6 +35,7 @@ from src.modules.knowledge.ingestion.pipeline import (
 )
 from src.modules.knowledge.ingestion.sources.url import AioHttpPinnedTransport, UrlSourceRouter
 from src.modules.knowledge.ingestion.stages.embed import EmbeddingRecoveryCache, EmbeddingStage
+from src.modules.knowledge.ingestion.stages.enrich import Transformer
 from src.modules.knowledge.ingestion.stages.indexing import KnowledgeIndexingStage
 from src.modules.knowledge.ingestion.stages.parse import MinerUParseStage
 from src.modules.knowledge.integrations.bailian import BailianProvider
@@ -150,6 +151,7 @@ def _default_knowledge_integrations(
         embeddings=embeddings,
         vector_store=QdrantKnowledgeStore(client),
         reranker=embeddings,
+        enrichment=embeddings,
     )
 
 
@@ -246,7 +248,13 @@ def create_app(
                         sessions,
                         store,
                         reader,
-                        RepresentationBuilder(reader, store),
+                        RepresentationBuilder(
+                            reader,
+                            store,
+                            Transformer(integrations.enrichment)
+                            if integrations.enrichment
+                            else None,
+                        ),
                         EmbeddingStage(integrations.embeddings, store, cache),
                         KnowledgeIndexingStage(integrations.vector_store),
                     )

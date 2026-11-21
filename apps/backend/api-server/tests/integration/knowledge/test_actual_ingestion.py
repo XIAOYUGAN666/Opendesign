@@ -132,7 +132,7 @@ class Vectors:
         )
 
 
-async def setup(url, tmp_path):
+async def setup(url, tmp_path, *, transformer=None):
     from src.modules.knowledge.ingestion.pipeline import (
         DefaultPipelineStageRunner,
         KnowledgePipeline,
@@ -148,7 +148,7 @@ async def setup(url, tmp_path):
         factory,
         store,
         reader,
-        RepresentationBuilder(reader, store),
+        RepresentationBuilder(reader, store, transformer),
         EmbeddingStage(provider, store, cache),
         KnowledgeIndexingStage(vectors),
     )

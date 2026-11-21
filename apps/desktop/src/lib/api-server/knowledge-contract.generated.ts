@@ -36,6 +36,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/knowledge-bases/{base_id}/documents/metadata": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Patch Batch Metadata */
+    patch: operations["patch_batch_metadata_api_v1_knowledge_bases__base_id__documents_metadata_patch"];
+    trace?: never;
+  };
   "/api/v1/knowledge-bases/{base_id}/documents/{document_id}/chunking": {
     parameters: {
       query?: never;
@@ -47,6 +64,42 @@ export interface paths {
     get: operations["get_document_chunking_api_v1_knowledge_bases__base_id__documents__document_id__chunking_get"];
     /** Set Document Chunking */
     put: operations["set_document_chunking_api_v1_knowledge_bases__base_id__documents__document_id__chunking_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/knowledge-bases/{base_id}/documents/{document_id}/metadata": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Document Metadata */
+    get: operations["get_document_metadata_api_v1_knowledge_bases__base_id__documents__document_id__metadata_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Patch Document Metadata */
+    patch: operations["patch_document_metadata_api_v1_knowledge_bases__base_id__documents__document_id__metadata_patch"];
+    trace?: never;
+  };
+  "/api/v1/knowledge-bases/{base_id}/enrichment": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Enrichment */
+    get: operations["get_enrichment_api_v1_knowledge_bases__base_id__enrichment_get"];
+    /** Set Enrichment */
+    put: operations["set_enrichment_api_v1_knowledge_bases__base_id__enrichment_put"];
     post?: never;
     delete?: never;
     options?: never;
@@ -576,6 +629,52 @@ export interface components {
       /** Paragraph */
       paragraph: number;
     };
+    /** DocumentMetadataBatch */
+    DocumentMetadataBatch: {
+      /** Documents */
+      documents: components["schemas"]["DocumentMetadataBatchItem"][];
+    };
+    /** DocumentMetadataBatchItem */
+    DocumentMetadataBatchItem: {
+      /**
+       * Documentid
+       * Format: uuid
+       */
+      documentId: string;
+      /** Expectedrevision */
+      expectedRevision?: number | null;
+      /** Values */
+      values: {
+        [key: string]: string | number | boolean | string[] | null;
+      };
+    };
+    /** DocumentMetadataPatch */
+    DocumentMetadataPatch: {
+      /** Expectedrevision */
+      expectedRevision?: number | null;
+      /** Values */
+      values: {
+        [key: string]: string | number | boolean | string[] | null;
+      };
+    };
+    /** DocumentMetadataView */
+    DocumentMetadataView: {
+      /** Canonicalrevisionid */
+      canonicalRevisionId: string | null;
+      /**
+       * Documentid
+       * Format: uuid
+       */
+      documentId: string;
+      /** Manualfields */
+      manualFields: string[];
+      /** Revision */
+      revision: number;
+      /** Values */
+      values: {
+        [key: string]: string | number | boolean | string[];
+      };
+    };
     /**
      * DocumentState
      * @enum {string}
@@ -589,6 +688,44 @@ export interface components {
       | "deleted";
     /** EmptyKnowledgeCommand */
     EmptyKnowledgeCommand: Record<string, never>;
+    /** EnrichmentPlan */
+    EnrichmentPlan: {
+      keywords?: components["schemas"]["ExtractionOption"];
+      metadata?: components["schemas"]["ExtractionOption"];
+      /** Metadata Fields */
+      metadata_fields?: {
+        [key: string]: components["schemas"]["MetadataField"];
+      };
+      questions?: components["schemas"]["ExtractionOption"];
+      summary?: components["schemas"]["ExtractionOption"];
+      /**
+       * Tag Source
+       * @default []
+       */
+      tag_source?: string[];
+      tags?: components["schemas"]["ExtractionOption"];
+      visual_description?: components["schemas"]["ExtractionOption"];
+    };
+    /** ExtractionOption */
+    ExtractionOption: {
+      /**
+       * Count
+       * @default 5
+       */
+      count?: number;
+      /**
+       * Enabled
+       * @default false
+       */
+      enabled?: boolean;
+      /** Model */
+      model?: string | null;
+      /**
+       * Prompt
+       * @default
+       */
+      prompt?: string;
+    };
     /** ImageLocation */
     ImageLocation: {
       /**
@@ -1479,6 +1616,19 @@ export interface components {
       /** Text */
       text: string;
     };
+    /** MetadataField */
+    MetadataField: {
+      /**
+       * Description
+       * @default
+       */
+      description?: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "text" | "number" | "integer" | "boolean" | "date" | "text_list";
+    };
     /** PageLocation */
     PageLocation: {
       /**
@@ -1935,6 +2085,95 @@ export interface operations {
       };
     };
   };
+  patch_batch_metadata_api_v1_knowledge_bases__base_id__documents_metadata_patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        base_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DocumentMetadataBatch"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentMetadataView"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+    };
+  };
   get_document_chunking_api_v1_knowledge_bases__base_id__documents__document_id__chunking_get: {
     parameters: {
       query?: never;
@@ -2044,6 +2283,356 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DocumentChunkingView"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+    };
+  };
+  get_document_metadata_api_v1_knowledge_bases__base_id__documents__document_id__metadata_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        base_id: string;
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentMetadataView"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+    };
+  };
+  patch_document_metadata_api_v1_knowledge_bases__base_id__documents__document_id__metadata_patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        base_id: string;
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DocumentMetadataPatch"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentMetadataView"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+    };
+  };
+  get_enrichment_api_v1_knowledge_bases__base_id__enrichment_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        base_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EnrichmentPlan"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+    };
+  };
+  set_enrichment_api_v1_knowledge_bases__base_id__enrichment_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        base_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EnrichmentPlan"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EnrichmentPlan"];
         };
       };
       /** @description Bad Request */

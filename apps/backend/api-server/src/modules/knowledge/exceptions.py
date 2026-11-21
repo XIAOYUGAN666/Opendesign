@@ -25,6 +25,12 @@ class KnowledgeChunkContentInvalid(ApiError):
     retryable = False
 
 
+class KnowledgeMetadataInvalid(ApiError):
+    category = "KNOWLEDGE_METADATA_INVALID"
+    status_code = 422
+    retryable = False
+
+
 class KnowledgeBaseNotWritable(ApiError):
     category = "KNOWLEDGE_BASE_NOT_WRITABLE"
     status_code = 409

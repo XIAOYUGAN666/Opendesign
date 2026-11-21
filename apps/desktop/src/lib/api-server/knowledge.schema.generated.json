@@ -276,6 +276,129 @@
         "title": "DocumentLocation",
         "type": "object"
       },
+      "DocumentMetadataBatch": {
+        "additionalProperties": false,
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentMetadataBatchItem"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Documents",
+            "type": "array"
+          }
+        },
+        "required": ["documents"],
+        "title": "DocumentMetadataBatch",
+        "type": "object"
+      },
+      "DocumentMetadataBatchItem": {
+        "additionalProperties": false,
+        "properties": {
+          "documentId": {
+            "format": "uuid",
+            "title": "Documentid",
+            "type": "string"
+          },
+          "expectedRevision": {
+            "anyOf": [{ "minimum": 0, "type": "integer" }, { "type": "null" }],
+            "title": "Expectedrevision"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                { "type": "string" },
+                { "type": "integer" },
+                { "type": "number" },
+                { "type": "boolean" },
+                { "items": { "type": "string" }, "type": "array" },
+                { "type": "null" }
+              ]
+            },
+            "maxProperties": 100,
+            "minProperties": 1,
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": ["values", "documentId"],
+        "title": "DocumentMetadataBatchItem",
+        "type": "object"
+      },
+      "DocumentMetadataPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "expectedRevision": {
+            "anyOf": [{ "minimum": 0, "type": "integer" }, { "type": "null" }],
+            "title": "Expectedrevision"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                { "type": "string" },
+                { "type": "integer" },
+                { "type": "number" },
+                { "type": "boolean" },
+                { "items": { "type": "string" }, "type": "array" },
+                { "type": "null" }
+              ]
+            },
+            "maxProperties": 100,
+            "minProperties": 1,
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": ["values"],
+        "title": "DocumentMetadataPatch",
+        "type": "object"
+      },
+      "DocumentMetadataView": {
+        "additionalProperties": false,
+        "properties": {
+          "canonicalRevisionId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Canonicalrevisionid"
+          },
+          "documentId": {
+            "format": "uuid",
+            "title": "Documentid",
+            "type": "string"
+          },
+          "manualFields": {
+            "items": { "type": "string" },
+            "title": "Manualfields",
+            "type": "array"
+          },
+          "revision": { "title": "Revision", "type": "integer" },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                { "type": "string" },
+                { "type": "integer" },
+                { "type": "number" },
+                { "type": "boolean" },
+                { "items": { "type": "string" }, "type": "array" }
+              ]
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "documentId",
+          "canonicalRevisionId",
+          "revision",
+          "values",
+          "manualFields"
+        ],
+        "title": "DocumentMetadataView",
+        "type": "object"
+      },
       "DocumentState": {
         "enum": [
           "processing",
@@ -292,6 +415,68 @@
         "additionalProperties": false,
         "properties": {},
         "title": "EmptyKnowledgeCommand",
+        "type": "object"
+      },
+      "EnrichmentPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "keywords": { "$ref": "#/components/schemas/ExtractionOption" },
+          "metadata": { "$ref": "#/components/schemas/ExtractionOption" },
+          "metadata_fields": {
+            "maxProperties": 100,
+            "patternProperties": {
+              "^[\\w-]{1,64}$": { "$ref": "#/components/schemas/MetadataField" }
+            },
+            "title": "Metadata Fields",
+            "type": "object"
+          },
+          "questions": { "$ref": "#/components/schemas/ExtractionOption" },
+          "summary": { "$ref": "#/components/schemas/ExtractionOption" },
+          "tag_source": {
+            "default": [],
+            "items": { "maxLength": 120, "minLength": 1, "type": "string" },
+            "maxItems": 256,
+            "title": "Tag Source",
+            "type": "array"
+          },
+          "tags": { "$ref": "#/components/schemas/ExtractionOption" },
+          "visual_description": {
+            "$ref": "#/components/schemas/ExtractionOption"
+          }
+        },
+        "title": "EnrichmentPlan",
+        "type": "object"
+      },
+      "ExtractionOption": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "default": 5,
+            "maximum": 32,
+            "minimum": 1,
+            "title": "Count",
+            "type": "integer"
+          },
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "model": {
+            "anyOf": [
+              { "maxLength": 100, "minLength": 1, "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Model"
+          },
+          "prompt": {
+            "default": "",
+            "maxLength": 8000,
+            "title": "Prompt",
+            "type": "string"
+          }
+        },
+        "title": "ExtractionOption",
         "type": "object"
       },
       "ImageLocation": {
@@ -1879,6 +2064,32 @@
         },
         "required": ["text", "kind"],
         "title": "KnowledgeTextContent",
+        "type": "object"
+      },
+      "MetadataField": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Description",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "text",
+              "number",
+              "integer",
+              "boolean",
+              "date",
+              "text_list"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": ["kind"],
+        "title": "MetadataField",
         "type": "object"
       },
       "PageLocation": {

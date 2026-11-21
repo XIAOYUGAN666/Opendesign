@@ -19,6 +19,7 @@ from src.modules.knowledge.integrations.mineru import (
 )
 
 if TYPE_CHECKING:
+    from src.modules.knowledge.ingestion.stages.enrich import EnrichmentProvider
     from src.modules.knowledge.representation.types import (
         IndexCoverage,
         RepresentationManifest,
@@ -132,6 +133,7 @@ class KnowledgeIntegrations:
     embeddings: EmbeddingPort
     vector_store: VectorStorePort
     reranker: RerankPort | None = None
+    enrichment: EnrichmentProvider | None = None
 
 
 def representation_vector_space(

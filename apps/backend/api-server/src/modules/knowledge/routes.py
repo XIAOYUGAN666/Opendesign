@@ -8,11 +8,16 @@ from fastapi.responses import StreamingResponse
 
 from src.infrastructure.auth.principals import Principal, require_public_principal
 from src.interfaces.api.dependencies import get_knowledge_service
+from src.modules.knowledge.ingestion.stages.enrich import EnrichmentPlan
 from src.modules.knowledge.schemas import (
     DeletionView,
     DocumentChunkingCommand,
     DocumentChunkingView,
     DocumentDeletionView,
+    DocumentMetadataBatch,
+    DocumentMetadataBatchItem,
+    DocumentMetadataPatch,
+    DocumentMetadataView,
     EmptyKnowledgeCommand,
     KnowledgeBaseCreate,
     KnowledgeBaseDetailView,
@@ -39,6 +44,62 @@ from src.modules.knowledge.schemas import (
 from src.modules.knowledge.service import KnowledgeService
 
 router = APIRouter(tags=["knowledge"], dependencies=[Depends(require_public_principal)])
+
+
+@router.get("/knowledge-bases/{base_id}/enrichment", response_model=EnrichmentPlan)
+async def get_enrichment(
+    base_id: UUID,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> EnrichmentPlan:
+    return await service.get_enrichment(base_id)
+
+
+@router.put("/knowledge-bases/{base_id}/enrichment", response_model=EnrichmentPlan)
+async def set_enrichment(
+    base_id: UUID,
+    plan: EnrichmentPlan,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> EnrichmentPlan:
+    return await service.set_enrichment(base_id, plan)
+
+
+@router.patch(
+    "/knowledge-bases/{base_id}/documents/metadata", response_model=list[DocumentMetadataView]
+)
+async def patch_batch_metadata(
+    base_id: UUID,
+    command: DocumentMetadataBatch,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> tuple[DocumentMetadataView, ...]:
+    return await service.patch_document_metadata(base_id, command)
+
+
+@router.get("/knowledge-bases/{base_id}/documents/{document_id}/metadata")
+async def get_document_metadata(
+    base_id: UUID,
+    document_id: UUID,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> DocumentMetadataView:
+    return await service.get_document_metadata(base_id, document_id)
+
+
+@router.patch("/knowledge-bases/{base_id}/documents/{document_id}/metadata")
+async def patch_document_metadata(
+    base_id: UUID,
+    document_id: UUID,
+    command: DocumentMetadataPatch,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> DocumentMetadataView:
+    batch = DocumentMetadataBatch(
+        documents=(
+            DocumentMetadataBatchItem(
+                document_id=document_id,
+                values=command.values,
+                expected_revision=command.expected_revision,
+            ),
+        )
+    )
+    return (await service.patch_document_metadata(base_id, batch))[0]
 
 
 @router.get(

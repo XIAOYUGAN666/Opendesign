@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import json
 from io import BytesIO
@@ -10,7 +11,7 @@ from pathlib import PurePosixPath
 from typing import Literal
 from uuid import UUID, uuid5
 
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from src.modules.knowledge.artifacts.manifest import (
     CanonicalManifest,
@@ -18,14 +19,24 @@ from src.modules.knowledge.artifacts.manifest import (
     generation_artifact,
 )
 from src.modules.knowledge.artifacts.store import (
+    ArtifactIds,
     ArtifactReference,
     ArtifactStore,
     ArtifactStoreError,
 )
-from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunker, chunks_jsonl
+from src.modules.knowledge.ingestion.stages.chunk import (
+    KnowledgeChunk,
+    KnowledgeChunker,
+    chunks_jsonl,
+)
 from src.modules.knowledge.ingestion.stages.coverage import (
     source_page_gaps,
     unverified_pdf_page_gaps,
+)
+from src.modules.knowledge.ingestion.stages.enrich import (
+    EnrichmentFailed,
+    EnrichmentReceipt,
+    Transformer,
 )
 from src.modules.knowledge.models import CanonicalRevision, SourceRevision
 from src.modules.knowledge.representation.canonical import CanonicalReader, _reference
@@ -47,6 +58,19 @@ from src.modules.knowledge.retrieval.profile import (
 )
 
 RepresentationKind = Literal["text", "page_visual", "region_visual", "navigation"]
+
+
+def read_enrichment_receipt(
+    store: ArtifactStore, artifact: GenerationArtifact, canonical_id: UUID
+) -> EnrichmentReceipt:
+    if artifact.version_id != canonical_id or artifact.size_bytes > 100_000_000:
+        raise ValueError("invalid Transformer receipt reference")
+    with store.open_verified(_reference(artifact)) as stream:
+        data = stream.read(100_000_001)
+    result = EnrichmentReceipt.model_validate_json(data)
+    if result.canonical_revision_id != canonical_id:
+        raise ValueError("Transformer receipt revision mismatch")
+    return result
 
 
 def read_representation_metadata(data: bytes) -> RepresentationManifest:
@@ -136,9 +160,12 @@ def representation_input_sha256(
 
 
 class RepresentationBuilder:
-    def __init__(self, reader: CanonicalReader, store: ArtifactStore) -> None:
+    def __init__(
+        self, reader: CanonicalReader, store: ArtifactStore, transformer: Transformer | None = None
+    ) -> None:
         self._reader = reader
         self._store = store
+        self._transformer = transformer
 
     async def build(
         self, canonical: CanonicalRevision, profile: RepresentationProfile
@@ -147,7 +174,82 @@ class RepresentationBuilder:
         source = await self._reader.load_source(canonical)
         # PDF rasterization, hashing, chunking and artifact I/O must not block the
         # API event loop. PDFium itself has an all-call mutex in PageRenderer.
-        return await asyncio.to_thread(self._build, manifest, source, profile)
+        result = await asyncio.to_thread(self._build, manifest, source, profile)
+        if manifest.enrichment is None or not manifest.enrichment.enabled:
+            return result
+        return await self._enrich(manifest, result)
+
+    async def _enrich(
+        self, canonical: CanonicalManifest, result: RepresentationManifest
+    ) -> RepresentationManifest:
+        plan = canonical.enrichment
+        if self._transformer is None or result.chunk_content is None or plan is None:
+            raise EnrichmentFailed("Transformer unavailable")
+        ids = _reference(result.chunk_content).ids
+        root = PurePosixPath("representations") / result.profile.sha256
+        path = root / "enrichment.json"
+        reference = await asyncio.to_thread(
+            self._store.recover_immutable, ids, path, max_bytes=100_000_000
+        )
+        if reference is None:
+
+            def load_chunks() -> tuple[KnowledgeChunk, ...]:
+                assert result.chunk_content is not None
+                with self._store.open_verified(_reference(result.chunk_content)) as stream:
+                    return tuple(KnowledgeChunk.model_validate_json(line) for line in stream)
+
+            chunks = await asyncio.to_thread(load_chunks)
+
+            async def load_images(chunk: KnowledgeChunk) -> tuple[str, ...]:
+                return await asyncio.to_thread(self._images, ids, chunk)
+
+            receipt = await self._transformer.run(
+                canonical.canonical_revision_id, chunks, plan, image_loader=load_images
+            )
+            record = await asyncio.to_thread(
+                self._store.write_immutable,
+                ids,
+                path,
+                BytesIO(canonical_json_bytes(receipt.model_dump(mode="json"))),
+            )
+            reference = self._store.reference(ids, record)
+        artifact = generation_artifact(reference)
+        await asyncio.to_thread(
+            read_enrichment_receipt, self._store, artifact, canonical.canonical_revision_id
+        )
+        final = result.model_copy(
+            update={
+                "artifacts": (*result.artifacts, artifact),
+                "enrichment": artifact,
+            }
+        )
+        await asyncio.to_thread(
+            self._store.write_immutable, ids, root / "manifest.json", BytesIO(final.to_bytes())
+        )
+        return final
+
+    def _images(self, ids: ArtifactIds, chunk: KnowledgeChunk) -> tuple[str, ...]:
+        images: list[str] = []
+        for asset in chunk.asset_refs:
+            if asset.size_bytes > 20_000_000:
+                continue
+            reference = ArtifactReference(
+                ids, PurePosixPath(asset.relative_path), asset.size_bytes, asset.sha256
+            )
+            with self._store.open_verified(reference) as stream:
+                try:
+                    with Image.open(stream) as image:
+                        image.thumbnail((1536, 1536))
+                        output = BytesIO()
+                        image.convert("RGB").save(output, "JPEG", quality=82)
+                except UnidentifiedImageError:
+                    continue
+            images.append(
+                "data:image/jpeg;base64," + base64.b64encode(output.getvalue()).decode("ascii")
+            )
+            if len(images) == 4:
+                break
+        return tuple(images)
 
     def _build(
         self, canonical: CanonicalManifest, source: SourceRevision, profile: RepresentationProfile
@@ -157,6 +259,7 @@ class RepresentationBuilder:
         ids = _reference(canonical.source).ids
         if source.id != canonical.source_revision_id:
             raise ValueError("representation source identity mismatch")
+        pending_enrichment = canonical.enrichment is not None and canonical.enrichment.enabled
         path = PurePosixPath(f"representations/{profile.sha256}/manifest.json")
         # Deterministic regeneration makes reuse verify semantics as well as each
         # whole-file hash. Immutable writes reject a corrupt/divergent old file.
@@ -607,6 +710,8 @@ class RepresentationBuilder:
             coverage="partial" if unique_gaps else "complete",
             coverage_gaps=unique_gaps,
         )
+        if pending_enrichment:
+            return result
         expected = result.to_bytes()
         try:
             record = self._store.write_immutable(ids, path, BytesIO(expected))

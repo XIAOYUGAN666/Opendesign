@@ -18,6 +18,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.concurrency import run_in_threadpool
 
+from src.modules.knowledge.artifacts.manifest import GenerationManifest
 from src.modules.knowledge.artifacts.store import (
     ArtifactIds,
     ArtifactReference,
@@ -55,6 +56,7 @@ from src.modules.knowledge.exceptions import (
     KnowledgeIngestionConfigurationRequired,
     KnowledgeIngestionNotFound,
     KnowledgeIngestionStateMismatch,
+    KnowledgeMetadataInvalid,
     KnowledgeOperationNotFound,
     KnowledgeRevisionConflict,
 )
@@ -80,6 +82,11 @@ from src.modules.knowledge.ingestion.sources.url import (
     UrlSourceRouter,
 )
 from src.modules.knowledge.ingestion.stages.coverage import unverified_pdf_page_gaps
+from src.modules.knowledge.ingestion.stages.enrich import (
+    EnrichmentPlan,
+    MetadataValue,
+    validate_metadata,
+)
 from src.modules.knowledge.management import (
     AdmissionChanged,
     admit_chunk_mutation,
@@ -102,12 +109,15 @@ from src.modules.knowledge.models import (
 )
 from src.modules.knowledge.previews import prepare_preview
 from src.modules.knowledge.provider_policy import MINERU_POLICY
+from src.modules.knowledge.representation.builder import read_enrichment_receipt
 from src.modules.knowledge.representation.canonical import CanonicalReader, CanonicalWriter
 from src.modules.knowledge.representation.formats import FORMATS
 from src.modules.knowledge.schemas import (
     DeletionView,
     DocumentChunkingView,
     DocumentDeletionView,
+    DocumentMetadataBatch,
+    DocumentMetadataView,
     KnowledgeBaseCreate,
     KnowledgeBaseDetailView,
     KnowledgeBaseOrderCommand,
@@ -1254,6 +1264,122 @@ class KnowledgeService:
             published=published,
         )
 
+    async def get_enrichment(self, base_id: UUID) -> EnrichmentPlan:
+        async with self.session_factory() as session:
+            base = await self._get_base_row(session, base_id)
+            return EnrichmentPlan.model_validate(base.enrichment_plan)
+
+    async def set_enrichment(self, base_id: UUID, plan: EnrichmentPlan) -> EnrichmentPlan:
+        async with self.session_factory.begin() as session:
+            base = await self._lock_settings_base(session, base_id)
+            base.enrichment_plan = plan.model_dump(mode="json")
+            return plan
+
+    async def get_document_metadata(self, base_id: UUID, document_id: UUID) -> DocumentMetadataView:
+        async with self.session_factory() as session:
+            base = await self._get_base_row(session, base_id)
+            document = await self._get_document_row(session, base_id, document_id)
+            return await self._metadata_view(
+                document, base, await self._metadata_generation(session)
+            )
+
+    async def patch_document_metadata(
+        self, base_id: UUID, command: DocumentMetadataBatch
+    ) -> tuple[DocumentMetadataView, ...]:
+        async with self.session_factory.begin() as session:
+            await session.get(KnowledgeGenerationCatalog, 1, with_for_update=True)
+            base = await self._lock_settings_base(session, base_id)
+            manifest = await self._metadata_generation(session)
+            plan = EnrichmentPlan.model_validate(base.enrichment_plan)
+            updated = {}
+            for item in sorted(command.documents, key=lambda item: item.document_id):
+                document = await self._get_document_row(session, base_id, item.document_id)
+                if item.expected_revision not in (None, document.metadata_revision):
+                    raise KnowledgeRevisionConflict()
+                try:
+                    changes = validate_metadata(
+                        plan.metadata_fields,
+                        {key: value for key, value in item.values.items() if value is not None},
+                    )
+                except (KeyError, ValueError) as error:
+                    raise KnowledgeMetadataInvalid() from error
+                metadata = {
+                    name: value
+                    for name, value in document.manual_metadata.items()
+                    if name not in item.values or item.values[name] is not None
+                } | changes
+                if document.manual_metadata != metadata:
+                    document.manual_metadata = metadata
+                    document.metadata_revision += 1
+                updated[document.id] = await self._metadata_view(document, base, manifest)
+            return tuple(updated[item.document_id] for item in command.documents)
+
+    async def _lock_settings_base(self, session: AsyncSession, base_id: UUID) -> KnowledgeBase:
+        base = await session.get(KnowledgeBase, base_id, with_for_update=True)
+        if base is None or base.state == KnowledgeBaseState.DELETED:
+            raise KnowledgeBaseNotFound()
+        if base.state != KnowledgeBaseState.ACTIVE:
+            raise KnowledgeBaseNotWritable(base_id)
+        return base
+
+    async def _metadata_generation(self, session: AsyncSession) -> GenerationManifest | None:
+        publication = await session.scalar(
+            select(IndexGeneration.manifest_json)
+            .join(
+                KnowledgeGenerationCatalog,
+                KnowledgeGenerationCatalog.current_generation_id == IndexGeneration.id,
+            )
+            .where(KnowledgeGenerationCatalog.id == 1, IndexGeneration.state == "published")
+        )
+        return GenerationManifest.model_validate(publication) if publication else None
+
+    async def _metadata_view(
+        self, document: KnowledgeDocument, base: KnowledgeBase, manifest: GenerationManifest | None
+    ) -> DocumentMetadataView:
+        canonical_id = None
+        values: dict[str, MetadataValue] = {}
+        if manifest is not None:
+            artifacts = tuple(
+                ref
+                for ref in manifest.asset_refs
+                if (ref.knowledge_base_id, ref.document_id) == (base.id, document.id)
+                and ref.version_id in manifest.indexed_canonical_revision_ids
+                and ref.relative_path.startswith(f"representations/{manifest.profile.sha256}/")
+            )
+            representation = next(
+                (ref for ref in artifacts if ref.relative_path.endswith("/manifest.json")), None
+            )
+            canonical_id = representation.version_id if representation else None
+            enrichment = next(
+                (
+                    ref
+                    for ref in artifacts
+                    if ref.version_id == canonical_id
+                    and ref.relative_path.endswith("/enrichment.json")
+                ),
+                None,
+            )
+            if enrichment is not None and canonical_id is not None:
+                receipt = await run_in_threadpool(
+                    read_enrichment_receipt, self.store, enrichment, canonical_id
+                )
+                values.update(receipt.document_metadata)
+        fields = EnrichmentPlan.model_validate(base.enrichment_plan).metadata_fields
+        manual = {}
+        for name, value in document.manual_metadata.items():
+            if name in fields:
+                try:
+                    manual[name] = fields[name].normalize(value)
+                except ValueError:
+                    continue
+        return DocumentMetadataView(
+            document_id=document.id,
+            canonical_revision_id=canonical_id,
+            revision=document.metadata_revision,
+            values=values | manual,
+            manual_fields=tuple(sorted(manual)),
+        )
+
     async def list_documents(self, knowledge_base_id: UUID) -> list[KnowledgeDocumentView]:
         async with self.session_factory() as session:
             await self._get_base_row(session, knowledge_base_id)
@@ -1823,6 +1949,7 @@ class KnowledgeService:
                 .model_dump(mode="json")
                 if admission is not None
                 else None,
+                enrichment_plan=base.enrichment_plan if admission is not None else None,
                 stage=IngestionStage.ACCEPTED,
                 progress=0,
                 checkpoint_json={

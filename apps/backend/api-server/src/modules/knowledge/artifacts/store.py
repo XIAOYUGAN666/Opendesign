@@ -347,6 +347,21 @@ class ArtifactStore:
     def reference(self, ids: ArtifactIds, record: ArtifactRecord) -> ArtifactReference:
         return ArtifactReference(ids, record.relative_path, record.size_bytes, record.sha256)
 
+    def recover_immutable(
+        self, ids: ArtifactIds, relative: PurePosixPath, *, max_bytes: int
+    ) -> ArtifactReference | None:
+        """Discover a committed private artifact when an operation journal was interrupted."""
+        relative = validate_relative_path(relative)
+        path = self.version_root(ids).joinpath(*relative.parts)
+        self._guard_owned_path(path)
+        if not _filesystem_path(path).exists():
+            return None
+        _require_private_regular_file(self.version_root(ids), path)
+        if _filesystem_path(path).stat().st_size > max_bytes:
+            raise ArtifactStoreError("recovery artifact exceeds byte budget")
+        size, digest = self._measure_path(path)
+        return ArtifactReference(ids, relative, size, digest)
+
     def read_manifest(
         self, ids: ArtifactIds, relative: PurePosixPath, expected_sha256: str, *, max_bytes: int
     ) -> tuple[bytes, ArtifactReference]:
