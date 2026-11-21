@@ -23,6 +23,7 @@ from src.modules.knowledge.ingestion.stages.normalize import (
 )
 from src.modules.knowledge.integrations.mineru import SourceSegmentInput
 from src.modules.knowledge.representation.formats import format_for_name
+from src.modules.knowledge.representation.html import read_mineru_html_blocks
 
 if TYPE_CHECKING:
     from src.modules.knowledge.ingestion.pipeline import PipelineJob
@@ -214,11 +215,9 @@ class MinerUNormalizationInputs:
     assets: dict[str, AssetReference]
 
 
-def _content_list_blocks(
+def decode_content_list(
     payload: object,
     filename: str,
-    *,
-    page_layout: bool = True,
 ) -> tuple[list[dict[str, object]], SourceFormat]:
     if not isinstance(payload, list) or not payload:
         raise TypeError("MinerU content list is invalid")
@@ -234,8 +233,7 @@ def _content_list_blocks(
             raise TypeError("MinerU content list page is invalid")
         for item in page:
             block = dict(item)
-            if page_layout:
-                block.setdefault("page_idx", page_index)
+            block.setdefault("page_idx", page_index)
             blocks.append(block)
     if not blocks:
         raise TypeError("MinerU content list is empty")
@@ -434,9 +432,12 @@ class MinerUArtifactLoader:
         try:
             ids = ArtifactIds(job.knowledge_base_id, job.document_id, job.candidate_canonical_id)
             capability = format_for_name(job.display_name)
-            html_source = capability is not None and capability.family == "html"
+            html_source = job.source_kind == SourceKind.WEB_PAGE or (
+                capability is not None and capability.family == "html"
+            )
             page_ownership = self.source_loader.load_page_ownership(job)
             assets: dict[str, AssetReference] = {}
+            ambiguous_assets: set[str] = set()
             middle_by_segment: dict[str, object] = {}
             for artifact in checkpoint.artifacts:
                 path = PurePosixPath(artifact.relative_path)
@@ -454,11 +455,18 @@ class MinerUArtifactLoader:
                     if parts[1] in middle_by_segment:
                         raise ValueError("MinerU middle document is ambiguous across a segment")
                     middle_by_segment[parts[1]] = json.loads(self._read(ids, artifact))
-                if "extracted" not in parts:
+                if len(parts) < 4 or parts[0] != "mineru" or parts[2] != "extracted":
                     continue
-                extracted_index = parts.index("extracted")
-                relative = PurePosixPath(*parts[extracted_index + 1 :])
-                if relative.suffix.casefold() not in {".png", ".jpg", ".jpeg", ".webp"}:
+                relative = PurePosixPath(*parts[3:])
+                if relative.suffix.casefold() not in {
+                    ".png",
+                    ".jpg",
+                    ".jpeg",
+                    ".jp2",
+                    ".webp",
+                    ".gif",
+                    ".bmp",
+                }:
                     continue
                 reference = AssetReference(
                     relative_path=artifact.relative_path,
@@ -466,35 +474,44 @@ class MinerUArtifactLoader:
                     sha256=artifact.sha256,
                 )
                 key = str(relative)
+                assets[f"{parts[1]}:{key}"] = reference
                 previous = assets.get(key)
                 if previous is not None and previous != reference:
-                    raise ValueError("MinerU asset reference is ambiguous across segments")
+                    ambiguous_assets.add(key)
+                    del assets[key]
+                elif key not in ambiguous_assets:
+                    assets[key] = reference
                 self._read(ids, artifact)
-                assets[key] = reference
 
             representations: list[SegmentRepresentation] = []
+            input_segments: set[str] = set()
+            source_format: SourceFormat
             for artifact in checkpoint.artifacts:
                 path = PurePosixPath(artifact.relative_path)
                 parts = path.parts
                 if len(parts) < 4 or parts[0] != "mineru" or parts[2] != "extracted":
                     continue
                 filename = path.name.casefold()
-                if not (
-                    filename.endswith(("_content_list.json", "_content_list_v2.json"))
-                    or filename in {"content_list.json", "content_list_v2.json"}
-                ):
+                segment_id = parts[1]
+                if html_source:
+                    if filename != "main.html":
+                        continue
+                    blocks = read_mineru_html_blocks(self._read(ids, artifact))
+                    source_format = "derived"
+                elif filename == "content_list.json" or filename.endswith("_content_list.json"):
+                    payload = json.loads(self._read(ids, artifact))
+                    blocks, source_format = decode_content_list(payload, filename)
+                else:
                     continue
-                payload = json.loads(self._read(ids, artifact))
-                blocks, source_format = _content_list_blocks(
-                    payload, filename, page_layout=not html_source
-                )
+                if segment_id in input_segments or not blocks:
+                    raise ValueError("MinerU primary result is empty or ambiguous")
+                input_segments.add(segment_id)
                 pages = {
                     page
                     for item in blocks
                     for page in (item.get("page_idx", item.get("page_index")),)
                     if isinstance(page, int)
                 }
-                segment_id = parts[1]
                 ownership = page_ownership.get(segment_id)
                 if page_ownership and ownership is None:
                     raise ValueError("MinerU segment has no source page ownership")
@@ -525,30 +542,7 @@ class MinerUArtifactLoader:
                         ),
                     )
                 )
-            if not representations and (job.source_kind == SourceKind.WEB_PAGE or html_source):
-                markdown_records = tuple(
-                    artifact
-                    for artifact in checkpoint.artifacts
-                    if PurePosixPath(artifact.relative_path).name.casefold() == "full.md"
-                    and PurePosixPath(artifact.relative_path).parts[:1] == ("mineru",)
-                )
-                if len(markdown_records) != 1:
-                    raise ValueError("MinerU webpage markdown identity is ambiguous")
-                markdown_path = PurePosixPath(markdown_records[0].relative_path)
-                markdown = self._read(ids, markdown_records[0]).decode("utf-8").strip()
-                if not markdown:
-                    raise ValueError("MinerU webpage markdown is empty")
-                representations.append(
-                    SegmentRepresentation(
-                        segment_id=markdown_path.parts[1],
-                        source_format="derived",
-                        source_file="full.md",
-                        blocks=[{"type": "text", "markdown": markdown}],
-                        page_map={},
-                        core_original_pages=frozenset(),
-                    )
-                )
-            if not representations:
+            if not representations or (page_ownership and set(page_ownership) != input_segments):
                 raise ValueError("MinerU normalization input is missing")
             return MinerUNormalizationInputs(tuple(representations), assets)
         except PipelineStageFailure:

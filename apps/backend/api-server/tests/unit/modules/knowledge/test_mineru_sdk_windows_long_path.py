@@ -10,7 +10,7 @@ import pytest
 from pydantic import SecretStr
 
 from src.modules.knowledge.artifacts.store import _filesystem_path
-from src.modules.knowledge.integrations.mineru import MinerUClient
+from src.modules.knowledge.integrations.mineru import MinerUClient, SourceSegmentInput
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows extended path contract")
@@ -35,16 +35,21 @@ def test_sdk_submission_can_read_segment_beyond_legacy_max_path(
         def __exit__(self, *_args: object) -> None:
             pass
 
-        def submit(self, rendered: str, **_kwargs: object) -> str:
+        def submit_batch(self, paths: list[str], **kwargs: object) -> str:
+            (rendered,) = paths
             if not Path(rendered).is_file():
                 raise FileNotFoundError("segment unavailable to SDK")
             assert Path(rendered).read_bytes() == b"synthetic PDF segment bytes"
+            assert kwargs["model"] == "vlm"
+            assert list(kwargs["file_params"]) == paths
             return "batch-id"
 
     import mineru
 
     monkeypatch.setattr(mineru, "MinerU", _LocalReadingSdk)
     assert (
-        MinerUClient(SecretStr("synthetic-token"))._sdk_submit(source, "vlm", "data-id")
+        MinerUClient(SecretStr("synthetic-token"))._sdk_submit_files(
+            (SourceSegmentInput(path=source, model="vlm", data_id="data-id"),)
+        )
         == "batch-id"
     )

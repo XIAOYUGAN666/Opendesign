@@ -150,3 +150,36 @@ def project_native_source(
         gaps=tuple(sorted(gaps)),
     )
     return inventory, tuple(bodies)
+
+
+def project_html_source(
+    original: NativeSource, provider_blocks: tuple[NormalizedBlock, ...]
+) -> tuple[SourceInventory, tuple[CanonicalBody, ...]]:
+    """Ground the extracted article using the corresponding uploaded HTML."""
+    original_items: dict[str, list[NativeItem]] = {}
+    for item in original.items:
+        original_items.setdefault(_text_key(item.text), []).append(item)
+    provider_keys = Counter(
+        _text_key(block.text)
+        for block in provider_blocks
+        if block.type in _TEXT_TYPES and block.text
+    )
+    gaps = set(original.gaps)
+    objects: list[SourceObject] = []
+    bodies: list[CanonicalBody] = []
+    for block in provider_blocks:
+        key = _text_key(block.text) if block.text and block.type in _TEXT_TYPES else ""
+        matches = original_items.get(key, ())
+        if len(matches) == 1 and provider_keys[key] == 1:
+            match = matches[0]
+            location = match.location
+            objects.append(SourceObject(object_key=match.source_pointer, location=location))
+        else:
+            location = UnknownLocation(kind="unknown")
+            gaps.add("provider_output_without_exact_native_location")
+        bodies.append(canonical_from_normalized(block, location=location))
+    return SourceInventory(
+        objects=tuple(objects),
+        status="verified" if objects and not gaps else "partial" if objects else "unknown",
+        gaps=tuple(sorted(gaps)),
+    ), tuple(bodies)

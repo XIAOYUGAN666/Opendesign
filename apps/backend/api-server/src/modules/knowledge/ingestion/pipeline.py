@@ -82,7 +82,7 @@ from src.modules.knowledge.representation.formats import (
 from src.modules.knowledge.representation.html import read_html_source
 from src.modules.knowledge.representation.images import read_image_inventory
 from src.modules.knowledge.representation.mineru import MinerUArtifactLoader, MinerUSourceLoader
-from src.modules.knowledge.representation.native import project_native_source
+from src.modules.knowledge.representation.native import project_html_source, project_native_source
 from src.modules.knowledge.representation.office import read_office_source
 from src.modules.knowledge.retrieval.contracts import (
     ImageLocation,
@@ -363,9 +363,15 @@ class DefaultPipelineStageRunner:
             native, conversion_sha = await asyncio.to_thread(
                 self._read_native, original, capability, assets
             )
-            inventory, bodies = project_native_source(
-                job.candidate_canonical_id, native, blocks, converted_artifact_sha256=conversion_sha
-            )
+            if capability.family == "html":
+                inventory, bodies = project_html_source(native, blocks)
+            else:
+                inventory, bodies = project_native_source(
+                    job.candidate_canonical_id,
+                    native,
+                    blocks,
+                    converted_artifact_sha256=conversion_sha,
+                )
         # Source/artifact loading and normalization can be expensive. Refresh
         # the authoritative attempt/cancellation before materializing files.
         async with self.sessions() as session:
@@ -462,8 +468,7 @@ def _location(block: NormalizedBlock, *, pdf: bool) -> SourceLocation:
 
             return UnknownLocation(kind="unknown")
         return PageLocation(kind="page", physical_page=block.page_index + 1, region=region)
-    # Whole-image identity is known; native pixel/region mapping awaits its adapter.
-    return ImageLocation(kind="image")
+    return ImageLocation(kind="image", region=region)
 
 
 class KnowledgePipeline:

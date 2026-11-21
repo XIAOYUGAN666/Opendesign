@@ -4,6 +4,8 @@
 
 ## 知识库管理与分块修订验证
 
+MinerU 解析契约在 API Server 运行 `uv run --frozen pytest tests/unit/modules/knowledge/test_mineru_artifact_contract.py -q`，覆盖所有支持扩展名、主要产物选择、HTML 原件片段对齐、PDF 坐标、标题层级和分段媒体归属。Windows 长路径验证走正在使用的官方批量提交接口。入库恢复和实际解析接线另由临时 PostgreSQL 的知识入库集成测试覆盖。
+
 API `uv run --frozen python scripts/export_knowledge_openapi.py --check` 与 Desktop `pnpm run check:knowledge-contracts` 检查同源合同。分类/修订/资产 tests 位于 API `tests/unit/modules/knowledge`、`tests/integration/knowledge`，只操作临时 PostgreSQL/artifact/vector double。DDL 为 0010；开发清理工具默认 dry-run，`--execute` 只清理已核定 knowledge 数据、不备份，保护 Workspace、附件及外部原件。
 
 文档增量删除的实存储试验在一次性 PostgreSQL 数据库及独立 Qdrant 容器中运行。为 `tests/compatibility/knowledge/test_incremental_deletion_live.py` 提供 `API_SERVER_TEST_ADMIN_URL` 和 `KNOWLEDGE_DELETION_TEST_QDRANT_URL`。历史对照组使用改动前的 checkout。当前测试也测量最后一份文档发布，并核对只写一次目标文档。合成语料固定删除最后发布的一个文档，其余文档分别为 1 份和 8 份。逻辑时延到新检索上下文确认排除目标为止，完成时延相加计算受理及后台清理，排除试验探针耗时。

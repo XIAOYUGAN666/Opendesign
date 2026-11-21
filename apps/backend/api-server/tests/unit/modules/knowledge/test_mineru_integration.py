@@ -392,5 +392,14 @@ async def test_live_mineru_client_file_submit_poll_and_raw_archive(tmp_path: Pat
             pytest.fail("bounded MinerU runtime polling expired", pytrace=False)
         result = await client.save_all(submission, tmp_path / "result")
         assert result.raw_archive.is_file() and result.raw_archive.stat().st_size > 0
+        from src.modules.knowledge.artifacts.archive import SafeArchiveExtractor
+        from src.modules.knowledge.ingestion.stages.parse import MinerUParseStage
+        from src.modules.knowledge.provider_policy import ARCHIVE_POLICY
+
+        extracted = tmp_path / "verified"
+        records = SafeArchiveExtractor(tmp_path, ARCHIVE_POLICY).extract(
+            result.raw_archive, extracted
+        )
+        MinerUParseStage._validate_output(extracted, records, is_webpage=False)
     finally:
         await client.close()

@@ -238,7 +238,7 @@ def test_mineru_artifact_loader_flattens_page_grouped_structured_content(tmp_pat
         stage=IngestionStage.ARTIFACTS_SAVED,
         attempt=1,
         checkpoint_json={},
-        source_kind=SourceKind.WEB_PAGE,
+        source_kind=SourceKind.LOCAL_FILE,
         candidate_canonical_id=ids.version_id,
         source_revision_id=UUID(int=5),
         generation=UUID(int=6),
@@ -441,24 +441,22 @@ def test_mineru_loader_links_deleted_cross_page_paragraph_to_previous_text(tmp_p
     ids = ArtifactIds(UUID(int=1), UUID(int=2), UUID(int=3))
     content = store.write_immutable(
         ids,
-        PurePosixPath("mineru/segment-a/extracted/document_content_list_v2.json"),
+        PurePosixPath("mineru/segment-a/extracted/document_content_list.json"),
         BytesIO(
             json.dumps(
                 [
-                    [
-                        {
-                            "type": "paragraph",
-                            "bbox": [100, 800, 900, 900],
-                            "content": {"paragraph_content": ["Merged next-page wording."]},
-                        }
-                    ],
-                    [
-                        {
-                            "type": "paragraph",
-                            "bbox": [100, 100, 900, 200],
-                            "content": {"paragraph_content": []},
-                        }
-                    ],
+                    {
+                        "type": "text",
+                        "page_idx": 0,
+                        "bbox": [100, 800, 900, 900],
+                        "text": "Merged next-page wording.",
+                    },
+                    {
+                        "type": "text",
+                        "page_idx": 1,
+                        "bbox": [100, 100, 900, 200],
+                        "text": "",
+                    },
                 ]
             ).encode()
         ),
@@ -638,20 +636,22 @@ def test_mineru_artifact_loader_applies_segment_page_ownership(tmp_path) -> None
     assert restored.representations[0].core_original_pages == frozenset({5})
 
 
-def test_mineru_artifact_loader_restores_webpage_markdown_without_content_list(tmp_path) -> None:
+def test_mineru_artifact_loader_restores_main_html_without_content_list(tmp_path) -> None:
     root = tmp_path / "knowledge"
     store = ArtifactStore(root, max_source_bytes=4096)
     ids = ArtifactIds(UUID(int=1), UUID(int=2), UUID(int=3))
-    markdown = store.write_immutable(
-        ids, PurePosixPath("mineru/web-a/extracted/full.md"), BytesIO(b"# Beam\n\nVerified content")
+    main = store.write_immutable(
+        ids,
+        PurePosixPath("mineru/web-a/extracted/main.html"),
+        BytesIO(b"<h1>Beam</h1><p>Verified content</p>"),
     )
     checkpoint = IngestionCheckpoint(
         stage=IngestionStage.ARTIFACTS_SAVED,
         artifacts=(
             CheckpointArtifact(
-                relative_path=str(markdown.relative_path),
-                size_bytes=markdown.size_bytes,
-                sha256=markdown.sha256,
+                relative_path=str(main.relative_path),
+                size_bytes=main.size_bytes,
+                sha256=main.sha256,
             ),
         ),
     )
@@ -670,8 +670,9 @@ def test_mineru_artifact_loader_restores_webpage_markdown_without_content_list(t
     )
     restored = MinerUArtifactLoader(store).load(job, checkpoint)
     assert restored.representations[0].source_format == "derived"
-    assert restored.representations[0].blocks == [
-        {"type": "text", "markdown": "# Beam\n\nVerified content"}
+    assert [block["text"] for block in restored.representations[0].blocks] == [
+        "Beam",
+        "Verified content",
     ]
     local_html = PipelineJob(
         id=job.id,

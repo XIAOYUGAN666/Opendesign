@@ -123,3 +123,80 @@ def read_html_source(data: bytes) -> NativeSource:
 
     visit(document, None)
     return NativeSource(tuple(items), tuple(sorted(gaps)))
+
+
+def read_mineru_html_blocks(data: bytes) -> list[dict[str, object]]:
+    """Read MinerU's extracted DOM in order without following external references."""
+    parser = html.HTMLParser(encoding="utf-8", no_network=True, recover=True, huge_tree=False)
+    try:
+        document = html.document_fromstring(data, parser=parser)
+    except (ValueError, etree.ParserError, etree.XMLSyntaxError):
+        return []
+    for node in tuple(document.iterdescendants()):
+        if isinstance(node.tag, str) and (
+            node.tag in _ACTIVE | {"head"}
+            or node.get("hidden") is not None
+            or node.get("aria-hidden", "").lower() == "true"
+        ):
+            node.drop_tree()
+
+    tree = document.getroottree()
+    blocks: list[dict[str, object]] = []
+
+    def append(node: html.HtmlElement, content: dict[str, object]) -> None:
+        if len(blocks) >= _MAX_ITEMS:
+            raise ValueError("MinerU HTML block count exceeds the document limit")
+        blocks.append({**content, "dom_path": tree.getpath(node)})
+
+    def visit(node: html.HtmlElement) -> None:
+        tag = node.tag
+        if not isinstance(tag, str):
+            return
+        if tag == "table":
+            append(
+                node,
+                {"type": "table", "html": html.tostring(node, encoding="unicode", with_tail=False)},
+            )
+        elif tag == "img":
+            alt = node.get("alt", "").strip()
+            if alt or node.get("src"):
+                figure = next(node.iterancestors("figure"), None)
+                caption = (
+                    [item.text_content().strip() for item in figure.iterchildren("figcaption")]
+                    if figure is not None
+                    else []
+                )
+                append(
+                    node,
+                    {
+                        "type": "image",
+                        "text": alt,
+                        "img_path": node.get("src"),
+                        "image_caption": caption,
+                    },
+                )
+        elif tag == "math":
+            value = node.text_content().strip()
+            if value:
+                append(node, {"type": "equation", "text": value})
+        elif tag in {"h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "figcaption", "li"}:
+            value = node.text_content().strip()
+            if value:
+                if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+                    append(node, {"type": "title", "text": value, "text_level": int(tag[1])})
+                elif tag == "figcaption":
+                    append(node, {"type": "caption", "text": value})
+                else:
+                    append(node, {"type": "text", "text": value})
+            for child in node.iterdescendants("img", "math"):
+                visit(child)
+        else:
+            if node.text and node.text.strip():
+                append(node, {"type": "text", "text": node.text.strip()})
+            for child in node.iterchildren():
+                visit(child)
+                if child.tail and child.tail.strip():
+                    append(child, {"type": "text", "text": child.tail.strip()})
+
+    visit(document)
+    return blocks

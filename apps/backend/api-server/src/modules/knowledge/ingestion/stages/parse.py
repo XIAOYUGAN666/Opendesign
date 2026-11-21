@@ -42,6 +42,8 @@ from src.modules.knowledge.integrations.mineru import (
 )
 from src.modules.knowledge.models import KnowledgeIngestionJob
 from src.modules.knowledge.provider_policy import ARCHIVE_POLICY, MINERU_POLICY
+from src.modules.knowledge.representation.html import read_mineru_html_blocks
+from src.modules.knowledge.representation.mineru import decode_content_list
 
 
 class MinerUStageError(RuntimeError):
@@ -350,18 +352,25 @@ class MinerUParseStage:
         *,
         is_webpage: bool,
     ) -> None:
-        names = {record.relative_path.name for record in records}
         if is_webpage:
-            required = {"full.md", "main.html"}
-            valid = required <= names
+            html_records = tuple(
+                record for record in records if record.relative_path.name.casefold() == "main.html"
+            )
+            valid = len(html_records) == 1
+            if valid:
+                member = _filesystem_path(extracted.joinpath(*html_records[0].relative_path.parts))
+                try:
+                    valid = bool(read_mineru_html_blocks(member.read_bytes()))
+                except (OSError, ValueError) as error:
+                    raise ArchiveExtractionError("MinerU main HTML is invalid") from error
         else:
             content_records = tuple(
                 record
                 for record in records
-                if record.relative_path.name.endswith("_content_list.json")
-                or record.relative_path.name == "content_list.json"
+                if record.relative_path.name.casefold().endswith("_content_list.json")
+                or record.relative_path.name.casefold() == "content_list.json"
             )
-            valid = any(name.endswith(".md") for name in names) and len(content_records) == 1
+            valid = len(content_records) == 1
             if valid:
                 MinerUParseStage._validate_content_references(
                     extracted, content_records[0].relative_path
@@ -378,15 +387,17 @@ class MinerUParseStage:
             payload = json.loads(
                 _filesystem_path(extracted.joinpath(*content_path.parts)).read_text("utf-8")
             )
-        except (OSError, UnicodeError, json.JSONDecodeError) as error:
+            blocks, _ = decode_content_list(payload, content_path.name)
+        except (OSError, TypeError, ValueError) as error:
             raise ArchiveExtractionError("MinerU content list is invalid") from error
-        if not isinstance(payload, list) or not payload:
-            raise ArchiveExtractionError("MinerU content list is empty")
-        for block in payload:
-            if not isinstance(block, dict):
-                raise ArchiveExtractionError("MinerU content block is invalid")
-            for key in ("img_path", "image_path", "asset_path"):
-                reference = block.get(key)
+        for block in blocks:
+            paths = [block.get(key) for key in ("img_path", "image_path", "asset_path")]
+            structured = block.get("content")
+            if isinstance(structured, dict):
+                image_source = structured.get("image_source")
+                if isinstance(image_source, dict):
+                    paths.append(image_source.get("path"))
+            for reference in paths:
                 if not isinstance(reference, str) or not reference:
                     continue
                 try:

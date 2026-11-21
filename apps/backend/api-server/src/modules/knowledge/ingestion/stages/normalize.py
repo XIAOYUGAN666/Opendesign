@@ -5,11 +5,13 @@ import hashlib
 import json
 from dataclasses import dataclass
 from enum import StrEnum
+from pathlib import PurePosixPath
 from typing import Literal, overload
 from uuid import UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
+from src.modules.knowledge.artifacts.path_policy import ArtifactPathError, validate_relative_path
 from src.modules.knowledge.enums import KnowledgeErrorCategory
 
 SourceFormat = Literal["content_list_v2", "content_list", "middle", "derived", "native"]
@@ -244,13 +246,22 @@ class MinerUNormalizer:
         owner_ids: dict[tuple[int | None, str], UUID] = {}
         draft_indices: dict[str, int] = {}
         section_path: tuple[str, ...] = ()
+        section_levels: list[tuple[int, str]] = []
         for candidate in owners:
             block = self._normalize_candidate(candidate, len(drafts), section_path)
+            title = block.text
+            if block.type == "title" and title:
+                level = _title_level(block.raw_block)
+                while section_levels and section_levels[-1][0] >= level:
+                    section_levels.pop()
+                block = block.model_copy(
+                    update={"section_path": tuple(title for _, title in section_levels)}
+                )
+                section_levels.append((level, title))
+                section_path = tuple(title for _, title in section_levels)
             draft_indices[candidate.pointer] = len(drafts)
             drafts.append(block)
             owner_ids[candidate.dedupe_key] = block.block_id
-            if block.type == "title" and block.text:
-                section_path = (block.text,)
         for representation in selected:
             for role, links in (
                 ("cross_page_table_continuation", representation.table_merge_owner_ordinals),
@@ -391,7 +402,10 @@ class MinerUNormalizer:
         raw: dict[str, object],
         enrichment: dict[str, object],
     ) -> _Candidate:
+        dom_path = raw.get("dom_path")
         pointer = f"/{representation.segment_id}/{representation.source_file}/{ordinal}"
+        if representation.source_file == "main.html" and isinstance(dom_path, str):
+            pointer = f"{pointer}{dom_path}"
         raw_hash = _canonical_sha(raw)
         local_page = raw.get("page_idx", raw.get("page_index"))
         original = representation.page_map.get(local_page) if isinstance(local_page, int) else None
@@ -437,6 +451,9 @@ class MinerUNormalizer:
         normalized_source = {**candidate.enrichment, **raw}
         raw_type = str(normalized_source.get("type", "unknown")).casefold()
         block_type = _TYPE_ALIASES.get(raw_type, raw_type)
+        level = normalized_source.get("text_level")
+        if block_type == "text" and type(level) is int and 1 <= level <= 6:
+            block_type = "title"
         if block_type not in _KNOWN_TYPES:
             raise MinerUNormalizationError(KnowledgeErrorCategory.MINERU_OUTPUT_UNSUPPORTED)
         text, text_format = _extract_text(normalized_source, raw_type)
@@ -471,7 +488,7 @@ class MinerUNormalizer:
                 "algorithm_footnote",
             ),
         )
-        asset_refs = self._assets(normalized_source)
+        asset_refs = self._assets(normalized_source, candidate.representation)
         if block_type == "image" and not asset_refs and self.source_image is not None:
             asset_refs = (self.source_image,)
         block_id = uuid5(self.version_id, candidate.pointer + "\0" + candidate.raw_hash)
@@ -492,7 +509,7 @@ class MinerUNormalizer:
                 str(normalized_source["bbox_coordinate_space"])
                 if normalized_source.get("bbox_coordinate_space") is not None
                 else "normalized_1000"
-                if candidate.representation.source_format == "content_list_v2"
+                if candidate.representation.source_format in {"content_list", "content_list_v2"}
                 and _float_tuple(normalized_source.get("bbox"), 4) is not None
                 else None
             ),
@@ -510,7 +527,9 @@ class MinerUNormalizer:
             raw_block_sha256=candidate.raw_hash,
         )
 
-    def _assets(self, raw: dict[str, object]) -> tuple[AssetReference, ...]:
+    def _assets(
+        self, raw: dict[str, object], representation: SegmentRepresentation
+    ) -> tuple[AssetReference, ...]:
         references: list[AssetReference] = []
         paths = [raw.get(key) for key in ("img_path", "image_path", "asset_path")]
         content = raw.get("content")
@@ -519,9 +538,29 @@ class MinerUNormalizer:
             if isinstance(image_source, dict):
                 paths.append(image_source.get("path"))
         for value in paths:
-            if isinstance(value, str) and value in self.assets:
-                references.append(self.assets[value])
+            if not isinstance(value, str) or not value:
+                continue
+            try:
+                relative = validate_relative_path(value)
+            except ArtifactPathError:
+                continue
+            member = PurePosixPath(representation.source_file).parent / relative
+            reference = self.assets.get(f"{representation.segment_id}:{member}")
+            if reference is None:
+                reference = self.assets.get(value)
+            if reference is not None:
+                references.append(reference)
         return tuple(dict.fromkeys(references))
+
+
+def _title_level(raw: dict[str, object]) -> int:
+    level = raw.get("text_level")
+    structured = raw.get("content")
+    if level is None and isinstance(structured, dict):
+        level = structured.get("level")
+    if isinstance(level, str) and level in "123456" and len(level) == 1:
+        level = int(level)
+    return level if type(level) is int and 1 <= level <= 6 else 1
 
 
 def _semantic_label(raw: dict[str, object], key: str) -> str | None:
@@ -535,6 +574,9 @@ def _semantic_structure(raw: dict[str, object]) -> tuple[JsonValue, ...]:
     from pydantic import TypeAdapter
 
     content = raw.get("content")
+    level = raw.get("text_level")
+    if raw.get("type") in {"text", "title"} and type(level) is int and 1 <= level <= 6:
+        return ({"type": "title", "content": {"level": level}},)
     if raw.get("type") not in {"paragraph", "title", "list", "index"} or not isinstance(
         content, dict
     ):

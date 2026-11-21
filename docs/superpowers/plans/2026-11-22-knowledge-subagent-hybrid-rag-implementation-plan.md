@@ -87,6 +87,8 @@
 
 参考 [MinerU API](https://mineru.net/apiManage/docs)、[RAGFlow 解析分派](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/ingestion/component/parser_dispatch.go#L92)。
 
+实现映射：本地文件和 URL 导入均先固定 Business API 的原件版本，再使用 MinerU 官方批量上传解析该版本。这样返回位置对应持久化的原件字节。正文按格式读取内容列表或 `main.html`，HTML 原件锚点按内容唯一匹配核验，媒体路径以结果包和分段为准。Markdown 和其他辅助文件继续保存在原始产物中。
+
 ### 4. 实现文件族、模板分派和切分器
 
 **落位**　Business API 的 `ingestion/chunking/`、`ingestion/stages/chunk.py`、`ingestion/stages/coverage.py`、`schemas.py`。
