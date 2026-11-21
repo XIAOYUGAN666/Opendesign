@@ -396,8 +396,11 @@ async def test_live_mineru_client_file_submit_poll_and_raw_archive(tmp_path: Pat
         from src.modules.knowledge.ingestion.stages.parse import MinerUParseStage
         from src.modules.knowledge.provider_policy import ARCHIVE_POLICY
 
-        extracted = tmp_path / "verified"
-        records = SafeArchiveExtractor(tmp_path, ARCHIVE_POLICY).extract(
+        from uuid import uuid4
+
+        knowledge_root = tmp_path / "knowledge"
+        extracted = knowledge_root / "staging" / str(uuid4()) / "verified"
+        records = SafeArchiveExtractor(knowledge_root, ARCHIVE_POLICY).extract(
             result.raw_archive, extracted
         )
         MinerUParseStage._validate_output(extracted, records, is_webpage=False)
