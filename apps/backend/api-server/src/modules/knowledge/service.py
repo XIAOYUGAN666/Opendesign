@@ -62,6 +62,10 @@ from src.modules.knowledge.exceptions import (
 )
 from src.modules.knowledge.generation import MembershipAdmission
 from src.modules.knowledge.indexing.profile import KnowledgeIndexProfile
+from src.modules.knowledge.indexing.publication_events import (
+    record_compilation_change,
+    retire_projection,
+)
 from src.modules.knowledge.indexing.rebuild import IndexProfileCoordinator, IndexProfileView
 from src.modules.knowledge.ingestion.checkpoints import (
     load_operation_checkpoint,
@@ -104,6 +108,7 @@ from src.modules.knowledge.models import (
     CanonicalRevision,
     IndexGeneration,
     KnowledgeBase,
+    KnowledgeCitationRetention,
     KnowledgeDeletionJob,
     KnowledgeDocument,
     KnowledgeGenerationCatalog,
@@ -744,8 +749,7 @@ class KnowledgeService:
         from src.modules.knowledge.management import asset_uuid
 
         async with self.session_factory() as session:
-            document = await self._get_document_row(session, base_id, document_id)
-            await self._get_base_row(session, base_id)
+            document = await self._get_version_document(session, base_id, document_id, version_id)
             canonical = await session.get(CanonicalRevision, version_id)
             if canonical is None or canonical.document_id != document_id:
                 raise KnowledgeAssetNotFound()
@@ -855,8 +859,7 @@ class KnowledgeService:
         self, base_id: UUID, document_id: UUID, version_id: UUID
     ) -> KnowledgePreviewView:
         async with self.session_factory() as session:
-            await self._get_document_row(session, base_id, document_id)
-            await self._get_base_row(session, base_id)
+            await self._get_version_document(session, base_id, document_id, version_id)
             canonical = await session.get(CanonicalRevision, version_id)
             if canonical is None or canonical.document_id != document_id:
                 raise KnowledgeAssetNotFound()
@@ -894,13 +897,14 @@ class KnowledgeService:
         from src.modules.knowledge.management import RevisionChunk, body_view
 
         async with self.session_factory() as session:
-            await self._get_document_row(session, base_id, document_id)
-            await self._get_base_row(session, base_id)
             if query.version_id is None:
+                await self._get_document_row(session, base_id, document_id)
+                await self._get_base_row(session, base_id)
                 canonical = await current_canonical(session, document_id)
                 if canonical is None:
                     raise KnowledgeIngestionStateMismatch()
             else:
+                await self._get_version_document(session, base_id, document_id, query.version_id)
                 canonical = await session.get(CanonicalRevision, query.version_id)
                 if canonical is None or canonical.document_id != document_id:
                     raise KnowledgeAssetNotFound()
@@ -1319,6 +1323,9 @@ class KnowledgeService:
     ) -> tuple[KnowledgeIngestionView, ...]:
         outcomes = []
         async with self.session_factory.begin() as session:
+            catalog = await session.get(KnowledgeGenerationCatalog, 1, with_for_update=True)
+            if catalog is None:
+                raise KnowledgeRevisionConflict()
             base = await self._lock_settings_base(session, base_id)
             reader = CanonicalReader(self.session_factory, self.store)
             for document_id in command.document_ids:
@@ -1357,6 +1364,8 @@ class KnowledgeService:
                     raise KnowledgeRevisionConflict()
                 manifest = await reader.load_read_manifest(canonical)
                 source = await reader.load_source(canonical)
+                reference = original_reference(source, canonical.id)
+                await run_in_threadpool(self.store.verified_path, reference)
                 suffix = PurePosixPath(manifest.source.relative_path).suffix
                 job = KnowledgeIngestionJob(
                     id=uuid4(),
@@ -1390,6 +1399,18 @@ class KnowledgeService:
                     },
                 )
                 session.add(job)
+                if document.withdrawn_revision_id != canonical.id:
+                    document.withdrawn_revision_id = canonical.id
+                    catalog.revision += 1
+                    await retire_projection(session, canonical.id)
+                    await record_compilation_change(
+                        session,
+                        job.id,
+                        base_id=base_id,
+                        document_id=document.id,
+                        previous=canonical.id,
+                        current=None,
+                    )
                 await session.flush()
                 await session.refresh(job)
                 outcomes.append(self._ingestion_view(job))
@@ -1401,6 +1422,9 @@ class KnowledgeService:
     async def set_enrichment(self, base_id: UUID, plan: EnrichmentPlan) -> EnrichmentPlan:
         async with self.session_factory.begin() as session:
             base = await self._lock_settings_base(session, base_id)
+            index = KnowledgeIndexProfile.model_validate(base.index_profile)
+            if index.vector_input != "body" and not plan.option(index.vector_input).enabled:
+                raise KnowledgeMetadataInvalid()
             base.enrichment_plan = plan.model_dump(mode="json")
             return plan
 
@@ -1416,7 +1440,7 @@ class KnowledgeService:
         self, base_id: UUID, command: DocumentMetadataBatch
     ) -> tuple[DocumentMetadataView, ...]:
         async with self.session_factory.begin() as session:
-            await session.get(KnowledgeGenerationCatalog, 1, with_for_update=True)
+            catalog = await session.get(KnowledgeGenerationCatalog, 1, with_for_update=True)
             base = await self._lock_settings_base(session, base_id)
             manifest = await self._metadata_generation(session)
             plan = EnrichmentPlan.model_validate(base.enrichment_plan)
@@ -1462,6 +1486,8 @@ class KnowledgeService:
                         plan.metadata_fields,
                         view.values,
                     )
+                    if catalog is not None:
+                        catalog.revision += 1
                 updated[document.id] = view
             return tuple(updated[item.document_id] for item in command.documents)
 
@@ -1722,12 +1748,17 @@ class KnowledgeService:
             item.safe_error_category = None
             item.finished_at = now
             item.terminal_at = now
+            if item.candidate_canonical_id is not None:
+                await retire_projection(session, item.candidate_canonical_id)
             await session.flush()
             await session.refresh(item)
-            return self._ingestion_view(item)
+            view = self._ingestion_view(item)
+        await self._enqueue(view.id)
+        return view
 
     async def retry_ingestion(self, job_id: UUID, idempotency_key: UUID) -> KnowledgeIngestionView:
         resumable = {
+            IngestionStage.ACCEPTED,
             IngestionStage.SOURCE_PREPARED,
             IngestionStage.MINERU_SUBMITTED,
             IngestionStage.MINERU_PROCESSING,
@@ -1812,6 +1843,11 @@ class KnowledgeService:
                 raise KnowledgeIngestionStateMismatch() from None
             if resume not in resumable:
                 raise KnowledgeIngestionStateMismatch()
+            if item.chunking_plan is not None and resume in {
+                IngestionStage.QDRANT_STAGED,
+                IngestionStage.COVERAGE_VERIFIED,
+            }:
+                resume = IngestionStage.CHUNKED
             try:
                 loaded = await load_operation_checkpoint(session, item.id)
             except ValueError:
@@ -2182,6 +2218,22 @@ class KnowledgeService:
         if item is None:
             raise KnowledgeDocumentNotFound()
         return item
+
+    async def _get_version_document(
+        self,
+        session: AsyncSession,
+        base_id: UUID,
+        document_id: UUID,
+        version_id: UUID,
+    ) -> KnowledgeDocument:
+        retained = await session.get(KnowledgeCitationRetention, version_id)
+        if retained is not None:
+            item = await session.get(KnowledgeDocument, document_id)
+            if item is not None and item.knowledge_base_id == base_id:
+                return item
+            raise KnowledgeAssetNotFound()
+        await self._get_base_row(session, base_id)
+        return await self._get_document_row(session, base_id, document_id)
 
     async def _list_document_rows(
         self, session: AsyncSession, base_id: UUID

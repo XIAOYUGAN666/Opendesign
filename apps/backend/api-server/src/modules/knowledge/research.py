@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from pydantic import Field
 from sqlalchemy import delete, select, text, union
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.infrastructure.auth.principals import Principal
@@ -16,15 +17,18 @@ from src.modules.common.exceptions import ApiAuthorizationDenied
 from src.modules.knowledge.artifacts.manifest import GenerationManifest, PrivateArtifactModel
 from src.modules.knowledge.artifacts.store import ArtifactStore, ArtifactStoreError
 from src.modules.knowledge.exceptions import KnowledgeSearchFailure
+from src.modules.knowledge.indexing.profile import KnowledgeIndexProfile
 from src.modules.knowledge.integrations.qdrant import REVISION_COLLECTION
 from src.modules.knowledge.models import (
     CanonicalRevision,
     GenerationCanonicalRevision,
     IndexGeneration,
     KnowledgeBase,
+    KnowledgeCitationRetention,
     KnowledgeDeletionJob,
     KnowledgeDocument,
     KnowledgeGenerationCatalog,
+    KnowledgeIndexProjection,
     KnowledgeMutation,
     KnowledgeResearchLease,
     SourceRevision,
@@ -36,6 +40,7 @@ from src.modules.knowledge.retrieval.contracts import (
     KnowledgeSearchScope,
     PublicationSnapshotView,
     PublishedIndexView,
+    PublishedLibraryIndexView,
     PublishedRevisionView,
     SafeSearchCorrelation,
 )
@@ -49,6 +54,7 @@ class ResearchMember(PrivateArtifactModel):
     source_revision_id: UUID
     canonical_revision_id: UUID
     document_revision: int = Field(ge=1)
+    metadata_revision: int | None = None
 
 
 class ResearchContext(PrivateArtifactModel):
@@ -61,6 +67,7 @@ class ResearchContext(PrivateArtifactModel):
     profile_sha256: str | None
     base_ids: tuple[UUID, ...]
     members: tuple[ResearchMember, ...]
+    libraries: tuple[PublishedLibraryIndexView, ...] = ()
     expires_at: datetime
 
 
@@ -126,6 +133,7 @@ class ResearchService:
         GenerationManifest | None,
         tuple[UUID, ...],
         tuple[ResearchMember, ...],
+        tuple[PublishedLibraryIndexView, ...],
     ]:
         catalog = await session.get(KnowledgeGenerationCatalog, 1)
         if catalog is None:
@@ -138,7 +146,7 @@ class ResearchService:
             bases = bases.where(KnowledgeBase.id.in_(scope.knowledge_base_ids))
         base_ids = tuple(await session.scalars(bases.order_by(KnowledgeBase.id)))
         if catalog.current_generation_id is None:
-            return catalog, None, base_ids, ()
+            return catalog, None, base_ids, (), ()
         manifest = await self._manifest(session, catalog.current_generation_id, current=True)
         if manifest.high_water_mark > catalog.high_water_mark:
             raise KnowledgeSearchFailure("artifact_unavailable")
@@ -152,6 +160,8 @@ class ResearchService:
                     KnowledgeDocument.revision,
                     KnowledgeDocument.enabled,
                     KnowledgeDocument.state,
+                    KnowledgeDocument.metadata_revision,
+                    KnowledgeDocument.withdrawn_revision_id,
                 )
                 .join(
                     GenerationCanonicalRevision,
@@ -175,6 +185,33 @@ class ResearchService:
             raise KnowledgeSearchFailure("artifact_unavailable")
         allowed = set(base_ids)
         indexed = set(manifest.indexed_canonical_revision_ids)
+        profiles = await session.scalars(select(KnowledgeBase).where(KnowledgeBase.id.in_(allowed)))
+        parsed_profiles = {
+            base.id: KnowledgeIndexProfile.model_validate(base.index_profile) for base in profiles
+        }
+        eligible = tuple(
+            row
+            for row in membership
+            if row[0] in allowed
+            and row.enabled
+            and row.state in _ELIGIBLE_DOCUMENT_STATES
+            and row.canonical_revision_id in indexed
+            and row.withdrawn_revision_id != row.canonical_revision_id
+        )
+        receipts = {
+            (item.canonical_revision_id, item.encoding_id, item.metadata_revision)
+            for item in (
+                await session.scalars(
+                    select(KnowledgeIndexProjection).where(
+                        KnowledgeIndexProjection.canonical_revision_id.in_(
+                            {row.canonical_revision_id for row in eligible}
+                        ),
+                        KnowledgeIndexProjection.confirmed.is_(True),
+                        KnowledgeIndexProjection.cleanup_pending.is_(False),
+                    )
+                )
+            ).all()
+        }
         members = tuple(
             ResearchMember(
                 knowledge_base_id=base,
@@ -182,14 +219,27 @@ class ResearchService:
                 source_revision_id=source,
                 canonical_revision_id=canonical,
                 document_revision=revision,
+                metadata_revision=metadata_revision
+                if (canonical, parsed_profiles[base].encoding_id, metadata_revision) in receipts
+                else None,
             )
-            for base, document, source, canonical, revision, enabled, state in membership
-            if base in allowed
-            and enabled
-            and state in _ELIGIBLE_DOCUMENT_STATES
-            and canonical in indexed
+            for base, document, source, canonical, revision, _enabled, _state, metadata_revision, _withdrawn in eligible
         )
-        return catalog, manifest, base_ids, members
+        visible_bases = {
+            member.knowledge_base_id for member in members if member.metadata_revision is not None
+        }
+        libraries = tuple(
+            PublishedLibraryIndexView(
+                knowledge_base_id=base,
+                collection=profile.collection,
+                encoding_id=profile.encoding_id,
+                dense_space_id=profile.dense_space_id,
+                profile=profile,
+            )
+            for base in sorted(visible_bases)
+            for profile in (parsed_profiles[base],)
+        )
+        return catalog, manifest, base_ids, members, libraries
 
     async def _verify_revocations(self, session: AsyncSession, watermark: int) -> None:
         if watermark < self._restore_watermark_floor:
@@ -250,6 +300,7 @@ class ResearchService:
                     document_id=member.document_id,
                     source_revision_id=member.source_revision_id,
                     canonical_revision_id=member.canonical_revision_id,
+                    metadata_revision=member.metadata_revision,
                 )
                 for member in context.members
             ),
@@ -261,6 +312,7 @@ class ResearchService:
             )
             if manifest is not None
             else None,
+            libraries=context.libraries,
         )
 
     async def _open(
@@ -275,7 +327,7 @@ class ResearchService:
         now = self._clock()
         async with self._sessions.begin() as session:
             await self._snapshot_transaction(session)
-            catalog, manifest, base_ids, members = await self._project(session, scope)
+            catalog, manifest, base_ids, members, libraries = await self._project(session, scope)
             context = ResearchContext(
                 id=uuid4(),
                 correlation=correlation,
@@ -286,6 +338,7 @@ class ResearchService:
                 profile_sha256=manifest.profile.sha256 if manifest else None,
                 base_ids=base_ids,
                 members=members,
+                libraries=libraries,
                 expires_at=now + self._ttl,
             )
             self._insert(session, context, principal)
@@ -330,11 +383,14 @@ class ResearchService:
         deadline = context.expires_at + (self._renewal_grace if allow_renewal else timedelta())
         if self._clock() >= deadline:
             raise KnowledgeSearchFailure("research_context_expired")
-        catalog, _manifest, base_ids, members = await self._project(session, context.scope)
+        catalog, _manifest, base_ids, members, libraries = await self._project(
+            session, context.scope
+        )
         if (
             catalog.revision < context.catalog_revision
             or base_ids != context.base_ids
             or members != context.members
+            or libraries != context.libraries
         ):
             raise KnowledgeSearchFailure("research_context_stale")
         if context.generation_id is not None:
@@ -374,6 +430,8 @@ class ResearchService:
             return EvidenceValidity(status="unavailable")
         async with self._sessions.begin() as session:
             await self._snapshot_transaction(session)
+            if evidence:
+                await session.get(KnowledgeGenerationCatalog, 1, with_for_update=True)
             context = await self._current(
                 session, context_id, correlation, principal, allow_renewal=True
             )
@@ -384,6 +442,17 @@ class ResearchService:
                     update={"id": uuid4(), "expires_at": self._clock() + self._ttl}
                 )
                 self._insert(session, context, principal)
+            if evidence:
+                await session.execute(
+                    insert(KnowledgeCitationRetention)
+                    .values(
+                        [
+                            {"canonical_revision_id": identifier}
+                            for identifier in {item.canonical_revision_id for item in evidence}
+                        ]
+                    )
+                    .on_conflict_do_nothing()
+                )
         return EvidenceValidity(
             status="valid", context_id=context.id, expires_at=context.expires_at
         )

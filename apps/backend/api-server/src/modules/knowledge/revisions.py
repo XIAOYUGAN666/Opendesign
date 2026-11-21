@@ -25,6 +25,7 @@ from src.modules.knowledge.artifacts.store import (
 from src.modules.knowledge.enums import IngestionStage, KnowledgeErrorCategory
 from src.modules.knowledge.exceptions import KnowledgeRevisionConflict
 from src.modules.knowledge.generation import GenerationConflict, GenerationCoordinator
+from src.modules.knowledge.indexing.publication_events import retire_projection
 from src.modules.knowledge.ingestion.checkpoints import (
     CheckpointArtifact,
     OperationCheckpointConflict,
@@ -582,6 +583,8 @@ class KnowledgeRevisionPublisher:
             if operation is not None and operation.state in {"queued", "running"}:
                 operation.state, operation.error_category = state, category
                 if operation.command_json.get("scope") == "chunk_revision":
+                    if operation.candidate_canonical_id is not None:
+                        await retire_projection(session, operation.candidate_canonical_id)
                     operation.result_json = {
                         **(operation.result_json or {}),
                         "items": [

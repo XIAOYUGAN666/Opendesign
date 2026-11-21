@@ -1051,6 +1051,7 @@ class GenerationCoordinator:
                     manual_metadata=document.manual_metadata,
                     metadata_fields=metadata_fields,
                     guard=guard,
+                    operation_id=operation_id,
                 )
             for ordinal, partition in enumerate(representation_partitions(representations)):
                 key = (entry.canonical_revision_id, ordinal)

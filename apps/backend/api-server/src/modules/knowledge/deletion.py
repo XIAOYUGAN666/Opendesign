@@ -34,6 +34,7 @@ from src.modules.knowledge.generation import (
     GenerationCoordinator,
     MembershipAdmission,
 )
+from src.modules.knowledge.indexing.publication_events import record_compilation_change
 from src.modules.knowledge.ingestion.checkpoints import (
     GenerationReservation,
     load_operation_checkpoint,
@@ -46,9 +47,11 @@ from src.modules.knowledge.models import (
     GenerationCanonicalRevision,
     IndexGeneration,
     KnowledgeBase,
+    KnowledgeCitationRetention,
     KnowledgeDeletionJob,
     KnowledgeDocument,
     KnowledgeGenerationCatalog,
+    KnowledgeIndexProjection,
     KnowledgeIngestionJob,
     KnowledgeMutation,
     SourceRevision,
@@ -202,6 +205,27 @@ class KnowledgeDeletionCoordinator:
             metadata_finalized=False,
         )
         session.add(job)
+        if self.coordinator.hybrid_index is not None and targets:
+            current = tuple(
+                (
+                    await session.scalars(
+                        select(GenerationCanonicalRevision).where(
+                            GenerationCanonicalRevision.generation_id
+                            == catalog.current_generation_id,
+                            GenerationCanonicalRevision.document_id.in_(targets),
+                        )
+                    )
+                ).all()
+            )
+            for member in current:
+                await record_compilation_change(
+                    session,
+                    job.id,
+                    base_id=base_id,
+                    document_id=member.document_id,
+                    previous=member.canonical_revision_id,
+                    current=None,
+                )
         has_heads = (
             document_id is None
             and bool(targets)
@@ -336,6 +360,8 @@ class KnowledgeDeletionCoordinator:
                 else:
                     await self._mark_checkpoint(job_id, claimsDrained=True)
             if not job.qdrant_deleted:
+                if self.coordinator.hybrid_index is not None:
+                    await self._remove_hybrid_points(job)
                 generations = self._uuid_list(job.checkpoint_json, "generationIds")
                 if job.document_id is not None:
                     await self.vector_store.delete_document(
@@ -352,6 +378,40 @@ class KnowledgeDeletionCoordinator:
             return await self._finalize(job_id)
         except Exception:  # noqa: BLE001 -- external/private details never enter the receipt.
             return await self._fail(job_id)
+
+    async def _remove_hybrid_points(self, job: KnowledgeDeletionJob) -> None:
+        stage = self.coordinator.hybrid_index
+        if stage is None:
+            return
+        async with self.session_factory.begin() as session:
+            rows = tuple(
+                await session.scalars(
+                    select(KnowledgeIndexProjection)
+                    .join(
+                        CanonicalRevision,
+                        CanonicalRevision.id == KnowledgeIndexProjection.canonical_revision_id,
+                    )
+                    .where(
+                        CanonicalRevision.document_id.in_(
+                            self._uuid_list(job.checkpoint_json, "targetDocumentIds")
+                        )
+                    )
+                    .with_for_update()
+                )
+            )
+            for row in rows:
+                row.cleanup_pending = True
+            canonical_ids = {row.canonical_revision_id for row in rows}
+        for identifier in canonical_ids:
+            await stage.cleanup_revision(identifier)
+        async with self.session_factory() as session:
+            pending = await session.scalar(
+                select(KnowledgeIndexProjection.canonical_revision_id)
+                .where(KnowledgeIndexProjection.canonical_revision_id.in_(canonical_ids))
+                .limit(1)
+            )
+            if pending is not None:
+                raise ArtifactStoreError("projection cleanup did not finish")
 
     async def _prune(self, job_id: UUID) -> None:
         job = await self._load(job_id)
@@ -690,7 +750,20 @@ class KnowledgeDeletionCoordinator:
         while True:
             async with operation_claim(self.session_factory, job.id) as acquired:
                 if acquired:
-                    for ids in self._artifact_roots(job):
+                    roots = self._artifact_roots(job)
+                    async with self.session_factory() as session:
+                        retained = set(
+                            await session.scalars(
+                                select(KnowledgeCitationRetention.canonical_revision_id).where(
+                                    KnowledgeCitationRetention.canonical_revision_id.in_(
+                                        {root.version_id for root in roots}
+                                    )
+                                )
+                            )
+                        )
+                    for ids in roots:
+                        if ids.version_id in retained:
+                            continue
                         await asyncio.to_thread(self.store.delete_version_tree, ids)
                         await asyncio.to_thread(self.store.require_version_tree_absent, ids)
                     return

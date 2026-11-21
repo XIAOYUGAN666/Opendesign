@@ -72,6 +72,7 @@ class KnowledgeWorker:
         revision_publisher: RevisionPublisherPort | None = None,
         document_batch_runner: Callable[[UUID], Awaitable[None]] | None = None,
         profile_runner: Callable[[UUID], Awaitable[None]] | None = None,
+        cleanup_runner: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         if concurrency < 1 or shutdown_grace_seconds <= 0:
             raise ValueError("knowledge worker budgets must be positive")
@@ -81,6 +82,7 @@ class KnowledgeWorker:
         self.revision_publisher = revision_publisher
         self.document_batch_runner = document_batch_runner
         self.profile_runner = profile_runner
+        self.cleanup_runner = cleanup_runner
         self.session_factory = session_factory
         self.concurrency = concurrency
         self.recovery_page_loader = recovery_page_loader
@@ -167,6 +169,14 @@ class KnowledgeWorker:
             await self._schedule(_Work("recovery", phase="profile"), internal=True)
         else:
             self._recovering = False
+            await self._cleanup_projection()
+
+    async def _cleanup_projection(self) -> None:
+        if self.cleanup_runner is not None:
+            try:
+                await self.cleanup_runner()
+            except Exception:  # noqa: BLE001 -- pending cleanup remains journaled for recovery.
+                logger.error("Knowledge projection cleanup will be retried")
 
     async def wait_idle(self) -> None:
         await self._queue.join()
@@ -192,6 +202,7 @@ class KnowledgeWorker:
     async def _consume(self) -> None:
         while True:
             _, _, work = await self._queue.get()
+            cleanup_after = work is not None and work.kind != "recovery"
             released = False
             try:
                 if work is None:
@@ -266,7 +277,11 @@ class KnowledgeWorker:
                 if work is not None and not released:
                     self._scheduled.discard(work)
                     self._reschedule_requested.discard(work)
-                self._queue.task_done()
+                try:
+                    if cleanup_after:
+                        await self._cleanup_projection()
+                finally:
+                    self._queue.task_done()
 
     async def _load_recovery_page(
         self, kind: RecoveryKind, cursor: UUID | None, limit: int

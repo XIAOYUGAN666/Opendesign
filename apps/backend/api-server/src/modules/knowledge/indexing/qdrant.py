@@ -6,8 +6,9 @@ from typing import Any
 from uuid import UUID
 
 from qdrant_client import AsyncQdrantClient, models
-from qdrant_client.http.exceptions import UnexpectedResponse
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
+from src.modules.knowledge.composition import RequestGuard
 from src.modules.knowledge.enums import KnowledgeErrorCategory
 from src.modules.knowledge.indexing.profile import KnowledgeIndexProfile
 from src.modules.knowledge.integrations.qdrant import QdrantIntegrationError
@@ -144,6 +145,8 @@ class KnowledgeQdrantIndex:
         self,
         profile: KnowledgeIndexProfile,
         points: Iterable[models.PointStruct],
+        *,
+        guard: RequestGuard | None = None,
     ) -> tuple[UUID, ...]:
         await self.ensure(profile)
         name = profile.collection
@@ -156,14 +159,32 @@ class KnowledgeQdrantIndex:
             ]
             if metadata:
                 await self._index_metadata(name, metadata)
-            result = await self.client.upsert(
-                name,
-                points=list(batch),
-                wait=True,
-                ordering=models.WriteOrdering.STRONG,
-            )
-            if result.status != models.UpdateStatus.COMPLETED:
-                raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_WRITE_FAILED)
+            for attempt in range(3):
+                if guard:
+                    await guard()
+                try:
+                    result = await self.client.upsert(
+                        name,
+                        points=list(batch),
+                        wait=True,
+                        ordering=models.WriteOrdering.STRONG,
+                    )
+                    if result.status == models.UpdateStatus.COMPLETED:
+                        break
+                except UnexpectedResponse as error:
+                    if (
+                        error.status_code is not None
+                        and error.status_code < 500
+                        and error.status_code != 429
+                    ):
+                        raise QdrantIntegrationError(
+                            KnowledgeErrorCategory.QDRANT_WRITE_FAILED
+                        ) from None
+                except ResponseHandlingException:
+                    pass
+                if attempt == 2:
+                    raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_WRITE_FAILED)
+                await asyncio.sleep(0.1 * 2**attempt)
             ids.extend(UUID(str(point.id)) for point in batch)
         return tuple(ids)
 
@@ -183,13 +204,15 @@ class KnowledgeQdrantIndex:
                 current.add(field)
 
     async def remove(self, profile: KnowledgeIndexProfile, ids: tuple[UUID, ...]) -> None:
-        await self.ensure(profile)
+        await self.remove_points(profile.collection, tuple(str(value) for value in ids))
+
+    async def remove_points(self, collection: str, ids: tuple[str, ...]) -> None:
+        if not ids or not await self.client.collection_exists(collection):
+            return
         for start in range(0, len(ids), 256):
             await self.client.delete(
-                profile.collection,
-                points_selector=models.PointIdsList(
-                    points=[str(value) for value in ids[start : start + 256]]
-                ),
+                collection,
+                points_selector=models.PointIdsList(points=list(ids[start : start + 256])),
                 wait=True,
                 ordering=models.WriteOrdering.STRONG,
             )

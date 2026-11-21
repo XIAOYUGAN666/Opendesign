@@ -6,12 +6,14 @@ from itertools import batched
 from uuid import UUID
 
 from qdrant_client import models
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.modules.knowledge.artifacts.manifest import CanonicalManifest
 from src.modules.knowledge.artifacts.store import ArtifactStore
 from src.modules.knowledge.composition import RequestGuard
+from src.modules.knowledge.crud import operation_claim
 from src.modules.knowledge.indexing.dense import DenseProvider, embed_points
 from src.modules.knowledge.indexing.profile import KnowledgeIndexProfile
 from src.modules.knowledge.indexing.projection import (
@@ -24,7 +26,14 @@ from src.modules.knowledge.indexing.qdrant import KnowledgeQdrantIndex
 from src.modules.knowledge.ingestion.compilation.evidence import SourceScope
 from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunk
 from src.modules.knowledge.ingestion.stages.enrich import MetadataField, MetadataValue
-from src.modules.knowledge.models import KnowledgeIndexProjection
+from src.modules.knowledge.models import (
+    CanonicalRevision,
+    GenerationCanonicalRevision,
+    KnowledgeBase,
+    KnowledgeDocument,
+    KnowledgeGenerationCatalog,
+    KnowledgeIndexProjection,
+)
 from src.modules.knowledge.representation.builder import read_compilation, read_enrichment_receipt
 from src.modules.knowledge.representation.canonical import CanonicalReader, _reference
 from src.modules.knowledge.representation.types import RepresentationManifest
@@ -71,6 +80,7 @@ class IndexProjectionStage:
         manual_metadata: dict[str, object],
         metadata_fields: dict[str, MetadataField],
         guard: RequestGuard | None = None,
+        operation_id: UUID | None = None,
     ) -> tuple[UUID, ...]:
         if representations.chunk_content is None:
             raise ValueError("hybrid indexing requires canonical chunks")
@@ -86,8 +96,10 @@ class IndexProjectionStage:
         identity = (scope.canonical_revision_id, profile.encoding_id, metadata_revision)
         async with self.sessions() as session:
             receipt = await session.get(KnowledgeIndexProjection, identity)
-            if receipt is not None:
+            if receipt is not None and receipt.confirmed and not receipt.cleanup_pending:
                 return tuple(UUID(value) for value in receipt.point_ids)
+        if receipt is not None and receipt.cleanup_pending:
+            await self.cleanup_revision(scope.canonical_revision_id, owner=operation_id)
         points = self._project(
             scope,
             canonical,
@@ -116,24 +128,124 @@ class IndexProjectionStage:
                 encoded = await embed_points(self.provider, profile.encoding, batch, guard=guard)
                 if guard:
                     await guard()
-                ids.extend(await self.index.put(profile, encoded))
+                pending_ids = tuple(str(point.id) for point in encoded)
+                await self._journal(identity, profile.collection, pending_ids, operation_id)
+                ids.extend(await self.index.put(profile, encoded, guard=guard))
+        except Exception:
+            async with self.sessions.begin() as session:
+                row = await session.get(KnowledgeIndexProjection, identity, with_for_update=True)
+                if row is not None and not row.confirmed:
+                    row.cleanup_pending = True
+            raise
         finally:
             await asyncio.to_thread(points.close)
         if guard:
             await guard()
         async with self.sessions.begin() as session:
+            row = await session.get(KnowledgeIndexProjection, identity, with_for_update=True)
+            if row is None or row.cleanup_pending:
+                raise ValueError("projection write was withdrawn")
+            row.point_ids = [str(identifier) for identifier in ids]
+            row.confirmed = True
+        return tuple(ids)
+
+    async def _journal(
+        self,
+        identity: tuple[UUID, str, int],
+        collection: str,
+        ids: tuple[str, ...],
+        operation_id: UUID | None,
+    ) -> None:
+        canonical_id, encoding_id, metadata_revision = identity
+        async with self.sessions.begin() as session:
             await session.execute(
                 insert(KnowledgeIndexProjection)
                 .values(
-                    canonical_revision_id=scope.canonical_revision_id,
-                    encoding_id=profile.encoding_id,
+                    canonical_revision_id=canonical_id,
+                    encoding_id=encoding_id,
                     metadata_revision=metadata_revision,
-                    collection=profile.collection,
-                    point_ids=[str(identifier) for identifier in ids],
+                    collection=collection,
+                    point_ids=[],
+                    confirmed=False,
+                    write_operation_id=operation_id,
                 )
                 .on_conflict_do_nothing()
             )
-        return tuple(ids)
+            row = await session.get(KnowledgeIndexProjection, identity, with_for_update=True)
+            if row is None or row.cleanup_pending:
+                raise ValueError("projection journal unavailable")
+            if not row.confirmed:
+                row.point_ids = list(dict.fromkeys((*row.point_ids, *ids)))
+
+    async def cleanup_revision(self, canonical_id: UUID, *, owner: UUID | None = None) -> None:
+        async with self.sessions.begin() as session:
+            catalog = await session.get(KnowledgeGenerationCatalog, 1, with_for_update=True)
+            canonical = await session.get(CanonicalRevision, canonical_id)
+            if catalog is None or canonical is None:
+                return
+            current = (
+                await session.get(
+                    GenerationCanonicalRevision, (catalog.current_generation_id, canonical_id)
+                )
+                if catalog.current_generation_id
+                else None
+            )
+            document = await session.get(KnowledgeDocument, canonical.document_id)
+            base = (
+                await session.get(KnowledgeBase, document.knowledge_base_id) if document else None
+            )
+            active = None
+            if (
+                current is not None
+                and base is not None
+                and base.state == "active"
+                and document is not None
+                and document.enabled
+                and document.state in ("active", "processing", "failed")
+                and document.withdrawn_revision_id != canonical_id
+            ):
+                profile = KnowledgeIndexProfile.model_validate(base.index_profile)
+                active = await session.get(
+                    KnowledgeIndexProjection,
+                    (canonical_id, profile.encoding_id, document.metadata_revision),
+                )
+            rows = await session.scalars(
+                select(KnowledgeIndexProjection)
+                .where(
+                    KnowledgeIndexProjection.canonical_revision_id == canonical_id,
+                    KnowledgeIndexProjection.cleanup_pending.is_(True),
+                )
+                .with_for_update()
+            )
+            keep = set(active.point_ids) if active is not None and active.confirmed else set()
+            for row in rows:
+                if row is active and row.confirmed:
+                    row.cleanup_pending = False
+                    continue
+                obsolete = tuple(
+                    identifier for identifier in row.point_ids if identifier not in keep
+                )
+                if row.write_operation_id is not None and row.write_operation_id != owner:
+                    async with operation_claim(self.sessions, row.write_operation_id) as acquired:
+                        if not acquired:
+                            continue
+                        await self.index.remove_points(row.collection, obsolete)
+                        await session.delete(row)
+                else:
+                    await self.index.remove_points(row.collection, obsolete)
+                    await session.delete(row)
+
+    async def recover_cleanup(self) -> None:
+        async with self.sessions() as session:
+            identifiers = tuple(
+                await session.scalars(
+                    select(KnowledgeIndexProjection.canonical_revision_id)
+                    .where(KnowledgeIndexProjection.cleanup_pending.is_(True))
+                    .distinct()
+                )
+            )
+        for identifier in identifiers:
+            await self.cleanup_revision(identifier)
 
     async def publish_metadata(
         self,
@@ -156,6 +268,7 @@ class IndexProjectionStage:
         await self.index.put(
             profile, (models.PointStruct(id=str(point.id), vector={}, payload=point.payload),)
         )
+        previous.cleanup_pending = True
         await session.execute(
             insert(KnowledgeIndexProjection)
             .values(

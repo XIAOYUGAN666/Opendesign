@@ -13,7 +13,7 @@ from uuid import UUID, uuid5
 
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
@@ -33,6 +33,7 @@ from src.modules.knowledge.management import asset_uuid, body_view
 from src.modules.knowledge.models import (
     CanonicalRevision,
     KnowledgeBase,
+    KnowledgeCitationRetention,
     KnowledgeDocument,
     KnowledgeMutation,
     SourceRevision,
@@ -87,8 +88,13 @@ async def resolve_asset(
             CanonicalRevision.id == version_id,
             KnowledgeDocument.id == document_id,
             KnowledgeBase.id == base_id,
-            KnowledgeDocument.state != DocumentState.DELETED,
-            KnowledgeBase.state != KnowledgeBaseState.DELETED,
+            or_(
+                (KnowledgeDocument.state != DocumentState.DELETED)
+                & (KnowledgeBase.state != KnowledgeBaseState.DELETED),
+                select(KnowledgeCitationRetention.canonical_revision_id)
+                .where(KnowledgeCitationRetention.canonical_revision_id == version_id)
+                .exists(),
+            ),
         )
     )
     if version is None:

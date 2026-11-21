@@ -37,6 +37,7 @@ from src.modules.knowledge.enums import (
     SourceKind,
 )
 from src.modules.knowledge.generation import GenerationConflict, GenerationCoordinator
+from src.modules.knowledge.indexing.publication_events import retire_projection
 from src.modules.knowledge.ingestion.checkpoints import (
     CheckpointArtifact,
     OperationCheckpoint,
@@ -660,6 +661,8 @@ class KnowledgePipeline:
                     row, loaded.checkpoint.model_copy(update={"stage": stage})
                 )
             row.stage, row.safe_error_category = stage, error.category
+            if row.chunking_plan is not None:
+                await retire_projection(session, job.candidate_canonical_id)
             row.finished_at = datetime.now(UTC)
             if not error.retryable:
                 row.terminal_at = row.finished_at
@@ -705,6 +708,7 @@ def compose_knowledge_worker(
     deletion_runner: Callable[[UUID], Awaitable[object]],
     document_batch_runner: Callable[[UUID], Awaitable[None]],
     profile_runner: Callable[[UUID], Awaitable[None]] | None = None,
+    cleanup_runner: Callable[[], Awaitable[None]] | None = None,
     shutdown_grace_seconds: float = 10.0,
 ) -> KnowledgeWorker:
     return KnowledgeWorker(
@@ -715,5 +719,6 @@ def compose_knowledge_worker(
         deletion_runner=deletion_runner,
         document_batch_runner=document_batch_runner,
         profile_runner=profile_runner,
+        cleanup_runner=cleanup_runner,
         shutdown_grace_seconds=shutdown_grace_seconds,
     )

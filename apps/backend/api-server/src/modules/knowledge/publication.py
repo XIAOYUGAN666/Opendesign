@@ -15,6 +15,11 @@ from src.modules.knowledge.artifacts.manifest import (
     PrivateArtifactModel,
 )
 from src.modules.knowledge.artifacts.store import ArtifactStore
+from src.modules.knowledge.indexing.profile import KnowledgeIndexProfile
+from src.modules.knowledge.indexing.publication_events import (
+    record_compilation_change,
+    retire_projection,
+)
 from src.modules.knowledge.ingestion.checkpoints import (
     OperationCheckpoint,
     PublicationReceipt,
@@ -29,6 +34,7 @@ from src.modules.knowledge.models import (
     KnowledgeBase,
     KnowledgeDocument,
     KnowledgeGenerationCatalog,
+    KnowledgeIndexProjection,
     KnowledgeMutation,
     SourceRevision,
 )
@@ -73,11 +79,16 @@ class PublicationService:
     """
 
     def __init__(
-        self, session_factory: async_sessionmaker[AsyncSession], store: ArtifactStore
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        store: ArtifactStore,
+        *,
+        verify_hybrid: bool = False,
     ) -> None:
         self.session_factory = session_factory
         self.store = store
         self.reader = CanonicalReader(session_factory, store)
+        self.verify_hybrid = verify_hybrid
 
     async def _verify_assets(
         self, manifest: GenerationManifest, *, inherited: frozenset[UUID] = frozenset()
@@ -460,13 +471,18 @@ class PublicationService:
             or generation.manifest_json != manifest.model_dump(mode="json")
         ):
             raise GenerationNotReady("generation is not immutable ready state")
+        previous_manifest = None
         if catalog.current_generation_id is not None:
             previous = await session.get(
                 IndexGeneration, catalog.current_generation_id, with_for_update=True
             )
             if previous is None or previous.state != "published":
                 raise GenerationNotReady("current generation invalid")
+            if self.verify_hybrid:
+                previous_manifest = GenerationManifest.model_validate(previous.manifest_json)
             previous.state = "superseded"
+        if self.verify_hybrid:
+            await self._commit_hybrid(session, operation_id, previous_manifest, manifest)
         generation.state = "published"
         catalog.current_generation_id = generation.id
         catalog.revision += 1
@@ -483,3 +499,63 @@ class PublicationService:
         if rollback and isinstance(loaded.operation, KnowledgeMutation):
             loaded.operation.state = "applied"
         return PublishedGeneration(generation.id, catalog.revision)
+
+    @staticmethod
+    async def _commit_hybrid(
+        session: AsyncSession,
+        operation_id: UUID,
+        before: GenerationManifest | None,
+        after: GenerationManifest,
+    ) -> None:
+        def active(manifest: GenerationManifest | None) -> dict[UUID, tuple[UUID, UUID]]:
+            if manifest is None:
+                return {}
+            versioned = {
+                ref.version_id
+                for ref in manifest.asset_refs
+                if ref.relative_path == f"representations/{manifest.profile.sha256}/chunks.jsonl"
+            }
+            return {
+                member.document_id: (member.knowledge_base_id, member.canonical_revision_id)
+                for member in manifest.member_visibility
+                if member.canonical_revision_id in versioned
+            }
+
+        old, new = active(before), active(after)
+        # A row can be absent from the eligible generation after explicit
+        # withdrawal, even though its original remains in the historic manifest.
+        for document_id in sorted(old.keys() | new.keys()):
+            entry = new.get(document_id) or old[document_id]
+            base_id = entry[0]
+            prior = old[document_id][1] if document_id in old else None
+            canonical = new[document_id][1] if document_id in new else None
+            if prior == canonical:
+                continue
+            document = await session.get(KnowledgeDocument, document_id, populate_existing=True)
+            base = await session.get(KnowledgeBase, base_id, populate_existing=True)
+            if document is None or base is None:
+                raise GenerationNotReady("hybrid publication owner unavailable")
+            if canonical is not None and document.withdrawn_revision_id != canonical:
+                profile = KnowledgeIndexProfile.model_validate(base.index_profile)
+                projection = await session.get(
+                    KnowledgeIndexProjection,
+                    (canonical, profile.encoding_id, document.metadata_revision),
+                )
+                if projection is None or not projection.confirmed or projection.cleanup_pending:
+                    raise CatalogConflict(
+                        "hybrid projection not confirmed for the current metadata and profile"
+                    )
+            if prior is not None and document.withdrawn_revision_id != prior:
+                await retire_projection(session, prior)
+            elif prior == document.withdrawn_revision_id:
+                prior = None
+            if canonical is not None:
+                document.withdrawn_revision_id = None
+            await record_compilation_change(
+                session,
+                operation_id,
+                base_id=base_id,
+                document_id=document_id,
+                previous=prior,
+                current=canonical,
+            )

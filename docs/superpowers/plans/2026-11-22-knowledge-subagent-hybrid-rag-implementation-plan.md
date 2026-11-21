@@ -152,6 +152,8 @@
 
 参考 [RAGFlow 批写重试](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/ingestion/task/chunk_index_writer.go#L71)、[部分写入补偿](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/ingestion/task/pipeline_executor.go#L486)。
 
+实现映射：写索引前登记点位，批写确认后才形成可发布回执。PostgreSQL 在同一事务校验当前元数据及模型配置、提交文档版本并登记库级变更。索引补偿按点位删除，核对当前发布点和仍在运行的写入任务。已核验引用对应的原件与定位可在删除索引后按版本只读打开。
+
 ### 9. 库级增量发布和 Wiki 编辑历史
 
 **落位**　Business API 的 `ingestion/compilation/`、`publication.py`、`research.py`、`reading.py`、`routes.py`、`internal_routes.py`。

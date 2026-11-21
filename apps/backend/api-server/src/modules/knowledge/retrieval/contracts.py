@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 
+from src.modules.knowledge.indexing.profile import KnowledgeIndexProfile
 from src.modules.knowledge.retrieval.profile import RepresentationProfile
 
 
@@ -138,6 +139,7 @@ class PublishedRevisionView(RetrievalWireModel):
     document_id: UUID
     source_revision_id: UUID
     canonical_revision_id: UUID
+    metadata_revision: int | None = None
 
 
 class PublishedIndexView(RetrievalWireModel):
@@ -147,11 +149,20 @@ class PublishedIndexView(RetrievalWireModel):
     profile: RepresentationProfile
 
 
+class PublishedLibraryIndexView(RetrievalWireModel):
+    knowledge_base_id: UUID
+    collection: str
+    encoding_id: str
+    dense_space_id: str
+    profile: KnowledgeIndexProfile
+
+
 class PublicationSnapshotView(ResearchContextView):
     catalog_revision: int = Field(ge=0)
     knowledge_base_ids: tuple[UUID, ...]
     members: tuple[PublishedRevisionView, ...]
     index: PublishedIndexView | None
+    libraries: tuple[PublishedLibraryIndexView, ...] = ()
 
 
 class ResearchValidateRequest(RetrievalWireModel):

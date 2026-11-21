@@ -105,6 +105,29 @@ class BrowseTableRow(BaseModel):
     row_number: int = Field(..., alias='rowNumber', ge=1, title='Rownumber')
 
 
+class CompatibilitySpace(RootModel[str]):
+    root: str = Field(..., max_length=100, min_length=1, title='Compatibility Space')
+
+
+class DenseEncoding(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    compatibility_space: CompatibilitySpace | None = Field(
+        None, title='Compatibility Space'
+    )
+    dimensions: int = Field(2048, ge=1, le=4096, title='Dimensions')
+    document_task: Literal['document'] = Field('document', title='Document Task')
+    model: str = Field('text-embedding-v4', max_length=100, min_length=1, title='Model')
+    preprocessing: Literal['utf8-v1'] = Field('utf8-v1', title='Preprocessing')
+    provider: Literal['dashscope'] = Field('dashscope', title='Provider')
+    query_task: Literal['query'] = Field('query', title='Query Task')
+    revision: str = Field(
+        'provider-default', max_length=100, min_length=1, title='Revision'
+    )
+
+
 class DocumentLocation(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -145,6 +168,20 @@ class ImageQueryReference(BaseModel):
     scope: AttachmentScope
 
 
+class KnowledgeIndexProfile(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    encoding: DenseEncoding | None = None
+    qdrant_schema: Literal['hybrid-rag-v1'] = Field(
+        'hybrid-rag-v1', title='Qdrant Schema'
+    )
+    vector_input: Literal['body', 'questions', 'summary'] = Field(
+        'body', title='Vector Input'
+    )
+
+
 class PageRegion(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -169,6 +206,20 @@ class PrintedPageReadTarget(BaseModel):
     label: str = Field(..., max_length=80, min_length=1, title='Label')
 
 
+class PublishedLibraryIndexView(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    collection: str = Field(..., title='Collection')
+    dense_space_id: str = Field(..., alias='denseSpaceId', title='Densespaceid')
+    encoding_id: str = Field(..., alias='encodingId', title='Encodingid')
+    knowledge_base_id: UUID = Field(
+        ..., alias='knowledgeBaseId', title='Knowledgebaseid'
+    )
+    profile: KnowledgeIndexProfile
+
+
 class PublishedRevisionView(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -180,6 +231,9 @@ class PublishedRevisionView(BaseModel):
     document_id: UUID = Field(..., alias='documentId', title='Documentid')
     knowledge_base_id: UUID = Field(
         ..., alias='knowledgeBaseId', title='Knowledgebaseid'
+    )
+    metadata_revision: int | None = Field(
+        None, alias='metadataRevision', title='Metadatarevision'
     )
     source_revision_id: UUID = Field(
         ..., alias='sourceRevisionId', title='Sourcerevisionid'
@@ -559,6 +613,9 @@ class PublicationSnapshotView(BaseModel):
     index: PublishedIndexView | None
     knowledge_base_ids: list[UUID] = Field(
         ..., alias='knowledgeBaseIds', title='Knowledgebaseids'
+    )
+    libraries: list[PublishedLibraryIndexView] = Field(
+        [], title='Libraries', validate_default=True
     )
     members: list[PublishedRevisionView] = Field(..., title='Members')
 

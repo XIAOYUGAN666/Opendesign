@@ -6,7 +6,7 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.modules.knowledge.artifacts.manifest import GenerationArtifact, GenerationManifest
@@ -26,6 +26,7 @@ from src.modules.knowledge.models import (
     KnowledgeBase,
     KnowledgeDocument,
     KnowledgeGenerationCatalog,
+    KnowledgeIndexProjection,
     KnowledgeProfileRebuild,
 )
 from src.modules.knowledge.representation.builder import read_representation_metadata
@@ -235,6 +236,7 @@ class IndexProfileCoordinator:
                     metadata_revision=member.metadata_revision,
                     manual_metadata=member.manual_metadata,
                     metadata_fields=plan.metadata_fields,
+                    operation_id=identifier,
                 )
             async with self.sessions.begin() as session:
                 catalog = await session.get(KnowledgeGenerationCatalog, 1, with_for_update=True)
@@ -255,5 +257,15 @@ class IndexProfileCoordinator:
                 base.index_profile = profile.model_dump(mode="json")
                 catalog.revision += 1
                 job.state = "applied"
+                await session.execute(
+                    update(KnowledgeIndexProjection)
+                    .where(
+                        KnowledgeIndexProjection.canonical_revision_id.in_(
+                            {member.canonical_id for member in members}
+                        ),
+                        KnowledgeIndexProjection.encoding_id != profile.encoding_id,
+                    )
+                    .values(cleanup_pending=True)
+                )
                 return
         raise KnowledgeRevisionConflict()

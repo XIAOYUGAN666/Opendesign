@@ -34,10 +34,14 @@ class Index:
     def __init__(self):
         self.points = {}
 
-    async def put(self, profile, points):
+    async def put(self, profile, points, *, guard=None):
         for point in points:
             self.points[point.id] = point.payload
         return tuple(point.id for point in points)
+
+    async def remove_points(self, collection, ids):
+        for identifier in ids:
+            self.points.pop(identifier, None)
 
 
 def test_rebuild_changes_the_library_profile_only_after_every_revision_succeeds(

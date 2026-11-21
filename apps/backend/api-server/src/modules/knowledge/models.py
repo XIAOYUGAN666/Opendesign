@@ -130,6 +130,7 @@ class KnowledgeDocument(Base):
         JSONB, server_default=text("'{}'::jsonb")
     )
     metadata_revision: Mapped[int] = mapped_column(Integer, server_default="0")
+    withdrawn_revision_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
     state: Mapped[DocumentState] = mapped_column(
@@ -546,6 +547,30 @@ class KnowledgeIndexProjection(Base):
     metadata_revision: Mapped[int] = mapped_column(Integer, primary_key=True)
     collection: Mapped[str] = mapped_column(String(100), nullable=False)
     point_ids: Mapped[list[str]] = mapped_column(ARRAY(PostgresUUID(as_uuid=False)), nullable=False)
+    confirmed: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    cleanup_pending: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    write_operation_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
+
+
+class KnowledgeCompilationChange(Base):
+    __tablename__ = "knowledge_compilation_changes"
+
+    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    knowledge_base_id: Mapped[UUID] = mapped_column(
+        ForeignKey("knowledge_bases.id", ondelete="CASCADE")
+    )
+    document_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True))
+    previous_revision_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
+    canonical_revision_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class KnowledgeCitationRetention(Base):
+    __tablename__ = "knowledge_citation_retention"
+
+    canonical_revision_id: Mapped[UUID] = mapped_column(
+        ForeignKey("knowledge_canonical_revisions.id", ondelete="CASCADE"), primary_key=True
+    )
 
 
 class KnowledgeProfileRebuild(Base):

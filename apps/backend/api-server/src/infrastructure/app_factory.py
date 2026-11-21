@@ -281,7 +281,9 @@ def create_app(
                         KnowledgeIndexingStage(integrations.vector_store),
                         hybrid_index=hybrid_index,
                     )
-                    publication = PublicationService(sessions, store)
+                    publication = PublicationService(
+                        sessions, store, verify_hybrid=hybrid_index is not None
+                    )
                     deletion = KnowledgeDeletionCoordinator(
                         sessions,
                         store,
@@ -332,6 +334,7 @@ def create_app(
                             deletion_runner=deletion.resume,
                             document_batch_runner=run_batch,
                             profile_runner=index_profiles.run if index_profiles else None,
+                            cleanup_runner=hybrid_index.recover_cleanup if hybrid_index else None,
                         )
                 service = KnowledgeService(
                     app.state.session_factory,
