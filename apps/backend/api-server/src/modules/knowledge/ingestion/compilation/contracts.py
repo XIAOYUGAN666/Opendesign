@@ -6,9 +6,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from src.modules.knowledge.ingestion.compilation import CompilationKind
 from src.modules.knowledge.retrieval.contracts import SourceLocation
 
-CompilationKind = Literal["page_index", "tree", "graph", "mindmap", "timeline", "wiki", "claims"]
 DatePrecision = Literal["day", "month", "year", "unresolved"]
 RecordRole = Literal[
     "section",

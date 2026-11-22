@@ -33,13 +33,17 @@ from src.modules.knowledge.artifacts.store import (
     ArtifactStoreError,
 )
 from src.modules.knowledge.exceptions import KnowledgeSearchFailure
+from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunk
 from src.modules.knowledge.models import (
     CanonicalRevision,
     IndexGeneration,
     KnowledgeBase,
     KnowledgeDocument,
 )
-from src.modules.knowledge.representation.builder import read_representation_metadata
+from src.modules.knowledge.representation.builder import (
+    read_compilation,
+    read_representation_metadata,
+)
 from src.modules.knowledge.representation.canonical import CanonicalReader
 from src.modules.knowledge.representation.types import CanonicalBody, RepresentationManifest
 from src.modules.knowledge.research import ResearchContext, ResearchMember
@@ -61,11 +65,20 @@ from src.modules.knowledge.retrieval.read_contracts import (
     BrowseRequest,
     BrowseResult,
     BrowseTableRow,
+    ChunkAddress,
+    ChunkReadItem,
+    ChunkReadRequest,
+    ChunkReadResult,
+    ChunkReadTarget,
+    DocumentArtifactRecord,
+    DocumentArtifactsPage,
+    DocumentArtifactsRequest,
     EvidenceBlock,
     EvidenceKind,
     EvidenceReadTarget,
     ImageQueryReference,
     LocationReadTarget,
+    OriginalChunkView,
     PrintedPageReadTarget,
     ReadItem,
     ReadRequest,
@@ -262,6 +275,232 @@ class KnowledgeReader:
         ):
             raise ValueError("representation ownership mismatch")
         return result
+
+    @staticmethod
+    def _published_member(
+        context: ResearchContext,
+        canonical_id: UUID,
+        source_id: UUID,
+    ) -> ResearchMember | None:
+        return next(
+            (
+                member
+                for member in context.members
+                if member.canonical_revision_id == canonical_id
+                and member.source_revision_id == source_id
+                and member.metadata_revision is not None
+            ),
+            None,
+        )
+
+    async def document_artifacts(
+        self,
+        request: DocumentArtifactsRequest,
+        context: ResearchContext,
+    ) -> DocumentArtifactsPage:
+        member = self._published_member(
+            context, request.canonical_revision_id, request.source_revision_id
+        )
+        if member is None:
+            raise KnowledgeSearchFailure("artifact_unavailable")
+        try:
+            representation = await self.load_representations(member, context)
+            if representation.compilation is None:
+                return DocumentArtifactsPage(kinds=(), items=())
+            products = await asyncio.to_thread(
+                read_compilation, self._store, representation.compilation
+            )
+            records = tuple(
+                DocumentArtifactRecord(kind=product.template.kind, record=record)
+                for product in products
+                if request.kind is None or request.kind == product.template.kind
+                for record in product.records
+                if not request.record_ids or record.id in request.record_ids
+            )
+            page = records[request.offset : request.offset + request.limit]
+            return DocumentArtifactsPage(
+                kinds=tuple(product.template.kind for product in products),
+                items=page,
+                next_offset=request.offset + len(page)
+                if request.offset + len(page) < len(records)
+                else None,
+            )
+        except (ArtifactStoreError, OSError, ValueError):
+            raise KnowledgeSearchFailure("artifact_unavailable") from None
+
+    async def read_chunks(
+        self,
+        request: ChunkReadRequest,
+        context: ResearchContext,
+    ) -> ChunkReadResult:
+        items: dict[int, ChunkReadItem] = {}
+        grouped: dict[tuple[UUID, UUID], list[tuple[int, ChunkReadTarget]]] = {}
+        for index, target in enumerate(request.targets):
+            grouped.setdefault(
+                (target.canonical_revision_id, target.source_revision_id), []
+            ).append((index, target))
+            items[index] = ChunkReadItem(
+                address=ChunkAddress(
+                    canonical_revision_id=target.canonical_revision_id,
+                    source_revision_id=target.source_revision_id,
+                    chunk_id=target.chunk_id,
+                )
+            )
+        for (canonical, source), targets in grouped.items():
+            member = self._published_member(context, canonical, source)
+            if member is None:
+                continue
+            try:
+                representation = await self.load_representations(member, context)
+                if representation.chunk_content is None:
+                    continue
+                requested = {target.chunk_id for _, target in targets}
+                rows = await asyncio.to_thread(
+                    self._selected_chunks,
+                    representation.chunk_content,
+                    requested,
+                    request.neighbors,
+                )
+                block_ids = frozenset(
+                    identifier for chunk in rows.values() for identifier in chunk.block_ids
+                )
+                document = await self.load_document(member, block_ids=block_ids)
+                bodies = {body.block.block_id: body for body in document.bodies}
+                for index, target in targets:
+                    chunk = rows.get(target.chunk_id)
+                    if chunk is None:
+                        continue
+                    view = self._chunk_view(
+                        member, chunk, bodies, representation, target, request.visuals
+                    )
+                    near: tuple[OriginalChunkView | None, ...] = ()
+                    if request.neighbors and view is not None:
+                        neighbors = [
+                            rows[item]
+                            for item in (chunk.previous_chunk_id, chunk.next_chunk_id)
+                            if item is not None and item in rows
+                        ]
+                        near = tuple(
+                            self._chunk_view(member, row, bodies, representation)
+                            for row in neighbors
+                        )
+                    items[index] = items[index].model_copy(
+                        update={
+                            "primary": view,
+                            "neighbors": tuple(item for item in near if item is not None),
+                        }
+                    )
+            except (ArtifactStoreError, OSError, ValueError):
+                raise KnowledgeSearchFailure("artifact_unavailable") from None
+        return ChunkReadResult(items=tuple(items.values()))
+
+    def _selected_chunks(
+        self,
+        receipt: GenerationArtifact,
+        requested: set[UUID],
+        neighbors: bool,
+    ) -> dict[UUID, KnowledgeChunk]:
+        ids = ArtifactIds(receipt.knowledge_base_id, receipt.document_id, receipt.version_id)
+        reference = ArtifactReference(
+            ids, PurePosixPath(receipt.relative_path), receipt.size_bytes, receipt.sha256
+        )
+        selected: dict[UUID, KnowledgeChunk] = {}
+        following: UUID | None = None
+        previous: KnowledgeChunk | None = None
+        with self._store.open_verified(reference) as stream:
+            for line in stream:
+                chunk = KnowledgeChunk.model_validate_json(line)
+                if chunk.chunk_id == following:
+                    selected[chunk.chunk_id] = chunk
+                    following = None
+                if chunk.chunk_id in requested:
+                    selected[chunk.chunk_id] = chunk
+                    requested.remove(chunk.chunk_id)
+                    if neighbors:
+                        if previous is not None and previous.chunk_id == chunk.previous_chunk_id:
+                            selected[previous.chunk_id] = previous
+                        following = chunk.next_chunk_id
+                previous = chunk
+                if not requested and following is None:
+                    break
+        return selected
+
+    @staticmethod
+    def _chunk_view(
+        member: ResearchMember,
+        chunk: KnowledgeChunk,
+        bodies: dict[UUID, CanonicalBody],
+        representation: RepresentationManifest,
+        target: ChunkReadTarget | None = None,
+        visuals: bool = False,
+    ) -> OriginalChunkView | None:
+        start = target.start if target else 0
+        if start > len(chunk.content):
+            return None
+        requested_end = target.end if target and target.end is not None else len(chunk.content)
+        if requested_end > len(chunk.content):
+            return None
+        if (
+            target
+            and target.quote is not None
+            and target.quote != chunk.content[start:requested_end]
+        ):
+            return None
+        end = min(requested_end, start + 16_000)
+        picked = tuple(bodies[key] for key in chunk.block_ids if key in bodies)
+        source_bodies = tuple(
+            body
+            for body in picked
+            if body.origin == "parsed" or body.origin == "edited" and body.source_pixels_current
+        )
+        locators = tuple(
+            EvidenceLocator(
+                canonical_revision_id=member.canonical_revision_id,
+                block_id=body.block.block_id,
+                location=body.location,
+            )
+            for body in source_bodies
+        )
+        by_id = {locator.block_id: locator for locator in locators}
+        media_ids = {
+            body.block.block_id
+            for body in source_bodies
+            if evidence_kind(body) in {"table", "image", "chart", "formula"}
+        }
+        images = tuple(
+            VisualEvidenceReference(
+                canonical_revision_id=member.canonical_revision_id,
+                representation_id=unit.representation_id,
+                location=unit.location,
+                mime_type="image/png",
+                sha256=unit.content_reference.sha256,
+                size_bytes=unit.content_reference.size_bytes,
+            )
+            for unit in representation.units
+            if visuals
+            and unit.representation_kind == "region_visual"
+            and unit.entity_id in media_ids
+            and 0 < unit.content_reference.size_bytes <= _MAX_QUERY_IMAGE_BYTES
+        )[:8]
+        return OriginalChunkView(
+            canonical_revision_id=member.canonical_revision_id,
+            source_revision_id=member.source_revision_id,
+            chunk_id=chunk.chunk_id,
+            knowledge_base_id=member.knowledge_base_id,
+            document_id=member.document_id,
+            text=chunk.content[start:end],
+            text_format=chunk.text_format,
+            start=start,
+            end=end,
+            next_text_offset=end if end < requested_end else None,
+            original=bool(locators) and len(source_bodies) == len(chunk.block_ids),
+            locators=locators,
+            source_locations=chunk.source_locations,
+            visual_targets=tuple(
+                locator for key, locator in by_id.items() if visuals and key in media_ids
+            ),
+            visuals=images,
+        )
 
     async def read(self, request: ReadRequest, context: ResearchContext) -> ReadResult:
         by_document = {member.document_id: member for member in context.members}

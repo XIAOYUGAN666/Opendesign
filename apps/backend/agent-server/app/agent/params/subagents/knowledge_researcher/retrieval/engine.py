@@ -10,7 +10,8 @@ from uuid import UUID
 
 import httpx
 from pydantic import ValidationError
-from qdrant_client import AsyncQdrantClient, models as q
+from qdrant_client import AsyncQdrantClient
+from qdrant_client import models as q
 from qdrant_client.http.exceptions import ApiException
 
 from app.agent.params.subagents.knowledge_researcher.client import (
@@ -35,10 +36,10 @@ from app.agent.params.subagents.knowledge_researcher.retrieval.models import (
 )
 from app.agent.params.subagents.knowledge_researcher.retrieval.provider import (
     EmbeddingUnavailable,
+    ModelStudioQueries,
     QueryEmbeddings,
     QueryReranker,
     RerankUnavailable,
-    ModelStudioQueries,
 )
 
 CHUNK_FIELDS = (
@@ -128,8 +129,9 @@ class DirectRetrieval:
         group: bool = False,
         limit: int = 12,
         fields: tuple[str, ...] = CHUNK_FIELDS,
+        extra: tuple = (),
     ):
-        scope = library.scope(target)
+        scope = library.scope(target, extra=extra)
         text = q.TextQuery(text=query)
         kwargs = dict(
             collection_name=library.index.collection,

@@ -550,6 +550,7 @@ class KnowledgeIndexProjection(Base):
     confirmed: Mapped[bool] = mapped_column(Boolean, server_default="true")
     cleanup_pending: Mapped[bool] = mapped_column(Boolean, server_default="false")
     write_operation_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
+    artifact_kinds: Mapped[list[str]] = mapped_column(ARRAY(String(32)), server_default="{}")
 
 
 class KnowledgeCompilationChange(Base):

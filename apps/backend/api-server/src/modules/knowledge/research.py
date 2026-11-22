@@ -18,6 +18,7 @@ from src.modules.knowledge.artifacts.manifest import GenerationManifest, Private
 from src.modules.knowledge.artifacts.store import ArtifactStore, ArtifactStoreError
 from src.modules.knowledge.exceptions import KnowledgeSearchFailure
 from src.modules.knowledge.indexing.profile import KnowledgeIndexProfile
+from src.modules.knowledge.ingestion.compilation import CompilationKind
 from src.modules.knowledge.integrations.qdrant import REVISION_COLLECTION
 from src.modules.knowledge.models import (
     CanonicalRevision,
@@ -61,6 +62,7 @@ class ResearchMember(PrivateArtifactModel):
     canonical_revision_id: UUID
     document_revision: int = Field(ge=1)
     metadata_revision: int | None = None
+    artifact_kinds: tuple[CompilationKind, ...] = ()
 
 
 class ResearchContext(PrivateArtifactModel):
@@ -207,10 +209,17 @@ class ResearchService:
             and row.withdrawn_revision_id != row.canonical_revision_id
         )
         receipts = {
-            (item.canonical_revision_id, item.encoding_id, item.metadata_revision)
+            (item.canonical_revision_id, item.encoding_id, item.metadata_revision): tuple(
+                item.artifact_kinds
+            )
             for item in (
-                await session.scalars(
-                    select(KnowledgeIndexProjection).where(
+                await session.execute(
+                    select(
+                        KnowledgeIndexProjection.canonical_revision_id,
+                        KnowledgeIndexProjection.encoding_id,
+                        KnowledgeIndexProjection.metadata_revision,
+                        KnowledgeIndexProjection.artifact_kinds,
+                    ).where(
                         KnowledgeIndexProjection.canonical_revision_id.in_(
                             {row.canonical_revision_id for row in eligible}
                         ),
@@ -230,6 +239,9 @@ class ResearchService:
                 metadata_revision=metadata_revision
                 if (canonical, parsed_profiles[base].encoding_id, metadata_revision) in receipts
                 else None,
+                artifact_kinds=receipts.get(
+                    (canonical, parsed_profiles[base].encoding_id, metadata_revision), ()
+                ),
             )
             for base, document, source, canonical, revision, _enabled, _state, metadata_revision, _withdrawn in eligible
         )
@@ -340,6 +352,7 @@ class ResearchService:
                     source_revision_id=member.source_revision_id,
                     canonical_revision_id=member.canonical_revision_id,
                     metadata_revision=member.metadata_revision,
+                    artifact_kinds=member.artifact_kinds,
                 )
                 for member in context.members
             ),

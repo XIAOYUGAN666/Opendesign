@@ -106,7 +106,62 @@ class BrowseTableRow(BaseModel):
     row_number: int = Field(..., alias='rowNumber', ge=1, title='Rownumber')
 
 
+class ChunkAddress(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    canonical_revision_id: UUID = Field(
+        ..., alias='canonicalRevisionId', title='Canonicalrevisionid'
+    )
+    chunk_id: UUID = Field(..., alias='chunkId', title='Chunkid')
+    source_revision_id: UUID = Field(
+        ..., alias='sourceRevisionId', title='Sourcerevisionid'
+    )
+
+
 class End(RootModel[int]):
+    root: int = Field(..., ge=1, title='End')
+
+
+class Quote(RootModel[str]):
+    root: str = Field(..., max_length=16000, title='Quote')
+
+
+class ChunkReadTarget(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    canonical_revision_id: UUID = Field(
+        ..., alias='canonicalRevisionId', title='Canonicalrevisionid'
+    )
+    chunk_id: UUID = Field(..., alias='chunkId', title='Chunkid')
+    end: End | None = Field(None, title='End')
+    quote: Quote | None = Field(None, title='Quote')
+    source_revision_id: UUID = Field(
+        ..., alias='sourceRevisionId', title='Sourcerevisionid'
+    )
+    start: int = Field(0, ge=0, title='Start')
+
+
+class Category(RootModel[str]):
+    root: str = Field(..., max_length=160, title='Category')
+
+
+class DateText(RootModel[str]):
+    root: str = Field(..., max_length=200, title='Date Text')
+
+
+class Slug(RootModel[str]):
+    root: str = Field(..., max_length=200, title='Slug')
+
+
+class WikiTitle(RootModel[str]):
+    root: str = Field(..., max_length=400, min_length=1, title='Wiki Title')
+
+
+class End1(RootModel[int]):
     root: int = Field(..., gt=0, title='End')
 
 
@@ -241,6 +296,9 @@ class PublishedDocumentEntry(BaseModel):
         extra='forbid',
         populate_by_name=True,
     )
+    artifact_kinds: list[Literal['page_index', 'tree', 'graph', 'mindmap', 'timeline', 'wiki', 'claims']] = (
+        Field([], alias='artifactKinds', title='Artifactkinds')
+    )
     canonical_revision_id: UUID = Field(
         ..., alias='canonicalRevisionId', title='Canonicalrevisionid'
     )
@@ -300,6 +358,9 @@ class PublishedRevisionView(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
         populate_by_name=True,
+    )
+    artifact_kinds: list[Literal['page_index', 'tree', 'graph', 'mindmap', 'timeline', 'wiki', 'claims']] = (
+        Field([], alias='artifactKinds', title='Artifactkinds')
     )
     canonical_revision_id: UUID = Field(
         ..., alias='canonicalRevisionId', title='Canonicalrevisionid'
@@ -510,6 +571,42 @@ class WebLocation(BaseModel):
     kind: Literal['web'] = Field(..., title='Kind')
 
 
+class ChunkReadRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    correlation: SafeSearchCorrelation
+    neighbors: bool = Field(False, title='Neighbors')
+    targets: list[ChunkReadTarget] = Field(
+        ..., max_length=12, min_length=1, title='Targets'
+    )
+    visuals: bool = Field(False, title='Visuals')
+
+
+class DocumentArtifactsRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    canonical_revision_id: UUID = Field(
+        ..., alias='canonicalRevisionId', title='Canonicalrevisionid'
+    )
+    correlation: SafeSearchCorrelation
+    kind: (
+        Literal['page_index', 'tree', 'graph', 'mindmap', 'timeline', 'wiki', 'claims']
+        | None
+    ) = Field(None, title='Kind')
+    limit: int = Field(30, ge=1, le=100, title='Limit')
+    offset: int = Field(0, ge=0, title='Offset')
+    record_ids: list[UUID] = Field(
+        [], alias='recordIds', max_length=100, title='Recordids'
+    )
+    source_revision_id: UUID = Field(
+        ..., alias='sourceRevisionId', title='Sourcerevisionid'
+    )
+
+
 class ImageLocation(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -643,7 +740,7 @@ class CompilationSource(BaseModel):
     canonical_revision_id: UUID = Field(..., title='Canonical Revision Id')
     chunk_id: UUID = Field(..., title='Chunk Id')
     document_id: UUID = Field(..., title='Document Id')
-    end: End | None = Field(None, title='End')
+    end: End1 | None = Field(None, title='End')
     knowledge_base_id: UUID = Field(..., title='Knowledge Base Id')
     locations: list[Annotated[PageLocation | SlideLocation | SheetLocation | DocumentLocation | WebLocation | ImageLocation | UnknownLocation, Field(discriminator='kind')]] = (
         Field(..., title='Locations')
@@ -715,6 +812,44 @@ class LocationReadTarget(BaseModel):
         | ImageLocation
         | UnknownLocation
     ) = Field(..., discriminator='kind', title='Location')
+
+
+class OriginalChunkView(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    canonical_revision_id: UUID = Field(
+        ..., alias='canonicalRevisionId', title='Canonicalrevisionid'
+    )
+    chunk_id: UUID = Field(..., alias='chunkId', title='Chunkid')
+    document_id: UUID = Field(..., alias='documentId', title='Documentid')
+    end: int = Field(..., title='End')
+    knowledge_base_id: UUID = Field(
+        ..., alias='knowledgeBaseId', title='Knowledgebaseid'
+    )
+    locators: list[EvidenceLocator] = Field(..., title='Locators')
+    next_text_offset: int | None = Field(
+        None, alias='nextTextOffset', title='Nexttextoffset'
+    )
+    original: bool = Field(..., title='Original')
+    source_locations: list[Annotated[PageLocation | SlideLocation | SheetLocation | DocumentLocation | WebLocation | ImageLocation | UnknownLocation, Field(discriminator='kind')]] = (
+        Field(..., alias='sourceLocations', title='Sourcelocations')
+    )
+    source_revision_id: UUID = Field(
+        ..., alias='sourceRevisionId', title='Sourcerevisionid'
+    )
+    start: int = Field(..., title='Start')
+    text: str = Field(..., max_length=16000, title='Text')
+    text_format: Literal['plain', 'markdown', 'html', 'latex', 'code'] = (
+        Field(..., alias='textFormat', title='TextFormat')
+    )
+    visual_targets: list[EvidenceLocator] = Field(
+        [], alias='visualTargets', title='Visualtargets', validate_default=True
+    )
+    visuals: list[VisualEvidenceReference] = Field(
+        [], title='Visuals', validate_default=True
+    )
 
 
 class PublicationSnapshotView(BaseModel):
@@ -876,6 +1011,80 @@ class BrowseResult(BaseModel):
         None, alias='observedCount', title='Observedcount'
     )
     status: Literal['ok', 'unavailable', 'partial'] = Field(..., title='Status')
+
+
+class ChunkReadItem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    address: ChunkAddress
+    neighbors: list[OriginalChunkView] = Field(
+        [], title='Neighbors', validate_default=True
+    )
+    primary: OriginalChunkView | None = None
+
+
+class ChunkReadResult(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    items: list[ChunkReadItem] = Field(..., title='Items')
+
+
+class CompilationRecord(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    category: Category | None = Field(None, title='Category')
+    date_precision: Literal['day', 'month', 'year', 'unresolved'] | None = Field(
+        None, title='Date Precision'
+    )
+    date_text: DateText | None = Field(None, title='Date Text')
+    date_value: date | None = Field(None, title='Date Value')
+    from_id: UUID | None = Field(None, title='From Id')
+    id: UUID = Field(..., title='Id')
+    key: str = Field(..., max_length=400, min_length=1, title='Key')
+    ordinal: int = Field(..., ge=0, title='Ordinal')
+    parent_id: UUID | None = Field(None, title='Parent Id')
+    related_slugs: list[str] = Field([], max_length=200, title='Related Slugs')
+    role: Literal['section', 'summary', 'entity', 'relation', 'branch', 'event', 'sequence', 'wiki_section', 'claim'] = (
+        Field(..., title='Role')
+    )
+    slug: Slug | None = Field(None, title='Slug')
+    sources: list[CompilationSource] = Field(
+        [], max_length=200000, title='Sources', validate_default=True
+    )
+    text: str = Field('', max_length=20000, title='Text')
+    title: str = Field(..., max_length=400, min_length=1, title='Title')
+    to_id: UUID | None = Field(None, title='To Id')
+    verified: bool = Field(False, title='Verified')
+    wiki_title: WikiTitle | None = Field(None, title='Wiki Title')
+
+
+class DocumentArtifactRecord(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    kind: Literal['page_index', 'tree', 'graph', 'mindmap', 'timeline', 'wiki', 'claims'] = (
+        Field(..., title='Kind')
+    )
+    record: CompilationRecord
+
+
+class DocumentArtifactsPage(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    items: list[DocumentArtifactRecord] = Field(..., title='Items')
+    kinds: list[Literal['page_index', 'tree', 'graph', 'mindmap', 'timeline', 'wiki', 'claims']] = (
+        Field(..., title='Kinds')
+    )
+    next_offset: int | None = Field(None, alias='nextOffset', title='Nextoffset')
 
 
 class EvidenceBlock(BaseModel):

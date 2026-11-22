@@ -194,6 +194,8 @@
 
 参考 [RAGFlow 调查工具与证据源码](https://github.com/infiniflow/ragflow/tree/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/agentic_rag)、[Wiki 查询](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/service/wikisearch/engine_service.go#L69)。
 
+实现映射：Qdrant 按发布快照筛选产物候选，Business API 按同一原件和处理结果修订读取产物、原文切块和图表。证据登记绑定实读范围，换版后只要求重查受影响的来源。原生调查的工具接线和图像消息注入随任务 13 切换。
+
 ### 12. 知识库直接搜索、诊断与管理界面
 
 **落位**　Agent Server 的 `knowledge_researcher/retrieval/`、`app/control_api/knowledge_search.py` 与现有 `app/control_api/app.py`。Desktop 的 `components/knowledge/knowledge-page.tsx`、`catalog/`、`detail/`、`artifacts/`、`reader/`，以及 `src/lib/api-server/` 和 `src/lib/agent-server/`。

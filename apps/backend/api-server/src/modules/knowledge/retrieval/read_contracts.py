@@ -8,6 +8,8 @@ from uuid import UUID
 from pydantic import Field, JsonValue, StringConstraints, model_validator
 
 from src.modules.attachments.schemas import AttachmentScope
+from src.modules.knowledge.ingestion.compilation import CompilationKind
+from src.modules.knowledge.ingestion.compilation.contracts import CompilationRecord
 from src.modules.knowledge.ingestion.stages.normalize import TextFormat
 from src.modules.knowledge.retrieval.contracts import (
     EvidenceLocator,
@@ -96,6 +98,82 @@ class ReadItem(RetrievalWireModel):
 
 class ReadResult(RetrievalWireModel):
     items: tuple[ReadItem, ...] = Field(max_length=16)
+
+
+class ChunkAddress(RetrievalWireModel):
+    canonical_revision_id: UUID
+    source_revision_id: UUID
+    chunk_id: UUID
+
+
+class ChunkReadTarget(ChunkAddress):
+    start: int = Field(default=0, ge=0)
+    end: int | None = Field(default=None, ge=1)
+    quote: VerbatimText | None = None
+
+    @model_validator(mode="after")
+    def ordered_span(self) -> ChunkReadTarget:
+        if (
+            self.end is not None
+            and self.end <= self.start
+            or self.quote is not None
+            and self.end is None
+        ):
+            raise ValueError("invalid original text range")
+        return self
+
+
+class ChunkReadRequest(RetrievalWireModel):
+    correlation: SafeSearchCorrelation
+    targets: tuple[ChunkReadTarget, ...] = Field(min_length=1, max_length=12)
+    neighbors: bool = False
+    visuals: bool = False
+
+
+class OriginalChunkView(ChunkAddress):
+    knowledge_base_id: UUID
+    document_id: UUID
+    text: VerbatimText
+    text_format: TextFormat
+    start: int
+    end: int
+    next_text_offset: int | None = None
+    original: bool
+    locators: tuple[EvidenceLocator, ...]
+    source_locations: tuple[SourceLocation, ...]
+    visual_targets: tuple[EvidenceLocator, ...] = ()
+    visuals: tuple[VisualEvidenceReference, ...] = ()
+
+
+class ChunkReadItem(RetrievalWireModel):
+    address: ChunkAddress
+    primary: OriginalChunkView | None = None
+    neighbors: tuple[OriginalChunkView, ...] = ()
+
+
+class ChunkReadResult(RetrievalWireModel):
+    items: tuple[ChunkReadItem, ...]
+
+
+class DocumentArtifactsRequest(RetrievalWireModel):
+    correlation: SafeSearchCorrelation
+    canonical_revision_id: UUID
+    source_revision_id: UUID
+    kind: CompilationKind | None = None
+    record_ids: tuple[UUID, ...] = Field(default=(), max_length=100)
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=30, ge=1, le=100)
+
+
+class DocumentArtifactRecord(RetrievalWireModel):
+    kind: CompilationKind
+    record: CompilationRecord
+
+
+class DocumentArtifactsPage(RetrievalWireModel):
+    kinds: tuple[CompilationKind, ...]
+    items: tuple[DocumentArtifactRecord, ...]
+    next_offset: int | None = None
 
 
 class BrowseRequest(RetrievalWireModel):

@@ -8,9 +8,9 @@ from uuid import uuid5
 
 from pydantic import Field
 
+from src.modules.knowledge.ingestion.compilation import CompilationKind
 from src.modules.knowledge.ingestion.compilation.contracts import (
     Body,
-    CompilationKind,
     CompilationRecord,
     Contract,
     DatePrecision,

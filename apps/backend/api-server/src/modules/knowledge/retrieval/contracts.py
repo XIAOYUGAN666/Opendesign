@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from pydantic.alias_generators import to_camel
 
 from src.modules.knowledge.indexing.profile import KnowledgeIndexProfile
+from src.modules.knowledge.ingestion.compilation import CompilationKind
 from src.modules.knowledge.retrieval.profile import RepresentationProfile
 
 
@@ -140,6 +141,7 @@ class PublishedRevisionView(RetrievalWireModel):
     source_revision_id: UUID
     canonical_revision_id: UUID
     metadata_revision: int | None = None
+    artifact_kinds: tuple[CompilationKind, ...] = ()
 
 
 class PublishedIndexView(RetrievalWireModel):

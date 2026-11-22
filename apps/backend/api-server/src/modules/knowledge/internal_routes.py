@@ -35,6 +35,10 @@ from src.modules.knowledge.retrieval.coordinator import KnowledgeRetrievalCoordi
 from src.modules.knowledge.retrieval.read_contracts import (
     BrowseRequest,
     BrowseResult,
+    ChunkReadRequest,
+    ChunkReadResult,
+    DocumentArtifactsPage,
+    DocumentArtifactsRequest,
     ReadRequest,
     ReadResult,
     SearchRequest,
@@ -138,6 +142,34 @@ async def read_research_evidence(
 ) -> ReadResult:
     context = await service.load(context_id, request.correlation, principal=principal)
     result = await reader.read(request, context)
+    await service.load(context_id, request.correlation, principal=principal)
+    return result
+
+
+@agent_knowledge_router.post("/research-contexts/{context_id}/chunks/read")
+async def read_original_chunks(
+    context_id: UUID,
+    request: ChunkReadRequest,
+    principal: AgentPrincipal,
+    service: ResearchOwner,
+    reader: EvidenceReader,
+) -> ChunkReadResult:
+    context = await service.load(context_id, request.correlation, principal=principal)
+    result = await reader.read_chunks(request, context)
+    await service.load(context_id, request.correlation, principal=principal)
+    return result
+
+
+@agent_knowledge_router.post("/research-contexts/{context_id}/document-artifacts")
+async def read_document_artifacts(
+    context_id: UUID,
+    request: DocumentArtifactsRequest,
+    principal: AgentPrincipal,
+    service: ResearchOwner,
+    reader: EvidenceReader,
+) -> DocumentArtifactsPage:
+    context = await service.load(context_id, request.correlation, principal=principal)
+    result = await reader.document_artifacts(request, context)
     await service.load(context_id, request.correlation, principal=principal)
     return result
 

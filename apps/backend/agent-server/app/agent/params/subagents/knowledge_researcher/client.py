@@ -13,7 +13,12 @@ from app.agent.params.subagents.knowledge_researcher.config import LIMITS
 from app.agent.params.subagents.knowledge_researcher.contracts_generated import (
     BrowseRequest,
     BrowseResult,
+    ChunkReadRequest,
+    ChunkReadResult,
+    DocumentArtifactsPage,
+    DocumentArtifactsRequest,
     EvidenceValidity,
+    LibraryArtifactDetail,
     PublicationSnapshotView,
     PublishedDocumentsPage,
     PublishedDocumentsRequest,
@@ -22,6 +27,7 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
     ResearchContextView,
     ResearchOpenRequest,
     ResearchValidateRequest,
+    SafeSearchCorrelation,
     SearchRequest,
     SearchResult,
     VisualReadRequest,
@@ -90,6 +96,27 @@ class KnowledgeSearchClient:
     ) -> PublishedDocumentsPage:
         return await self._post(
             f"research-contexts/{context_id}/documents", request, PublishedDocumentsPage
+        )
+
+    async def read_chunks(self, context_id: UUID, request: ChunkReadRequest) -> ChunkReadResult:
+        return await self._post(
+            f"research-contexts/{context_id}/chunks/read", request, ChunkReadResult
+        )
+
+    async def document_artifacts(
+        self, context_id: UUID, request: DocumentArtifactsRequest
+    ) -> DocumentArtifactsPage:
+        return await self._post(
+            f"research-contexts/{context_id}/document-artifacts", request, DocumentArtifactsPage
+        )
+
+    async def library_artifact(
+        self, context_id: UUID, version_id: UUID, correlation: SafeSearchCorrelation,
+    ) -> LibraryArtifactDetail:
+        return await self._post(
+            f"research-contexts/{context_id}/library-artifacts/{version_id}",
+            correlation,
+            LibraryArtifactDetail,
         )
 
     async def browse(self, context_id: UUID, request: BrowseRequest) -> BrowseResult:

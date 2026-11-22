@@ -147,6 +147,11 @@ class IndexProjectionStage:
                 raise ValueError("projection write was withdrawn")
             row.point_ids = [str(identifier) for identifier in ids]
             row.confirmed = True
+            row.artifact_kinds = (
+                [item.kind for item in canonical.compilation.templates]
+                if canonical.compilation
+                else []
+            )
         return tuple(ids)
 
     async def _journal(
@@ -278,6 +283,7 @@ class IndexProjectionStage:
                 collection=profile.collection,
                 point_ids=[value for value in previous.point_ids if value != str(former.id)]
                 + [str(point.id)],
+                artifact_kinds=previous.artifact_kinds,
             )
             .on_conflict_do_nothing()
         )

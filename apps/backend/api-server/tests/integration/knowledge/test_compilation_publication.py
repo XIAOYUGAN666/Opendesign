@@ -6,19 +6,30 @@ from pypdf import PdfWriter
 
 from src.modules.knowledge.crud import current_canonical
 from src.modules.knowledge.enums import IngestionStage
+from src.modules.knowledge.indexing.stage import IndexProjectionStage
 from src.modules.knowledge.ingestion.compilation.contracts import (
     CompilationPlan,
     CompilationTemplate,
 )
 from src.modules.knowledge.ingestion.stages.compile import DocumentCompiler
 from src.modules.knowledge.models import KnowledgeBase, KnowledgeIngestionJob
+from src.modules.knowledge.reading import KnowledgeReader
 from src.modules.knowledge.representation.builder import read_compilation
+from src.modules.knowledge.research import ResearchService
+from src.modules.knowledge.retrieval.contracts import AllActiveGlobalScope
+from src.modules.knowledge.retrieval.read_contracts import (
+    ChunkReadRequest,
+    ChunkReadTarget,
+    DocumentArtifactsRequest,
+)
 from src.modules.knowledge.schemas import (
     DocumentReprocessingCommand,
     VersionedLocalFileIngestionRequest,
 )
 from tests.integration.knowledge.test_actual_ingestion import Provider, sealed_generation, setup
 from tests.integration.knowledge.test_canonical_catalog import config, run
+from tests.integration.knowledge.test_profile_rebuild import Encoder, Index
+from tests.integration.knowledge.test_research_context import AGENT, CORRELATION
 
 
 class Extractor:
@@ -53,7 +64,14 @@ def test_compilation_is_published_as_a_unit_and_reprocessing_keeps_original_revi
         parts = await setup(
             postgres_url, tmp_path, compiler=DocumentCompiler(extractor, Provider())
         )
-        engine, factory, store, *_, service, _runner, pipeline = parts
+        engine, factory, store, canonical, *_, service, runner, pipeline = parts
+        runner.coordinator.hybrid_index = IndexProjectionStage(
+            factory, store, canonical, Index(), Encoder()
+        )
+        runner.publication.verify_hybrid = True
+        reader = KnowledgeReader(factory, store, b"read-contract-test")
+        research = ResearchService(factory, store)
+        scope = AllActiveGlobalScope(kind="all_active_global")
         try:
             base = uuid4()
             async with factory.begin() as session:
@@ -102,6 +120,37 @@ def test_compilation_is_published_as_a_unit_and_reprocessing_keeps_original_revi
             products = read_compilation(store, artifact)
             assert [product.template.kind for product in products] == ["page_index", "wiki"]
             assert products[1].records[0].sources[0].quote == "Complete engineering statement"
+            snapshot = await research.open_publication_snapshot(scope, CORRELATION, principal=AGENT)
+            (member,) = snapshot.members
+            assert set(member.artifact_kinds) == {"page_index", "wiki"}
+            context = await research.load(snapshot.id, CORRELATION, principal=AGENT)
+            address = {
+                "canonical_revision_id": member.canonical_revision_id,
+                "source_revision_id": member.source_revision_id,
+            }
+            result = await reader.document_artifacts(
+                DocumentArtifactsRequest(correlation=CORRELATION, kind="wiki", **address), context
+            )
+            (wiki,) = result.items
+            (source,) = wiki.record.sources
+            target = ChunkReadTarget(
+                **address,
+                chunk_id=source.chunk_id,
+                start=source.start,
+                end=source.end,
+                quote=source.quote,
+            )
+            read_request = ChunkReadRequest(correlation=CORRELATION, targets=(target,))
+            read = await reader.read_chunks(read_request, context)
+            assert read.items[0].primary.original
+            assert read.items[0].primary.text == source.quote
+            assert read.items[0].primary.locators
+            bad = target.model_copy(update={"quote": "fabricated quote"})
+            assert (
+                await reader.read_chunks(
+                    read_request.model_copy(update={"targets": (bad,)}), context
+                )
+            ).items[0].primary is None
 
             key = uuid4()
             command = DocumentReprocessingCommand(document_ids=(accepted.document_id,))
@@ -122,6 +171,9 @@ def test_compilation_is_published_as_a_unit_and_reprocessing_keeps_original_revi
                 assert not any(
                     ref.relative_path.endswith("/compilation.json") for ref in published.asset_refs
                 )
+            latest = await research.open_publication_snapshot(scope, CORRELATION, principal=AGENT)
+            active = await research.load(latest.id, CORRELATION, principal=AGENT)
+            assert (await reader.read_chunks(read_request, active)).items[0].primary is None
         finally:
             await engine.dispose()
 
