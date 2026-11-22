@@ -2,11 +2,16 @@ from __future__ import annotations
 
 from uuid import UUID, uuid5
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.modules.knowledge.models import KnowledgeCompilationChange, KnowledgeIndexProjection
+from src.modules.knowledge.models import (
+    KnowledgeCompilationChange,
+    KnowledgeIndexProjection,
+    KnowledgeLibraryArtifact,
+    KnowledgeLibraryDependency,
+)
 
 
 async def record_compilation_change(
@@ -20,6 +25,20 @@ async def record_compilation_change(
 ) -> None:
     if current == previous:
         return
+    if previous is not None:
+        await session.execute(
+            update(KnowledgeLibraryArtifact)
+            .where(
+                KnowledgeLibraryArtifact.knowledge_base_id == base_id,
+                KnowledgeLibraryArtifact.active.is_(True),
+                KnowledgeLibraryArtifact.id.in_(
+                    select(KnowledgeLibraryDependency.artifact_id).where(
+                        KnowledgeLibraryDependency.canonical_revision_id == previous
+                    )
+                ),
+            )
+            .values(active=False, cleanup_pending=True)
+        )
     await session.execute(
         insert(KnowledgeCompilationChange)
         .values(

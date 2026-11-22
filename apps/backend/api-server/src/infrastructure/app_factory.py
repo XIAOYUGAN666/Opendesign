@@ -31,6 +31,7 @@ from src.modules.knowledge.generation import GenerationCoordinator
 from src.modules.knowledge.indexing.qdrant import KnowledgeQdrantIndex
 from src.modules.knowledge.indexing.rebuild import IndexProfileCoordinator
 from src.modules.knowledge.indexing.stage import IndexProjectionStage
+from src.modules.knowledge.ingestion.compilation.library import LibraryPublisher
 from src.modules.knowledge.ingestion.pipeline import (
     DefaultPipelineStageRunner,
     KnowledgePipeline,
@@ -242,6 +243,7 @@ def create_app(
                 worker = knowledge_worker
                 deletion = None
                 index_profiles = None
+                library_compilation = None
                 service: KnowledgeService
                 if integrations is not None:
                     sessions = app.state.session_factory
@@ -263,6 +265,9 @@ def create_app(
                             integrations.dense,
                         )
                         index_profiles = IndexProfileCoordinator(sessions, hybrid_index)
+                        library_compilation = LibraryPublisher(
+                            sessions, store, hybrid_index.index, integrations.dense
+                        )
                     coordinator = GenerationCoordinator(
                         sessions,
                         store,
@@ -335,6 +340,9 @@ def create_app(
                             document_batch_runner=run_batch,
                             profile_runner=index_profiles.run if index_profiles else None,
                             cleanup_runner=hybrid_index.recover_cleanup if hybrid_index else None,
+                            library_runner=library_compilation.run_pending
+                            if library_compilation
+                            else None,
                         )
                 service = KnowledgeService(
                     app.state.session_factory,
@@ -346,6 +354,7 @@ def create_app(
                     profile_enqueue=worker.enqueue_profile
                     if isinstance(worker, KnowledgeWorker)
                     else None,
+                    library=library_compilation,
                 )
                 app.state.knowledge_service = service
                 app.state.knowledge_research = ResearchService(

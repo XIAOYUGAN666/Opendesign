@@ -36,6 +36,74 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/knowledge-bases/{base_id}/artifacts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Browse Artifacts */
+    get: operations["browse_artifacts_api_v1_knowledge_bases__base_id__artifacts_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/knowledge-bases/{base_id}/artifacts/diff": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Compare Artifacts */
+    get: operations["compare_artifacts_api_v1_knowledge_bases__base_id__artifacts_diff_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/knowledge-bases/{base_id}/artifacts/{version_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Artifact Version */
+    get: operations["get_artifact_version_api_v1_knowledge_bases__base_id__artifacts__version_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/knowledge-bases/{base_id}/artifacts/{version_id}/wiki-publications": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Publish Wiki */
+    post: operations["publish_wiki_api_v1_knowledge_bases__base_id__artifacts__version_id__wiki_publications_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/knowledge-bases/{base_id}/compilation": {
     parameters: {
       query?: never;
@@ -588,6 +656,50 @@ export interface components {
        * @default []
        */
       templates?: components["schemas"]["CompilationTemplate"][];
+    };
+    /** CompilationSource */
+    CompilationSource: {
+      /**
+       * Canonical Revision Id
+       * Format: uuid
+       */
+      canonical_revision_id: string;
+      /**
+       * Chunk Id
+       * Format: uuid
+       */
+      chunk_id: string;
+      /**
+       * Document Id
+       * Format: uuid
+       */
+      document_id: string;
+      /** End */
+      end?: number | null;
+      /**
+       * Knowledge Base Id
+       * Format: uuid
+       */
+      knowledge_base_id: string;
+      /** Locations */
+      locations: (
+        | components["schemas"]["PageLocation"]
+        | components["schemas"]["SlideLocation"]
+        | components["schemas"]["SheetLocation"]
+        | components["schemas"]["DocumentLocation"]
+        | components["schemas"]["WebLocation"]
+        | components["schemas"]["ImageLocation"]
+        | components["schemas"]["UnknownLocation"]
+      )[];
+      /** Quote */
+      quote?: string | null;
+      /**
+       * Source Revision Id
+       * Format: uuid
+       */
+      source_revision_id: string;
+      /** Start */
+      start?: number | null;
     };
     /** CompilationTemplate */
     CompilationTemplate: {
@@ -1798,6 +1910,141 @@ export interface components {
       /** Text */
       text: string;
     };
+    /** LibraryArtifactContent */
+    LibraryArtifactContent: {
+      /** Category */
+      category?: string | null;
+      /** Date Precision */
+      date_precision?: ("day" | "month" | "year" | "unresolved") | null;
+      /** Date Text */
+      date_text?: string | null;
+      /** Date Value */
+      date_value?: string | null;
+      /** Edited Markdown */
+      edited_markdown?: string | null;
+      /** From Id */
+      from_id?: string | null;
+      /** Key */
+      key: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "navigation" | "graph" | "mindmap" | "timeline" | "wiki";
+      /** Parent Id */
+      parent_id?: string | null;
+      /**
+       * Record Id
+       * Format: uuid
+       */
+      record_id: string;
+      /**
+       * Related Slugs
+       * @default []
+       */
+      related_slugs?: string[];
+      /**
+       * Role
+       * @enum {string}
+       */
+      role:
+        | "topic"
+        | "document"
+        | "entity"
+        | "relation"
+        | "branch"
+        | "event"
+        | "sequence"
+        | "page";
+      /** Sections */
+      sections: components["schemas"]["LibrarySection"][];
+      /** Slug */
+      slug?: string | null;
+      /** Title */
+      title: string;
+      /** To Id */
+      to_id?: string | null;
+      /**
+       * Version Id
+       * Format: uuid
+       */
+      version_id: string;
+    };
+    /** LibraryArtifactDetail */
+    LibraryArtifactDetail: {
+      content: components["schemas"]["LibraryArtifactContent"];
+      /** Markdown */
+      markdown: string;
+      version: components["schemas"]["LibraryArtifactSummary"];
+    };
+    /** LibraryArtifactDiff */
+    LibraryArtifactDiff: {
+      /**
+       * After
+       * Format: uuid
+       */
+      after: string;
+      /**
+       * Before
+       * Format: uuid
+       */
+      before: string;
+      /** Lines */
+      lines: string[];
+    };
+    /** LibraryArtifactPage */
+    LibraryArtifactPage: {
+      /** Items */
+      items: components["schemas"]["LibraryArtifactSummary"][];
+      /** Nextoffset */
+      nextOffset: number | null;
+      /** Pending */
+      pending: number;
+    };
+    /** LibraryArtifactSummary */
+    LibraryArtifactSummary: {
+      /** Active */
+      active: boolean;
+      /** Key */
+      key: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "navigation" | "graph" | "mindmap" | "timeline" | "wiki";
+      /** Note */
+      note: string | null;
+      /**
+       * Origin
+       * @enum {string}
+       */
+      origin: "manual" | "automatic";
+      /** Previousversionid */
+      previousVersionId: string | null;
+      /**
+       * Publishedat
+       * Format: date-time
+       */
+      publishedAt: string;
+      /** Slug */
+      slug: string | null;
+      /** Title */
+      title: string;
+      /**
+       * Versionid
+       * Format: uuid
+       */
+      versionId: string;
+    };
+    /** LibrarySection */
+    LibrarySection: {
+      /** Sources */
+      sources: components["schemas"]["CompilationSource"][];
+      /** Text */
+      text: string;
+      /** Title */
+      title: string;
+    };
     /** MetadataField */
     MetadataField: {
       /**
@@ -1894,6 +2141,13 @@ export interface components {
        * @enum {string}
        */
       kind: "web";
+    };
+    /** WikiPublishCommand */
+    WikiPublishCommand: {
+      /** Markdown */
+      markdown: string;
+      /** Note */
+      note: string;
     };
     /** KnowledgeImageIntakeView */
     KnowledgeImageIntakeView: {
@@ -2200,6 +2454,363 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["KnowledgeBaseOrderView"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+    };
+  };
+  browse_artifacts_api_v1_knowledge_bases__base_id__artifacts_get: {
+    parameters: {
+      query?: {
+        kind?:
+          ("navigation" | "graph" | "mindmap" | "timeline" | "wiki") | null;
+        key?: string | null;
+        offset?: number;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        base_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LibraryArtifactPage"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+    };
+  };
+  compare_artifacts_api_v1_knowledge_bases__base_id__artifacts_diff_get: {
+    parameters: {
+      query: {
+        before: string;
+        after: string;
+      };
+      header?: never;
+      path: {
+        base_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LibraryArtifactDiff"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+    };
+  };
+  get_artifact_version_api_v1_knowledge_bases__base_id__artifacts__version_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        base_id: string;
+        version_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LibraryArtifactDetail"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApiErrorEnvelope"];
+        };
+      };
+    };
+  };
+  publish_wiki_api_v1_knowledge_bases__base_id__artifacts__version_id__wiki_publications_post: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        base_id: string;
+        version_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["WikiPublishCommand"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LibraryArtifactDetail"];
         };
       };
       /** @description Bad Request */

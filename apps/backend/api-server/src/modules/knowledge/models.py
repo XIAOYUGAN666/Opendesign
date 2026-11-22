@@ -554,6 +554,14 @@ class KnowledgeIndexProjection(Base):
 
 class KnowledgeCompilationChange(Base):
     __tablename__ = "knowledge_compilation_changes"
+    __table_args__ = (
+        Index(
+            "knowledge_compilation_pending",
+            "knowledge_base_id",
+            "created_at",
+            postgresql_where=text("processed_at IS NULL"),
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
     knowledge_base_id: Mapped[UUID] = mapped_column(
@@ -563,6 +571,67 @@ class KnowledgeCompilationChange(Base):
     previous_revision_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
     canonical_revision_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class KnowledgeLibraryContribution(Base):
+    __tablename__ = "knowledge_library_contributions"
+    __table_args__ = (Index("knowledge_library_contribution_key", "knowledge_base_id", "key"),)
+
+    canonical_revision_id: Mapped[UUID] = mapped_column(
+        ForeignKey("knowledge_canonical_revisions.id", ondelete="CASCADE"), primary_key=True
+    )
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    knowledge_base_id: Mapped[UUID] = mapped_column(
+        ForeignKey("knowledge_bases.id", ondelete="CASCADE")
+    )
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+
+
+class KnowledgeLibraryArtifact(Base):
+    __tablename__ = "knowledge_library_artifacts"
+    __table_args__ = (
+        Index("knowledge_library_artifact_history", "knowledge_base_id", "key", "created_at"),
+        Index(
+            "knowledge_library_artifact_one_active",
+            "knowledge_base_id",
+            "key",
+            unique=True,
+            postgresql_where=text("active"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    knowledge_base_id: Mapped[UUID] = mapped_column(
+        ForeignKey("knowledge_bases.id", ondelete="CASCADE")
+    )
+    key: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(String(400))
+    slug: Mapped[str | None] = mapped_column(String(200))
+    origin: Mapped[str] = mapped_column(String(16))
+    note: Mapped[str | None] = mapped_column(Text)
+    previous_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
+    content: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    collection: Mapped[str] = mapped_column(String(100), nullable=False)
+    encoding_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    cleanup_pending: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class KnowledgeLibraryDependency(Base):
+    __tablename__ = "knowledge_library_dependencies"
+    __table_args__ = (Index("knowledge_library_dependency_revision", "canonical_revision_id"),)
+
+    artifact_id: Mapped[UUID] = mapped_column(
+        ForeignKey("knowledge_library_artifacts.id", ondelete="CASCADE"), primary_key=True
+    )
+    canonical_revision_id: Mapped[UUID] = mapped_column(
+        ForeignKey("knowledge_canonical_revisions.id", ondelete="RESTRICT"), primary_key=True
+    )
+    source_revision_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
 
 
 class KnowledgeCitationRetention(Base):

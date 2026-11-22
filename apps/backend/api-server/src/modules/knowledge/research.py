@@ -29,6 +29,8 @@ from src.modules.knowledge.models import (
     KnowledgeDocument,
     KnowledgeGenerationCatalog,
     KnowledgeIndexProjection,
+    KnowledgeLibraryArtifact,
+    KnowledgeLibraryDependency,
     KnowledgeMutation,
     KnowledgeResearchLease,
     SourceRevision,
@@ -40,6 +42,7 @@ from src.modules.knowledge.retrieval.contracts import (
     KnowledgeSearchScope,
     PublicationSnapshotView,
     PublishedIndexView,
+    PublishedLibraryArtifactView,
     PublishedLibraryIndexView,
     PublishedRevisionView,
     SafeSearchCorrelation,
@@ -68,6 +71,7 @@ class ResearchContext(PrivateArtifactModel):
     base_ids: tuple[UUID, ...]
     members: tuple[ResearchMember, ...]
     libraries: tuple[PublishedLibraryIndexView, ...] = ()
+    artifacts: tuple[PublishedLibraryArtifactView, ...] = ()
     expires_at: datetime
 
 
@@ -134,6 +138,7 @@ class ResearchService:
         tuple[UUID, ...],
         tuple[ResearchMember, ...],
         tuple[PublishedLibraryIndexView, ...],
+        tuple[PublishedLibraryArtifactView, ...],
     ]:
         catalog = await session.get(KnowledgeGenerationCatalog, 1)
         if catalog is None:
@@ -146,7 +151,7 @@ class ResearchService:
             bases = bases.where(KnowledgeBase.id.in_(scope.knowledge_base_ids))
         base_ids = tuple(await session.scalars(bases.order_by(KnowledgeBase.id)))
         if catalog.current_generation_id is None:
-            return catalog, None, base_ids, (), ()
+            return catalog, None, base_ids, (), (), ()
         manifest = await self._manifest(session, catalog.current_generation_id, current=True)
         if manifest.high_water_mark > catalog.high_water_mark:
             raise KnowledgeSearchFailure("artifact_unavailable")
@@ -239,7 +244,38 @@ class ResearchService:
             for base in sorted(visible_bases)
             for profile in (parsed_profiles[base],)
         )
-        return catalog, manifest, base_ids, members, libraries
+        eligible_ids = {
+            member.canonical_revision_id
+            for member in members
+            if member.metadata_revision is not None
+        }
+        artifact_rows = await session.scalars(
+            select(KnowledgeLibraryArtifact)
+            .where(
+                KnowledgeLibraryArtifact.knowledge_base_id.in_(allowed),
+                KnowledgeLibraryArtifact.active.is_(True),
+                ~select(KnowledgeLibraryDependency.artifact_id)
+                .where(
+                    KnowledgeLibraryDependency.artifact_id == KnowledgeLibraryArtifact.id,
+                    KnowledgeLibraryDependency.canonical_revision_id.not_in(eligible_ids),
+                )
+                .exists(),
+            )
+            .order_by(KnowledgeLibraryArtifact.id)
+        )
+        artifacts = tuple(
+            PublishedLibraryArtifactView.model_validate(
+                {
+                    "knowledge_base_id": row.knowledge_base_id,
+                    "version_id": row.id,
+                    "kind": row.kind,
+                    "collection": row.collection,
+                    "encoding_id": row.encoding_id,
+                }
+            )
+            for row in artifact_rows
+        )
+        return catalog, manifest, base_ids, members, libraries, artifacts
 
     async def _verify_revocations(self, session: AsyncSession, watermark: int) -> None:
         if watermark < self._restore_watermark_floor:
@@ -313,6 +349,7 @@ class ResearchService:
             if manifest is not None
             else None,
             libraries=context.libraries,
+            artifacts=context.artifacts,
         )
 
     async def _open(
@@ -327,7 +364,9 @@ class ResearchService:
         now = self._clock()
         async with self._sessions.begin() as session:
             await self._snapshot_transaction(session)
-            catalog, manifest, base_ids, members, libraries = await self._project(session, scope)
+            catalog, manifest, base_ids, members, libraries, artifacts = await self._project(
+                session, scope
+            )
             context = ResearchContext(
                 id=uuid4(),
                 correlation=correlation,
@@ -339,6 +378,7 @@ class ResearchService:
                 base_ids=base_ids,
                 members=members,
                 libraries=libraries,
+                artifacts=artifacts,
                 expires_at=now + self._ttl,
             )
             self._insert(session, context, principal)
@@ -383,7 +423,7 @@ class ResearchService:
         deadline = context.expires_at + (self._renewal_grace if allow_renewal else timedelta())
         if self._clock() >= deadline:
             raise KnowledgeSearchFailure("research_context_expired")
-        catalog, _manifest, base_ids, members, libraries = await self._project(
+        catalog, _manifest, base_ids, members, libraries, artifacts = await self._project(
             session, context.scope
         )
         if (
@@ -391,6 +431,7 @@ class ResearchService:
             or base_ids != context.base_ids
             or members != context.members
             or libraries != context.libraries
+            or artifacts != context.artifacts
         ):
             raise KnowledgeSearchFailure("research_context_stale")
         if context.generation_id is not None:

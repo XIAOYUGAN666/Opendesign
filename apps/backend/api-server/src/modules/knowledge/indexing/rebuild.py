@@ -105,7 +105,7 @@ class IndexProfileCoordinator:
             active = KnowledgeIndexProfile.model_validate(base.index_profile)
             if catalog is None:
                 raise KnowledgeRevisionConflict()
-            if active.can_switch_without_rebuild(profile) or not await self._members(
+            if active.can_switch_without_rebuild(profile) or not await self.published_members(
                 session, base_id
             ):
                 if active != profile:
@@ -148,7 +148,9 @@ class IndexProfileCoordinator:
         ).one_or_none()
 
     @staticmethod
-    async def _members(session: AsyncSession, base_id: UUID) -> tuple[RevisionToProject, ...]:
+    async def published_members(
+        session: AsyncSession, base_id: UUID
+    ) -> tuple[RevisionToProject, ...]:
         current = await session.scalar(
             select(IndexGeneration.manifest_json)
             .join(
@@ -172,7 +174,11 @@ class IndexProfileCoordinator:
             return ()
         docs = await session.scalars(
             select(KnowledgeDocument)
-            .where(KnowledgeDocument.id.in_(refs))
+            .where(
+                KnowledgeDocument.id.in_(refs),
+                KnowledgeDocument.enabled.is_(True),
+                KnowledgeDocument.state.in_(("active", "processing", "failed")),
+            )
             .order_by(KnowledgeDocument.id)
         )
         return tuple(
@@ -185,6 +191,7 @@ class IndexProfileCoordinator:
                 refs[doc.id],
             )
             for doc in docs
+            if doc.withdrawn_revision_id != refs[doc.id].version_id
         )
 
     async def run(self, identifier: UUID) -> None:
@@ -215,7 +222,7 @@ class IndexProfileCoordinator:
                 if base is None or base.state != "active":
                     raise KnowledgeBaseNotWritable(base_id)
                 plan = EnrichmentPlan.model_validate(base.enrichment_plan)
-                members = await self._members(session, base_id)
+                members = await self.published_members(session, base_id)
             for member in members:
                 async with self.sessions() as session:
                     revision = await session.get(CanonicalRevision, member.canonical_id)
@@ -250,7 +257,7 @@ class IndexProfileCoordinator:
                     or job.state != "running"
                 ):
                     raise KnowledgeRevisionConflict()
-                if members != await self._members(
+                if members != await self.published_members(
                     session, base_id
                 ) or plan != EnrichmentPlan.model_validate(base.enrichment_plan):
                     continue

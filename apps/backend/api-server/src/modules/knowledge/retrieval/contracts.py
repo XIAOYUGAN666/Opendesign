@@ -157,12 +157,21 @@ class PublishedLibraryIndexView(RetrievalWireModel):
     profile: KnowledgeIndexProfile
 
 
+class PublishedLibraryArtifactView(RetrievalWireModel):
+    knowledge_base_id: UUID
+    version_id: UUID
+    kind: Literal["navigation", "graph", "mindmap", "timeline", "wiki"]
+    collection: str
+    encoding_id: str
+
+
 class PublicationSnapshotView(ResearchContextView):
     catalog_revision: int = Field(ge=0)
     knowledge_base_ids: tuple[UUID, ...]
     members: tuple[PublishedRevisionView, ...]
     index: PublishedIndexView | None
     libraries: tuple[PublishedLibraryIndexView, ...] = ()
+    artifacts: tuple[PublishedLibraryArtifactView, ...] = ()
 
 
 class ResearchValidateRequest(RetrievalWireModel):

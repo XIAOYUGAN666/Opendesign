@@ -8,6 +8,7 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from difflib import unified_diff
 from functools import lru_cache
 from io import BytesIO
 from pathlib import PurePosixPath
@@ -78,6 +79,8 @@ from src.modules.knowledge.ingestion.chunking.registry import (
 )
 from src.modules.knowledge.ingestion.compilation.contracts import CompilationPlan
 from src.modules.knowledge.ingestion.compilation.evidence import SourceScope
+from src.modules.knowledge.ingestion.compilation.library import LibraryPublisher
+from src.modules.knowledge.ingestion.compilation.library_products import LibraryKind
 from src.modules.knowledge.ingestion.sources.local_file import LocalFileSource, LocalFileSourceError
 from src.modules.knowledge.ingestion.sources.pdf_segments import (
     PdfSegmenter,
@@ -109,10 +112,12 @@ from src.modules.knowledge.models import (
     IndexGeneration,
     KnowledgeBase,
     KnowledgeCitationRetention,
+    KnowledgeCompilationChange,
     KnowledgeDeletionJob,
     KnowledgeDocument,
     KnowledgeGenerationCatalog,
     KnowledgeIngestionJob,
+    KnowledgeLibraryArtifact,
     KnowledgeMutation,
     SourceRevision,
 )
@@ -153,9 +158,14 @@ from src.modules.knowledge.schemas import (
     KnowledgeIngestionView,
     KnowledgeOperationView,
     KnowledgePreviewView,
+    LibraryArtifactDetail,
+    LibraryArtifactDiff,
+    LibraryArtifactPage,
+    LibraryArtifactSummary,
     LocalFileIngestionRequest,
     UrlIngestionRequest,
     VersionedLocalFileIngestionRequest,
+    WikiPublishCommand,
 )
 
 
@@ -209,6 +219,117 @@ class KnowledgeService:
     deletion_coordinator: KnowledgeDeletionCoordinator | None = None
     index_profiles: IndexProfileCoordinator | None = None
     profile_enqueue: Callable[[UUID], Awaitable[None]] | None = None
+    library: LibraryPublisher | None = None
+
+    @staticmethod
+    def _library_summary(item: KnowledgeLibraryArtifact) -> LibraryArtifactSummary:
+        return LibraryArtifactSummary.model_validate(
+            {
+                "version_id": item.id,
+                "key": item.key,
+                "kind": item.kind,
+                "title": item.title,
+                "slug": item.slug,
+                "active": item.active,
+                "origin": item.origin,
+                "note": item.note,
+                "previous_version_id": item.previous_id,
+                "published_at": item.published_at,
+            }
+        )
+
+    async def browse_artifacts(
+        self,
+        base_id: UUID,
+        kind: LibraryKind | None,
+        key: str | None,
+        offset: int,
+        limit: int,
+    ) -> LibraryArtifactPage:
+        async with self.session_factory() as session:
+            await self._get_base_row(session, base_id)
+            statement = select(KnowledgeLibraryArtifact).where(
+                KnowledgeLibraryArtifact.knowledge_base_id == base_id,
+                KnowledgeLibraryArtifact.published_at.is_not(None),
+            )
+            if kind:
+                statement = statement.where(KnowledgeLibraryArtifact.kind == kind)
+            if key:
+                statement = statement.where(KnowledgeLibraryArtifact.key == key)
+            else:
+                statement = statement.where(KnowledgeLibraryArtifact.active.is_(True))
+            rows = tuple(
+                await session.scalars(
+                    statement.order_by(
+                        KnowledgeLibraryArtifact.published_at.desc(), KnowledgeLibraryArtifact.id
+                    )
+                    .offset(offset)
+                    .limit(limit + 1)
+                )
+            )
+            pending = await session.scalar(
+                select(func.count())
+                .select_from(KnowledgeCompilationChange)
+                .where(
+                    KnowledgeCompilationChange.knowledge_base_id == base_id,
+                    KnowledgeCompilationChange.processed_at.is_(None),
+                )
+            )
+            return LibraryArtifactPage(
+                items=tuple(self._library_summary(row) for row in rows[:limit]),
+                pending=pending or 0,
+                next_offset=offset + limit if len(rows) > limit else None,
+            )
+
+    async def get_library_artifact(self, base_id: UUID, version_id: UUID) -> LibraryArtifactDetail:
+        if self.library is None:
+            raise KnowledgeOperationNotFound()
+        async with self.session_factory() as session:
+            item = await session.get(KnowledgeLibraryArtifact, version_id)
+            if item is None or item.knowledge_base_id != base_id or item.published_at is None:
+                raise KnowledgeOperationNotFound()
+            content = await run_in_threadpool(self.library.read, item)
+            return LibraryArtifactDetail(
+                version=self._library_summary(item), content=content, markdown=content.markdown
+            )
+
+    async def compare_library_artifacts(
+        self,
+        base_id: UUID,
+        before: UUID,
+        after: UUID,
+    ) -> LibraryArtifactDiff:
+        old = await self.get_library_artifact(base_id, before)
+        new = await self.get_library_artifact(base_id, after)
+        if old.version.key != new.version.key:
+            raise KnowledgeRevisionConflict()
+        return LibraryArtifactDiff(
+            before=before,
+            after=after,
+            lines=tuple(
+                unified_diff(
+                    old.markdown.splitlines(),
+                    new.markdown.splitlines(),
+                    fromfile=str(before),
+                    tofile=str(after),
+                    lineterm="",
+                )
+            ),
+        )
+
+    async def publish_wiki(
+        self,
+        base_id: UUID,
+        expected: UUID,
+        command: WikiPublishCommand,
+        key: UUID,
+    ) -> LibraryArtifactDetail:
+        if self.library is None:
+            raise KnowledgeIngestionConfigurationRequired()
+        version = await self.library.manual_publish(
+            base_id, expected, key, command.markdown, command.note
+        )
+        return await self.get_library_artifact(base_id, version)
 
     async def get_index_profile(
         self, base_id: UUID, rebuild_id: UUID | None = None

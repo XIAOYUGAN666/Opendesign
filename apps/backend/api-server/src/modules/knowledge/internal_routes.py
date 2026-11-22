@@ -27,6 +27,7 @@ from src.modules.knowledge.retrieval.contracts import (
     ResearchContextView,
     ResearchOpenRequest,
     ResearchValidateRequest,
+    SafeSearchCorrelation,
 )
 from src.modules.knowledge.retrieval.coordinator import KnowledgeRetrievalCoordinator
 from src.modules.knowledge.retrieval.read_contracts import (
@@ -42,6 +43,7 @@ from src.modules.knowledge.schemas import (
     KnowledgeImageIntakeRequest,
     KnowledgeImageIntakeView,
     KnowledgeIngestionView,
+    LibraryArtifactDetail,
     LocalFileIngestionRequest,
     VersionedLocalFileIngestionRequest,
 )
@@ -70,6 +72,24 @@ async def open_publication_snapshot(
     return await service.open_publication_snapshot(
         request.scope, request.correlation, principal=principal
     )
+
+
+@agent_knowledge_router.post("/research-contexts/{context_id}/library-artifacts/{version_id}")
+async def read_library_artifact(
+    context_id: UUID,
+    version_id: UUID,
+    correlation: SafeSearchCorrelation,
+    principal: AgentPrincipal,
+    research: ResearchOwner,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> LibraryArtifactDetail:
+    context = await research.load(context_id, correlation, principal=principal)
+    member = next((item for item in context.artifacts if item.version_id == version_id), None)
+    if member is None:
+        raise KnowledgeSearchFailure("artifact_unavailable")
+    result = await service.get_library_artifact(member.knowledge_base_id, version_id)
+    await research.load(context_id, correlation, principal=principal)
+    return result
 
 
 @agent_knowledge_router.post(

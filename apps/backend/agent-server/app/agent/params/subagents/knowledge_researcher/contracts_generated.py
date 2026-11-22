@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -105,6 +106,14 @@ class BrowseTableRow(BaseModel):
     row_number: int = Field(..., alias='rowNumber', ge=1, title='Rownumber')
 
 
+class End(RootModel[int]):
+    root: int = Field(..., gt=0, title='End')
+
+
+class Start(RootModel[int]):
+    root: int = Field(..., ge=0, title='Start')
+
+
 class CompatibilitySpace(RootModel[str]):
     root: str = Field(..., max_length=100, min_length=1, title='Compatibility Space')
 
@@ -182,6 +191,27 @@ class KnowledgeIndexProfile(BaseModel):
     )
 
 
+class LibraryArtifactSummary(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    active: bool = Field(..., title='Active')
+    key: str = Field(..., title='Key')
+    kind: Literal['navigation', 'graph', 'mindmap', 'timeline', 'wiki'] = (
+        Field(..., title='Kind')
+    )
+    note: str | None = Field(..., title='Note')
+    origin: Literal['manual', 'automatic'] = Field(..., title='Origin')
+    previous_version_id: UUID | None = Field(
+        ..., alias='previousVersionId', title='Previousversionid'
+    )
+    published_at: AwareDatetime = Field(..., alias='publishedAt', title='Publishedat')
+    slug: str | None = Field(..., title='Slug')
+    title: str = Field(..., title='Title')
+    version_id: UUID = Field(..., alias='versionId', title='Versionid')
+
+
 class PageRegion(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -204,6 +234,22 @@ class PrintedPageReadTarget(BaseModel):
     document_id: UUID = Field(..., alias='documentId', title='Documentid')
     kind: Literal['printed_page'] = Field(..., title='Kind')
     label: str = Field(..., max_length=80, min_length=1, title='Label')
+
+
+class PublishedLibraryArtifactView(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    collection: str = Field(..., title='Collection')
+    encoding_id: str = Field(..., alias='encodingId', title='Encodingid')
+    kind: Literal['navigation', 'graph', 'mindmap', 'timeline', 'wiki'] = (
+        Field(..., title='Kind')
+    )
+    knowledge_base_id: UUID = Field(
+        ..., alias='knowledgeBaseId', title='Knowledgebaseid'
+    )
+    version_id: UUID = Field(..., alias='versionId', title='Versionid')
 
 
 class PublishedLibraryIndexView(BaseModel):
@@ -546,6 +592,24 @@ class VisualReadRequest(BaseModel):
     visual: VisualEvidenceReference
 
 
+class CompilationSource(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    canonical_revision_id: UUID = Field(..., title='Canonical Revision Id')
+    chunk_id: UUID = Field(..., title='Chunk Id')
+    document_id: UUID = Field(..., title='Document Id')
+    end: End | None = Field(None, title='End')
+    knowledge_base_id: UUID = Field(..., title='Knowledge Base Id')
+    locations: list[Annotated[PageLocation | SlideLocation | SheetLocation | DocumentLocation | WebLocation | ImageLocation | UnknownLocation, Field(discriminator='kind')]] = (
+        Field(..., title='Locations')
+    )
+    quote: str | None = Field(None, title='Quote')
+    source_revision_id: UUID = Field(..., title='Source Revision Id')
+    start: Start | None = Field(None, title='Start')
+
+
 class EvidenceLocator(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -578,6 +642,16 @@ class EvidenceReadTarget(BaseModel):
     )
 
 
+class LibrarySection(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    sources: list[CompilationSource] = Field(..., title='Sources')
+    text: str = Field(..., title='Text')
+    title: str = Field(..., max_length=400, min_length=1, title='Title')
+
+
 class LocationReadTarget(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -604,6 +678,9 @@ class PublicationSnapshotView(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
         populate_by_name=True,
+    )
+    artifacts: list[PublishedLibraryArtifactView] = Field(
+        [], title='Artifacts', validate_default=True
     )
     catalog_revision: int = Field(
         ..., alias='catalogRevision', ge=0, title='Catalogrevision'
@@ -805,6 +882,46 @@ class EvidenceBlock(BaseModel):
         ..., alias='textFormat'
     )
     text_offset: int = Field(..., alias='textOffset', ge=0, title='Textoffset')
+
+
+class LibraryArtifactContent(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    category: str | None = Field(None, title='Category')
+    date_precision: Literal['day', 'month', 'year', 'unresolved'] | None = Field(
+        None, title='Date Precision'
+    )
+    date_text: str | None = Field(None, title='Date Text')
+    date_value: date | None = Field(None, title='Date Value')
+    edited_markdown: str | None = Field(None, title='Edited Markdown')
+    from_id: UUID | None = Field(None, title='From Id')
+    key: str = Field(..., title='Key')
+    kind: Literal['navigation', 'graph', 'mindmap', 'timeline', 'wiki'] = (
+        Field(..., title='Kind')
+    )
+    parent_id: UUID | None = Field(None, title='Parent Id')
+    record_id: UUID = Field(..., title='Record Id')
+    related_slugs: list[str] = Field([], title='Related Slugs')
+    role: Literal['topic', 'document', 'entity', 'relation', 'branch', 'event', 'sequence', 'page'] = (
+        Field(..., title='Role')
+    )
+    sections: list[LibrarySection] = Field(..., title='Sections')
+    slug: str | None = Field(None, title='Slug')
+    title: str = Field(..., max_length=400, min_length=1, title='Title')
+    to_id: UUID | None = Field(None, title='To Id')
+    version_id: UUID = Field(..., title='Version Id')
+
+
+class LibraryArtifactDetail(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    content: LibraryArtifactContent
+    markdown: str = Field(..., title='Markdown')
+    version: LibraryArtifactSummary
 
 
 class ReadItem(BaseModel):

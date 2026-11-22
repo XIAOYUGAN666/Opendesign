@@ -486,6 +486,122 @@
         "title": "BrowseTableRow",
         "type": "object"
       },
+      "CompilationSource": {
+        "additionalProperties": false,
+        "properties": {
+          "canonical_revision_id": {
+            "format": "uuid",
+            "title": "Canonical Revision Id",
+            "type": "string"
+          },
+          "chunk_id": {
+            "format": "uuid",
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "knowledge_base_id": {
+            "format": "uuid",
+            "title": "Knowledge Base Id",
+            "type": "string"
+          },
+          "locations": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "document": "#/components/schemas/DocumentLocation",
+                  "image": "#/components/schemas/ImageLocation",
+                  "page": "#/components/schemas/PageLocation",
+                  "sheet": "#/components/schemas/SheetLocation",
+                  "slide": "#/components/schemas/SlideLocation",
+                  "unknown": "#/components/schemas/UnknownLocation",
+                  "web": "#/components/schemas/WebLocation"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/PageLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/SlideLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/SheetLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/DocumentLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/WebLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/ImageLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/UnknownLocation"
+                }
+              ]
+            },
+            "title": "Locations",
+            "type": "array"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "source_revision_id": {
+            "format": "uuid",
+            "title": "Source Revision Id",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          }
+        },
+        "required": [
+          "knowledge_base_id",
+          "document_id",
+          "source_revision_id",
+          "canonical_revision_id",
+          "chunk_id",
+          "locations"
+        ],
+        "title": "CompilationSource",
+        "type": "object"
+      },
       "DenseEncoding": {
         "additionalProperties": false,
         "properties": {
@@ -929,6 +1045,336 @@
         "title": "KnowledgeIndexProfile",
         "type": "object"
       },
+      "LibraryArtifactContent": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "date_precision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "day",
+                  "month",
+                  "year",
+                  "unresolved"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Precision"
+          },
+          "date_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Text"
+          },
+          "date_value": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Value"
+          },
+          "edited_markdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited Markdown"
+          },
+          "from_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Id"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "navigation",
+              "graph",
+              "mindmap",
+              "timeline",
+              "wiki"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "record_id": {
+            "format": "uuid",
+            "title": "Record Id",
+            "type": "string"
+          },
+          "related_slugs": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Related Slugs",
+            "type": "array"
+          },
+          "role": {
+            "enum": [
+              "topic",
+              "document",
+              "entity",
+              "relation",
+              "branch",
+              "event",
+              "sequence",
+              "page"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/LibrarySection"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "title": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "to_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Id"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "role",
+          "key",
+          "title",
+          "sections",
+          "version_id",
+          "record_id"
+        ],
+        "title": "LibraryArtifactContent",
+        "type": "object"
+      },
+      "LibraryArtifactDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/LibraryArtifactContent"
+          },
+          "markdown": {
+            "title": "Markdown",
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/LibraryArtifactSummary"
+          }
+        },
+        "required": [
+          "version",
+          "content",
+          "markdown"
+        ],
+        "title": "LibraryArtifactDetail",
+        "type": "object"
+      },
+      "LibraryArtifactSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "navigation",
+              "graph",
+              "mindmap",
+              "timeline",
+              "wiki"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "origin": {
+            "enum": [
+              "manual",
+              "automatic"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "previousVersionId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previousversionid"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "title": "Publishedat",
+            "type": "string"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "versionId": {
+            "format": "uuid",
+            "title": "Versionid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "versionId",
+          "key",
+          "kind",
+          "title",
+          "slug",
+          "active",
+          "origin",
+          "note",
+          "previousVersionId",
+          "publishedAt"
+        ],
+        "title": "LibraryArtifactSummary",
+        "type": "object"
+      },
+      "LibrarySection": {
+        "additionalProperties": false,
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/CompilationSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "text",
+          "sources"
+        ],
+        "title": "LibrarySection",
+        "type": "object"
+      },
       "LocationReadTarget": {
         "additionalProperties": false,
         "properties": {
@@ -1133,6 +1579,14 @@
       "PublicationSnapshotView": {
         "additionalProperties": false,
         "properties": {
+          "artifacts": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PublishedLibraryArtifactView"
+            },
+            "title": "Artifacts",
+            "type": "array"
+          },
           "catalogRevision": {
             "minimum": 0.0,
             "title": "Catalogrevision",
@@ -1220,6 +1674,49 @@
           "profile"
         ],
         "title": "PublishedIndexView",
+        "type": "object"
+      },
+      "PublishedLibraryArtifactView": {
+        "additionalProperties": false,
+        "properties": {
+          "collection": {
+            "title": "Collection",
+            "type": "string"
+          },
+          "encodingId": {
+            "title": "Encodingid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "navigation",
+              "graph",
+              "mindmap",
+              "timeline",
+              "wiki"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "knowledgeBaseId": {
+            "format": "uuid",
+            "title": "Knowledgebaseid",
+            "type": "string"
+          },
+          "versionId": {
+            "format": "uuid",
+            "title": "Versionid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "knowledgeBaseId",
+          "versionId",
+          "kind",
+          "collection",
+          "encodingId"
+        ],
+        "title": "PublishedLibraryArtifactView",
         "type": "object"
       },
       "PublishedLibraryIndexView": {
@@ -2623,6 +3120,131 @@
           }
         ],
         "summary": "Browse Research Evidence"
+      }
+    },
+    "/api/internal/v1/knowledge/research-contexts/{context_id}/library-artifacts/{version_id}": {
+      "post": {
+        "operationId": "read_library_artifact_api_internal_v1_knowledge_research_contexts__context_id__library_artifacts__version_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "context_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Context Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SafeSearchCorrelation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryArtifactDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Library Artifact"
       }
     },
     "/api/internal/v1/knowledge/research-contexts/{context_id}/read": {

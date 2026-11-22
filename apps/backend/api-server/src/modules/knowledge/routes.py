@@ -11,6 +11,7 @@ from src.interfaces.api.dependencies import get_knowledge_service
 from src.modules.knowledge.indexing.profile import KnowledgeIndexProfile
 from src.modules.knowledge.indexing.rebuild import IndexProfileView
 from src.modules.knowledge.ingestion.compilation.contracts import CompilationPlan
+from src.modules.knowledge.ingestion.compilation.library_products import LibraryKind
 from src.modules.knowledge.ingestion.stages.enrich import EnrichmentPlan
 from src.modules.knowledge.schemas import (
     DeletionView,
@@ -43,11 +44,57 @@ from src.modules.knowledge.schemas import (
     KnowledgeIngestionView,
     KnowledgeOperationView,
     KnowledgePreviewView,
+    LibraryArtifactDetail,
+    LibraryArtifactDiff,
+    LibraryArtifactPage,
     UrlIngestionRequest,
+    WikiPublishCommand,
 )
 from src.modules.knowledge.service import KnowledgeService
 
 router = APIRouter(tags=["knowledge"], dependencies=[Depends(require_public_principal)])
+
+
+@router.get("/knowledge-bases/{base_id}/artifacts")
+async def browse_artifacts(
+    base_id: UUID,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+    kind: LibraryKind | None = None,
+    key: Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+) -> LibraryArtifactPage:
+    return await service.browse_artifacts(base_id, kind, key, offset, limit)
+
+
+@router.get("/knowledge-bases/{base_id}/artifacts/diff")
+async def compare_artifacts(
+    base_id: UUID,
+    before: UUID,
+    after: UUID,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> LibraryArtifactDiff:
+    return await service.compare_library_artifacts(base_id, before, after)
+
+
+@router.get("/knowledge-bases/{base_id}/artifacts/{version_id}")
+async def get_artifact_version(
+    base_id: UUID,
+    version_id: UUID,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> LibraryArtifactDetail:
+    return await service.get_library_artifact(base_id, version_id)
+
+
+@router.post("/knowledge-bases/{base_id}/artifacts/{version_id}/wiki-publications")
+async def publish_wiki(
+    base_id: UUID,
+    version_id: UUID,
+    command: WikiPublishCommand,
+    idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> LibraryArtifactDetail:
+    return await service.publish_wiki(base_id, version_id, command, idempotency_key)
 
 
 @router.get("/knowledge-bases/{base_id}/index-profile")

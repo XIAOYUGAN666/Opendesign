@@ -138,6 +138,7 @@ def materialize(
             date_value=date_value,
             date_precision=precision,
             slug=slug(draft.page or draft.title) if role == "wiki_section" else None,
+            wiki_title=(draft.page or draft.title) if role == "wiki_section" else None,
             related_slugs=tuple(dict.fromkeys(slug(item) for item in draft.links)),
             sources=sources,
             verified=bool(exact),

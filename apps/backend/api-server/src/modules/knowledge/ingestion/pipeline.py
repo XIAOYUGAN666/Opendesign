@@ -709,6 +709,7 @@ def compose_knowledge_worker(
     document_batch_runner: Callable[[UUID], Awaitable[None]],
     profile_runner: Callable[[UUID], Awaitable[None]] | None = None,
     cleanup_runner: Callable[[], Awaitable[None]] | None = None,
+    library_runner: Callable[[], Awaitable[None]] | None = None,
     shutdown_grace_seconds: float = 10.0,
 ) -> KnowledgeWorker:
     return KnowledgeWorker(
@@ -720,5 +721,6 @@ def compose_knowledge_worker(
         document_batch_runner=document_batch_runner,
         profile_runner=profile_runner,
         cleanup_runner=cleanup_runner,
+        library_runner=library_runner,
         shutdown_grace_seconds=shutdown_grace_seconds,
     )

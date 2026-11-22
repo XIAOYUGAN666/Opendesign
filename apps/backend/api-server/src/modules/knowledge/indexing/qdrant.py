@@ -41,6 +41,8 @@ _UUIDS = (
     "canonical_revision_ids",
     "chunk_id",
     "record_id",
+    "artifact_version_id",
+    "source_document_ids",
     "source_chunk_ids",
     "parent_id",
     "from_id",

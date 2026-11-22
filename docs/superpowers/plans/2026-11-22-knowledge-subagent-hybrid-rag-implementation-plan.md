@@ -166,6 +166,8 @@
 
 参考 [RAGFlow 增量合并](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/ingestion/knowledge_compile/consumer.go#L817)、[来源清理](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/ingestion/knowledge_compile/writer.go#L1126)。
 
+实现映射：后台按文档贡献变化合并相关库级记录。变更时按来源关系立即撤回受影响版本，核对实际来源及索引配置后发布合并结果。完整产物存入独立版本文件，PostgreSQL 保存来源与发布历史，Qdrant 按类型保存检索投影。Wiki 自动发布和手动编辑使用同一历史，人工 Markdown 与带原文锚点的文档贡献分别保存。
+
 ### 10. 直连 Qdrant 的正文检索与定位
 
 **落位**　Agent Server 的 `knowledge_researcher/retrieval/`、`scope.py`、`client.py`、`contracts_generated.py`。定义三个正文搜索及四个定位工具，工具注册随任务 13 一次接管。API 的数据接口由任务 2、8、9 提供。

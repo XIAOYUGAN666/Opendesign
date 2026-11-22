@@ -93,6 +93,7 @@ class CompilationRecord(Contract):
     date_value: date | None = None
     date_precision: DatePrecision | None = None
     slug: str | None = Field(default=None, max_length=200)
+    wiki_title: Title | None = Field(default=None, exclude_if=lambda value: value is None)
     related_slugs: tuple[str, ...] = Field(default=(), max_length=200)
     sources: tuple[CompilationSource, ...] = Field(default=(), max_length=200_000)
     verified: bool = False

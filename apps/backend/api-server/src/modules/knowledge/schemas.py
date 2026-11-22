@@ -25,6 +25,10 @@ from src.modules.knowledge.enums import (
     SourceKind,
 )
 from src.modules.knowledge.ingestion.chunking.registry import ChunkingPlan, ChunkTemplateName
+from src.modules.knowledge.ingestion.compilation.library_products import (
+    LibraryArtifactContent,
+    LibraryKind,
+)
 from src.modules.knowledge.ingestion.stages.enrich import MetadataValue
 from src.modules.knowledge.representation.formats import (
     NativeLocationKind,
@@ -110,6 +114,42 @@ class DocumentReprocessingCommand(KnowledgeSchema):
         if len(set(self.document_ids)) != len(self.document_ids):
             raise ValueError("duplicate document")
         return self
+
+
+class LibraryArtifactSummary(KnowledgeSchema):
+    version_id: UUID
+    key: str
+    kind: LibraryKind
+    title: str
+    slug: str | None
+    active: bool
+    origin: Literal["manual", "automatic"]
+    note: str | None
+    previous_version_id: UUID | None
+    published_at: datetime
+
+
+class LibraryArtifactPage(KnowledgeSchema):
+    items: tuple[LibraryArtifactSummary, ...]
+    pending: int
+    next_offset: int | None
+
+
+class LibraryArtifactDetail(KnowledgeSchema):
+    version: LibraryArtifactSummary
+    content: LibraryArtifactContent
+    markdown: str
+
+
+class LibraryArtifactDiff(KnowledgeSchema):
+    before: UUID
+    after: UUID
+    lines: tuple[str, ...]
+
+
+class WikiPublishCommand(KnowledgeSchema):
+    markdown: str = Field(min_length=1, max_length=1_000_000, repr=False)
+    note: str = Field(min_length=1, max_length=1000)
 
 
 class KnowledgeBaseView(KnowledgeSchema):

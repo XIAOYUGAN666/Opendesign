@@ -73,6 +73,7 @@ class KnowledgeWorker:
         document_batch_runner: Callable[[UUID], Awaitable[None]] | None = None,
         profile_runner: Callable[[UUID], Awaitable[None]] | None = None,
         cleanup_runner: Callable[[], Awaitable[None]] | None = None,
+        library_runner: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         if concurrency < 1 or shutdown_grace_seconds <= 0:
             raise ValueError("knowledge worker budgets must be positive")
@@ -83,6 +84,7 @@ class KnowledgeWorker:
         self.document_batch_runner = document_batch_runner
         self.profile_runner = profile_runner
         self.cleanup_runner = cleanup_runner
+        self.library_runner = library_runner
         self.session_factory = session_factory
         self.concurrency = concurrency
         self.recovery_page_loader = recovery_page_loader
@@ -93,6 +95,7 @@ class KnowledgeWorker:
         self._scheduled: set[_Work] = set()
         self._reschedule_requested: set[_Work] = set()
         self._tasks: tuple[asyncio.Task[None], ...] = ()
+        self._publication_monitor: asyncio.Task[None] | None = None
         self._accepting = False
         self._stopped = False
         self._recovering = False
@@ -108,6 +111,20 @@ class KnowledgeWorker:
             asyncio.create_task(self._consume(), name=f"knowledge-worker-{index}")
             for index in range(self.concurrency)
         )
+        if self.cleanup_runner is not None or self.library_runner is not None:
+            self._publication_monitor = asyncio.create_task(
+                self._monitor_publications(), name="knowledge-publications"
+            )
+
+    async def _monitor_publications(self) -> None:
+        while self._accepting:
+            await asyncio.sleep(5)
+            await self._cleanup_projection()
+            if self.library_runner is not None:
+                try:
+                    await self.library_runner()
+                except Exception:  # noqa: BLE001 -- unprocessed compilation events remain pending.
+                    logger.error("Knowledge library compilation will be retried")
 
     async def enqueue(self, job_id: UUID) -> None:
         await self._schedule(_Work("operation", job_id))
@@ -187,6 +204,10 @@ class KnowledgeWorker:
             self._stopped = True
             return
         self._accepting = False
+        if self._publication_monitor is not None:
+            self._publication_monitor.cancel()
+            await asyncio.gather(self._publication_monitor, return_exceptions=True)
+            self._publication_monitor = None
         try:
             await asyncio.wait_for(self._queue.join(), timeout=self.shutdown_grace_seconds)
         except TimeoutError:
