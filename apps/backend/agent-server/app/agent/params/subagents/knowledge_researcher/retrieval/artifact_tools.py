@@ -5,6 +5,7 @@ import json
 import re
 from collections import OrderedDict
 from itertools import zip_longest
+from pathlib import PurePath
 from typing import Literal
 from weakref import WeakValueDictionary
 
@@ -28,6 +29,7 @@ from app.agent.params.subagents.knowledge_researcher.retrieval.evidence import (
 from app.agent.params.subagents.knowledge_researcher.retrieval.filters import block_types, exact, libraries
 from app.agent.params.subagents.knowledge_researcher.retrieval.models import (
     ExactLocation,
+    IntegerRange,
     Query,
     RetrievalFailure,
     RetrievalModel,
@@ -107,7 +109,35 @@ def artifact_tools(owner: ArtifactRetrieval) -> tuple[StructuredTool, ...]:
     original_reads = OrderedDict()
     read_locks = WeakValueDictionary()
 
+    async def locate_named_source(snapshot, location, *, result=None, visual_abbreviation=False):
+        if result is None:
+            result = await owner.engine.locate(snapshot, location)
+        name = location.document_name
+        if (result.status != "complete" or result.hits or not name or PurePath(name).suffix
+                or not (location.physical_pages or location.clause_number)):
+            return result
+        candidates = await owner.engine.locate(snapshot, location.model_copy(update={"document_name": None}))
+        hits = tuple(hit for hit in candidates.hits
+                     if exact(PurePath(hit.document_name or "").stem) == exact(name))
+        if candidates.status != "complete":
+            return candidates.model_copy(update={"hits": ()})
+        if not hits and visual_abbreviation and len(exact(name)) >= 4:
+            abbreviation = exact(name)
+
+            def matches(title):
+                title = exact(title or "")
+                if not title.startswith(abbreviation[:2]):
+                    return False
+                remaining = iter(title[2:])
+                return all(character in remaining for character in abbreviation[2:])
+
+            hits = tuple(hit for hit in candidates.hits if matches(hit.document_name))
+        return candidates.model_copy(update={"hits": hits}) if len({hit.document_id for hit in hits}) == 1 else result
+
     async def resolve_location(snapshot, location, visuals):
+        if (location.document_name and location.standard_number
+                and exact(PurePath(location.document_name).stem) == exact(location.standard_number)):
+            location = location.model_copy(update={"document_name": None})
         if visuals and _CAPTION.fullmatch(exact(location.block_type or "")):
             location = location.model_copy(update={
                 "section_title": location.section_title or location.block_type, "block_type": "image",
@@ -129,7 +159,7 @@ def artifact_tools(owner: ArtifactRetrieval) -> tuple[StructuredTool, ...]:
                 clause = location.clause_number if field == "section_title" else None
                 narrowed = location.model_copy(update={field: None, "block_type": "table",
                                                        "clause_number": clause or number.split("-")[0]})
-                candidates = await owner.engine.locate(snapshot, narrowed)
+                candidates = await locate_named_source(snapshot, narrowed)
                 pattern = re.compile(re.escape(label) + r"(?![.\d-])")
                 hits = tuple(hit for hit in candidates.hits if pattern.search(exact(hit.excerpt)))
                 return candidates.model_copy(update={"hits": hits})
@@ -137,27 +167,38 @@ def artifact_tools(owner: ArtifactRetrieval) -> tuple[StructuredTool, ...]:
                 # These are page images for visual inspection. The figure number
                 # is established by reading its caption, never by this fallback.
                 location = location.model_copy(update={field: None, "block_type": "image"})
-                result = await owner.engine.locate(snapshot, location)
-                break
-        if (visuals and result.status == "complete" and not result.hits
-                and location.physical_pages and location.block_type in _IMAGE_TYPES
-                and location.document_name and "." not in location.document_name):
-            candidates = await owner.engine.locate(snapshot, location.model_copy(update={"document_name": None}))
-            abbreviation = exact(location.document_name)
-
-            def matches(name):
-                # Require the given prefix, then the remaining characters in order.
-                # Only use this within the already constrained page/type candidates.
-                title = exact(name or "")
-                if len(abbreviation) < 4 or not title.startswith(abbreviation[:2]):
-                    return False
-                remaining = iter(title[2:])
-                return all(character in remaining for character in abbreviation[2:])
-
-            hits = tuple(hit for hit in candidates.hits if matches(hit.document_name))
-            if len({hit.document_id for hit in hits}) == 1:
-                return candidates.model_copy(update={"hits": hits})
-        return result
+                return await locate_named_source(snapshot, location, visual_abbreviation=True)
+            if visuals and not location.physical_pages and location.block_type in (None, *_IMAGE_TYPES):
+                # A figure caption can be part of the source image. Nearby text
+                # that mentions the figure gives us pages to inspect.
+                reference = location.model_copy(update={field: None, "clause_number": number, "block_type": None})
+                mentions = await locate_named_source(snapshot, reference)
+                if mentions.status != "complete":
+                    return mentions.model_copy(update={"hits": ()})
+                pattern = re.compile(re.escape(label) + r"(?![.\d])")
+                pages = dict.fromkeys(
+                    (hit.canonical_revision_id, source.physical_page)
+                    for hit in mentions.hits if pattern.search(exact(hit.excerpt))
+                    for source in hit.source_locations if source.kind == "page"
+                )
+                image_matches = await asyncio.gather(*(
+                    owner.engine.locate(snapshot, location.model_copy(update={
+                        field: None, "document_name": None, "block_type": "image",
+                        "canonical_revision_id": revision,
+                        "physical_pages": IntegerRange(first=page, last=page),
+                    }))
+                    for revision, page in list(pages)[:6]
+                ))
+                hits = {hit.point_id: hit for match in image_matches for hit in match.hits}
+                failures = tuple(failure for match in image_matches for failure in match.failures)
+                return result.model_copy(update={
+                    "hits": tuple(hits.values()), "failures": failures,
+                    "status": ("partial" if hits else "unavailable") if failures else "complete",
+                })
+        return await locate_named_source(
+            snapshot, location, result=result,
+            visual_abbreviation=bool(visuals and location.physical_pages and location.block_type in _IMAGE_TYPES),
+        )
 
     async def locate_for_read(snapshot, location, visuals):
         key = (snapshot.id, location.model_dump_json(), visuals)

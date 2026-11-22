@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from difflib import SequenceMatcher
 
 from pydantic import ValidationError
@@ -39,6 +41,21 @@ def _citation_quote(text, statements):
             best_start, best_size = match.b, match.size
     start = min(max(0, best_start - max(0, 400 - best_size) // 2), len(text) - 400)
     return text[start:start + 400]
+
+
+def _coefficient_value(item: Finding, original: str) -> Finding | None:
+    """Recover a unitless coefficient only when its stated value matches an original passage."""
+    if not item.unit or not item.unit.endswith("系数") or not isinstance(item.value, (int, float)):
+        return None
+    claim = "".join(unicodedata.normalize("NFKC", item.claim).split())
+    source = "".join(unicodedata.normalize("NFKC", original).split())
+    matcher = SequenceMatcher(a=claim, b=source, autojunk=False)
+    relation = re.compile(rf"{re.escape(item.unit)}[^。；;]{{0,120}}?(?:为|等于|取)\s*([+-]?\d+(?:\.\d+)?)(?![.\d])(?=$|[。，；、,;)）”」])")
+    for start, _, size in matcher.get_matching_blocks():
+        for match in relation.finditer(claim[start:start + size]):
+            if float(match[1]) == item.value:
+                return item.model_copy(update={"unit": None})
+    return None
 
 
 async def finalize_delivery(state: dict, run: ResearchRun, store) -> KnowledgeDelivery:
@@ -83,6 +100,10 @@ async def finalize_delivery(state: dict, run: ResearchRun, store) -> KnowledgeDe
         if (item.calculation_id or not isinstance(item.value, (float, int))
                 or (allowed and item.item_id not in allowed) or not set(item.evidence_ids) <= evidence.keys()):
             return None
+        for identifier in item.evidence_ids:
+            corrected = _coefficient_value(item, evidence[identifier].text)
+            if corrected is not None:
+                return corrected
         # A visual transcription can be cited as such. Machine-usable numeric fields
         # still require the exact value and unit in the original text or table.
         shown = any(ref.model_dump_json() in run.shown_visuals

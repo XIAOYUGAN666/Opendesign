@@ -124,10 +124,27 @@ class KnowledgeDelivery(EvidenceContract):
 
     def model_input_json(self) -> str:
         """Parent model view of the delivery. The checkpoint retains the exact original locators."""
-        packet = self.model_dump(mode="json", by_alias=True, exclude_none=True,
-                                 exclude={"citations": {"__all__": {"locators"}}})
-        for citation in packet["citations"]:
+        packet = self.model_dump(
+            mode="json", by_alias=True, exclude_none=True,
+            exclude={
+                "context_id": True,
+                "correlation": True,
+                "expires_at": True,
+                "citations": {"__all__": {
+                    "locators", "document_id", "knowledge_base_id", "source_revision_id",
+                    "canonical_revision_id", "chunk_id", "start", "end",
+                }},
+            },
+        )
+        handles = {}
+        for index, citation in enumerate(packet["citations"], start=1):
+            handle = f"E{index}"
+            handles[citation["evidence_id"]] = handle
+            citation["evidence_id"] = handle
             citation["locations"] = location_labels(citation["locations"])
+        findings = (*packet["items"], *(position for conflict in packet["conflicts"] for position in conflict["positions"]))
+        for finding in findings:
+            finding["evidence_ids"] = [handles.get(identifier, identifier) for identifier in finding["evidence_ids"]]
         return json.dumps(packet, ensure_ascii=False, separators=(",", ":"))
 
 

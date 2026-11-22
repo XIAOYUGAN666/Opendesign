@@ -146,6 +146,14 @@ async def test_native_task_returns_only_the_validated_delivery(behavior, caplog)
     assert delivered["citations"][0]["evidence_id"] == evidence_id
     assert delivered["citations"][0]["quote"] == "5 kN"
     assert delivered["citations"][0]["locations"][0]["physicalPage"] == 4
+    from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeDelivery
+
+    model_view = json.loads(KnowledgeDelivery.model_validate(delivered).model_input_json())
+    assert model_view["items"][0]["evidence_ids"] == ["E1"]
+    assert model_view["citations"][0]["evidence_id"] == "E1"
+    assert model_view["citations"][0]["quote"] == delivered["citations"][0]["quote"]
+    assert "source_revision_id" not in model_view["citations"][0]
+    assert delivered["citations"][0]["source_revision_id"]
     if behavior == "many_locators":
         assert len(delivered["citations"][0]["locators"]) == 160
         assert not delivered["deferred_items"]
@@ -215,9 +223,12 @@ async def test_exact_read_resolves_and_deduplicates_published_chunk_anchors():
     class Search:
         async def locate(self, selected, location):
             assert selected.id == published.id
-            assert location.document_name == "规范.pdf"
             if location.clause_number == "表2.2.2-1":
                 return RetrievalResult(query="", hits=())
+            if location.document_name == "规范":
+                return RetrievalResult(query="", hits=())
+            if location.standard_number:
+                assert location.document_name is None
             return RetrievalResult(query="", hits=(LocatedChunk(
                 excerpt="表 2.2.2-1 普通房屋",
                 point_id=uuid4(), chunk_id=chunk, document_name="规范.pdf",
@@ -236,6 +247,12 @@ async def test_exact_read_resolves_and_deduplicates_published_chunk_anchors():
     assert item["primary"]["sourceLocations"][0]["physicalPage"] == 4
     assert item["primary"]["evidence_id"] in session.records
     result = await read.coroutine(locations=[{"document_name": "规范.pdf", "clause_number": "表2.2.2-1"}])
+    assert result["items"][0]["primary"]["evidence_id"] == item["primary"]["evidence_id"]
+    result = await read.coroutine(locations=[{"document_name": "规范", "clause_number": "表2.2.2-1"}])
+    assert result["items"][0]["primary"]["evidence_id"] == item["primary"]["evidence_id"]
+    result = await read.coroutine(locations=[{
+        "document_name": "GB 123-2024.pdf", "standard_number": "GB123—2024", "clause_number": "2.2.2",
+    }])
     assert result["items"][0]["primary"]["evidence_id"] == item["primary"]["evidence_id"]
     assert len(authority.reads) == 1
 
@@ -277,6 +294,49 @@ async def test_visual_read_resolves_caption_and_unique_short_name_on_the_request
     assert len(authority.reads) == 1
     assert authority.reads[0][1].targets[0].source_revision_id == document.source_revision_id
     assert len(calls) == 3 and all(call.physical_pages.first == 4 for call in calls)
+
+
+async def test_visual_read_finds_image_from_a_figure_reference_without_a_page():
+    from app.agent.params.subagents.knowledge_researcher.contracts_generated import SafeSearchCorrelation
+    from app.agent.params.subagents.knowledge_researcher.retrieval.artifact_tools import artifact_tools
+    from app.agent.params.subagents.knowledge_researcher.retrieval.artifacts import ArtifactRetrieval
+    from app.agent.params.subagents.knowledge_researcher.retrieval.evidence import EvidenceSession
+    from app.agent.params.subagents.knowledge_researcher.retrieval.models import LocatedChunk, RetrievalResult
+
+    index = library("cross-reference")
+    source = member(index)
+    publication = snapshot((index,), (source,))
+    authority = Authority((source,))
+    chunk = uuid4()
+
+    async def current():
+        return publication
+
+    class Search:
+        async def locate(self, selected, location):
+            if location.section_title:
+                return RetrievalResult(query="", hits=())
+            if location.block_type == "image":
+                assert location.physical_pages.first == 4
+                assert location.canonical_revision_id == source.canonical_revision_id
+                assert location.clause_number is None
+            else:
+                assert location.clause_number == "2.3"
+            item = LocatedChunk(
+                point_id=uuid4(), chunk_id=chunk, document_name="手册.pdf",
+                document_id=source.document_id, knowledge_base_id=index.knowledge_base_id,
+                canonical_revision_id=source.canonical_revision_id, source_revision_id=source.source_revision_id,
+                excerpt="安装方式见图 2.3。", source_locations=[{"kind": "page", "physicalPage": 4}],
+            )
+            return RetrievalResult(query="", hits=(item,))
+
+    tools = artifact_tools(ArtifactRetrieval(Search(), EvidenceSession(authority, current, SafeSearchCorrelation())))
+    visual = next(tool for tool in tools if tool.name == "read_visual")
+    response, _ = await visual.coroutine(locations=[{
+        "document_name": "手册.pdf", "section_title": "图 2.3", "block_type": "image",
+    }])
+    assert json.loads(response)["status"] == "ok"
+    assert authority.reads[0][1].targets[0].chunk_id == chunk
 
 
 async def test_analysis_requires_current_original_value_and_unit():
@@ -454,6 +514,19 @@ def test_citation_quotes_the_requested_clause_past_the_preview_boundary():
     source = "条款前文。" * 110 + target + "条款下文。" * 50
     quote = _citation_quote(source, [f"原文规定{target}"])
     assert target in quote and quote in source and len(quote) <= 400
+
+
+def test_coefficient_name_is_not_a_unit_when_the_original_contains_the_value():
+    from app.agent.params.subagents.knowledge_researcher.finalize import _coefficient_value
+    from app.agent.params.subagents.knowledge_researcher.schemas import Finding
+
+    clause = "积雪分布系数在屋面坡度大于等于60°时应为0。"
+    item = Finding(item_id="snow", claim=f"原文为「{clause}」", value=0,
+                   unit="积雪分布系数", evidence_ids=("a" * 64,))
+    result = _coefficient_value(item, f"4.5.4\n{clause}")
+    assert result is not None and result.value == 0 and result.unit is None
+    assert _coefficient_value(item, clause.replace("为0。", "为1。")) is None
+    assert _coefficient_value(item.model_copy(update={"unit": "kN"}), clause) is None
 
 
 @pytest.mark.parametrize("shown", [False, True])
