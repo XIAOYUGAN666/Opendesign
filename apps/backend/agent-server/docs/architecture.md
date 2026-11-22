@@ -202,7 +202,7 @@ Remove-Item Env:RUN_E2B_LIVE_TESTS
 
 ### 子智能体会话的持久展示投影
 
-`params/middleware/task_sessions.py` 通过官方 `BaseStore` 保存按 Thread／logical run／tool-call ID 隔离的摘要和 native LangChain `AnyMessage` 会话。`RunActivityMiddleware` 的原生 task wrapper 记录实际开始与 complete/error/cancelled 确认时间；子图 hooks 保存任务输入、模型消息、工具调用和工具返回。GraphInterrupt 保持未确认，不冒充结束；异常与取消原样传播。每个调用的展示写入串行，不改变原生调度、审批、checkpointer 或返回结果；展示写入失败只记录安全类别，不触发工具重放。
+`params/middleware/task_sessions.py` 通过官方 `BaseStore` 保存按 Thread／logical run／tool-call ID 隔离的摘要和 native LangChain `AnyMessage` 会话。`RunActivityMiddleware` 的原生 task wrapper 记录实际开始与 complete/error/cancelled 确认时间；子图 hooks 保存任务输入、模型消息、工具调用和工具返回。GraphInterrupt 保持未确认，异常与取消原样传播。恢复时保留首次调用时间和已写消息。确认终态和历史引用共用原任务标识，部分交付计为完成。每个调用的展示写入串行，不改变原生调度、审批、checkpointer 或返回结果；展示写入失败只记录安全类别，不触发工具重放。
 
 Store 读取通过现有 Auth hook 限定为可用绑定 Thread 的摘要搜索和指定会话读取，UI 不能写入、删除或列举整个 namespace。typed source 随 presentation contract 一起生成。前端实时展示沿用 assistant-ui 官方 discovery／scoped messages／ReadonlyThreadProvider。
 

@@ -34,7 +34,9 @@ task. When the evidence is missing, delegate a focused follow-up with the
 missing input or source. Use the main agent's web tools for public sources.
 Keep machine evidence identifiers and evidence JSON out of user-facing prose.
 Delegate read-only enterprise document questions directly to the knowledge
-subagent. For mixed engineering tasks, resume the
+subagent. Do not run commands or inspect local files for knowledge-only
+requests. Distinguish retrieved information from
+engineering interpretation. For mixed engineering tasks, resume the
 normal provider verification only when it is relevant to the requested work.
 
 Do not stop at a plan, delegation result, or successful tool call when the

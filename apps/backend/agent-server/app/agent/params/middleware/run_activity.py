@@ -14,9 +14,10 @@ from uuid import UUID, uuid4
 from langchain.agents import AgentState
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ModelRequest, ModelResponse
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import ensure_config
 from langgraph.graph.ui import AnyUIMessage, push_ui_message, ui_message_reducer
+from langgraph.types import Command
 from pydantic import (
     AwareDatetime,
     BaseModel,
@@ -230,8 +231,6 @@ class RunActivityMiddleware(AgentMiddleware):
         if request.tool_call.get("name") != "task":
             result = await handler(request)
             if self.scope == "task":
-                from langgraph.types import Command
-
                 messages = (
                     result.update.get("messages", [])
                     if isinstance(result, Command) and isinstance(result.update, dict)
@@ -279,11 +278,25 @@ class RunActivityMiddleware(AgentMiddleware):
                 session_token = CURRENT_TASK_SESSION.set(writer)
             result = await handler(request)
             if writer is not None:
-                await writer.finish(
-                    "error"
-                    if getattr(result, "status", None) == "error"
-                    else "complete"
-                )
+                returned = result
+                if isinstance(result, Command) and isinstance(result.update, dict):
+                    returned = next((
+                        message for message in result.update.get("messages", ())
+                        if isinstance(message, ToolMessage)
+                        and message.tool_call_id == request.tool_call["id"]
+                    ), None)
+                terminal = "error" if getattr(returned, "status", None) == "error" else "complete"
+                if request.tool_call.get("args", {}).get("subagent_type") == "knowledge-researcher":
+                    from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeDelivery
+
+                    content = getattr(returned, "content", None)
+                    if isinstance(content, str) and len(content) <= 128_000:
+                        try:
+                            if KnowledgeDelivery.model_validate_json(content).outcome == "failed":
+                                terminal = "error"
+                        except ValueError:
+                            pass
+                await writer.finish(terminal)
             return result
         except GraphInterrupt:
             raise

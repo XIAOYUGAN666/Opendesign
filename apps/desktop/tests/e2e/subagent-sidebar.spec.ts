@@ -36,6 +36,12 @@ test("readonly shared child transcript, unique entry and history reload", async 
   await expect(
     sidebar.getByRole("button", { name: /个子智能体/u }),
   ).toHaveCount(0);
+  const mainTask = page
+    .getByRole("region", { name: "对话区域" })
+    .locator('[data-slot="delegation-call"]');
+  await expect(mainTask).toHaveAttribute("data-task-state", "running");
+  const taskId = await mainTask.getAttribute("data-tool-call-id");
+  expect(taskId).toBeTruthy();
   const release = await page.request.post(
     "http://127.0.0.1:8124/__fixture__/knowledge-response",
     { headers: { Authorization: `Bearer ${"e".repeat(64)}` } },
@@ -46,6 +52,9 @@ test("readonly shared child transcript, unique entry and history reload", async 
       .getByRole("region", { name: "对话区域" })
       .getByRole("button", { name: "停止生成" }),
   ).toHaveCount(0, { timeout: 30000 });
+  await expect(mainTask).toHaveCount(1);
+  await expect(mainTask).toHaveAttribute("data-tool-call-id", taskId!);
+  await expect(mainTask).toHaveAttribute("data-task-state", "complete");
   await expect(sidebar).toContainText("12 米", { timeout: 30000 });
   await expect(sidebar.locator('[data-slot="run-activity"]')).toBeVisible();
   await page.getByRole("button", { name: "关闭右侧栏" }).click();

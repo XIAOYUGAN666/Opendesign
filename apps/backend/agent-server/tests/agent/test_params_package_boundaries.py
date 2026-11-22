@@ -147,6 +147,6 @@ def test_active_parameter_packages_have_one_factory_and_bounded_depth() -> None:
         # The knowledge query implementation has its own package shared by the
         # delegate and the diagnostics route. Keep other parameters flat.
         allowed_depth = (
-            4 if parts[:3] == ("subagents", "knowledge_researcher", "retrieval") else 3
+            4 if parts[:2] == ("subagents", "knowledge_researcher") and parts[2] in {"retrieval", "tools"} else 3
         )
         assert len(parts) <= allowed_depth, path

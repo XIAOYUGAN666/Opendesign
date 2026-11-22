@@ -16,6 +16,7 @@ from langgraph.graph import END, START, MessagesState, StateGraph
 from pydantic import TypeAdapter, ValidationError
 
 from app.agent.params.middleware.run_activity import RunActivityMiddleware, current_activity_task_id
+from app.agent.params.middleware.task_sessions import capture_task_messages
 from app.agent.params.model.catalog import BOOTSTRAP_MODEL_ID, MODEL_INIT_KWARGS
 from app.agent.params.model.environment import MissingModelEnvironmentError, ModelEnvironment
 from app.agent.params.model.factory import create_model, create_model_param
@@ -71,13 +72,15 @@ async def _initial_quotes(owner: ArtifactRetrieval, messages, run: ResearchRun):
     )]
 
 
-def _failure(reason: str):
+async def _failure(reason: str):
+    messages = [AIMessage(content="知识库取证服务当前不可用。")]
+    await capture_task_messages(messages)
     return {
         "structured_response": KnowledgeDelivery(
             outcome="failed", stop_reason=reason,
             gaps=(EvidenceGap(item_id="task", reason="service_failure", missing="知识库取证服务当前不可用。"),),
         ).model_dump(mode="json", by_alias=True),
-        "messages": [AIMessage(content="知识库取证服务当前不可用。")],
+        "messages": messages,
     }
 
 
@@ -102,7 +105,7 @@ def build_knowledge_graph(
         thread = effective_run_context.thread_id if effective_run_context else context.thread_id
         run_id = effective_run_context.logical_run_id if effective_run_context else context.logical_run_id
         if not task or thread is None or run_id is None:
-            return _failure("research_scope_unavailable")
+            return await _failure("research_scope_unavailable")
         correlation = SafeSearchCorrelation(thread_id=str(thread), run_id=str(run_id), task_tool_call_id=task_correlation_id(task))
         run = ResearchRun(client, ResearchOpenRequest(
             correlation=correlation, scope=AllActiveGlobalScope(kind="all_active_global"),
@@ -126,7 +129,7 @@ def build_knowledge_graph(
                     config={"recursion_limit": 4 * limits.rounds + 16},
                 )
         except (KnowledgeSearchClientError, ValidationError, OSError):
-            return _failure("research_context_unavailable")
+            return await _failure("research_context_unavailable")
         return {
             "messages": result["messages"],
             "structured_response": result["structured_response"],

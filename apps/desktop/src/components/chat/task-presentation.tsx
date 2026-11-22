@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ComponentProps,
 } from "react";
@@ -18,6 +19,7 @@ import {
 import {
   useLangChainState,
   useLangChainStream,
+  useLangChainError,
   useLangChainSubagents,
   convertLangChainBaseMessage,
   type LangChainBaseMessage,
@@ -35,9 +37,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
-import { ToolCallFrame } from "@/components/assistant-ui/elements/tool-ui/tool-call-frame";
 import { ToolFallbackRouter } from "@/components/assistant-ui/elements/tool-ui/tool-fallback-router";
-import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import {
   findKnowledgeSourceStatus,
   KnowledgeContextView,
@@ -59,7 +59,10 @@ type Snapshot =
     ? T
     : never;
 type Entry = {
-  snapshot: Snapshot;
+  snapshot?: Snapshot;
+  name: string;
+  description?: string;
+  result?: LangChainBaseMessage;
   selection: TaskSelection;
   ordinal: number;
   summary?: TaskSessionSummary;
@@ -68,6 +71,7 @@ import type {
   TaskSessionSummary,
   TaskSessionTranscript,
 } from "@/lib/agent-server/generated/presentation-contract";
+import { getSourceMessageIds } from "@/lib/agent-server/run-activity-contract";
 import Ajv2020 from "ajv/dist/2020";
 import presentationSchema from "@/lib/agent-server/generated/presentation-contract.schema.json";
 const sessionValidator = new Ajv2020({ strict: false, validateFormats: false });
@@ -81,6 +85,7 @@ const validTranscript = sessionValidator.compile<TaskSessionTranscript>({
 });
 type TaskIndex = {
   running?: boolean;
+  incomplete?: boolean;
   phase: "loading" | "unavailable" | "ready";
   entries: readonly Entry[];
 };
@@ -92,6 +97,7 @@ function projectTaskIndex(
   agents: ReturnType<typeof useLangChainSubagents>,
   stream: ReturnType<typeof useLangChainStream>,
   owner: ReturnType<typeof useSidePanel>["owner"],
+  records: readonly TaskSessionSummary[],
 ): TaskIndex {
   if (
     !stream ||
@@ -99,59 +105,94 @@ function projectTaskIndex(
     stream.threadId !== (owner.remoteId ?? owner.threadId)
   )
     return { phase: "loading", entries: [] };
-  const owners = new Map<string, string>();
-  const ordered: string[] = [];
+  const results = new Map(
+    stream.messages.flatMap((message) =>
+      message.type === "tool" &&
+      "tool_call_id" in message &&
+      typeof message.tool_call_id === "string"
+        ? [[message.tool_call_id, message as LangChainBaseMessage] as const]
+        : [],
+    ),
+  );
+  const entries: Entry[] = [];
+  const seen = new Set<string>();
+  let incomplete = false;
   for (const message of stream.messages) {
     const calls = "tool_calls" in message ? message.tool_calls : undefined;
     if (!Array.isArray(calls)) continue;
     for (const call of calls) {
-      if (!agents.has(call.id)) {
-        if (call.name === "task")
-          return {
-            phase: stream.isLoading ? "loading" : "unavailable",
-            entries: [],
-          };
+      const snapshot = agents.get(call.id);
+      if (!snapshot && call.name !== "task") continue;
+      if (!message.id || seen.has(call.id))
+        return { phase: "unavailable", entries: [] };
+      seen.add(call.id);
+      const summary = records.find(
+        (record) =>
+          record.toolCallId === call.id && record.ownerMessageId === message.id,
+      );
+      const result = results.get(call.id);
+      if (!snapshot && !summary && !result) {
+        incomplete = true;
         continue;
       }
-      if (owners.has(call.id) && owners.get(call.id) !== message.id)
-        return { phase: "unavailable", entries: [] };
-      owners.set(call.id, message.id ?? "");
-      if (!ordered.includes(call.id)) ordered.push(call.id);
+      entries.push({
+        snapshot,
+        summary,
+        result,
+        name:
+          snapshot?.name ??
+          (typeof call.args?.subagent_type === "string"
+            ? call.args.subagent_type
+            : "task"),
+        description:
+          snapshot?.taskInput ??
+          (typeof call.args?.description === "string"
+            ? call.args.description
+            : undefined),
+        ordinal: entries.length + 1,
+        selection: {
+          connectionKey: owner.connectionKey,
+          threadId: stream.threadId!,
+          ownerMessageId: message.id,
+          parentTaskIds: [],
+          toolCallId: call.id,
+        },
+      });
     }
   }
-  const entries: Entry[] = [];
-  for (const id of ordered) {
-    const snapshot = agents.get(id)!;
-    if (!owners.get(id)) return { phase: "unavailable", entries: [] };
-    entries.push({
-      snapshot,
-      ordinal: entries.length + 1,
-      selection: {
-        connectionKey: owner.connectionKey,
-        threadId: stream.threadId!,
-        ownerMessageId: owners.get(id)!,
-        parentTaskIds: [],
-        toolCallId: id,
-      },
-    });
-  }
-  // Nested calls keep their actual discovery parent chain; never infer namespace IDs.
   for (const snapshot of agents.values()) {
-    if (!snapshot.parentId) continue;
-    const parent = entries.find((e) => e.snapshot.id === snapshot.parentId);
+    if (!snapshot.parentId || seen.has(snapshot.id)) continue;
+    const parent = entries.find(
+      (entry) => entry.selection.toolCallId === snapshot.parentId,
+    );
     if (!parent) continue;
     entries.push({
       snapshot,
+      name: snapshot.name,
+      description: snapshot.taskInput,
       ordinal: entries.length + 1,
       selection: {
         ...parent.selection,
-        parentTaskIds: [...parent.selection.parentTaskIds, parent.snapshot.id],
+        parentTaskIds: [
+          ...parent.selection.parentTaskIds,
+          parent.selection.toolCallId,
+        ],
         toolCallId: snapshot.id,
       },
     });
   }
-  return { phase: "ready", entries };
+  return {
+    phase:
+      incomplete && !entries.length
+        ? stream.isLoading
+          ? "loading"
+          : "unavailable"
+        : "ready",
+    entries,
+    incomplete,
+  };
 }
+
 export function TaskPresentationProvider({
   children,
 }: {
@@ -169,7 +210,15 @@ export function TaskPresentationProvider({
   const threadId = stream?.threadId;
   const threadLoading = stream?.isThreadLoading;
   const parentRunning = useAuiState((s) => s.thread.isRunning);
-  const expectedCallsKey = JSON.stringify([...agents.keys()]);
+  const expectedCallsKey = JSON.stringify(
+    stream?.messages.flatMap((message) =>
+      "tool_calls" in message && Array.isArray(message.tool_calls)
+        ? message.tool_calls
+            .filter((call) => call.name === "task")
+            .map((call) => call.id)
+        : [],
+    ) ?? [],
+  );
   const messageCount = stream?.messages.length;
   const connectionKey = panel.owner.connectionKey;
   useEffect(() => {
@@ -234,7 +283,6 @@ export function TaskPresentationProvider({
     expectedCallsKey,
   ]);
   const index = useMemo(() => {
-    const projected = projectTaskIndex(agents, stream, panel.owner);
     const records =
       stored?.threadId === stream?.threadId &&
       stored?.connectionKey === panel.owner.connectionKey
@@ -242,18 +290,8 @@ export function TaskPresentationProvider({
             (a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt),
           )
         : [];
-    return {
-      ...projected,
-      running: parentRunning,
-      entries: projected.entries.map((entry) => ({
-        ...entry,
-        summary: records.find(
-          (record) =>
-            record.toolCallId === entry.snapshot.id &&
-            record.ownerMessageId === entry.selection.ownerMessageId,
-        ),
-      })),
-    };
+    const projected = projectTaskIndex(agents, stream, panel.owner, records);
+    return { ...projected, running: parentRunning };
   }, [agents, stream, panel.owner, stored, parentRunning]);
   useEffect(() => {
     if (
@@ -272,15 +310,14 @@ export function TaskPresentationProvider({
 }
 export const useTaskIndex = () => useContext(IndexContext);
 function TaskRow({ entry, onSelect }: { entry: Entry; onSelect: () => void }) {
-  const { snapshot, ordinal, summary } = entry;
+  const { ordinal, summary } = entry;
   const index = useTaskIndex();
-  const parentRunning = !!index.running;
   const panel = useSidePanel();
   const selected =
     panel.selection &&
     taskSelectionKey(panel.selection) === taskSelectionKey(entry.selection);
-  const running =
-    !summary?.terminal && snapshot.status === "running" && parentRunning;
+  const terminal = taskTerminal(entry);
+  const running = !terminal && !!index.running;
   const timing = summary
     ? {
         startedAt: Date.parse(summary.startedAt),
@@ -304,9 +341,7 @@ function TaskRow({ entry, onSelect }: { entry: Entry; onSelect: () => void }) {
           <span
             aria-hidden="true"
             className={
-              summary?.terminal === "error" || snapshot.status === "error"
-                ? "text-destructive"
-                : "text-primary"
+              terminal === "error" ? "text-destructive" : "text-primary"
             }
           >
             ●
@@ -314,26 +349,14 @@ function TaskRow({ entry, onSelect }: { entry: Entry; onSelect: () => void }) {
         )}
         <span className="min-w-0 flex-1">
           <span className="block truncate">
-            {snapshot.name} · 调用 {ordinal}
+            {entry.name} · 调用 {ordinal}
           </span>
           <span className="line-clamp-2 whitespace-normal text-xs text-muted-foreground">
-            {snapshot.taskInput || "任务描述未提供"}
+            {entry.description}
           </span>
         </span>
         <span className="shrink-0 text-right text-xs">
-          <span className="block">
-            {summary?.terminal === "cancelled"
-              ? "已取消"
-              : summary?.terminal === "error"
-                ? "运行失败"
-                : summary?.terminal === "complete"
-                  ? "已完成"
-                  : snapshot.status === "error"
-                    ? "运行失败"
-                    : running
-                      ? "运行中"
-                      : "状态未确认"}
-          </span>
+          <span className="block">{taskLabel(terminal, running)}</span>
           {elapsed !== undefined && <span>{formatElapsed(elapsed)}</span>}
         </span>
       </Button>
@@ -346,17 +369,13 @@ export function SubagentSelector() {
   const [open, setOpen] = useState(false);
   const parentRunning = !!index.running;
   const running =
-    parentRunning &&
-    index.entries.some(
-      (entry) =>
-        !entry.summary?.terminal && entry.snapshot.status === "running",
-    );
+    parentRunning && index.entries.some((entry) => !taskTerminal(entry));
   if (
     index.phase === "loading" ||
     (index.phase === "ready" && !index.entries.length)
   )
     return null;
-  if (index.phase === "unavailable")
+  if (index.phase === "unavailable" || (!parentRunning && index.incomplete))
     return (
       <span className="text-xs text-muted-foreground">
         子智能体记录暂不可用
@@ -401,97 +420,92 @@ export function SubagentSelector() {
     </Popover>
   );
 }
+type Terminal = NonNullable<TaskSessionSummary["terminal"]>;
+
+function taskTerminal(entry: Entry | undefined): Terminal | undefined {
+  if (entry?.summary?.terminal) return entry.summary.terminal;
+  const result = entry?.result?.content ?? entry?.snapshot?.output;
+  if (
+    parseKnowledgeDelivery(result)?.outcome === "failed" ||
+    (entry?.result &&
+      "status" in entry.result &&
+      entry.result.status === "error") ||
+    entry?.snapshot?.status === "error"
+  )
+    return "error";
+  if (entry?.result || entry?.snapshot?.status === "complete")
+    return "complete";
+}
+
+function taskLabel(terminal: Terminal | undefined, running: boolean) {
+  if (terminal === "cancelled") return "已取消";
+  if (terminal === "error") return "运行失败";
+  if (terminal === "complete") return "已完成";
+  return running ? "运行中" : "状态未确认";
+}
+
 function TaskOpenButton({ entry }: { entry: Entry }) {
   const panel = useSidePanel();
   return (
     <Button
       variant="ghost"
-      size="sm"
+      size="xs"
+      className="ml-auto shrink-0"
       onClick={() => panel.selectTask(entry.selection)}
     >
       查看只读子会话
     </Button>
   );
 }
+
 export function TaskToolUI(
   props: ComponentProps<ToolCallMessagePartComponent>,
 ) {
   const agents = useLangChainSubagents();
-  const stream = useLangChainStream();
   const index = useTaskIndex();
-  const entry = index.entries.find(
-    (item) => item.selection.toolCallId === props.toolCallId,
+  const ownerMessage = useAuiState((state) => state.message);
+  const part = ownerMessage.content.find(
+    (part) => part.type === "tool-call" && part.toolCallId === props.toolCallId,
   );
-  const summary = entry?.summary;
-  const knowledgeTask =
-    props.toolName === "task" &&
-    (props.args.subagent_type === "knowledge-researcher" ||
-      agents.get(props.toolCallId)?.name === "knowledge-researcher");
-  const knowledgeContext = knowledgeTask
-    ? parseKnowledgeContext(props.result)
-    : null;
-  const delivery = knowledgeTask ? parseKnowledgeDelivery(props.result) : null;
-  const sourceStatus = knowledgeContext
-    ? findKnowledgeSourceStatus(stream?.messages ?? [], props.toolCallId)
-    : undefined;
-  const part = summary
-    ? {
-        ...props,
-        timing: {
-          startedAt: Date.parse(summary.startedAt),
-          ...(summary.terminalAt
-            ? { completedAt: Date.parse(summary.terminalAt) }
-            : {}),
-        },
-        isError: summary.terminal === "error" || props.isError,
-      }
-    : props;
+  const ownerIds = part ? getSourceMessageIds(part) : [];
+  const entry = index.entries.find(
+    (item) =>
+      item.selection.toolCallId === props.toolCallId &&
+      (item.selection.ownerMessageId === ownerMessage.id ||
+        ownerIds.includes(item.selection.ownerMessageId)),
+  );
   if (
     props.toolName !== "task" &&
     !agents.has(props.toolCallId) &&
     props.messages === undefined
   )
     return <ToolFallbackRouter {...props} />;
+
+  const delivery = parseKnowledgeDelivery(props.result);
+  const terminal =
+    entry?.summary?.terminal ??
+    (props.isError || delivery?.outcome === "failed" ? "error" : undefined) ??
+    (props.result !== undefined ? "complete" : taskTerminal(entry));
+  const running =
+    !terminal && (props.status.type === "running" || !!index.running);
+  const name =
+    entry?.name ??
+    (typeof props.args.subagent_type === "string"
+      ? props.args.subagent_type
+      : "task");
   return (
-    <ToolCallFrame part={part}>
-      <div
-        className="space-y-3 rounded-xl border bg-muted/40 p-4 text-xs"
-        data-slot="delegation-call"
-        data-tool-call-id={props.toolCallId}
-      >
-        <p>
-          {agents.get(props.toolCallId)?.name ??
-            String(props.args?.subagent_type ?? props.toolName)}
-        </p>
-        <p className="whitespace-pre-wrap">
-          {typeof props.args.description === "string"
-            ? props.args.description
-            : props.argsText}
-        </p>
-        {knowledgeTask ? (
-          delivery ? (
-            <KnowledgeDeliveryView delivery={delivery} />
-          ) : knowledgeContext ? (
-            <KnowledgeContextView
-              context={knowledgeContext}
-              sourceStatus={sourceStatus}
-            />
-          ) : (
-            <p className="text-muted-foreground">
-              {props.result === undefined && !part.isError
-                ? "正在核对知识库证据…"
-                : "本次研究未交付可核验证据。"}
-            </p>
-          )
-        ) : (
-          <ToolFallback.Result
-            result={props.result}
-            artifact={props.artifact}
-          />
-        )}
-        {entry && <TaskOpenButton entry={entry} />}
-      </div>
-    </ToolCallFrame>
+    <div
+      className="flex min-w-0 items-center gap-2 rounded-md border px-2 py-1 text-xs text-muted-foreground"
+      data-slot="delegation-call"
+      data-tool-call-id={props.toolCallId}
+      data-task-state={terminal ?? (running ? "running" : "unconfirmed")}
+    >
+      {running && <ThreadItemLoader aria-label="子智能体运行中" />}
+      <span role="status" className="min-w-0 truncate">
+        调用子智能体 · {name} · {taskLabel(terminal, running)}
+      </span>
+      {entry && <TaskOpenButton entry={entry} />}
+    </div>
   );
 }
 export function TaskGroupContent({
@@ -539,6 +553,8 @@ export function ScopedTaskMessages({
     };
     phase: "loading" | "ready" | "unconfirmed";
     retryRead: () => void;
+    evidence?: ReactNode;
+    reconnecting?: boolean;
   }) => ReactNode;
 }) {
   const stream = useLangChainStream();
@@ -567,17 +583,18 @@ export function ScopedTaskMessages({
   const current =
     selection.connectionKey === panel.owner.connectionKey &&
     selection.threadId === stream?.threadId;
+  const TranscriptReader = entry?.snapshot ? LiveTask : BoundTask;
   return stream && entry && current ? (
-    <BoundTask
+    <TranscriptReader
       key={taskSelectionKey(selection) + attempt}
       stream={stream}
       nativeMessages={nativeMessages}
       rootUi={rootUi}
-      target={entry.snapshot}
+      entry={entry}
       retryRead={() => retry((v) => v + 1)}
     >
       {children}
-    </BoundTask>
+    </TranscriptReader>
   ) : index.phase === "loading" ? (
     <ThreadLoadSkeleton readOnly />
   ) : (
@@ -587,30 +604,149 @@ export function ScopedTaskMessages({
   );
 }
 const EMPTY_UI: readonly unknown[] = [];
-function BoundTask({
-  stream,
-  nativeMessages,
-  rootUi,
-  target,
-  children,
-  retryRead,
-}: {
+type BoundTaskProps = {
   stream: NonNullable<ReturnType<typeof useLangChainStream>>;
-  target: Snapshot;
+  entry: Entry;
+  liveMessages?: readonly LangChainBaseMessage[];
   nativeMessages?: readonly ThreadMessage[];
   rootUi: readonly unknown[];
   children: ComponentProps<typeof ScopedTaskMessages>["children"];
   retryRead: () => void;
-}) {
-  const messages = useMessages(stream, target);
+};
+
+function LiveTask(props: BoundTaskProps) {
+  const messages = useMessages(props.stream, props.entry.snapshot!);
+  return <BoundTask {...props} liveMessages={messages} />;
+}
+
+function BoundTask({
+  stream,
+  entry,
+  liveMessages,
+  nativeMessages,
+  rootUi,
+  children,
+  retryRead,
+}: BoundTaskProps) {
   const index = useTaskIndex();
-  const summary = index.entries.find(
-    (entry) => entry.snapshot.id === target.id,
-  )?.summary;
+  const summary = entry.summary;
+  const callId = entry.selection.toolCallId;
+  const streamError = useLangChainError();
+  const observedTerminal = taskTerminal(entry);
+  const [restored, setRestored] = useState<{
+    result?: LangChainBaseMessage;
+    terminal?: Terminal;
+  }>();
+  const [reconnecting, setReconnecting] = useState(false);
+  const cursor = useRef<{ runId: string; eventId: string } | undefined>(
+    undefined,
+  );
+  const threadId = stream.threadId;
+  const runId = summary?.transportRunId;
+  const recover = !!(
+    threadId &&
+    runId &&
+    !observedTerminal &&
+    (streamError || !index.running)
+  );
+  useEffect(() => {
+    if (!recover || !threadId || !runId || !stream.client.runs) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function restore() {
+      const state = await stream.client.threads.getState(threadId!, undefined, {
+        signal,
+      });
+      const messages = (
+        state.values as { messages?: LangChainBaseMessage[] } | undefined
+      )?.messages;
+      const owner = messages?.find(
+        (message) =>
+          message.id === entry.selection.ownerMessageId &&
+          message.tool_calls?.some(
+            (call) => call.id === callId && call.name === "task",
+          ),
+      );
+      const result = owner
+        ? messages?.findLast((message) => message.tool_call_id === callId)
+        : undefined;
+      if (!signal.aborted && result) {
+        setReconnecting(false);
+        setRestored({
+          result,
+          terminal:
+            result.status === "error" ||
+            parseKnowledgeDelivery(result.content)?.outcome === "failed"
+              ? "error"
+              : "complete",
+        });
+      }
+      return result;
+    }
+    async function follow() {
+      try {
+        const run = await stream.client.runs.get(threadId!, runId!, { signal });
+        if (signal.aborted) return;
+        if (run.status === "pending" || run.status === "running") {
+          setReconnecting(true);
+          for await (const event of stream.client.runs.joinStream(
+            threadId!,
+            runId!,
+            {
+              signal,
+              cancelOnDisconnect: false,
+              streamMode: ["values", "updates", "messages"],
+              lastEventId:
+                cursor.current?.runId === runId
+                  ? cursor.current?.eventId
+                  : undefined,
+            },
+          )) {
+            if (event.id) cursor.current = { runId: runId!, eventId: event.id };
+          }
+          if (!(await restore()) && !signal.aborted)
+            timer = setTimeout(follow, 1000);
+        } else {
+          const result = await restore();
+          if (!signal.aborted) {
+            setReconnecting(false);
+            if (!result && ["error", "timeout"].includes(run.status))
+              setRestored({ terminal: "error" });
+          }
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        if (
+          error &&
+          typeof error === "object" &&
+          "status" in error &&
+          [404, 410].includes(Number(error.status))
+        )
+          cursor.current = undefined;
+        if (!(await restore().catch(() => undefined)) && !signal.aborted)
+          timer = setTimeout(follow, 1000);
+      }
+    }
+    setReconnecting(true);
+    void follow();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      setReconnecting(false);
+    };
+  }, [
+    stream.client,
+    threadId,
+    runId,
+    callId,
+    entry.selection.ownerMessageId,
+    recover,
+  ]);
+  const terminal = observedTerminal ?? restored?.terminal;
   const sessionRunId = summary?.logicalRunId;
   const [transcript, setTranscript] = useState<TaskSessionTranscript>();
-  const running =
-    !summary?.terminal && target.status === "running" && !!index.running;
+  const running = !terminal && (!!index.running || reconnecting);
   useEffect(() => {
     if (!sessionRunId) return;
     let current = true;
@@ -622,14 +758,14 @@ function BoundTask({
       await stream.client.store
         .getItem(
           ["task-sessions", stream.threadId!],
-          `transcript:${sessionRunId}:${target.id}`,
+          `transcript:${sessionRunId}:${callId}`,
         )
         .then((item) => {
           if (
             current &&
             validTranscript(item?.value) &&
             item!.value.threadId === stream.threadId &&
-            item!.value.toolCallId === target.id &&
+            item!.value.toolCallId === callId &&
             item!.value.logicalRunId === sessionRunId
           ) {
             setTranscript(item!.value);
@@ -647,26 +783,31 @@ function BoundTask({
       current = false;
       clearTimeout(timer);
     };
-  }, [stream.client, stream.threadId, target.id, sessionRunId, running]);
+  }, [stream.client, stream.threadId, callId, sessionRunId, running]);
   const persisted =
     transcript?.logicalRunId === sessionRunId &&
     transcript?.threadId === stream.threadId &&
-    transcript?.toolCallId === target.id
+    transcript?.toolCallId === callId
       ? transcript
       : undefined;
   const visibleMessages =
-    (persisted?.messages as LangChainBaseMessage[] | undefined) ?? messages;
+    running && liveMessages?.length
+      ? liveMessages
+      : ((persisted?.messages as LangChainBaseMessage[] | undefined) ??
+        liveMessages ??
+        []);
   const [timedOut, setTimedOut] = useState(false);
-  const ready = summary?.terminal
-    ? !!persisted
-    : (nativeMessages?.length ?? 0) > 0 || visibleMessages.length > 0;
+  const ready =
+    terminal && summary
+      ? !!persisted
+      : (nativeMessages?.length ?? 0) > 0 || visibleMessages.length > 0;
   useEffect(() => {
     if (ready) return;
     const timer = setTimeout(() => setTimedOut(true), 15000);
     return () => clearTimeout(timer);
   }, [ready]);
   const converted = useExternalMessageConverter({
-    messages: visibleMessages,
+    messages: [...visibleMessages],
     callback: convertLangChainBaseMessage,
     isRunning: running,
   });
@@ -675,7 +816,7 @@ function BoundTask({
   )?.id;
   const input = {
     threadId: stream.threadId!,
-    taskToolCallId: target.id,
+    taskToolCallId: callId,
     // The shared view consumes the same official scoped messages and UI facts.
     ui: [
       ...rootUi,
@@ -715,8 +856,22 @@ function BoundTask({
     isRunning: running,
     isLoading: !ready && !timedOut,
     pending: false,
-    error: summary?.terminal === "error" ? "子智能体运行失败" : target.error,
+    error: terminal === "error" ? "子智能体运行失败" : entry.snapshot?.error,
   };
+  const result =
+    entry.result?.content ??
+    restored?.result?.content ??
+    entry.snapshot?.output;
+  const delivery = parseKnowledgeDelivery(result);
+  const historical = delivery ? null : parseKnowledgeContext(result);
+  const evidence = delivery ? (
+    <KnowledgeDeliveryView delivery={delivery} />
+  ) : historical ? (
+    <KnowledgeContextView
+      context={historical}
+      sourceStatus={findKnowledgeSourceStatus(stream.messages, callId)}
+    />
+  ) : undefined;
   return (
     <ReadonlyThreadProvider
       messages={
@@ -729,6 +884,8 @@ function BoundTask({
         activityInput: input,
         phase: ready ? "ready" : timedOut ? "unconfirmed" : "loading",
         retryRead,
+        evidence,
+        reconnecting: reconnecting && !terminal,
       })}
     </ReadonlyThreadProvider>
   );

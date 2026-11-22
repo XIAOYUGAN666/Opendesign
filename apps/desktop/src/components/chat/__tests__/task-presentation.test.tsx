@@ -170,6 +170,35 @@ describe("native task delegation summary", () => {
     expect(screen.queryByText("private child history")).not.toBeInTheDocument();
     expect(screen.queryByText(/long-hash/)).not.toBeInTheDocument();
   });
+  it("updates one native row in place and keeps partial delivery successful", () => {
+    const current = { ...task("call-a", []), result: undefined };
+    const other = { ...task("call-b", []), result: undefined };
+    const running = { type: "running" } as const;
+    const view = render(
+      <Scope messages={[parent([current, other], running)]} />,
+    );
+    const row = view.container.querySelector('[data-tool-call-id="call-a"]');
+    expect(row).toHaveAttribute("data-task-state", "running");
+    const delivered = JSON.stringify({
+      kind: "knowledge_delivery",
+      outcome: "partial",
+      stop_reason: "delivery_budget",
+    });
+    view.rerender(
+      <Scope
+        messages={[parent([{ ...current, result: delivered }, other], running)]}
+      />,
+    );
+    expect(view.container.querySelector('[data-tool-call-id="call-a"]')).toBe(
+      row,
+    );
+    expect(row).toHaveAttribute("data-task-state", "complete");
+    expect(
+      view.container.querySelector('[data-tool-call-id="call-b"]'),
+    ).toHaveAttribute("data-task-state", "running");
+    expect(screen.queryByText(/delivery_budget/)).not.toBeInTheDocument();
+  });
+
   it("preserves registered tool UIs", () => {
     render(<Scope registered messages={[parent([task("call-a", [])])]} />);
     expect(screen.getByText("registered tool UI")).toBeVisible();

@@ -38,9 +38,14 @@ const snapshot = {
 };
 const mockAgents = new Map([["a", snapshot]]);
 const mockSessionRead = jest.fn().mockResolvedValue(null);
+const mockRunRead = jest.fn();
+const mockJoinRun = jest.fn();
+const mockThreadState = jest.fn();
 const mockSessionSearch = jest.fn().mockResolvedValue({ items: [] });
 const mockStream = {
   client: {
+    runs: { get: mockRunRead, joinStream: mockJoinRun },
+    threads: { getState: mockThreadState },
     store: {
       getItem: mockSessionRead,
       searchItems: mockSessionSearch,
@@ -56,6 +61,7 @@ jest.mock("@assistant-ui/react-langchain", () => ({
   useLangChainStream: () => mockStream,
   useLangChainSubagents: () => mockAgents,
   useLangChainState: () => empty,
+  useLangChainError: () => undefined,
 }));
 jest.mock("@langchain/react", () => ({
   ...jest.requireActual("@langchain/react"),
@@ -306,5 +312,87 @@ test("React effect remounts cannot cancel the next readonly Store request", asyn
   } finally {
     mockSessionSearch.mockResolvedValue({ items: [] });
     mockSessionRead.mockReset().mockResolvedValue(null);
+  }
+});
+
+test("joins the original run, resumes at the observed event and restores its checkpoint", async () => {
+  const id = "f3430902-be69-45c5-a42a-ba94ecc61f3c";
+  const summary = {
+    kind: "summary",
+    threadId: "remote",
+    logicalRunId: id,
+    transportRunId: id,
+    toolCallId: "a",
+    ownerMessageId: "source-msg",
+    startedAt: "2026-11-22T08:00:00Z",
+  };
+  const prior = mockAgents.get("a")!;
+  mockAgents.set("a", { ...prior, status: "running" });
+  mockSessionSearch.mockResolvedValue({ items: [{ value: summary }] });
+  mockSessionRead.mockResolvedValue({
+    value: {
+      kind: "transcript",
+      threadId: "remote",
+      toolCallId: "a",
+      logicalRunId: id,
+      messages: [{ type: "ai", id: "child-answer", content: "恢复同一子任务" }],
+    },
+  });
+  mockRunRead.mockResolvedValue({ status: "running" });
+  mockJoinRun
+    .mockImplementationOnce(async function* () {
+      yield { id: "1-0", event: "values", data: {} };
+      throw new Error("connection interrupted");
+    })
+    .mockImplementationOnce(async function* () {
+      yield { id: "2-0", event: "values", data: {} };
+    });
+  mockThreadState
+    .mockResolvedValueOnce({ values: { messages: [] } })
+    .mockResolvedValue({
+      values: {
+        messages: [
+          {
+            id: "source-msg",
+            tool_calls: [{ id: "a", name: "task", args: {} }],
+          },
+          {
+            type: "tool",
+            tool_call_id: "a",
+            status: "success",
+            content: "任务结束",
+          },
+        ],
+      },
+    });
+  try {
+    render(<Scope />);
+    await waitFor(() => expect(mockJoinRun).toHaveBeenCalledTimes(2), {
+      timeout: 3000,
+    });
+    expect(mockJoinRun).toHaveBeenNthCalledWith(
+      1,
+      "remote",
+      id,
+      expect.objectContaining({ cancelOnDisconnect: false }),
+    );
+    expect(mockJoinRun).toHaveBeenNthCalledWith(
+      2,
+      "remote",
+      id,
+      expect.objectContaining({
+        cancelOnDisconnect: false,
+        lastEventId: "1-0",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("child transcript")).toHaveTextContent(
+        "恢复同一子任务",
+      ),
+    );
+  } finally {
+    mockAgents.set("a", prior);
+    mockSessionSearch.mockResolvedValue({ items: [] });
+    mockSessionRead.mockResolvedValue(null);
   }
 });

@@ -10,7 +10,7 @@ export function SidePanelHeader() {
       <h2 className="min-w-0 flex-1 truncate text-sm font-medium">
         {index.entries.find(
           (e) => e.selection.toolCallId === panel.selection?.toolCallId,
-        )?.snapshot.name ?? "子智能体会话"}
+        )?.name ?? "子智能体会话"}
       </h2>
       <span className="text-xs text-muted-foreground">只读</span>
       <Button

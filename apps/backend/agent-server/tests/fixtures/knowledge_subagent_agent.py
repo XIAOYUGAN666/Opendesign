@@ -52,14 +52,14 @@ from langchain_core.messages import (
 )
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
-SOURCE = UUID(int=5)
+SOURCE = UUID(int=5, version=4)
 TEXT = "合成跨度为 12 米。"
 LOCATOR = EvidenceLocator(
-    canonical_revision_id=UUID(int=3), block_id=UUID(int=4),
+    canonical_revision_id=UUID(int=3, version=4), block_id=UUID(int=4, version=4),
     location=PageLocation(kind="page", physical_page=1),
 )
-BASE_ID = UUID(int=1)
-DOCUMENT_ID = UUID(int=2)
+BASE_ID = UUID(int=1, version=4)
+DOCUMENT_ID = UUID(int=2, version=4)
 DOCUMENT_NAME = "合成文档.pdf"
 
 
@@ -91,7 +91,7 @@ class SyntheticAuthority:
         count = 0 if "无证据" in query else 12 if "多证据" in query else 1
         hits = tuple(
             LocatedChunk(
-                point_id=UUID(int=4 + offset), chunk_id=UUID(int=4 + offset),
+                point_id=UUID(int=4 + offset, version=4), chunk_id=UUID(int=4 + offset, version=4),
                 knowledge_base_id=BASE_ID, document_id=DOCUMENT_ID,
                 canonical_revision_id=LOCATOR.canonical_revision_id,
                 source_revision_id=SOURCE, document_name=DOCUMENT_NAME,

@@ -120,3 +120,13 @@ async def test_resumed_task_keeps_start_and_updates_transport_identity():
     await resumed.start()
     assert resumed.summary.started_at == first.started_at
     assert resumed.summary.transport_run_id == next_transport
+    assert [message.text for message in resumed.messages] == ["original task"]
+    await resumed.finish("complete")
+    stale = TaskSessionWriter(store, first)
+    await stale.start()
+    await stale.capture([HumanMessage(content="late duplicate", id="duplicate")])
+    await stale.finish("error")
+    assert stale.summary.terminal == "complete"
+    assert stale.summary.transport_run_id == next_transport
+    saved = await store.aget(writer.namespace, f"transcript:{ctx.logical_run_id}:resumed")
+    assert "late duplicate" not in str(saved.value)

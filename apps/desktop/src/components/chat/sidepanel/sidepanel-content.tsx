@@ -69,7 +69,7 @@ export function SidePanelContent() {
   });
   return (
     <ScopedTaskMessages selection={selection}>
-      {({ activityInput, phase, retryRead }) =>
+      {({ activityInput, evidence, phase, reconnecting, retryRead }) =>
         phase === "loading" ? (
           <ThreadLoadSkeleton readOnly />
         ) : phase === "unconfirmed" ? (
@@ -85,7 +85,22 @@ export function SidePanelContent() {
             </Button>
           </Empty>
         ) : (
-          <Transcript key={key} viewKey={key} input={activityInput} />
+          <div className="flex min-h-0 flex-1 flex-col">
+            {reconnecting && (
+              <p
+                role="status"
+                className="px-4 py-2 text-xs text-muted-foreground"
+              >
+                正在重新连接原任务
+              </p>
+            )}
+            <Transcript key={key} viewKey={key} input={activityInput} />
+            {evidence && (
+              <div className="max-h-56 shrink-0 overflow-y-auto border-t p-4">
+                {evidence}
+              </div>
+            )}
+          </div>
         )
       }
     </ScopedTaskMessages>

@@ -20,7 +20,7 @@ Desktop ADS 基础及现有页面采用为**已实现并接通**：实际 [Found
 
 2026-10-29 本次验证：Agent Responses/媒体及 MCP focused pytest 更新后为 `60 passed, 1 warning`；`uv lock --check` 通过，live Provider gate 默认 `3 skipped`。全量 Agent pytest 的一次运行为 `1245 passed, 57 skipped, 11 failed`；其中两个失败是本次依赖升级后仍断言旧 `langchain-core`/LangSmith 精确版本，更新断言后在 focused pytest 中验证通过；其余失败涉及 system prompt canary、Composer 引用 fixture、通用子 Agent 断言、skills 虚拟目录及 SDK Store integration，本次媒体路径无失败。Desktop 类型检查、契约生成检查、lint（0 errors / 4 warnings）、静态构建、媒体组件 Jest（4 suites / 43 tests）通过；全量 Jest 为 `106 suites passed, 1 failed`（既有 Conversation layout 缺少 `SidePanelProvider`）。标准 Playwright 全量 `64 passed, 1 skipped, 7 failed`，失败涉及 Artifact 按钮、Composer skill fixture/选择与插件取消提示；最终媒体图片/交付失败用例在标准和 browser-mode 各 `2 passed`。全量 Prettier 检查仍有 12 个文件失败，未格式化无关/起始 dirty 文件。上述确定性证据不包含真实 Provider、Tauri 或 Rhino 验收。
 
-2026-10-28 子智能体侧栏改动已进入当前源码：唯一主标题栏入口、共享只读会话和普通文字返回；旧 TaskTray／内嵌子历史及知识来源机器核验协议退役。验证范围与限制见[本次状态](#子智能体只读侧栏与知识返回协议)；下文带日期的旧来源卡验收记录仅为历史。
+知识子智能体通过原生 task 交付结构化证据。主聊天在同一行显示任务状态，右侧只读会话展示过程与原件引用。验证范围记录在[子智能体只读侧栏与知识返回协议](#子智能体只读侧栏与知识返回协议)。
 
 线程切回性能为**部分达标**：Agent lifespan 复用 HTTPX 与 SDK 连接资源，Thread 展示树共用纯派生、缩窄消息订阅，并修复取消首次 hydration 后切回的读取证明。真实 Windows Tauri 的同模式复测确认耗时下降；生产前端的小线程已低于 150 毫秒，中等线程仍有 Markdown/React 呈现长任务与后续权威核对等待，不能宣称所有已访问线程无加载页。完整产品原生 fixture 的功能、审批、后台更新及取消恢复检查与性能断言分别报告；当前 200 条消息数据集仍未通过 150 毫秒切回目标。
 
@@ -293,7 +293,7 @@ Desktop `typecheck`、Jest（26 suites / 102 tests）、focused ESLint、全量 
 
 2026-11-01，子智能体会话与实际起止时间、complete/error/cancelled 展示事实由 Agent Server 写入官方 Store；Frontend 使用官方 discovery、scoped messages 和 ReadonlyThreadProvider，共享现有聊天 UI。记录按 Thread／logical run／原 AI 消息与 tool-call ID 关联；类型由 Python 导出，UI 只有绑定 Thread 的读取权限。进程重启恢复由 [实际 Server 重启测试](../apps/backend/agent-server/tests/integration/test_subagent_process_restart.py) 覆盖；本地 dev Store 的周期落盘不等同于断电 fsync，真实 Tauri/生产数据库与付费 Provider 仍为独立验收。
 
-当前源码已接入主标题栏唯一子智能体入口与右侧只读会话，主子共享聊天展示；旧主区任务托盘、嵌入历史及知识证据 JSON／Sources 发布消费链路已移除。原生 task 返回普通文字，检索权限、snapshot、预算与私有视觉隔离继续保留。执行格式更新为 `agent-chat-20261028`，历史数据不迁移；机器核验引用不再是当前能力。具体职责见 [Desktop 架构](../apps/desktop/docs/architecture.md) 与 [Agent 架构](../apps/backend/agent-server/docs/architecture.md)。本轮使用 focused pytest/Jest 和确定性浏览器 fixture 验证；未运行全量 suite，真实 Tauri、Windows 缩放矩阵与付费模型验收未执行。
+主聊天按 Thread、父消息和调用 ID 更新原生 task 状态。侧栏复用主聊天渲染，运行中读子图消息，断线续接原 Run，历史来自 Agent Server Store 及 checkpoint。知识交付显示在选定子任务，引用打开对应修订的原件。浏览器夹具验证并发与历史切换，真实 Agent Server 重启用例验证完成、失败和取消的历史。正式知识链路验收见实施计划。 [Desktop 架构](../apps/desktop/docs/architecture.md) · [Agent 架构](../apps/backend/agent-server/docs/architecture.md)
 
 ## DeepSeek 内置联网工具
 

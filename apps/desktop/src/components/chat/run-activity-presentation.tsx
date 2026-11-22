@@ -547,6 +547,8 @@ const Segment = memo(function Segment() {
   const groupBy: React.ComponentProps<
     typeof MessagePrimitive.GroupedParts
   >["groupBy"] = (part, context) => {
+    if (part.type === "tool-call" && part.toolName === "task")
+      return scope.outside ? ["group-task"] : ["group-omit"];
     if (selectedParts) {
       if (!selectedParts.has(part)) return ["group-omit"];
       const path = activityGroups(part, context);
@@ -990,6 +992,7 @@ export const RootAssistantMessage = memo(function RootAssistantMessage({
   const hasOutside = useMemo(
     () =>
       message.content.some((part) => {
+        if (part.type === "tool-call" && part.toolName === "task") return true;
         if (part.type === "data" && part.name === "run_activity") return false;
         const source = partSource(part, message, facts.sources);
         const ids = getSourceMessageIds(part);

@@ -90,16 +90,24 @@ class TaskSessionWriter:
         )
         if prior:
             record = TaskSessionSummary.model_validate(prior.value)
-            if (record.thread_id, record.logical_run_id, record.tool_call_id) != (
+            if (record.thread_id, record.logical_run_id, record.tool_call_id, record.owner_message_id) != (
                 self.summary.thread_id,
                 self.summary.logical_run_id,
                 self.summary.tool_call_id,
+                self.summary.owner_message_id,
             ):
                 raise ValueError("task presentation identity mismatch")
+            if record.terminal:
+                self.summary = record
+                return
+            transcript = await self.store.aget(
+                self.namespace,
+                f"transcript:{record.logical_run_id}:{record.tool_call_id}",
+            )
+            if transcript:
+                self.messages = TaskSessionTranscript.model_validate(transcript.value).messages
             self.summary = record.model_copy(
                 update={
-                    "terminal": None,
-                    "terminal_at": None,
                     "transport_run_id": self.summary.transport_run_id,
                 }
             )
@@ -116,6 +124,8 @@ class TaskSessionWriter:
     @presentation_write
     async def capture(self, messages):
         async with self.lock:
+            if self.summary.terminal:
+                return
             self.messages = add_messages(self.messages, messages)
             transcript = TaskSessionTranscript(
                 thread_id=self.summary.thread_id,
@@ -133,6 +143,8 @@ class TaskSessionWriter:
     @presentation_write
     async def finish(self, terminal):
         async with self.lock:
+            if self.summary.terminal:
+                return
             self.summary = self.summary.model_copy(
                 update={"terminal": terminal, "terminal_at": datetime.now(timezone.utc)}
             )
