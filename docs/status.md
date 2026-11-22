@@ -122,19 +122,11 @@ Agent 广泛定向运行有 547 passed、1 个 Windows 子进程超时；full py
 
 2026-10-27 提交前检查：Desktop 的 `pnpm run format:check` 在 15 个文件报告格式差异，Tauri 的 `cargo fmt --check` 也报告多处格式差异；未为提交批量格式化既有工作。两项结果不应表述为通过。
 
-## Knowledge 结构与视觉重建当前边界（部分实现）
+## 知识库与知识子智能体（已接通，部分原生验收）
 
-API Server 已实现 source/canonical/global-generation 写入主线、完整原始产物保留、结构正文与页面/区域视觉表示、北京云 embedding、Qdrant 1.20+ native multilingual BM25 与 exact fields、原子发布和 journaled deletion。当前源码移除了旧 snapshot 表、固定三向量 provider 和旧查询 owner；没有本机模型、旧 schema decoder 或备用旧检索路径。职责和实际代码、测试入口见 [API 架构](../apps/backend/api-server/docs/architecture.md)。
+Business API 负责官方 MinerU 入库、结构化切分、文档级编译、Qdrant 索引与发布。正文和文档级产物随处理修订发布，库级产物在后台合并后按来源修订独立发布。PostgreSQL 管理发布范围，原件和锚点按修订回读。Agent Server 的固定知识子智能体通过官方 Qdrant SDK 检索所有已发布知识库，通过原生 `task` 交付结构化 `KnowledgeDelivery`。知识库搜索和检索诊断共用同一检索实现。主聊天显示同一个任务状态，侧栏重用只读聊天渲染并恢复运行和历史。参见 [API 架构](../apps/backend/api-server/docs/architecture.md) 和 [Agent Server 架构](../apps/backend/agent-server/docs/architecture.md)。
 
-单份和批量文档删除在受理提交后即时退出访问范围，后台沿原索引代按文档清理，清理进度可查并可按失败文档重试。隔离 PostgreSQL 与 Qdrant 对照实测见[验证说明](development/testing.md)。覆盖状态按文档修订归属缺口。
-
-representation manifest 通过 scoped artifact 引用绑定完整正文，避免整本文字重复内嵌突破 metadata 上限；使用前检查完整文件 SHA 和 input digest。当前 profile 同时限制 token、UTF-8 envelope 和请求批次，完整公式/表格行不截断。dense 或索引项不可用时记录明确 coverage gap，不能把 partial 表述为 complete。修改、禁用、删除后的来源像素也必须经过有效内容检查。
-
-组合、真实临时 PostgreSQL 和合成 provider 测试已覆盖恢复、claim 竞争、跨文档发布、完整性拒绝和删除回执。Business API 的 research context 和精确读取已通过隔离 PostgreSQL 回归，覆盖等价换代、内容变更、删除竞争、过期复验、长表分页、跨线程附件拒绝和 PNG 哈希。多阶段 API 已通过合成 provider 和真实 Qdrant 专项。固定 Luna 子图交付 `KnowledgeContext`，父子模型的 Responses 请求已用合成图片验证。原生 LangGraph 合成场景已验证会话压缩隔离和生成期间撤销。真实手册通过原生选择器摄取，重启后恢复同一作业并发布；第 6 页图片和第 24 页公式已通过真实桌面会话核对。实测边界记录于 [原生验收清单](../apps/desktop/tests/e2e/knowledge-context-tauri-checklist.md)。
-
-Desktop 保留原有知识库目录、管理和原生 picker 边界。API 合同经现有生成器进入 TypeScript/Rust，版本展示采用 canonical/source 校验信息，未知 point count 保持 null。16 个 MinerU 扩展名已用合成源文件、真实云端归档和隔离 PostgreSQL 验证入库。其中 5 个使用当轮真实调用，11 个使用此前校验过的云端归档回放。格式矩阵用测试端口验证 embedding 与向量边界。真实 Tauri 已验证独立合成库的 Word、PPT、Excel、HTML 和 PNG 从原生提交到知识上下文交付。结构化或视觉覆盖存在缺口时，主回答区分证据来源。
-
-开发验收固定现有 RRF 配置。两轮单书实测的 11 个可回答样本均通过候选召回和精读。第二轮生产排序的前 30 条覆盖 10 个样本。第 6 页原图已在最终配置下通过原生复验。单书延迟目标、格式验收口径和实际证据边界见 [测试](development/testing.md)。旧评测历史保留于 [基线](../apps/backend/api-server/tests/evaluation/knowledge_retrieval/baseline-v1.json)。
+三份指定资料已由真实 Windows 应用选择，通过 MinerU、向量服务、PostgreSQL 和 Qdrant 发布。胶合木手册在补齐 MinerU 参考文献块映射后复用原解析归档恢复。已在原生应用看到检索诊断结果、子任务状态更新、侧栏原文引用和重启后的会话恢复。标注页排序、容量测量和端到端验收分别记录在[测试说明](development/testing.md#知识库重构验收)。
 
 ## 统一插件当前边界（实现已进入源码；制品更新与实机验收未完成）
 

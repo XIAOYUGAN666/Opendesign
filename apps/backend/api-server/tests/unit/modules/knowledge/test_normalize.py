@@ -20,6 +20,35 @@ FIXTURE = Path(__file__).resolve().parents[3] / "fixtures/knowledge/mineru-bound
 VERSION_ID = UUID("00000000-0000-0000-0000-000000000123")
 
 
+@pytest.mark.parametrize(
+    ("raw_type", "normalized_type"), [("ref_text", "reference"), ("aside_text", "aside")]
+)
+def test_mineru_flat_reference_and_aside_keep_original_page(raw_type, normalized_type):
+    label = "Original source text."
+    normalized = (
+        MinerUNormalizer(VERSION_ID, {})
+        .normalize(
+            (
+                SegmentRepresentation(
+                    segment_id="segment-a",
+                    source_format="content_list",
+                    source_file="content_list.json",
+                    blocks=[
+                        {"type": raw_type, "page_idx": 0, "text": label, "bbox": [5, 10, 245, 35]}
+                    ],
+                    page_map={0: 14},
+                    core_original_pages=frozenset({14}),
+                ),
+            )
+        )
+        .blocks
+    )
+    (block,) = normalized
+    assert block.type == normalized_type
+    assert block.text == label and block.page_index == 14
+    assert block.bbox == (5, 10, 245, 35) and block.raw_block["type"] == raw_type
+
+
 def test_merged_cross_page_table_keeps_raw_boundary_and_covers_both_pages() -> None:
     owner = {
         "type": "table",

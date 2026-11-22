@@ -163,31 +163,11 @@ def test_long_table_cursor_no_gap_or_duplicate(postgres_url, tmp_path):
         assert observed == list(enumerate(rows, 1))
 
 
-def test_knowledge_image_query_rejects_other_thread_attachment(postgres_url, tmp_path):
+def test_legacy_image_search_route_has_been_removed(postgres_url, tmp_path):
     command.upgrade(config(postgres_url), "head")
-    correlation = {**CORRELATION, "threadId": str(uuid4())}
     with TestClient(create_app(_settings(postgres_url, tmp_path))) as client:
-        opened = client.post(
-            PREFIX,
-            headers=AGENT_HEADERS,
-            json={"scope": {"kind": "all_active_global"}, "correlation": correlation},
-        )
-        assert opened.status_code == 201
-        path = f"{PREFIX}/{opened.json()['id']}/search"
-        query = {"correlation": correlation, "queries": [{"text": "找图"}]}
-        unavailable = client.post(path, headers=AGENT_HEADERS, json=query)
-        assert unavailable.status_code == 503
-        assert unavailable.json()["error"]["details"]["code"] == "retrieval_unavailable"
-        query["image"] = {
-            "attachmentId": str(uuid4()),
-            "scope": {
-                "threadId": str(uuid4()),
-                "workspaceId": str(uuid4()),
-                "workspaceBindingVersion": 1,
-            },
-        }
-        denied = client.post(path, headers=AGENT_HEADERS, json=query)
-        assert denied.json()["error"]["details"]["code"] == "invalid_visual_asset"
+        path = f"{PREFIX}/{uuid4()}/search"
+        assert client.post(path, headers=AGENT_HEADERS, json={}).status_code == 404
 
 
 def test_visual_receipt_returns_verified_png_and_rejects_changed_hash(postgres_url, tmp_path):

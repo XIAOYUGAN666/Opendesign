@@ -637,7 +637,7 @@ function BoundTask({
     result?: LangChainBaseMessage;
     terminal?: Terminal;
   }>();
-  const [reconnecting, setReconnecting] = useState(false);
+  const [reconnectingRun, setReconnectingRun] = useState<string>();
   const cursor = useRef<{ runId: string; eventId: string } | undefined>(
     undefined,
   );
@@ -649,6 +649,7 @@ function BoundTask({
     !observedTerminal &&
     (streamError || !index.running)
   );
+  const reconnecting = recover && reconnectingRun === runId;
   useEffect(() => {
     if (!recover || !threadId || !runId || !stream.client.runs) return;
     const controller = new AbortController();
@@ -672,7 +673,7 @@ function BoundTask({
         ? messages?.findLast((message) => message.tool_call_id === callId)
         : undefined;
       if (!signal.aborted && result) {
-        setReconnecting(false);
+        setReconnectingRun(undefined);
         setRestored({
           result,
           terminal:
@@ -689,7 +690,7 @@ function BoundTask({
         const run = await stream.client.runs.get(threadId!, runId!, { signal });
         if (signal.aborted) return;
         if (run.status === "pending" || run.status === "running") {
-          setReconnecting(true);
+          setReconnectingRun(runId);
           for await (const event of stream.client.runs.joinStream(
             threadId!,
             runId!,
@@ -710,7 +711,7 @@ function BoundTask({
         } else {
           const result = await restore();
           if (!signal.aborted) {
-            setReconnecting(false);
+            setReconnectingRun(undefined);
             if (!result && ["error", "timeout"].includes(run.status))
               setRestored({ terminal: "error" });
           }
@@ -728,12 +729,10 @@ function BoundTask({
           timer = setTimeout(follow, 1000);
       }
     }
-    setReconnecting(true);
     void follow();
     return () => {
       controller.abort();
       clearTimeout(timer);
-      setReconnecting(false);
     };
   }, [
     stream.client,
@@ -790,12 +789,19 @@ function BoundTask({
     transcript?.toolCallId === callId
       ? transcript
       : undefined;
-  const visibleMessages =
-    running && liveMessages?.length
-      ? liveMessages
-      : ((persisted?.messages as LangChainBaseMessage[] | undefined) ??
-        liveMessages ??
-        []);
+  const visibleMessages = useMemo(() => {
+    const captured = persisted?.messages as LangChainBaseMessage[] | undefined;
+    if (!captured?.length) return liveMessages ?? [];
+    if (!running || !liveMessages?.length) return captured;
+    const capturedIds = new Set(captured.map((message) => message.id));
+    // Scoped streams can expose only the active message, especially on join.
+    return [
+      ...captured,
+      ...liveMessages.filter(
+        (message) => !message.id || !capturedIds.has(message.id),
+      ),
+    ];
+  }, [persisted, liveMessages, running]);
   const [timedOut, setTimedOut] = useState(false);
   const ready =
     terminal && summary
@@ -875,7 +881,7 @@ function BoundTask({
   return (
     <ReadonlyThreadProvider
       messages={
-        nativeMessages?.length && (running || !persisted)
+        nativeMessages?.length && !persisted?.messages.length
           ? nativeMessages
           : converted
       }

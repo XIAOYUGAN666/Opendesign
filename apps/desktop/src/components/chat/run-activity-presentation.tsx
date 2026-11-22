@@ -72,7 +72,7 @@ import type {
 } from "@/lib/agent-server/generated/presentation-contract";
 
 export type RunActivityDisclosure = {
-  isOpen(identity: string): boolean;
+  isOpen(identity: string, fallback?: boolean): boolean;
   setOpen(identity: string, open: boolean): void;
 };
 export function useRunActivityDisclosure(preferences?: {
@@ -93,7 +93,8 @@ export function useRunActivityDisclosure(preferences?: {
   );
   return useMemo(
     () => ({
-      isOpen: (identity: string) => choices.get(identity) ?? false,
+      isOpen: (identity: string, fallback = false) =>
+        choices.get(identity) ?? fallback,
       setOpen,
     }),
     [choices, setOpen],
@@ -547,8 +548,8 @@ const Segment = memo(function Segment() {
   const groupBy: React.ComponentProps<
     typeof MessagePrimitive.GroupedParts
   >["groupBy"] = (part, context) => {
-    if (part.type === "tool-call" && part.toolName === "task")
-      return scope.outside ? ["group-task"] : ["group-omit"];
+    if (scope.outside && part.type === "tool-call" && part.toolName === "task")
+      return ["group-omit"];
     if (selectedParts) {
       if (!selectedParts.has(part)) return ["group-omit"];
       const path = activityGroups(part, context);
@@ -775,7 +776,7 @@ function ActivityFrame({
   const lockedOpen = status === "running" || status === "requires-action";
   const active = lockedOpen || status === "answering";
   const elapsed = useTaskElapsed(timing, active, status === "incomplete");
-  // A settled run starts closed even if its live disclosure had been opened.
+  // A settled run has its own disclosure state.
   const identity = run.terminalAt
     ? JSON.stringify([runIdentity(run), run.terminalAt])
     : status === "answering"
@@ -805,7 +806,7 @@ function ActivityFrame({
     type Slice = { index: number; sourceId: string; indices: number[] };
     type Row = {
       id: string;
-      kind: "tool" | "commentary";
+      kind: "tool" | "commentary" | "task";
       slices: Slice[];
       tools: PresentationPart[];
       sealed: boolean;
@@ -834,13 +835,17 @@ function ActivityFrame({
             ? source.sourceMessageId
             : pendingId;
         if (!sourceId || !owners.has(sourceId)) return;
+        const isTask = part.type === "tool-call" && part.toolName === "task";
         const groupedTool =
           part.type === "tool-call" &&
-          part.toolName !== "task" &&
+          !isTask &&
           !isMcpAppUri(part.mcp?.app?.resourceUri) &&
           !toolUIs[part.toolName]?.[0]?.standalone;
-        const kind =
-          groupedTool || part.type === "reasoning" ? "tool" : "commentary";
+        const kind = isTask
+          ? "task"
+          : groupedTool || part.type === "reasoning"
+            ? "tool"
+            : "commentary";
         let row = rows.at(-1);
         if (kind !== "tool" || row?.kind !== "tool") {
           row = {
@@ -890,7 +895,8 @@ function ActivityFrame({
       ));
       return {
         id,
-        kind,
+        kind: kind === "task" ? ("tool" as const) : kind,
+        task: kind === "task",
         label: "",
         content:
           kind === "tool" && tools.length > 0 ? (
@@ -951,7 +957,13 @@ function ActivityFrame({
           <RunRequestError error={facts.error} />
         ) : undefined
       }
-      open={lockedOpen || disclosure.isOpen(identity)}
+      open={
+        lockedOpen ||
+        disclosure.isOpen(
+          identity,
+          facts.latestRun === run && entries.some((entry) => entry.task),
+        )
+      }
       onOpenChange={(open) => {
         if (!lockedOpen) disclosure.setOpen(identity, open);
       }}
@@ -992,7 +1004,7 @@ export const RootAssistantMessage = memo(function RootAssistantMessage({
   const hasOutside = useMemo(
     () =>
       message.content.some((part) => {
-        if (part.type === "tool-call" && part.toolName === "task") return true;
+        if (part.type === "tool-call" && part.toolName === "task") return false;
         if (part.type === "data" && part.name === "run_activity") return false;
         const source = partSource(part, message, facts.sources);
         const ids = getSourceMessageIds(part);

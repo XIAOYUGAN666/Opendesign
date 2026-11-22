@@ -97,10 +97,10 @@ function Read() {
     </ScopedTaskMessages>
   ) : null;
 }
-function Scope() {
+function Scope({ running = false }: { running?: boolean } = {}) {
   const runtime = useExternalStoreRuntime<ThreadMessage>({
     messages: empty,
-    isRunning: false,
+    isRunning: running,
     onNew: async () => {
       throw new Error("must not submit");
     },
@@ -207,6 +207,65 @@ test("durable transcript restores prompt, tools and answer without a live stream
   expect(screen.getByLabelText("child transcript")).toHaveTextContent(
     "persisted tool result",
   );
+});
+
+test("a partial live child stream keeps captured tool calls visible before termination", async () => {
+  const runId = "00000000-0000-0000-0000-000000000001";
+  mockSessionSearch.mockResolvedValueOnce({
+    items: [
+      {
+        value: {
+          kind: "summary",
+          threadId: "remote",
+          toolCallId: "a",
+          ownerMessageId: "source-msg",
+          logicalRunId: runId,
+          transportRunId: runId,
+          startedAt: "2026-10-28T00:00:00Z",
+        },
+      },
+    ],
+  });
+  mockSessionRead.mockResolvedValueOnce({
+    value: {
+      kind: "transcript",
+      logicalRunId: runId,
+      threadId: "remote",
+      toolCallId: "a",
+      messages: [
+        { type: "human", id: "prompt", content: "child prompt" },
+        {
+          type: "ai",
+          id: "candidate",
+          content: "",
+          tool_calls: [{ id: "lookup", name: "search_hybrid", args: {} }],
+        },
+        {
+          type: "tool",
+          id: "result",
+          content: "captured candidate",
+          tool_call_id: "lookup",
+        },
+      ],
+    },
+  });
+  mockStream.isLoading = true;
+  mockAgents.set("a", { ...snapshot, status: "running" });
+  mockReadMessages.mockReturnValue([
+    { type: "human", id: "prompt", content: "child prompt" },
+    { type: "ai", id: "live", content: "checking the original source" },
+  ] as never[]);
+  try {
+    render(<Scope running />);
+    const transcript = screen.getByLabelText("child transcript");
+    await waitFor(() => expect(transcript).toHaveTextContent("search_hybrid"));
+    expect(transcript).toHaveTextContent("captured candidate");
+    expect(transcript).toHaveTextContent("checking the original source");
+  } finally {
+    mockStream.isLoading = false;
+    mockAgents.set("a", snapshot);
+    mockReadMessages.mockReturnValue(empty);
+  }
 });
 
 test("an interrupted first Store read retries without settling on partial scoped history", async () => {

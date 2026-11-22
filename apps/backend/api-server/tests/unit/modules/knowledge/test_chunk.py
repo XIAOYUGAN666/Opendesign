@@ -224,8 +224,10 @@ def test_coverage_and_canonical_artifact_include_all_related_chunk_ids(tmp_path:
     chunks = KnowledgeChunker(UUID(int=103), chunk_size=800, chunk_overlap=120).chunk(blocks)
     ledger = update_chunk_coverage(build_initial_coverage(blocks), blocks, chunks)
 
-    assert ledger.entries[0].chunk_ids == tuple(item.chunk_id for item in chunks)
-    assert ledger.entries[1].chunk_ids == ()
+    assert ledger.entries[0].chunk_ids == (chunks[0].chunk_id,)
+    assert ledger.entries[1].chunk_ids == (chunks[1].chunk_id,)
+    assert chunks[1].block_ids == (blocks[1].block_id,)
+    assert chunks[1].content == "" and chunks[1].asset_refs == blocks[1].asset_refs
     assert ledger.entries[1].warnings == ("visual_point_pending",)
     assert ledger.entries[1].coverage_status == "pending"
     rendered = chunks_jsonl(chunks)

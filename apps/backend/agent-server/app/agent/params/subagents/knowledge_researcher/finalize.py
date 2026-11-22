@@ -90,7 +90,9 @@ async def finalize_delivery(state: dict, run: ResearchRun, store) -> KnowledgeDe
         gaps["task"] = EvidenceGap(item_id="task", reason="insufficient_evidence",
                                   missing="缺少能支撑此次委派的可核验证据。")
 
-    service_failure = stop == "model_unavailable" or any(gap.reason == "service_failure" for gap in gaps.values())
+    service_failure = stop in {"model_unavailable", "model_contract_error"} or any(
+        gap.reason == "service_failure" for gap in gaps.values()
+    )
     snapshot = await run.snapshot()
 
     def citations(items: tuple[Finding, ...], disputed: tuple[EvidenceConflict, ...]) -> tuple[EvidenceCitation, ...]:

@@ -46,6 +46,8 @@ _KNOWN_TYPES = {
     "page_footnote",
 }
 _TYPE_ALIASES = {
+    "ref_text": "reference",
+    "aside_text": "aside",
     "equation_interline": "equation",
     "seal": "image",
     "page_header": "header",

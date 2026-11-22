@@ -5,7 +5,8 @@ import asyncio
 
 from langchain.agents.middleware import AgentMiddleware, hook_config
 from langchain.agents.middleware.types import ModelResponse
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain.agents.structured_output import StructuredOutputValidationError
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from openai import APIError
 from pydantic import ValidationError
 
@@ -15,6 +16,10 @@ from app.agent.params.subagents.knowledge_researcher.schemas import EvidenceGap,
 from app.agent.params.subagents.knowledge_researcher.state import InvestigationState, ResearchRun
 
 _SAFE_FAILURE = "知识库检索暂不可用，请稍后重试。"
+_REPAIR_DRAFT = (
+    "根据已取得的原文证据提交结构化结果。每项 claim 用一句话，少于 200 字，"
+    "适用条件放入 conditions，出处使用已有 evidence_ids。缺少证据的事项列入 gaps。"
+)
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -50,7 +55,9 @@ def _sanitize_child_model_response(response):
             continue
         if not isinstance(message, AIMessage):
             return AIMessage(content=_SAFE_FAILURE)
-        if isinstance(message.content, str):
+        if structured is not None and not message.tool_calls:
+            text = ""
+        elif isinstance(message.content, str):
             text = message.content
         elif isinstance(message.content, list):
             text = "\n".join(
@@ -102,7 +109,19 @@ class InvestigationMiddleware(AgentMiddleware[InvestigationState, ResearchRun]):
             run.rounds += 1
             try:
                 async with asyncio.timeout_at(run.deadline):
-                    response = await handler(request.override(model=model))
+                    current = request.override(model=model)
+                    try:
+                        response = await handler(current)
+                    except StructuredOutputValidationError as error:
+                        run.tokens += (error.ai_message.usage_metadata or {}).get("total_tokens", 0)
+                        if reason := run.exhausted():
+                            run.stop_reason = reason
+                            break
+                        run.rounds += 1
+                        response = await handler(current.override(
+                            messages=[*current.messages, HumanMessage(content=_REPAIR_DRAFT)],
+                            tools=[],
+                        ))
                 messages = response.result if isinstance(response, ModelResponse) else [response]
                 for message in messages:
                     if isinstance(message, AIMessage):
@@ -110,6 +129,11 @@ class InvestigationMiddleware(AgentMiddleware[InvestigationState, ResearchRun]):
                 return response
             except TimeoutError:
                 run.stop_reason = "investigation_timeout"
+                break
+            except StructuredOutputValidationError as error:
+                run.tokens += (error.ai_message.usage_metadata or {}).get("total_tokens", 0)
+                run.stop_reason = "model_contract_error"
+                _LOGGER.warning("knowledge evidence draft remained invalid after correction")
                 break
             except (APIError, ValidationError, ConnectionError, ValueError, RuntimeError) as error:
                 _LOGGER.warning("knowledge model call failed category=%s", _safe_model_error_category(error))

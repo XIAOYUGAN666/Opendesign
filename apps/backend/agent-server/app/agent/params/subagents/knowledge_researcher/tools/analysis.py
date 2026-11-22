@@ -7,6 +7,7 @@ import math
 import re
 import unicodedata
 from decimal import Decimal
+from html import unescape
 
 from langchain.tools import ToolRuntime, tool
 from py_mini_racer import JSEvalException, MiniRacer
@@ -25,15 +26,43 @@ class CalculatedInput(EvidenceContract):
     evidence_id: EvidenceId
 
 
+_NUMBER = re.compile(r"(?<![\d.])[+-]?\d+(?:,\d{3})*(?:\.\d+)?(?![\d.])")
+_TABLE = re.compile(r"<table\b[^>]*>(.*?)</table\s*>", re.I | re.S)
+_ROW = re.compile(r"<tr\b[^>]*>(.*?)</tr\s*>", re.I | re.S)
+_CELL = re.compile(r"<(td|th)\b[^>]*>(.*?)</\1\s*>", re.I | re.S)
+
+
+def _tabulated_value(text: str, number: Decimal, unit: str) -> bool:
+    unit_suffixes = ("(" + unit + ")", "[" + unit + "]")
+    for table in _TABLE.findall(text):
+        if re.search(r"<table\b|\b(?:rowspan|colspan)\s*=", table, re.I):
+            continue
+        rows = [
+            [unescape(re.sub(r"<[^>]+>", "", cell)).strip() for _, cell in _CELL.findall(row)]
+            for row in _ROW.findall(table)
+        ]
+        if not rows or any(len(row) != len(rows[0]) for row in rows):
+            continue
+        for column, header in enumerate(rows[0]):
+            if header != unit and not header.endswith(unit_suffixes):
+                continue
+            for row in rows[1:]:
+                cell = row[column]
+                if _NUMBER.fullmatch(cell) and Decimal(cell.replace(",", "")) == number:
+                    return True
+    return False
+
+
 def contains_value(text: str, value: int | float, unit: str | None) -> bool:
     normalized = unicodedata.normalize("NFKC", text).replace("−", "-")
+    normalized_unit = unicodedata.normalize("NFKC", unit) if unit is not None else None
     number = Decimal(str(value))
-    for match in re.finditer(r"(?<![\d.])[+-]?\d+(?:,\d{3})*(?:\.\d+)?(?![\d.])", normalized):
+    for match in _NUMBER.finditer(normalized):
         if Decimal(match.group().replace(",", "")) != number:
             continue
-        if unit is None or normalized[match.end():].lstrip().startswith(unicodedata.normalize("NFKC", unit)):
+        if normalized_unit is None or normalized[match.end():].lstrip().startswith(normalized_unit):
             return True
-    return False
+    return bool(normalized_unit and _tabulated_value(normalized, number, normalized_unit))
 
 
 def calculate(program: str, values: dict[str, dict]) -> int | float:

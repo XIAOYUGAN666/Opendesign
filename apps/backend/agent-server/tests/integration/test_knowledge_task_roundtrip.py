@@ -168,3 +168,79 @@ async def test_analysis_requires_current_original_value_and_unit():
     assert accepted["calculation_id"] in run.calculations
     rejected = await analyze_evidence.coroutine(inputs=[supported.model_copy(update={"unit": "N"})], **arguments)
     assert rejected["status"] == "input_evidence_unavailable"
+
+
+def test_mineru_table_proves_value_with_unit_from_the_same_column():
+    from app.agent.params.subagents.knowledge_researcher.tools.analysis import contains_value
+
+    quote = (
+        "表 2.2.2-1 房屋建筑的结构设计工作年限 "
+        "<table><tr><td>类别</td><td>设计工作年限(年)</td><td>重量（kg）</td></tr>"
+        "<tr><td>普通房屋和构筑物</td><td>50</td><td>9</td></tr></table>"
+    )
+    assert contains_value(quote, 50, "年")
+    assert contains_value(quote, 9, "kg")
+    assert not contains_value(quote, 50, "kg")
+    assert not contains_value(quote, 9, "年")
+    assert not contains_value(quote, 2, "年")
+    assert not contains_value(quote.replace("<td>50", '<td colspan="2">50'), 50, "年")
+
+
+@pytest.mark.parametrize("repair_succeeds", [True, False])
+async def test_invalid_provider_draft_does_not_discard_the_investigation(repair_succeeds):
+    from langchain.agents.middleware.types import ModelRequest, ModelResponse
+    from langchain.agents.structured_output import StructuredOutputValidationError
+    from langgraph.runtime import Runtime
+
+    from app.agent.params.subagents.knowledge_researcher.contracts_generated import (
+        AllActiveGlobalScope, ResearchOpenRequest, SafeSearchCorrelation,
+    )
+    from app.agent.params.subagents.knowledge_researcher.middleware import InvestigationMiddleware
+    from app.agent.params.subagents.knowledge_researcher.schemas import EvidenceDraft
+    from app.agent.params.subagents.knowledge_researcher.state import ResearchRun
+
+    context = ResearchRun(Authority(()), ResearchOpenRequest(
+        scope=AllActiveGlobalScope(kind="all_active_global"), correlation=SafeSearchCorrelation(),
+    ))
+    request = ModelRequest(
+        model=Scripted(responses=[]),
+        messages=[HumanMessage(content="查询 50 年的出处。")],
+        tools=[],
+        state={},
+        runtime=Runtime(context=context),
+    )
+    calls = []
+    valid = ModelResponse(result=[AIMessage(content="核验完成")], structured_response=EvidenceDraft())
+
+    async def model(current):
+        calls.append(current)
+        if len(calls) == 1 or not repair_succeeds:
+            raise StructuredOutputValidationError(
+                "EvidenceDraft", ValueError("claim exceeded maximum length"), AIMessage(content=""),
+            )
+        return valid
+
+    result = await InvestigationMiddleware().awrap_model_call(request, model)
+    assert len(calls) == context.rounds == 2
+    assert calls[1].tools == []
+    assert "少于 200 字" in calls[1].messages[-1].content
+    if repair_succeeds:
+        assert result == valid and not context.stop_reason
+    else:
+        assert isinstance(result, AIMessage) and context.stop_reason == "model_contract_error"
+
+
+def test_provider_draft_stays_in_structured_state_and_out_of_the_child_transcript():
+    from langchain.agents.middleware.types import ModelResponse
+
+    from app.agent.params.subagents.knowledge_researcher.middleware import _sanitize_child_model_response
+    from app.agent.params.subagents.knowledge_researcher.schemas import EvidenceDraft
+
+    draft = EvidenceDraft()
+    response = ModelResponse(
+        result=[AIMessage(content=draft.model_dump_json())],
+        structured_response=draft,
+    )
+    sanitized = _sanitize_child_model_response(response)
+    assert sanitized.structured_response == draft
+    assert sanitized.result[0].content == ""

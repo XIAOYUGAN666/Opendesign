@@ -159,9 +159,7 @@ class KnowledgeChunker:
     def chunk(self, blocks: tuple[NormalizedBlock, ...]) -> tuple[KnowledgeChunk, ...]:
         ordered = tuple(sorted(blocks, key=lambda item: item.reading_order))
         if self.template is not None and self.template.kind == "one":
-            return self._linked_chunks(
-                _whole_pieces((ordered,), include_asset_only=self.template.name == "picture")
-            )
+            return self._linked_chunks(_whole_pieces((ordered,)))
         if self.template is not None and self.template.kind == "page":
             pages = (
                 tuple(group)
@@ -222,7 +220,11 @@ class KnowledgeChunker:
                     continue
                 continuations.setdefault(parent_id, []).append(block)
                 continue
-            if block.fragment_semantics == "aggregate" and block.text is None:
+            if (
+                block.fragment_semantics == "aggregate"
+                and block.text is None
+                and not block.asset_refs
+            ):
                 continue
             pieces.extend(self._block_pieces(block))
         packed = self._pack_pieces(tuple(pieces))
@@ -268,9 +270,9 @@ class KnowledgeChunker:
             if actual_text:
                 block = block.model_copy(update={"text": actual_text})
         if block.text is None or not block.text.strip():
-            if is_empty_source_text(block):
-                return ()
             if block.asset_refs and block.type in _VISUAL_TYPES:
+                return (_Piece("", (block,), block.section_path, TextFormat.PLAIN, sealed=True),)
+            if is_empty_source_text(block):
                 return ()
             raise ChunkingError("normalized textual boundary has no searchable content")
         if block.type == "table":
@@ -579,9 +581,7 @@ def _extend_section_path(base: tuple[str, ...], metadata: dict[str, object]) -> 
     return tuple(result)
 
 
-def _whole_pieces(
-    groups: Iterable[tuple[NormalizedBlock, ...]], *, include_asset_only: bool = False
-) -> tuple[_Piece, ...]:
+def _whole_pieces(groups: Iterable[tuple[NormalizedBlock, ...]]) -> tuple[_Piece, ...]:
     result: list[_Piece] = []
     for group in groups:
         content = "\n\n".join(
@@ -590,7 +590,7 @@ def _whole_pieces(
             for text in (*block.captions, block.text, *block.footnotes)
             if text and text.strip()
         )
-        if content or (include_asset_only and any(block.asset_refs for block in group)):
+        if content or any(block.asset_refs for block in group):
             result.append(
                 _Piece(content, group, group[0].section_path, TextFormat.MARKDOWN, sealed=True)
             )

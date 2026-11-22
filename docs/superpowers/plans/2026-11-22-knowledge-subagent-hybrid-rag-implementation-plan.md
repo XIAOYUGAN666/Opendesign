@@ -231,7 +231,7 @@
 **落位**　Desktop 的 `MyAssistant.tsx`、`chat/task-presentation.tsx`、`chat/sidepanel/`、`app/(chat)/@sidepanel/`。Agent Server 的 `app/agent/params/middleware/task_sessions.py` 及现有子图流、服务端历史与测试。
 
 - [ ] 扩充 `task-presentation.test.tsx`、`scoped-task-read.test.tsx` 以及 `test_subagent_stream.py`、`test_subagent_process_restart.py`。覆盖两个并行调用、迟到事件、失败取消、网络断开、事件游标不可用、重开会话和服务重启。带结构化 `partial` 的任务按完成呈现，用回传内容表达部分结果。
-- [ ] 按 Thread、父消息、`tool_call_id` 识别同一条任务状态，关联原 Run。收到开始时显示调用中，匹配原生 ToolMessage 或服务端终态后原地更新。保留侧栏专用入口和组件，调用中订阅选定子图消息，沿用主聊天的消息、推理和工具渲染，历史为只读。
+- [ ] 按 Thread、父消息、`tool_call_id` 识别同一条任务状态，关联原 Run。状态行在主聊天的工作活动里和普通工具组并列，收到终态后原地更新。保留侧栏专用入口和组件，运行中合并选定子图的实时消息与服务端已记录消息，沿用主聊天的消息、推理和工具渲染，历史为只读。
 - [ ] 用 LangGraph SDK 按原 Run 和已收位置续流。事件缺失或过期时从 Thread 状态和服务器任务记录恢复，再接相同运行。终态、历史消息和引用均来自服务器。断线期间前端显示连接状态，实时终态与历史补读合并为同一条目，已确认终态优先于迟到的开始事件。回放断线和服务重启时核对原 Run 与原 `tool_call_id`，确认未产生重复委派。
 - [ ] 运行 `pnpm test -- task-presentation.test.tsx scoped-task-read.test.tsx` 和 `uv run python -m pytest -q tests/agent/test_subagent_stream.py tests/integration/test_subagent_process_restart.py`，并运行现有侧栏相关浏览器用例，提交推送 `feat(desktop): render and resume native knowledge tasks`。
 
@@ -245,7 +245,7 @@
 - [ ] 在真实 Windows Desktop，从 `D:\我爱小鱼干\桌面\智能设计-木结构\03-知识库资料\` 选择三份原件，按下表和 Spec §6 走完上传、发布、工具取证、父任务回传、侧栏、重连、历史原件及引用跳转。
 - [ ] 逐类执行产物生成、发布、专用工具、同版精读、来源换版撤回矩阵。同时跑正文三路、精确、元数据、正则两种模式、多库兼容与不兼容、跨语言、原图与表格。使用临时数据注入失败、取消、补偿、并发、文档级编译失败和预算超限，覆盖全格式代表性产物。验证搜索诊断与同参数检索一致、Wiki 修改可查、快速交付与缺口补查可区分。
 - [ ] 简单取证与多文档调查各实测首状态、首候选、证据回传、父任务恢复 p50/p95，分解模型、embedding、Qdrant、精读和调用次数。分别记录冷启动、预热、并发及索引更新场景，按实测确定两类验收阈值后以同测试口径复跑。用标注题比较 Precision@k、nDCG@k、Recall@k、首个正确证据位置和事项覆盖。记录每条事实的证据、单位、条件，测量子任务工作量及父上下文增长。只有存在可比的旧记录时才使用旧基线。
-- [ ] 在同一标注集分别记录 BM25、向量、RRF 与 DBSF 的对照指标，测量显式 Rerank 和 Decision model 各自的增益、漏召回与耗时。默认排序按 Spec 使用 Qdrant RRF。
+- [x] 在同一标注集分别记录 BM25、向量、RRF 与 DBSF 的对照指标，测量显式 Rerank 和 Decision model 各自的增益、漏召回与耗时。默认排序按 Spec 使用 Qdrant RRF。
 - [ ] 用匿名索引快照或按文件和块点数分布生成的合成点验证容量设计，记录测试规模、分布、过滤选择性、发布快照和过滤请求大小、硬件、并发、索引与编译体量、延迟、吞吐和资源占用。真实三份资料用于相关性与端到端定位，容量验证无需逐份处理千份、万份原件。
 - [ ] 执行三个运行单元的完成验证、知识契约对账、源定位与本地真实 provider 验收。记下实际通过项和环境限制，补齐性能或失败场景的未完成检查。清理本重构已替代的重复代码、废弃测试接线和可重建过程文件，整合必要证据到长期文档。提交推送 `test(knowledge): verify complete knowledge redesign and desktop recovery`。
 
@@ -255,6 +255,8 @@
 | `GB 55001-2021 工程结构通用规范.pdf`，Laws | 按编号及换写查 PDF 13 页、印刷 3 页表 2.2.2-1 的普通房屋和构筑物 50 年；PDF 31 页、印刷 21 页 §4.5.4，保留积雪滑落不受阻挡的适用条件。 |
 | `GB 55002-2021 建筑与市政工程抗震通用规范.pdf`，Laws | PDF 17–18 页、印刷 7–8 页表 3.1.2 及续表；PDF 39–40 页、印刷 29–30 页 §5.6 木结构；PDF 18 页 §3.1.3 场地类别所需参数，资料不足时明确报告。 |
 | 三份联合 | 委派同一木结构方案的工作年限、抗震条文和胶合木梁支座依据。逐项返回三份原件的实际引用，场地类别以缺口回传。 |
+
+本轮实测、各验证项的范围和剩余项目见 [知识库重构验收](../../development/testing.md#知识库重构验收)。
 
 ## 交付复核
 

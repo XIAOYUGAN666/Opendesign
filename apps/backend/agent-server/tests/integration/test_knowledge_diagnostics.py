@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from uuid import UUID
 
 import httpx
 import pytest
@@ -34,7 +35,11 @@ async def test_direct_diagnostics_uses_the_same_candidates_without_a_task(
     index = library("diagnostics")
     doc = member(index)
     current = snapshot((index,), (doc,))
-    qdrant = FakeQdrant({index.collection: record(index, doc, "胶合木")})
+    point = record(index, doc, "胶合木")
+    point.payload["source_locations"] = [
+        {"kind": "page", "physicalPage": 13, "printedLabel": "3"}
+    ]
+    qdrant = FakeQdrant({index.collection: point})
     engine = DirectRetrieval(qdrant, Embeddings())
     snapshots = []
     translations = []
@@ -74,14 +79,17 @@ async def test_direct_diagnostics_uses_the_same_candidates_without_a_task(
             },
         )
         assert response.status_code == 200, response.text
-        assert (
-            len(snapshots) == 1 and snapshots[0].correlation.task_tool_call_id is None
-        )
+        assert len(snapshots) == 1
+        correlation = snapshots[0].correlation.model_dump(by_alias=True)
+        assert correlation["threadId"] == "knowledge-library"
+        assert UUID(correlation["runId"]).version == 4
+        assert correlation["taskToolCallId"] == "search"
         (expected,) = await engine.search(
             current, SearchInput(queries=(query,)), "hybrid"
         )
         actual = response.json()
-        assert actual["result"] == expected.model_dump(mode="json")
+        assert actual["result"] == expected.model_dump(mode="json", by_alias=True)
+        assert actual["result"]["hits"][0]["source_locations"][0]["physicalPage"] == 13
         assert all(value >= 0 for value in actual["timings_ms"].values())
         assert bool(translations) == bool(languages)
 

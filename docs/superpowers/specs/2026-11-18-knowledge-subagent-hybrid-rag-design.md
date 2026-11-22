@@ -23,7 +23,7 @@
 | Qdrant 检索客户端 | 已定由知识子智能体的检索工具通过官方 `AsyncQdrantClient` 直连。Agent Server 宿主加载该子图。Business API 拥有入库和发布写入。 |
 | 检索与取证范围 | 企业知识库中全部已发布的资料都在知识子智能体的查询范围内。支持原始资料搜索、编译知识检索、双向定位与阅读、跨文档调查和结构化交付。资料不足时回传证据缺口，公开网页补查由主智能体负责。 |
 | 搜索工具粒度 | 已确认。混合检索、BM25 和语义检索分别注册为三个独立工具，均只查原始切块。编译产物由专用工具查询。两条路径都交付原文定位。 |
-| 前端 | 已确认。主聊天在调用开始时显示原生 `task` 状态，结束时在同一条目更新为终态。侧栏保留子智能体专用组件，当前完整复用主智能体的消息与工具呈现及样式。 |
+| 前端 | 已确认。主聊天的工作活动中，原生 `task` 状态行和普通工具组并列，结束时更新同一行。侧栏保留子智能体专用组件，运行中复用主智能体的消息与工具呈现及样式。 |
 
 `create_agent` 已返回 LangGraph 编译好的 agent graph，提供 `messages` 状态和工具调用循环。用这一张图完成子智能体取证，之前提出的手写 `StateGraph` 和额外的工具循环由这一写法取代。`response_format` 生成结构化草稿。提交前的 middleware 校验并更新 `structured_response`，Deep Agents 将该字段序列化到父任务对应的 `ToolMessage`。发布快照、预算和证据缓存等字段由私有运行时依赖或 `PrivateStateAttr` 管理，验收检查最终输出及原生 `task` 写回父图的内容。LangChain 的 Hybrid RAG 指带核验及可选补查的完整流程。Qdrant 的 hybrid search 指候选召回与融合。 [create_agent API](https://reference.langchain.com/python/langchain/agents/factory/create_agent) · [CompiledSubAgent 官方示例](https://docs.langchain.com/oss/python/deepagents/subagents#using-compiledsubagent)
 
@@ -420,8 +420,8 @@ Business API 在编译时用当前文档修订的原始切块校验候选引句�
 - **知识库搜索与检索诊断。** Desktop 将查询和本次诊断参数交给 Agent Server 的内部搜索入口。Agent Server 取得发布快照后复用知识子智能体的 Qdrant 检索实现，直接返回命中、排序、原文定位及诊断所需的阶段耗时。诊断参数仅在当次请求中生效。用户从命中打开原件时由知识数据接口按原文定位读取。 [RAGFlow 检索测试页面调用](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/web/src/services/knowledge-service.ts#L171) · [RAGFlow 复用检索服务](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/service/dataset/search.go#L340)
 - **知识库配置的显示与启用。** 凡需要在知识库界面显示启用状态或提供配置入口的项目，修改 OpenDesign 前端知识库代码前，先按同一 RAGFlow 参考版本逐项对照其设置界面及源代码。记录入口与控件、配置读取与提交、对应 API、后端字段及实际消费点，再将对应交互映射到 OpenDesign 的知识库前端和各配置所属的后台。以后台返回的实际配置呈现启用状态，后台固定项按已确认的方式呈现。现有文档上传与处理进度沿用原有交互。 [RAGFlow 知识库配置](https://ragflow.io/docs/v1.0.0/dataset_configuration)
 - **新增功能的界面入口。** 本次重构新增的功能如果在 OpenDesign 前端没有对应入口，先查看 RAGFlow 对应功能的实际界面与前后端实现。参照入口所在页面、信息布局、交互步骤和状态呈现，在 OpenDesign 中使用自己的组件和数据契约实现。
-- **主聊天。** 父消息出现原生 `task` 调用时显示调用中。以 Thread、所属父消息和 `tool_call_id` 识别同一条目，关联原 Run 供恢复。匹配的 `ToolMessage` 或 Agent Server 确认的终态到达后，在原条目更新为完成、失败或已取消。主聊天显示调用状态，点击可打开子任务侧栏。 [Deep Agents 子任务生命周期](https://docs.langchain.com/oss/javascript/deepagents/streaming#track-subagent-lifecycle)
-- **子任务侧栏。** 保留子智能体专用组件作为侧栏入口，按所选任务订阅同一个 `@assistant-ui/react-langchain` runtime 中的子图实时消息。侧栏以只读方式复用主智能体的消息、工具、结果和引用渲染。切换或关闭侧栏只改变视图绑定。 [现有侧栏入口](../../../apps/desktop/src/components/chat/sidepanel/sidepanel-content.tsx) · [assistant-ui 子任务视图](https://www.assistant-ui.com/docs/runtimes/langchain#subagent-and-subgraph-discovery)
+- **主聊天。** 父消息出现原生 `task` 调用时，在工作活动中显示与普通工具组同级的独立状态行。以 Thread、所属父消息和 `tool_call_id` 识别同一条目，关联原 Run 供恢复。匹配的 `ToolMessage` 或 Agent Server 确认的终态到达后，在原条目更新为完成、失败或已取消。点击状态行的入口可打开子任务侧栏。 [Deep Agents 子任务生命周期](https://docs.langchain.com/oss/javascript/deepagents/streaming#track-subagent-lifecycle)
+- **子任务侧栏。** 保留子智能体专用组件作为侧栏入口，按所选任务订阅同一个 `@assistant-ui/react-langchain` runtime 中的子图实时消息。合并本任务在服务端已记录的消息与流中正在到达的消息，运行时即可查看工具调用。侧栏以只读方式复用主智能体的消息、工具、结果和引用渲染。切换或关闭侧栏只改变视图绑定。 [现有侧栏入口](../../../apps/desktop/src/components/chat/sidepanel/sidepanel-content.tsx) · [assistant-ui 子任务视图](https://www.assistant-ui.com/docs/runtimes/langchain#subagent-and-subgraph-discovery)
 - **断线续接与历史恢复。** 运行中断线时，按同一个 Run 和已接收的事件位置使用 LangGraph SDK 续接。若事件已过期或流报告缺失，从 Agent Server 读取 Thread 状态和对应任务记录，再接当前流。重开历史会话时从 Thread 恢复调用及结果，从服务端已保存的子任务记录读取终态和原生消息，并使用同一侧栏渲染。连接中断与历史暂不可读由界面分别呈现，任务终态以服务端确认结果为准。 [LangGraph Run 流续接](https://docs.langchain.com/langsmith/agent-server-api/thread-runs/join-run-stream) · [现有子任务历史记录](../../../apps/backend/agent-server/app/agent/params/middleware/task_sessions.py)
 
 同一任务开始和终态可能经实时流与历史读取重复到达。界面合并到现有条目，已确认终态由服务端记录决定。游标失效时，用服务端任务记录对账后继续观察原 Run。服务重启后依原 Run 的真实状态恢复，界面续接本身不发起新的知识委派。 [LangGraph Streaming API](https://docs.langchain.com/langsmith/streaming)

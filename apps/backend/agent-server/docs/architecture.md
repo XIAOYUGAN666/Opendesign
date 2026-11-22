@@ -119,7 +119,7 @@ Python 是根注释及 `sources` 来源展示的唯一 typed source，`scripts/e
 
 新 Thread 的 `graph_schema_version` 由 Auth 创建 hook 写入并由官方 metadata 保存；客户端不能提交或修改它。run/resume/retry 和 checkpoint 写入在既有绑定权限读取中拒绝缺失、旧值和未知值，返回 `GRAPH_SCHEMA_VERSION_UNSUPPORTED`；历史读取及 title/archive metadata 操作仍允许，不回填旧 checkpoint。当前锁定 `langgraph-api 0.14.0` 的 `api/event_streaming.py` 提供原生 `/commands` 和 `/stream/events`，由默认启用的 `FF_V2_EVENT_STREAMING` 控制；完整来源/UI 迁移尚在进行，中间提交不能独立部署。
 
-知识子智能体的 180 秒截止时间属于 child 私有 state，可持久化以支持标准 interrupt/resume，不进入 child output 或父图。使用绝对时间保存，调用时计算剩余时间；恢复不重新分配整段预算。真实标准 task 并发、pending writes 恢复以及 Server worker 的配置证据见 `tests/agent/test_subagent_concurrency.py`；这不证明真实模型、检索服务或原生 UI 已验收。
+知识子智能体的调查、调用次数和 token 预算由子图管理，配置见[知识检索](#知识检索与原文证据)。Desktop 的重连加入已有 Run，任务展示和历史消息从服务端恢复。真实标准 task 并发、pending writes 恢复和 Server worker 配置见 `tests/agent/test_subagent_concurrency.py`。
 
 thread、message、run、checkpoint 的权威 state 由 LangGraph Agent Server runtime 管理，Frontend 只经 `@langchain/langgraph-sdk`/HTTP 和 assistant-ui runtime 访问。集成测试实际启动标准 LangGraph CLI，在进程停止后用相同工作目录重新启动，并验证原 thread、user message 和 deterministic answer 仍存在；持久化目录是 server-owned `.langgraph_api`。Frontend 不复制该 state，也不将 message store 写进浏览器 storage。
 
@@ -166,11 +166,13 @@ Skills 作为官方签名插件包的一部分安装。Run 按准入时的启用
 
 同名技能的显式引用按来源区分；捕获后源内容变化会使后续快照准入失败，已创建的 Run 快照保持原字节。Host runtime principal 可读取技能状态，以按 generation、revision、技能身份及摘要核对确认。旧资源与应用数据清理及真实 Tauri 验收的状态见 [当前状态](../../../../docs/status.md)。
 
+### 知识检索与原文证据
+
 `knowledge-researcher` 是固定隔离的原生 `CompiledSubAgent`。外层 LangGraph 在 `task` 内打开发布快照，内层用 LangChain `create_agent` 注册正文、精确定位、编译产物导航和精读工具。每次任务查所有已发布知识库，兼容向量配置共用查询向量。调查模型优先读取 `KNOWLEDGE_RESEARCH_MODEL`，再用系统默认模型，显式配置的 `KNOWLEDGE_RESEARCH_FALLBACK_MODELS` 按序尝试。候选筛选模型固定为 GPT-6 Luna `high`。
 
 正文检索与知识界面诊断共用 Qdrant 官方 Python SDK。BM25 和语义召回默认以 Qdrant RRF 融合，独立重排由 `KNOWLEDGE_RERANK_MODEL` 显式启用。Agent Server 读取 `KNOWLEDGE_QDRANT_URL`、`KNOWLEDGE_QDRANT_READ_KEY` 和 `KNOWLEDGE_DASHSCOPE_API_KEY`，通过 Business API 的[生成契约](../app/agent/params/subagents/knowledge_researcher/contracts_generated.py)取得发布范围并回读同版原文。
 
-调查最多 120 轮、50 万实际 token 和 15 分钟，最终交付最多再用 90 秒。同轮独立工具经原生 ToolNode 并行。调查用已校验引句检查事项覆盖，缺证据时定向补查。原生 `task` 回传 `KnowledgeDelivery`，包括事实、引用、冲突、缺口和可继续取回的已核验事项。结构化交付前复核发布状态，附带的原件与切块锚点均对应实际读过的版本。Business API 的旧搜索路由已退役。
+调查最多 120 轮、50 万实际 token 和 15 分钟，最终交付最多再用 90 秒。同轮独立工具经原生 ToolNode 并行。调查用已校验引句检查事项覆盖，缺证据时定向补查。模型结构化草稿校验失败时，在当前预算内纠正一次，仍失败则交付可核验的部分证据和缺口。原生 `task` 回传 `KnowledgeDelivery`，包括事实、引用、冲突、缺口和可继续取回的已核验事项。结构化交付前复核发布状态，附带的原件与切块锚点均对应实际读过的版本。Business API 的旧搜索路由已退役。
 
 父级 `KnowledgeVisualDeliveryMiddleware` 按原生 task 调用 ID 和当前 Thread 识别 `KnowledgeContext`。父子模型在调用前通过 Business API 验证授权和证据，再从受控端点读取有界 PNG。图片仅通过官方 `request.override` 进入本次模型请求副本，原工具消息和 checkpoint 保存引用。合成请求已验证 Responses 图像序列化，图像质量及桌面业务闭环另行验收。
 

@@ -40,6 +40,15 @@ test("readonly shared child transcript, unique entry and history reload", async 
     .getByRole("region", { name: "对话区域" })
     .locator('[data-slot="delegation-call"]');
   await expect(mainTask).toHaveAttribute("data-task-state", "running");
+  await expect(
+    mainTask.locator('xpath=ancestor::*[@data-slot="run-activity"]'),
+  ).toHaveCount(1);
+  await expect(
+    mainTask.locator('xpath=ancestor::*[@data-slot="tool-group-root"]'),
+  ).toHaveCount(0);
+  await expect(
+    sidebar.locator('[data-slot="tool-group-trigger"]').first(),
+  ).toBeVisible();
   const taskId = await mainTask.getAttribute("data-tool-call-id");
   expect(taskId).toBeTruthy();
   const release = await page.request.post(

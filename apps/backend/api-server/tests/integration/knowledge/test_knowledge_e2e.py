@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 import zipfile
 from dataclasses import replace
 from io import BytesIO
@@ -147,8 +148,19 @@ def test_full_pipeline_preserves_evidence_publishes_idempotently_and_deletes(
                 with store.open_verified(ref) as stream:
                     assert stream.read(1)
             delete = client.delete(route, headers=HEADERS)
-            assert delete.status_code == 200 and delete.json()["state"] == "deleted"
-            assert client.delete(route, headers=HEADERS).json() == delete.json()
+            assert delete.status_code == 200 and delete.json()["state"] in {"deleting", "deleted"}
+            deletion_route = f"/api/v1/knowledge-bases/{base}/document-deletions"
+            deadline = time.monotonic() + 10
+            while True:
+                progress = client.get(deletion_route, headers=HEADERS)
+                assert progress.status_code == 200
+                deletion = next(item for item in progress.json() if item["documentId"] == document)
+                if deletion["state"] != "deleting" or time.monotonic() >= deadline:
+                    break
+                time.sleep(0.05)
+            assert deletion["state"] == "deleted", deletion
+            repeated = client.delete(route, headers=HEADERS).json()
+            assert repeated["id"] == delete.json()["id"] and repeated["state"] == "deleted"
             assert not _filesystem_path(store.version_root(canonical_ids)).exists()
             assert not any(
                 str(u.content_reference.document_id) == document

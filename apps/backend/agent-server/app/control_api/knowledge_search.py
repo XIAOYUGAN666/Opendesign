@@ -139,7 +139,11 @@ async def execute(request: KnowledgeSearchRequest) -> KnowledgeSearchResponse:
     snapshot = await authority.open_publication_snapshot(
         ResearchOpenRequest(
             scope=AllActiveGlobalScope(kind="all_active_global"),
-            correlation=SafeSearchCorrelation(run_id=str(uuid4())),
+            correlation=SafeSearchCorrelation(
+                thread_id="knowledge-library",
+                run_id=str(uuid4()),
+                task_tool_call_id="search",
+            ),
         )
     )
     snapshot_ms = _elapsed(start)
@@ -226,7 +230,7 @@ async def search(request: Request) -> JSONResponse:
     try:
         async with asyncio.timeout(40):
             response = await execute(command)
-        return JSONResponse(response.model_dump(mode="json"))
+        return JSONResponse(response.model_dump(mode="json", by_alias=True))
     except TranslationUnconfigured:
         return _error("knowledge_translation_unconfigured", 503)
     except (TimeoutError, KnowledgeSearchClientError, OSError, ValueError):

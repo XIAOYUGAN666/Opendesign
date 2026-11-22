@@ -841,7 +841,6 @@ describe("authoritative root activity composition", () => {
     );
     expect(screen.getByText("final answer")).toBeVisible();
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /已处理/ }));
     expect(screen.getByText("public process")).toBeVisible();
     expect(screen.getAllByText("public process")).toHaveLength(1);
     await user.click(
@@ -851,7 +850,16 @@ describe("authoritative root activity composition", () => {
     expect(screen.getAllByText("public thought")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: /inspect/ }));
     expect(screen.getAllByText("ordinary result")).toHaveLength(1);
-    expect(screen.getByText(/调用子智能体/)).toBeVisible();
+    const task = screen.getByText(/调用子智能体/);
+    const tools = screen.getByRole("button", { name: /使用了工具.*1 个工具/ });
+    expect(task).toBeVisible();
+    expect(task.closest('[data-slot="run-activity"]')).toBe(
+      tools.closest('[data-slot="run-activity"]'),
+    );
+    expect(task.closest('[data-slot="tool-group-root"]')).toBeNull();
+    expect(task.closest("li")?.parentElement).toBe(
+      tools.closest("li")?.parentElement,
+    );
     expect(screen.queryByText("original child")).not.toBeInTheDocument();
     expect(screen.queryByText("checked child result")).not.toBeInTheDocument();
     expect(

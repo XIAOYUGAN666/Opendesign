@@ -2,6 +2,41 @@
 
 知识检索重构的原生契约有两项独立证据。API Server 的 `tests/compatibility/knowledge/test_qdrant_query_contract.py` 使用 `RUN_KNOWLEDGE_QDRANT_LIVE=1` 和 `KNOWLEDGE_TEST_QDRANT_URL` 指向临时 Qdrant 1.20 服务，检验中文全文、分库 IDF、混合融合、分组与分页。Agent Server 的 `tests/integration/test_knowledge_native_contract.py` 验证原生 `task` 的关联与结构化回传；显式设置 `RUN_KNOWLEDGE_RESEARCHER_LUNA_LIVE_TESTS=1` 后追加真实 Luna 合成工具与原生输出探针。临时 Qdrant v1.20.0 通过查询探针，Luna 通过工具与 `ProviderStrategy` 共用探针，原生任务夹具通过 `ToolStrategy` 回传探针。两项都用合成数据，和实际资料端到端验收分别记录。
 
+## 知识库重构验收
+
+2026-11-22 在同一 Windows 开发环境，从 OpenDesign 的原生文件选择器上传三份指定 PDF。胶合木手册、GB 55001-2021 和 GB 55002-2021 均通过实际 MinerU、Model Studio、PostgreSQL 和 Qdrant 1.20.0 发布。手册遇到 MinerU `ref_text` 后保存了解析归档。补齐参考文献块映射并从桌面重试时复用该归档，另外两份首次发布成功。验收数据使用独立的开发 PostgreSQL 数据库和 Qdrant 实例。旧开发 Qdrant 的十个知识集合逐个精确计数为零后删除。
+
+原生检索诊断以 GB 55001-2021 表 2.2.2-1 为例，召回 200 ms，服务端总耗时 946 ms。实际 Windows WebView 中看到子任务运行到完成的同条状态，侧栏显示证据，点击其引用打开指定修订的 PDF 第 13 页。重启 Desktop 后从服务端恢复该任务及引用。运行中重新进入同一会话，三个既有任务 ID 恢复。浏览器专项 21 通过、2 失败，两项失败分别涉及通知堆叠及计时。任务状态位置、实时工具和恢复相关修正后，重跑对应浏览器用例全部 6 项通过。
+
+后续在 OpenDesign 中选用 GPT-6 Luna 作为主聊天模型，单题核实表 2.2.2-1 的 50 年，整轮耗时 1 分 31 秒，含一次委派失败及重试。三份资料首次并行取证耗时 3 分 35 秒，报告了确定场地类别需要的现场输入，以及当时缺失的图 3.4 原图证据。实际 WebView 中主聊天三条任务状态均位于工作活动，和普通工具组同级。选中仍在运行的子任务，侧栏显示含 `search_lexical`、`search_hybrid` 和 `locate_evidence` 的工具组。
+
+首次并行取证后补齐无图注图块的切分和索引。原手册从文件列表重新处理，PostgreSQL 记录同一个原件修订对应两次发布的处理修订。在新 Qdrant 投影按第 41 页和图片类型查得无正文的图块。GPT-6 Luna 实机任务回读图 3.4，首条任务状态约 6.0 秒，子任务交付约 36.9 秒，主聊天结算约 43.4 秒。新引用打开第 41 页图块区域。先前会话的引用仍打开旧处理修订的第 41 页。
+
+修正后联合复核用时 4 分 31 秒，首条任务状态约 5.6 秒，首个联合取证包约 171 秒。主聊天返回三份原件第 13、18、40、41 页的取证结果，保留实测波速和覆盖层厚度缺口，并区分图 3.4 原标注和图示判读。侧栏在任务结束前已显示工具。上述时长为有限实机样本，端到端 p50/p95、最终时延阈值和全部单题原页验收仍待补齐。
+
+Business API 知识专项一轮为 799 通过、26 失败、1 跳过，失败集中在旧索引代的成员、并发和删除契约及两项整链断言。两项单独重跑后，原件资产测试通过，删除整链用现行异步清理契约验证并通过。Desktop 全量 Jest 为 899 通过，任务相关文件的 lint 通过，全量 lint 仍有其他模块的错误。
+
+### 已发布原件的检索排序
+
+Agent Server 的 `tests/evals/knowledge_retrieval/test_live_rankings.py` 对本轮快照和三份原件的七道标注页题测量。设置 `KNOWLEDGE_ACCEPTANCE_SNAPSHOT` 指向受控导出的发布快照，使用 Agent Server 对应 Qdrant、Model Studio 和 Luna 环境。设置 `KNOWLEDGE_RERANK_MODEL=gte-rerank-v2` 追加显式重排。指标按新命中的已标注文档页计算，同一页的不同切块只计一次。排序耗时不含向量化，向量化 p50/p95 为 191/221 ms。
+
+| 排序 | Precision@10 | Recall@10 | nDCG@10 | p50/p95（ms） |
+| --- | ---: | ---: | ---: | ---: |
+| BM25 | 0.129 | 0.857 | 0.724 | 5.2/6.0 |
+| 语义 | 0.129 | 0.929 | 0.712 | 6.2/26.8 |
+| RRF | 0.143 | 1.000 | 0.713 | 8.2/27.0 |
+| DBSF | 0.129 | 0.857 | 0.728 | 6.9/7.7 |
+| RRF 后独立 Rerank | 0.143 | 1.000 | 0.803 | 142.9/167.5 |
+| RRF 后 Luna Decision | 0.100 | 0.714 | 0.605 | 5529.6/8158.4 |
+
+RRF 的七题首个正确页位置依次为 1、2、1、3、1、6、1。图 3.4 在 BM25 和 DBSF 的前十条中漏召回，Rerank 将它从第 6 提升至第 2。Luna Decision 过滤后积雪题漏召回，本次累计 15,999 token。七题用于检索对照，主智能体逐条引用和适用条件另从取证结果验收。
+
+### 万份文档索引容量
+
+Agent Server 设置 `RUN_KNOWLEDGE_CAPACITY=1` 和临时的 `KNOWLEDGE_TEST_QDRANT_URL` 运行 `tests/evals/knowledge_retrieval/test_capacity.py`。容量试验使用 10,000 份匿名文档修订、26,300 个 2048 维正文点，每份通常 1 至 4 块，每 100 份有 1 份含 14 块。Windows 主机 20 个逻辑处理器、31.8 GiB RAM，Qdrant 容器内存上限 15.5 GiB。
+
+两次索引写入实测 21.1 和 21.7 秒，首次 RRF 139 和 242 ms。第二次发布快照约 2.70 MB，全库 Qdrant 过滤约 390 KB，限定 100 份文档约 4.2 KB。全库预热后 BM25、向量和 RRF p50/p95 分别约 85/222、33/38、88/98 ms。八并发、限定 100 份时 RRF p95 586 ms，吞吐 13.2 查询/秒。另在写入 128 个未发布点时发起八次全库 RRF，p95 589 ms，返回范围保持在已发布修订。探针不测编译体量和峰值内存。
+
 ## 知识库管理与分块修订验证
 
 MinerU 解析契约在 API Server 运行 `uv run --frozen pytest tests/unit/modules/knowledge/test_mineru_artifact_contract.py -q`，覆盖所有支持扩展名、主要产物选择、HTML 原件片段对齐、PDF 坐标、标题层级和分段媒体归属。Windows 长路径验证走正在使用的官方批量提交接口。入库恢复和实际解析接线另由临时 PostgreSQL 的知识入库集成测试覆盖。
