@@ -189,6 +189,8 @@ class KnowledgeDocumentVersionView(KnowledgeSchema):
 
 
 class KnowledgeDocumentView(KnowledgeSchema):
+    effective_template: ChunkTemplateName | None = None
+    published_template: ChunkTemplateName | None = None
     id: UUID
     knowledge_base_id: UUID
     source_kind: SourceKind

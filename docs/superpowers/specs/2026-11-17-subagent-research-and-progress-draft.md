@@ -18,6 +18,14 @@
 
 知识子智能体只有知识库的三种读取工具。联网走主智能体或具备联网权限的通用子智能体的 `web_search` 与 `web_fetch`。工程软件现态走对应 MCP 工具，知识库内容只能提供文档依据。对三种来源分别判断准确率，保留当前 Thread、Run 和工具审批边界。见[子智能体装配](../../../apps/backend/agent-server/app/agent/params/subagents/factory.py)、[知识提示](../../../apps/backend/agent-server/app/agent/params/subagents/knowledge_researcher/prompts.py)和[联网工具](../../../apps/backend/agent-server/app/agent/params/tools/web.py)。
 
+## Qdrant 检索评估依据
+
+Qdrant 保存检索索引。API Server 在授权知识库和已发布修订范围内发起查询，再将候选映射到可精读的原文证据。当前 Qdrant 适配器分支调用 Query API，API Server 将独立的候选列表按原文块归并、做 RRF 和子问题覆盖选择，外部重排结果再加入融合。这与 Qdrant 原生 `prefetch` 在同一 Query API 请求中按 point 融合的粒度不同。见[适配器](../../../apps/backend/api-server/src/modules/knowledge/integrations/qdrant.py)、[现有融合](../../../apps/backend/api-server/src/modules/knowledge/retrieval/ranking.py)和 [Qdrant 多阶段查询](https://qdrant.tech/documentation/hybrid-queries/)。
+
+- 固定语料版本、权限过滤、查询及候选深度。先复用现有标注集并加入实际失败问题，标到规范版本、条款、页或证据块。对照现有全链路、BM25 单路、文本向量单路，以及无重排的 BM25 与文本向量 RRF。标识符、已知位置、表图和跨文档问题分别观察。
+- 用 Recall@K 判断证据有没有进入候选，用 nDCG@K 判断相关证据能否排到前面。候选召回不足时先检查入库覆盖、索引、过滤条件和查询是否保留关键信息。定位到融合或排序问题后，再用同一批标注比较 RRF、DBSF 或重排，每次改一项，并在未参与调参的查询上复验。结果同时报告 API P50/P95，并分别记录向量化、Qdrant 查询、候选映射和外部重排耗时。参见 [Qdrant 检索相关性评估](https://qdrant.tech/documentation/search-evaluation/retrieval-relevance/)和[混合检索调优](https://qdrant.tech/documentation/search-tuning/how-to-tune-hybrid-search/)。
+- 将原生融合和批量查询作为对照候选。比较时单独核对 point 到原文块的归并、授权修订范围、表图定位和多子问题覆盖。根据实测选择召回路径与重排策略，再确定子智能体在哪一步需要模型自主探索。
+
 ## 方案选择
 
 | 方案 | 做法 | 适合的条件与代价 |
@@ -59,4 +67,4 @@ Deep Agents 的公开文档分别描述了同步 `task`、按需子任务事件�
 
 ## 首轮讨论
 
-建议先复现一条「查询偏题或漏项且运行时看不到状态」的知识库实单，以它确定单点精读和深入研究的边界，同时确定首期主消息里要显示的阶段。若主要慢在跨来源长任务、且用户需要在它运行时继续发起新任务，再把后台执行纳入首期选择。
+先用同一批标注问题对照 Qdrant 检索路径，并复现一条「查询偏题或漏项且运行时看不到状态」的知识库实单。由评测决定检索配置和单点精读、深入研究的边界，同时通过原生流确定首期主消息可显示的阶段。若主要慢在跨来源长任务、且用户需要在它运行时继续发起新任务，再把后台执行纳入首期选择。

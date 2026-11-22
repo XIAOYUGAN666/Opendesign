@@ -173,20 +173,6 @@ class ActionNormalizer:
                 payload={"path": _path(_text(values, "path"), writable=False)},
                 risk="read_only",
             )
-        if name == "read_tool_result":
-            from app.agent.params.tools.result_read import ResultReadInput, result_path
-
-            values = _strict_args(args, required={"result_ref"}, optional={"position"})
-            try:
-                result = ResultReadInput.model_validate(values)
-            except ValidationError:
-                raise ActionNormalizationError("ACTION_ARGUMENTS_INVALID") from None
-            return _action(
-                kind="file_read",
-                tool_name=name,
-                payload={"filePath": result_path(result.result_ref), "offset": result.position},
-                risk="read_only",
-            )
         if name == "read_file":
             values = _strict_args(
                 args, required={"file_path"}, optional={"offset", "limit"}

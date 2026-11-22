@@ -18,6 +18,8 @@ Windows 所有 Agent clients 复用同一连接级原生 fetch 适配器，官�
 
 ## 知识库管理与阅读
 
+库内侧栏显示库名、文件数、创建日期和库级操作。「返回知识库」回到总览，四个栏目共用该导航。文件列表的「解析」显示 Business API 随文档返回的生效切分模板，点击打开该文档的模板设置。已发布修订使用其他模板时，单元格同时标明已发布模板；设置变更后须重新处理文档才能发布新结果。
+
 `knowledge-page.tsx` 组合总览、库文档和 reader；`use-knowledge-catalog/detail/ingestions/chunks` 读取同一 KnowledgeClient。pending/error 按稳定目标 ID 管理；换 connection/库/文档后忽略旧结果，离开只 abort 读取，后台取消必须提交 cancel intent。TS/AJV 及 Native 合同由 API routers/Pydantic 生成，不保留旧确认字段。
 
 完整原文独立于分块选择/筛选；缺 bbox 只定位页。PDF.js worker/CMaps/字体/WASM 与锁定依赖同版，由 `prepare:knowledge-assets` 和 prebuild 复制；HTML 清理后在空 sandbox/CSP 中显示，媒体只用授权响应的临时 Blob URL 并释放。Office 无合格完整派生预览时提供不可用和原件下载。分块无必填标题，现有类型/来源/图片不可变，编辑字段来自服务器。Jest/浏览器 fixture 不能代替 Windows 或在线验收。

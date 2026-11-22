@@ -177,9 +177,12 @@ export function parseKnowledgeIngestionPolicy(
 export function parseKnowledgeBaseSummary(
   value: unknown,
 ): KnowledgeBaseSummary {
-  parseKnowledgeSchema("KnowledgeBaseView", value);
-  const item = record(
+  const { chunkTemplate, ...summary } = parseKnowledgeSchema(
+    "KnowledgeBaseView",
     value,
+  );
+  const item = record(
+    summary,
     [
       "id",
       "name",
@@ -201,6 +204,7 @@ export function parseKnowledgeBaseSummary(
       item.description === null
         ? null
         : text(item.description, 0, 1000, "knowledge base description"),
+    ...(chunkTemplate !== undefined && { chunkTemplate }),
     sortOrder: integer(item.sortOrder, 0),
     state: member(item.state, KNOWLEDGE_BASE_STATES, "knowledge base state"),
     documentCount: integer(item.documentCount, 0),
@@ -221,9 +225,10 @@ export function parseKnowledgeBaseList(
 export function parseKnowledgeDocumentSummary(
   value: unknown,
 ): KnowledgeDocumentSummary {
-  const validated = parseKnowledgeSchema("KnowledgeDocumentView", value);
+  const { effectiveTemplate, publishedTemplate, ...validated } =
+    parseKnowledgeSchema("KnowledgeDocumentView", value);
   const item = record(
-    value,
+    validated,
     [
       "id",
       "knowledgeBaseId",
@@ -257,6 +262,8 @@ export function parseKnowledgeDocumentSummary(
     state: member(item.state, KNOWLEDGE_DOCUMENT_STATES, "document state"),
     enabled: item.enabled as boolean,
     revision: integer(item.revision, 1),
+    effectiveTemplate,
+    publishedTemplate,
     indexCoverage: validated.indexCoverage,
     chunkCount: item.chunkCount === null ? null : integer(item.chunkCount, 0),
     sourceMimeType: item.sourceMimeType as string | null,
@@ -302,66 +309,24 @@ export function parseKnowledgeVersionList(
 export function parseKnowledgeDocumentDetail(
   value: unknown,
 ): KnowledgeDocumentDetail {
-  parseKnowledgeSchema("KnowledgeDocumentDetailView", value);
-  const item = record(
+  const { versions, ...document } = parseKnowledgeSchema(
+    "KnowledgeDocumentDetailView",
     value,
-    [
-      "id",
-      "knowledgeBaseId",
-      "sourceKind",
-      "displayName",
-      "displayUrl",
-      "currentVersionId",
-      "state",
-      "enabled",
-      "revision",
-      "indexCoverage",
-      "chunkCount",
-      "sourceMimeType",
-      "sourceSizeBytes",
-      "latestIngestion",
-      "createdAt",
-      "updatedAt",
-      "versions",
-    ],
-    "knowledge document detail",
   );
   return {
-    ...parseKnowledgeDocumentSummary(
-      Object.fromEntries(
-        Object.entries(item).filter(([key]) => key !== "versions"),
-      ),
-    ),
-    versions: [...parseKnowledgeVersionList(item.versions)],
+    ...parseKnowledgeDocumentSummary(document),
+    versions: [...parseKnowledgeVersionList(versions)],
   };
 }
 
 export function parseKnowledgeBaseDetail(value: unknown): KnowledgeBaseDetail {
-  parseKnowledgeSchema("KnowledgeBaseDetailView", value);
-  const item = record(
+  const { documents, ...base } = parseKnowledgeSchema(
+    "KnowledgeBaseDetailView",
     value,
-    [
-      "id",
-      "name",
-      "description",
-      "sortOrder",
-      "state",
-      "documentCount",
-      "processingCount",
-      "failedCount",
-      "createdAt",
-      "updatedAt",
-      "documents",
-    ],
-    "knowledge base detail",
   );
   return {
-    ...parseKnowledgeBaseSummary(
-      Object.fromEntries(
-        Object.entries(item).filter(([key]) => key !== "documents"),
-      ),
-    ),
-    documents: [...parseKnowledgeDocumentList(item.documents)],
+    ...parseKnowledgeBaseSummary(base),
+    documents: [...parseKnowledgeDocumentList(documents)],
   };
 }
 

@@ -27,7 +27,7 @@ from src.modules.knowledge.artifacts.manifest import (
 from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactReference, ArtifactStore
 from src.modules.knowledge.classification import classify_content
 from src.modules.knowledge.enums import SourceKind
-from src.modules.knowledge.ingestion.chunking.registry import ChunkingPlan
+from src.modules.knowledge.ingestion.chunking.registry import ChunkingPlan, ChunkTemplateName
 from src.modules.knowledge.ingestion.compilation.contracts import CompilationPlan
 from src.modules.knowledge.ingestion.stages.enrich import EnrichmentPlan
 from src.modules.knowledge.ingestion.stages.normalize import (
@@ -58,6 +58,8 @@ class BrowseBlock(BaseModel):
 class CanonicalBrowseMetadata(BaseModel):
     inventory_status: SourceInventoryStatus
     blocks: tuple[BrowseBlock, ...]
+    source_suffix: str
+    published_template: ChunkTemplateName | None
 
     @classmethod
     def from_bodies(
@@ -65,6 +67,8 @@ class CanonicalBrowseMetadata(BaseModel):
     ) -> CanonicalBrowseMetadata:
         return cls(
             inventory_status=manifest.inventory.status,
+            source_suffix=PurePosixPath(manifest.source.relative_path).suffix,
+            published_template=manifest.chunking.name if manifest.chunking else None,
             blocks=tuple(
                 BrowseBlock(
                     ordinal=ordinal,
@@ -403,25 +407,36 @@ class CanonicalReader:
         self, session: AsyncSession, canonical: CanonicalRevision
     ) -> CanonicalBrowseMetadata:
         projection = await session.get(CanonicalBrowseProjection, canonical.id)
-        if projection is not None:
+        if projection is not None and "published_template" in projection.payload:
             return CanonicalBrowseMetadata.model_validate(projection.payload)
 
         # Populate the projection for revisions published before it was introduced.
         manifest = await self.load_read_manifest(canonical)
-        bodies = await asyncio.to_thread(
-            lambda: tuple(self.read_body(record) for record in manifest.blocks)
-        )
-        metadata = CanonicalBrowseMetadata.from_bodies(manifest, bodies)
+        if projection is None:
+            bodies = await asyncio.to_thread(
+                lambda: tuple(self.read_body(record) for record in manifest.blocks)
+            )
+            metadata = CanonicalBrowseMetadata.from_bodies(manifest, bodies)
+        else:
+            metadata = CanonicalBrowseMetadata.model_validate(
+                {
+                    **projection.payload,
+                    "source_suffix": PurePosixPath(manifest.source.relative_path).suffix,
+                    "published_template": manifest.chunking.name if manifest.chunking else None,
+                }
+            )
+        payload = metadata.model_dump(mode="json")
         assert self._sessions is not None
         async with self._sessions.begin() as projection_session:
             await projection_session.execute(
                 insert(CanonicalBrowseProjection)
                 .values(
                     canonical_revision_id=canonical.id,
-                    payload=metadata.model_dump(mode="json"),
+                    payload=payload,
                 )
-                .on_conflict_do_nothing(
-                    index_elements=[CanonicalBrowseProjection.canonical_revision_id]
+                .on_conflict_do_update(
+                    index_elements=[CanonicalBrowseProjection.canonical_revision_id],
+                    set_={"payload": payload},
                 )
             )
         return metadata

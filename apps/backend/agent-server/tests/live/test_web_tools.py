@@ -37,16 +37,13 @@ async def test_live_markdown_body_preserves_document_reference():
         client = DeepSeekWebClient(http, environment)
         url = "https://docs.langchain.com/oss/python/langchain/tools"
         result = await client.fetch(WebFetchInput(url=url))
-        if result.next_start_char is not None:
-            continuation = await client.fetch(WebFetchInput(
-                url=url, start_char=result.next_start_char, max_chars=2000))
-            assert continuation.start_char == result.next_start_char
-            assert continuation.content and continuation.end_char > continuation.start_char
     assert result.title and result.content and result.content_sha256
     assert "tool" in result.content.lower()
     assert "```" in result.content
     assert "@tool" in result.content or "def " in result.content
-    assert result.end_char <= 20000
+    assert result.start_char == 0
+    assert result.end_char == result.total_chars == len(result.content)
+    assert result.next_start_char is None
 
-# This module makes at most two Search and two Fetch requests per complete run,
+# This module makes two Search requests and one Fetch per complete run,
 # below the 20/20 plan cap; no retry/model loop or user Workspace is involved.

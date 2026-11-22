@@ -32,8 +32,6 @@ function props() {
   return {
     title: "Library",
     documents: [document],
-    onBack: jest.fn(),
-    headerMenu: null,
     sourceAction: null,
     onOpen: jest.fn(),
     onPatch: jest.fn(async () => undefined),

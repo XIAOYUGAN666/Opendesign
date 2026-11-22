@@ -1,6 +1,26 @@
 import { test, expect, type Locator } from "@playwright/test";
 import { installKnowledgeFixture, BASE, DOC } from "./fixtures/knowledge";
 
+test("shows the effective and published templates on the document row", async ({
+  page,
+}) => {
+  await installKnowledgeFixture(page);
+  await page.goto(`/knowledge?base=${BASE}`);
+  const row = page.locator(`[data-document-id="${DOC}"]`);
+  const template = row.getByRole("button", { name: /的解析模板$/ });
+  await expect(template).toHaveText("通用");
+  await template.click();
+  const dialog = page.getByRole("dialog", { name: "文档切分模板" });
+  await dialog.getByRole("combobox").selectOption("laws");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(template).toHaveText("法规");
+  await expect(row.getByText("已发布：通用")).toBeVisible();
+  await page.getByRole("button", { name: "返回知识库" }).click();
+  await expect(
+    page.getByRole("heading", { name: "知识库", exact: true }),
+  ).toBeVisible();
+});
+
 async function expectTokenStyle(
   locator: Locator,
   property: "color" | "background-color" | "height" | "padding-top",
@@ -146,7 +166,7 @@ test("Chinese composition, empty search and back preserve the list context", asy
   await expect(documents).toHaveValue("完整");
   await documents.fill("没有这个文档");
   await expect(page.locator("tbody [data-document-id]")).toHaveCount(0);
-  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await page.getByRole("button", { name: "返回知识库", exact: true }).click();
   await expect(search).toHaveValue("木结构");
   expect(writes).toEqual([]);
 });
@@ -274,7 +294,7 @@ test("card navigation and menus stay separate from handle drag cancellation", as
   await expect(handle).toBeFocused();
   await first.click();
   await expect(page).toHaveURL(new RegExp(`base=${BASE}`));
-  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await page.getByRole("button", { name: "返回知识库", exact: true }).click();
   await first.hover();
   const p = (await handle.boundingBox())!;
   await page.mouse.move(p.x + 14, p.y + 14);
@@ -294,7 +314,7 @@ test("toolbars remain reachable in narrow and dark layouts", async ({
       await page.setViewportSize({ width, height: width === 820 ? 620 : 840 });
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto(`/knowledge?base=${BASE}`);
-      for (const name of ["添加来源", "筛选", "返回"]) {
+      for (const name of ["添加来源", "筛选", "返回知识库"]) {
         const button = page.getByRole("button", { name, exact: true });
         await expect(button).toBeVisible();
         const box = await button.boundingBox();

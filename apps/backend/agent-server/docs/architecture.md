@@ -226,4 +226,6 @@ Search 默认 8 条，关闭网页正文，保留官方十个字段。长摘要�
 
 ## 主智能体上下文统计
 
-`params/model/catalog.py` 提供模型上下文规格，实际请求按模型身份和输出预留得到有效输入上限。`params/middleware/tool_result_budget.py` 在正式请求前分配并行结果额度，并将超出预算的内容投影为片段与会话引用。现有摘要中间件在实际模型下按 85% 触发，保留原始会话历史。请求前的近似计数只用于工具预算和摘要触发。图片等多模态工具结果保持结构化并按媒体块计入输入预算，通用工具预算只将文本结果保存为续读快照。主模型调用返回后，`params/middleware/context_tokens.py` 读取同一条 LangChain `AIMessage.usage_metadata` 的输入、输出和总用量，经现有 LangGraph Thread 发布和恢复。压缩展示走已有活动通道。
+`params/model/catalog.py` 提供模型上下文规格，实际请求按模型身份和输出预留得到有效输入上限。`params/middleware/tool_result_budget.py` 按 Codex 的截断规则为模型请求中的纯文本工具结果分别保留约 10,000 token 的首尾文本，超限时在中间标明省略。会话历史和工具 artifact 保留原始结果。知识 `task` 按证据事项控制交付量，媒体保持结构化。长网页的指定内容可通过现有网页搜索按来源域名和关键词定位。 [Codex 工具输出截断](https://github.com/openai/codex/blob/main/codex-rs/utils/string/src/truncate.rs)
+
+摘要中间件在实际模型下按 85% 触发。主模型调用返回后，`params/middleware/context_tokens.py` 读取同一条 LangChain `AIMessage.usage_metadata` 的输入、输出和总用量，经现有 LangGraph Thread 发布和恢复。压缩展示走已有活动通道。

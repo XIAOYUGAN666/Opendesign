@@ -133,7 +133,7 @@ def test_params_include_official_deep_agent_kwargs(
     assert set(params) == ACTIVE_CREATE_DEEP_AGENT_PARAM_NAMES
     assert params["model"] is not None
     tool_names = [tool.name for tool in params["tools"]]
-    assert tool_names == ["web_search", "web_fetch", "read_tool_result"]
+    assert tool_names == ["web_search", "web_fetch"]
     assert "read_context_status" not in tool_names
     assert "search_workspace_knowledge" not in tool_names
     assert params["context_schema"].__name__ == "AgentRuntimeContext"
@@ -156,7 +156,7 @@ def test_params_include_official_deep_agent_kwargs(
         "ModelCallLimitMiddleware",
         "current_user_time",
         "composer_references",
-        "project_results",
+        "limit_tool_output",
         "KnowledgeSafeSummarization",
         "ContextUsageMiddleware",
     ]

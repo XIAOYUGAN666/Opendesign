@@ -19,7 +19,7 @@ def render_web_result(result: WebSearchResult | WebFetchResult) -> tuple[str, di
     if isinstance(result, WebSearchResult):
         return json.dumps(artifact["result"], ensure_ascii=False, separators=(",", ":")), artifact
     title = " ".join(result.title.split())[:500]
-    return f"### {title}\n{result.url}\n\n{result.content}\n\nCharacters {result.start_char}–{result.end_char} of {result.total_chars}.", artifact
+    return f"### {title}\n{result.url}\n\n{result.content}", artifact
 
 
 def _web_failure(error: WebToolError, name: str, tool_call_id: str):
@@ -57,8 +57,10 @@ async def _search(query: str, tool_call_id: Annotated[str, InjectedToolCallId], 
 
 @tool("web_fetch", args_schema=WebFetchInput, response_format="content_and_artifact")
 async def _fetch(url: str, tool_call_id: Annotated[str, InjectedToolCallId]):
-    """Fetch the body of a public page. Use read_tool_result with next_position
-    until EOF to continue the same saved page. Fetch again only to get a new snapshot.
+    """Fetch the body of a public page. Long output may be truncated.
+
+    Use web_search with the source site and specific keywords to locate details
+    omitted from the returned text.
     """
     consume_web_dispatch("web_fetch", {"url": url})
     try:

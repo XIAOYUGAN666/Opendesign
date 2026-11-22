@@ -2288,6 +2288,30 @@
             ],
             "title": "Displayurl"
           },
+          "effectiveTemplate": {
+            "anyOf": [
+              {
+                "enum": [
+                  "general",
+                  "token",
+                  "laws",
+                  "book",
+                  "paper",
+                  "manual",
+                  "table",
+                  "qa",
+                  "presentation",
+                  "picture",
+                  "one"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effectivetemplate"
+          },
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
@@ -2327,6 +2351,30 @@
                 "type": "null"
               }
             ]
+          },
+          "publishedTemplate": {
+            "anyOf": [
+              {
+                "enum": [
+                  "general",
+                  "token",
+                  "laws",
+                  "book",
+                  "paper",
+                  "manual",
+                  "table",
+                  "qa",
+                  "presentation",
+                  "picture",
+                  "one"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publishedtemplate"
           },
           "revision": {
             "exclusiveMinimum": 0.0,
@@ -2688,6 +2736,30 @@
             ],
             "title": "Displayurl"
           },
+          "effectiveTemplate": {
+            "anyOf": [
+              {
+                "enum": [
+                  "general",
+                  "token",
+                  "laws",
+                  "book",
+                  "paper",
+                  "manual",
+                  "table",
+                  "qa",
+                  "presentation",
+                  "picture",
+                  "one"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effectivetemplate"
+          },
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
@@ -2727,6 +2799,30 @@
                 "type": "null"
               }
             ]
+          },
+          "publishedTemplate": {
+            "anyOf": [
+              {
+                "enum": [
+                  "general",
+                  "token",
+                  "laws",
+                  "book",
+                  "paper",
+                  "manual",
+                  "table",
+                  "qa",
+                  "presentation",
+                  "picture",
+                  "one"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publishedtemplate"
           },
           "revision": {
             "exclusiveMinimum": 0.0,

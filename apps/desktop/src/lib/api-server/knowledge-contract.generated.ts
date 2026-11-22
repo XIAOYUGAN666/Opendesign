@@ -1582,6 +1582,22 @@ export interface components {
       displayName: string;
       /** Displayurl */
       displayUrl?: string | null;
+      /** Effectivetemplate */
+      effectiveTemplate?:
+        | (
+            | "general"
+            | "token"
+            | "laws"
+            | "book"
+            | "paper"
+            | "manual"
+            | "table"
+            | "qa"
+            | "presentation"
+            | "picture"
+            | "one"
+          )
+        | null;
       /** Enabled */
       enabled: boolean;
       /**
@@ -1597,6 +1613,22 @@ export interface components {
        */
       knowledgeBaseId: string;
       latestIngestion?: components["schemas"]["KnowledgeIngestionView"] | null;
+      /** Publishedtemplate */
+      publishedTemplate?:
+        | (
+            | "general"
+            | "token"
+            | "laws"
+            | "book"
+            | "paper"
+            | "manual"
+            | "table"
+            | "qa"
+            | "presentation"
+            | "picture"
+            | "one"
+          )
+        | null;
       /** Revision */
       revision: number;
       sourceKind: components["schemas"]["SourceKind"];
@@ -1709,6 +1741,22 @@ export interface components {
       displayName: string;
       /** Displayurl */
       displayUrl?: string | null;
+      /** Effectivetemplate */
+      effectiveTemplate?:
+        | (
+            | "general"
+            | "token"
+            | "laws"
+            | "book"
+            | "paper"
+            | "manual"
+            | "table"
+            | "qa"
+            | "presentation"
+            | "picture"
+            | "one"
+          )
+        | null;
       /** Enabled */
       enabled: boolean;
       /**
@@ -1724,6 +1772,22 @@ export interface components {
        */
       knowledgeBaseId: string;
       latestIngestion?: components["schemas"]["KnowledgeIngestionView"] | null;
+      /** Publishedtemplate */
+      publishedTemplate?:
+        | (
+            | "general"
+            | "token"
+            | "laws"
+            | "book"
+            | "paper"
+            | "manual"
+            | "table"
+            | "qa"
+            | "presentation"
+            | "picture"
+            | "one"
+          )
+        | null;
       /** Revision */
       revision: number;
       sourceKind: components["schemas"]["SourceKind"];

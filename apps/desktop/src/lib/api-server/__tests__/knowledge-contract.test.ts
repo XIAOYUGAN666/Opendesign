@@ -92,6 +92,19 @@ describe("knowledge public contracts", () => {
     ).toEqual({ ...base, documents: [document] });
   });
 
+  test("keeps the configured and published templates distinct in the file list", () => {
+    const configured = { ...base, chunkTemplate: "laws" };
+    const row = {
+      ...document,
+      effectiveTemplate: "manual",
+      publishedTemplate: "general",
+    };
+    expect(parseKnowledgeBaseList([configured])).toEqual([configured]);
+    expect(
+      parseKnowledgeBaseDetail({ ...configured, documents: [row] }),
+    ).toEqual({ ...configured, documents: [row] });
+  });
+
   test("parses document versions, ingestion and deletion states", () => {
     const version = {
       id: id2,

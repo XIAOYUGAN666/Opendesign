@@ -42,6 +42,8 @@ export async function installKnowledgeFixture(page: Page) {
     sourceKind: "local_file",
     currentVersionId: VERSION,
     indexCoverage: "complete",
+    effectiveTemplate: "general",
+    publishedTemplate: "general",
     state: "active",
     enabled: true,
     revision: 1,
@@ -56,6 +58,7 @@ export async function installKnowledgeFixture(page: Page) {
     ...document,
     id: id(99),
     displayName: "处理中的文件.pdf",
+    publishedTemplate: null,
     currentVersionId: null,
     indexCoverage: null,
     chunkCount: null,
@@ -232,6 +235,18 @@ export async function installKnowledgeFixture(page: Page) {
         ...base,
         documentCount: documents.length,
         documents,
+      });
+    }
+    if (p === `/api/v1/knowledge-bases/${BASE}/documents/${DOC}/chunking`) {
+      if (m === "PUT")
+        document.effectiveTemplate =
+          request.postDataJSON().template ?? "general";
+      const name = document.effectiveTemplate;
+      return json(route, {
+        template: name === "general" ? null : name,
+        compatible: ["general", "laws"],
+        effective: { name, kind: name === "laws" ? "title" : "general" },
+        published: { name: "general", kind: "general" },
       });
     }
     if (p.includes("/knowledge-operations/"))

@@ -1485,7 +1485,9 @@ class KnowledgeService:
             documents = await self._list_document_rows(session, knowledge_base_id)
             return KnowledgeBaseDetailView(
                 **base.model_dump(),
-                documents=tuple([await self._document_view(session, row) for row in documents]),
+                documents=tuple(
+                    [await self._document_view(session, row, item) for row in documents]
+                ),
             )
 
     async def patch_base(
@@ -1808,9 +1810,9 @@ class KnowledgeService:
 
     async def list_documents(self, knowledge_base_id: UUID) -> list[KnowledgeDocumentView]:
         async with self.session_factory() as session:
-            await self._get_base_row(session, knowledge_base_id)
+            base = await self._get_base_row(session, knowledge_base_id)
             return [
-                await self._document_view(session, row)
+                await self._document_view(session, row, base)
                 for row in await self._list_document_rows(session, knowledge_base_id)
             ]
 
@@ -1845,8 +1847,9 @@ class KnowledgeService:
             await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
             document = await self._get_document_row(session, knowledge_base_id, document_id)
             versions = await self._list_version_rows(session, document_id)
+            base = await self._get_base_row(session, knowledge_base_id)
             return KnowledgeDocumentDetailView(
-                **(await self._document_view(session, document)).model_dump(),
+                **(await self._document_view(session, document, base)).model_dump(),
                 versions=tuple([await self._version_view(session, row) for row in versions]),
             )
 
@@ -2570,7 +2573,7 @@ class KnowledgeService:
         )
 
     async def _document_view(
-        self, session: AsyncSession, item: KnowledgeDocument
+        self, session: AsyncSession, item: KnowledgeDocument, base: KnowledgeBase
     ) -> KnowledgeDocumentView:
         version = await current_canonical(session, item.id)
         source = (
@@ -2584,12 +2587,16 @@ class KnowledgeService:
             )
         )
         chunk_count = None
+        filename = item.display_name
+        published_template = None
         index_coverage: Literal["complete", "partial", "unverified"] | None = None
         if version is not None:
             metadata = await CanonicalReader(self.session_factory, self.store).load_browse_metadata(
                 session, version
             )
             chunk_count = len(metadata.blocks)
+            filename = "source" + metadata.source_suffix
+            published_template = metadata.published_template
             manifest = await session.scalar(
                 select(IndexGeneration.manifest_json)
                 .join(
@@ -2621,6 +2628,10 @@ class KnowledgeService:
             .limit(1)
         )
         return KnowledgeDocumentView(
+            effective_template=resolve_template(
+                filename, base.chunk_template, item.chunk_template
+            ).name,
+            published_template=published_template,
             id=item.id,
             knowledge_base_id=item.knowledge_base_id,
             source_kind=item.source_kind,

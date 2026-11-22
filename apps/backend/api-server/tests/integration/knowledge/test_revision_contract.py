@@ -3,11 +3,16 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from PIL import Image
+from pypdf import PdfWriter
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.modules.knowledge.artifacts.store import ArtifactStore
 from src.modules.knowledge.exceptions import KnowledgeSearchFailure
-from src.modules.knowledge.models import KnowledgeBase, KnowledgeIngestionJob
+from src.modules.knowledge.models import (
+    CanonicalBrowseProjection,
+    KnowledgeBase,
+    KnowledgeIngestionJob,
+)
 from src.modules.knowledge.research import ResearchService
 from src.modules.knowledge.retrieval.contracts import AllActiveGlobalScope
 from src.modules.knowledge.schemas import (
@@ -155,6 +160,47 @@ def test_same_name_upload_and_explicit_replacement(postgres_url, tmp_path):
                     plans.append(job.chunking_plan["name"])
             assert len(revisions) == 3
             assert plans == ["picture", "general", "picture"]
+        finally:
+            await engine.dispose()
+
+    run(exercise())
+
+
+def test_file_list_templates_follow_configuration_and_published_revision(postgres_url, tmp_path):
+    command.upgrade(config(postgres_url), "head")
+
+    async def exercise():
+        parts = await setup(postgres_url, tmp_path)
+        engine, factory, _, _, _, _, _, _, owner, _, _ = parts
+        try:
+            base = uuid4()
+            async with factory.begin() as session:
+                session.add(KnowledgeBase(id=base, name="Template projection"))
+            pdf = PdfWriter()
+            pdf.add_blank_page(30, 40)
+            path = tmp_path / "template.pdf"
+            pdf.write(path)
+            (job,) = await owner.accept_local_files(
+                base,
+                VersionedLocalFileIngestionRequest(
+                    idempotency_key=uuid4(), files=({"ordinal": 0, "selected_path": str(path)},)
+                ),
+            )
+            doc = job.document_id
+            await parts[-1].run(job.id)
+            (published,) = await owner.list_documents(base)
+            assert published.published_template == "general"
+            async with factory.begin() as session:
+                cached = await session.get(CanonicalBrowseProjection, published.current_version_id)
+                cached.payload = {k: cached.payload[k] for k in ("inventory_status", "blocks")}
+            await owner.patch_base(base, KnowledgeBasePatch(chunk_template="laws"))
+            (row,) = (await owner.get_base(base)).documents
+            assert (row.effective_template, row.published_template) == ("laws", "general")
+            await owner.set_document_chunking(base, doc, "manual")
+            (row,) = await owner.list_documents(base)
+            assert (row.effective_template, row.published_template) == ("manual", "general")
+            await owner.set_document_chunking(base, doc, None)
+            assert (await owner.get_document(base, doc)).effective_template == "laws"
         finally:
             await engine.dispose()
 

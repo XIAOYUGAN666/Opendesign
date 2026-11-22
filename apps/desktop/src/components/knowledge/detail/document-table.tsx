@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { KnowledgeHeader } from "./knowledge-header";
 import { DocumentInfoDialog } from "./document-info-dialog";
+import { chunkTemplateNames } from "./knowledge-settings";
 import {
   KnowledgeStatusBadge,
   knowledgeStatusLabel,
@@ -94,8 +95,6 @@ const date = (value: string) =>
 export function DocumentTable({
   title,
   documents,
-  onBack,
-  headerMenu,
   sourceAction,
   onOpen,
   onPatch,
@@ -112,8 +111,6 @@ export function DocumentTable({
 }: {
   title: string;
   documents: readonly Doc[];
-  onBack: () => void;
-  headerMenu: ReactNode;
   sourceAction: ReactNode;
   onOpen: (id: string) => void;
   onPatch: (id: string, command: KnowledgeDocumentPatch) => Promise<void>;
@@ -231,10 +228,9 @@ export function DocumentTable({
   return (
     <section
       aria-label="库内文档"
-      className="relative flex h-full min-h-0 min-w-0 flex-col gap-7"
+      className="library-table-panel relative flex h-full min-h-0 min-w-0 flex-col"
     >
-      <KnowledgeHeader title={title} count={documents.length} onBack={onBack}>
-        {headerMenu}
+      <KnowledgeHeader title={title}>
         <KnowledgeFilter groups={groups} value={filter} onApply={setFilter} />
         <InputGroup className="w-40 lg:w-60">
           <InputGroupInput
@@ -249,17 +245,22 @@ export function DocumentTable({
         </InputGroup>
         {sourceAction}
       </KnowledgeHeader>
-      <div className="min-h-0 flex-1 overflow-auto pb-24">
-        <Table className="min-w-[980px] table-fixed">
+      <div className="library-table-scroll min-h-0 flex-1 overflow-auto">
+        <Table className="library-document-table table-fixed">
           <colgroup>
-            <col className="w-10" />
-            <col />
-            <col className="w-20" />
-            <col className="w-16" />
-            <col className="w-52" />
-            <col className="w-32" />
-            <col className="w-32" />
-            <col className="w-24" />
+            {[
+              "select",
+              "filename",
+              "source",
+              "count",
+              "template",
+              "stage",
+              "created",
+              "updated",
+              "actions",
+            ].map((c) => (
+              <col key={c} className={"col-" + c} />
+            ))}
           </colgroup>
           <TableHeader>
             <TableRow>
@@ -295,6 +296,7 @@ export function DocumentTable({
               </TableHead>
               <TableHead>来源</TableHead>
               <TableHead>分块数</TableHead>
+              <TableHead title="文档使用的切分模板">解析</TableHead>
               <TableHead>状态</TableHead>
               <TableHead
                 aria-sort={
@@ -382,7 +384,9 @@ export function DocumentTable({
                         mimeType={document.sourceMimeType}
                         filename={document.displayName}
                       />
-                      <span className="truncate">{document.displayName}</span>
+                      <span className="document-filename">
+                        {document.displayName}
+                      </span>
                     </button>
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">
@@ -394,6 +398,42 @@ export function DocumentTable({
                   </TableCell>
                   <TableCell className="tabular-nums">
                     {document.chunkCount ?? "—"}
+                  </TableCell>
+                  <TableCell>
+                    {document.effectiveTemplate ? (
+                      <>
+                        {onProcessing ? (
+                          <button
+                            type="button"
+                            className="rounded-sm text-left hover:underline focus-visible:underline"
+                            aria-label={`查看或更改 ${document.displayName} 的解析模板`}
+                            title="查看或更改文档切分模板"
+                            onClick={() =>
+                              onProcessing([document.id], "chunking")
+                            }
+                          >
+                            {chunkTemplateNames[document.effectiveTemplate]}
+                          </button>
+                        ) : (
+                          <span>
+                            {chunkTemplateNames[document.effectiveTemplate]}
+                          </span>
+                        )}
+                        {document.publishedTemplate &&
+                        document.publishedTemplate !==
+                          document.effectiveTemplate ? (
+                          <small
+                            className="block text-muted-foreground"
+                            title="重新处理后才会应用当前设置"
+                          >
+                            已发布：
+                            {chunkTemplateNames[document.publishedTemplate]}
+                          </small>
+                        ) : null}
+                      </>
+                    ) : (
+                      "—"
+                    )}
                   </TableCell>
                   <TableCell>
                     <div
@@ -563,7 +603,7 @@ export function DocumentTable({
             {!rows.length ? (
               <TableRow>
                 <TableCell
-                  colSpan={8}
+                  colSpan={9}
                   className="h-32 text-center text-muted-foreground"
                 >
                   {documents.length ? "没有符合条件的文档" : "暂无文档"}
@@ -573,6 +613,11 @@ export function DocumentTable({
           </TableBody>
         </Table>
       </div>
+      <footer className="library-footer">
+        {rows.length === documents.length
+          ? `共 ${documents.length} 个文件`
+          : `显示 ${rows.length} / ${documents.length} 个文件`}
+      </footer>
       {selectedDocuments.length ? (
         <div
           role="toolbar"
