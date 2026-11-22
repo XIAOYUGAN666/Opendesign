@@ -36,6 +36,10 @@ from tests.integration.knowledge.test_generation_coordinator import (
 database = _database
 
 
+class SimulatedProcessExit(BaseException):
+    """Exercise a process exit before the pipeline can journal a failure."""
+
+
 async def visibility(factory, owner, enabled):
     async with factory.begin() as session:
         catalog = await session.get(KnowledgeGenerationCatalog, 1, with_for_update=True)
@@ -103,10 +107,7 @@ def test_disabled_a_edit_b_and_edit_disabled_a_then_reenable_latest_head(databas
             assert (
                 exclusion.indexed_canonical_revision_ids == () and exclusion.coverage == "complete"
             )
-            assert (
-                exclusion.generation_id in vectors.points
-                and not vectors.points[exclusion.generation_id]
-            )
+            assert exclusion.generation_id not in vectors.points and vectors.upserts == 1
             assert not any(
                 a.relative_path.startswith("representations/") for a in exclusion.asset_refs
             )
@@ -169,7 +170,7 @@ def test_attempt_state_transition_preserves_previously_valid_indexed_head(
     run(exercise())
 
 
-def test_visibility_hwm_race_refreezes_before_provider(database, tmp_path):
+def test_unrelated_visibility_allows_staging_then_refreezes_before_publication(database, tmp_path):
     async def exercise():
         engine, factory, store, provider, _vectors, coordinator = await fixture(database, tmp_path)
         try:
@@ -185,14 +186,18 @@ def test_visibility_hwm_race_refreezes_before_provider(database, tmp_path):
             )
             await visibility(factory, ja, False)
             calls = provider.calls
+            coverage = await coordinator.index(operation_id=jb.id, manifest=pending)
+            assert provider.calls == calls + 1
             with pytest.raises(GenerationConflict):
-                await coordinator.index(operation_id=jb.id, manifest=pending)
-            assert provider.calls == calls
+                await coordinator.mark_ready(
+                    operation_id=jb.id, manifest=pending, coverage=coverage
+                )
             refreshed = await ready(coordinator, jb, cb)
             assert (
                 refreshed.generation_id != pending.generation_id
                 and refreshed.indexed_canonical_revision_ids == (cb.id,)
             )
+            assert provider.calls == calls + 1
         finally:
             await engine.dispose()
 
@@ -265,10 +270,10 @@ def test_representation_stage_records_and_reuses_actual_work_before_index(
             next_refs = await coordinator.prepare_representations(
                 operation_id=next_job.id, manifest=next_pending
             )
-            assert set(refs) < set(next_refs)
+            assert {ref.version_id for ref in next_refs} == {next_canonical.id}
             assert builds == [canonical.id, next_canonical.id] and provider.calls == 1
             next_coverage = await coordinator.index(operation_id=next_job.id, manifest=next_pending)
-            assert len(next_coverage) == 2 and provider.calls == 2
+            assert len(next_coverage) == 1 and provider.calls == 2
         finally:
             await engine.dispose()
 
@@ -336,7 +341,7 @@ def test_membership_rejects_unacknowledged_metadata_and_unlinked_deletion_gate(d
 
 
 @pytest.mark.parametrize("change", ["watermark", "tamper", "profile"])
-def test_refreeze_reuses_only_committed_exact_historical_cache(database, tmp_path, change):
+def test_refreeze_reuses_committed_partition_for_same_profile(database, tmp_path, change):
     async def exercise():
         engine, factory, store, provider, vectors, coordinator = await fixture(database, tmp_path)
         try:
@@ -373,23 +378,22 @@ def test_refreeze_reuses_only_committed_exact_historical_cache(database, tmp_pat
             )
             assert pending.generation_id != first.generation_id
             calls, upserts = provider.calls, vectors.upserts
-            if change == "tamper":
-                with pytest.raises(ValueError, match="integrity"):
-                    await coordinator.index(operation_id=owner.id, manifest=pending)
-                assert (provider.calls, vectors.upserts) == (calls, upserts)
-                return
             coverage = await coordinator.index(operation_id=owner.id, manifest=pending)
             final = await coordinator.mark_ready(
                 operation_id=owner.id, manifest=pending, coverage=coverage
             )
             assert provider.calls == calls + (change == "profile")
-            assert vectors.upserts == upserts + 1
-            assert vectors.points[final.generation_id] and vectors.points[first.generation_id]
+            assert vectors.upserts == upserts + (change == "profile")
+            assert vectors.points[first.generation_id]
+            if change == "profile":
+                assert vectors.points[final.generation_id]
+            else:
+                assert not vectors.points.get(final.generation_id)
             async with factory() as session:
                 new = (
                     await load_operation_checkpoint(session, owner.id)
                 ).checkpoint.generation_reservation
-                if change == "watermark":
+                if change in {"watermark", "tamper"}:
                     assert (
                         new.partitions[0].attempts[-1].cache_record
                         == old.partitions[0].attempts[-1].cache_record
@@ -403,7 +407,7 @@ def test_refreeze_reuses_only_committed_exact_historical_cache(database, tmp_pat
 
 @pytest.mark.parametrize("outcome", ["conflict", "failed"])
 def test_admitted_disabled_flag_survives_reconciliation_terminal_outcome(
-    database, tmp_path, outcome, monkeypatch
+    database, tmp_path, outcome
 ):
     async def exercise():
         engine, factory, store, _provider, vectors, coordinator = await fixture(database, tmp_path)
@@ -429,15 +433,15 @@ def test_admitted_disabled_flag_survives_reconciliation_terminal_outcome(
                 pending = await coordinator.prepare_membership(
                     operation_id=operation.id, profile=first.profile
                 )
-                ensure = vectors.ensure_generation
-
-                async def fail_index(**_kwargs):
-                    raise RuntimeError("index unavailable")
-
-                monkeypatch.setattr(vectors, "ensure_generation", fail_index)
-                with pytest.raises(RuntimeError, match="index unavailable"):
-                    await coordinator.index(operation_id=operation.id, manifest=pending)
-                monkeypatch.setattr(vectors, "ensure_generation", ensure)
+                upserts = vectors.upserts
+                coverage = await coordinator.index(operation_id=operation.id, manifest=pending)
+                assert vectors.upserts == upserts
+                async with factory.begin() as session:
+                    (await session.get(KnowledgeGenerationCatalog, 1)).high_water_mark += 1
+                with pytest.raises(GenerationConflict):
+                    await coordinator.mark_ready(
+                        operation_id=operation.id, manifest=pending, coverage=coverage
+                    )
             async with factory.begin() as session:
                 (await session.get(KnowledgeMutation, operation.id)).state = outcome
             with pytest.raises(OperationCheckpointConflict):
@@ -485,11 +489,11 @@ def test_actual_hwm_change_after_text_prevents_visual_and_upsert(database, tmp_p
 
             async def prepare_only(job):
                 if job.stage == "chunked":
-                    raise RuntimeError("prepared stage boundary")
+                    raise SimulatedProcessExit("prepared stage boundary")
                 await advance(job)
 
             monkeypatch.setattr(runner, "advance", prepare_only)
-            with pytest.raises(RuntimeError, match="prepared stage boundary"):
+            with pytest.raises(SimulatedProcessExit, match="prepared stage boundary"):
                 await pipeline.run(operation_id)
             text = provider.embed_text
 
@@ -497,6 +501,9 @@ def test_actual_hwm_change_after_text_prevents_visual_and_upsert(database, tmp_p
                 result = await text(*args, **kwargs)
                 async with factory.begin() as session:
                     (await session.get(KnowledgeGenerationCatalog, 1)).high_water_mark += 1
+                    document = await session.get(KnowledgeDocument, job.document_id)
+                    document.enabled = False
+                    document.revision += 1
                 return result
 
             monkeypatch.setattr(provider, "embed_text", invalidate_after_text)
@@ -547,42 +554,37 @@ def test_late_request_guard_invalidation_prevents_next_effect(
 
             async def prepare_only(job):
                 if job.stage == "chunked":
-                    raise RuntimeError("prepared stage boundary")
+                    raise SimulatedProcessExit("prepared stage boundary")
                 await advance(job)
 
             monkeypatch.setattr(runner, "advance", prepare_only)
-            with pytest.raises(RuntimeError, match="prepared stage boundary"):
+            with pytest.raises(SimulatedProcessExit, match="prepared stage boundary"):
                 await pipeline.run(operation_id)
             async with factory() as session:
                 job = await session.get(KnowledgeIngestionJob, operation_id)
             armed = False
             observed = []
-            seen = set()
             get = AsyncSession.get
 
             async def pause_scope_query(session, entity, ident, **kwargs):
                 nonlocal armed
                 result = await get(session, entity, ident, **kwargs)
-                if armed:
-                    if entity in {KnowledgeIngestionJob, KnowledgeGenerationCatalog}:
-                        seen.add(entity)
-                    if entity is KnowledgeBase:
-                        assert seen == {KnowledgeIngestionJob, KnowledgeGenerationCatalog}
-                        armed = False
-                        # The real scope SELECT has completed inside request_guard;
-                        # commit after its earlier operation/catalog reads, not before it starts.
-                        observed.append(result)
-                        async with factory.begin() as writer:
-                            if invalidation == "hwm":
-                                (
-                                    await get(writer, KnowledgeGenerationCatalog, 1)
-                                ).high_water_mark += 1
+                if armed and entity is KnowledgeBase:
+                    armed = False
+                    # The scope SELECT has completed after the attempt and catalog checks.
+                    observed.append(result)
+                    async with factory.begin() as writer:
+                        if invalidation == "hwm":
+                            (await get(writer, KnowledgeGenerationCatalog, 1)).high_water_mark += 1
+                            document = await get(writer, KnowledgeDocument, job.document_id)
+                            document.enabled = False
+                            document.revision += 1
+                        else:
+                            current = await get(writer, KnowledgeIngestionJob, operation_id)
+                            if invalidation == "cancel":
+                                current.stage = "cancel_requested"
                             else:
-                                current = await get(writer, KnowledgeIngestionJob, operation_id)
-                                if invalidation == "cancel":
-                                    current.stage = "cancel_requested"
-                                else:
-                                    current.generation = uuid4()
+                                current.generation = uuid4()
                 return result
 
             embed = runner.coordinator.embedding.embed
@@ -716,6 +718,7 @@ def test_late_request_guard_rename_requires_exact_metadata_revision_only(
             async with operation_claim(factory, operation.id) as acquired:
                 assert acquired
                 if metadata:
+                    armed = True
                     with pytest.raises(GenerationConflict):
                         await coordinator.index(operation_id=operation.id, manifest=pending)
                     assert provider.calls == baseline_calls
@@ -805,7 +808,8 @@ def test_explicit_journal_prune_preserves_other_heads_or_acknowledges_empty_scop
             assert {x.canonical_revision_id for x in final.canonical_revisions} == (
                 {cb.id} if keep_other else set()
             )
-            assert final.generation_id in vectors.points
+            assert final.generation_id not in vectors.points
+            assert vectors.upserts == 1 + keep_other
             if not keep_other:
                 assert final.coverage == "complete" and not final.asset_refs
             async with factory() as session:

@@ -6,12 +6,11 @@ from uuid import uuid4
 
 import pytest
 from alembic import command
-from sqlalchemy import event, select
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.modules.knowledge.crud import current_canonical, operation_claim
 from src.modules.knowledge.ingestion.checkpoints import (
-    CacheAttempt,
     load_operation_checkpoint,
     write_operation_checkpoint,
 )
@@ -45,8 +44,9 @@ def test_deletion_barrier_does_not_starve_owner_database_writes(postgres_url, tm
         try:
             job, _, _ = await ingested(parts, tmp_path)
             journal_id = await deletion._admit(job.knowledge_base_id, job.document_id, None)
-            await deletion._prune(journal_id)
-            small = create_async_engine(postgres_url, pool_size=2, max_overflow=0, pool_timeout=1)
+            # Two connections hold the owner and deletion execution claims.
+            # The remaining connection must be released between drain retries.
+            small = create_async_engine(postgres_url, pool_size=3, max_overflow=0, pool_timeout=1)
             factory = async_sessionmaker(small, expire_on_commit=False)
             deletion.session_factory = factory
             waiting = asyncio.Event()
@@ -87,7 +87,6 @@ def test_bounded_claim_wait_keeps_gate_and_resumes_same_journal(postgres_url, tm
         try:
             job, _, _ = await ingested(parts, tmp_path)
             journal_id = await deletion._admit(job.knowledge_base_id, job.document_id, None)
-            await deletion._prune(journal_id)
             async with operation_claim(factory, job.id) as acquired:
                 assert acquired
                 failed = await deletion.resume(journal_id)
@@ -115,7 +114,7 @@ def test_bounded_claim_wait_keeps_gate_and_resumes_same_journal(postgres_url, tm
         pytest.param(False, True, id="corrupt_record"),
     ],
 )
-def test_cross_owner_unrowed_generation_drains_and_deletes_only_a_partitions(
+def test_document_delete_leaves_independently_staged_projection_intact(
     postgres_url, tmp_path, monkeypatch, terminal_history, corrupt_owned
 ):
     command.upgrade(config(postgres_url), "head")
@@ -124,12 +123,12 @@ def test_cross_owner_unrowed_generation_drains_and_deletes_only_a_partitions(
         parts, deletion, vectors = await deletion_setup(postgres_url, tmp_path)
         engine, factory, store = parts[:3]
         release = asyncio.Event()
+        b_task = None
         try:
             a, ca, _ = await ingested(parts, tmp_path)
             b, _, mb = await ingested(parts, tmp_path, 1)
             b_operation = await submit(parts, b, edit(mb.blocks[0].block_id, "independent B edit"))
             indexed = asyncio.Event()
-            pruned = asyncio.Event()
             coordinator = parts[9].coordinator
             original_ready = coordinator.mark_ready
 
@@ -148,108 +147,77 @@ def test_cross_owner_unrowed_generation_drains_and_deletes_only_a_partitions(
                 reservation = loaded.checkpoint.generation_reservation
                 generation = reservation.generation_id
                 assert await session.get(IndexGeneration, generation) is None
-                a_progress = next(
-                    p for p in reservation.partitions if p.canonical_revision_id == ca.id
-                )
-                b_progress = next(
-                    p for p in reservation.partitions if p.canonical_revision_id != ca.id
-                )
-                reserved_orphan = CacheAttempt(batch_name="reserved_A_orphan")
-                updated = reservation.model_copy(
-                    update={
-                        "partitions": tuple(
-                            p.model_copy(update={"attempts": (*p.attempts, reserved_orphan)})
-                            if p == a_progress
-                            else p
-                            for p in reservation.partitions
-                        )
-                    }
-                )
-                write_operation_checkpoint(
-                    loaded.operation,
-                    loaded.checkpoint.model_copy(
-                        update={
-                            "generation_reservation": None if terminal_history else updated,
-                            "generation_history": (*loaded.checkpoint.generation_history, updated)
-                            if terminal_history
-                            else loaded.checkpoint.generation_history,
-                        }
-                    ),
-                )
+                assert ca.id in reservation.inherited_canonical_ids
+                (b_progress,) = reservation.partitions
+                assert b_progress.canonical_revision_id == reservation.candidate_canonical_id
                 if terminal_history:
+                    write_operation_checkpoint(
+                        loaded.operation,
+                        loaded.checkpoint.model_copy(
+                            update={
+                                "generation_reservation": None,
+                                "generation_history": (
+                                    *loaded.checkpoint.generation_history,
+                                    reservation,
+                                ),
+                            }
+                        ),
+                    )
                     loaded.operation.state = "failed"
-            cache_root = store.root / "staging" / str(b_operation) / "embedding-batches"
-            orphan = cache_root / "reserved_A_orphan.json"
-            partial = cache_root / f".reserved_A_orphan.{uuid4().hex}.partial"
-            sentinel = cache_root / "B_unrelated_recovery.bin"
-            for path in (orphan, partial, sentinel):
-                path.write_bytes(b"owned evidence, not reusable trust")
-            b_cache = cache_root / f"{b_progress.attempts[-1].batch_name}.json"
-            assert b_cache.exists()
+                a_loaded = await load_operation_checkpoint(session, a.id)
+                a_cache_record = a_loaded.checkpoint.generation_reservation.partitions[0].attempts[
+                    -1
+                ]
+
+            batches = store.root / "staging" / str(b_operation) / "embedding-batches"
+            b_cache = batches / f"{b_progress.attempts[-1].batch_name}.json"
             b_cache_before = b_cache.read_bytes()
-            a_cache = cache_root / f"{a_progress.attempts[-1].batch_name}.json"
-            assert a_cache.exists()
-            if corrupt_owned:
-                a_cache.write_bytes(b"truncated previously recorded A cache")
-                vectors.fail_delete = True  # recover the same durable failed journal
-            original_enumerate = deletion._enumerate
-
-            async def observed(job_id):
-                result = await original_enumerate(job_id)
-                pruned.set()
-                return result
-
-            monkeypatch.setattr(deletion, "_enumerate", observed)
-            a_task = asyncio.create_task(
-                deletion.request_document_delete(a.knowledge_base_id, a.document_id)
+            a_cache = (
+                store.root
+                / "staging"
+                / str(a.id)
+                / "embedding-batches"
+                / f"{a_cache_record.batch_name}.json"
             )
-            await asyncio.wait_for(pruned.wait(), 10)
-            async with factory() as session:
-                assert await current_canonical(session, a.document_id) is None
-                journal = await session.scalar(select(KnowledgeDeletionJob))
-                assert str(generation) in journal.checkpoint_json["generationIds"]
-                assert not journal.artifacts_deleted
-                assert (await session.get(KnowledgeMutation, b_operation)).state == (
-                    "failed" if terminal_history else "running"
-                )
-            assert orphan.exists() and b_cache.exists()  # no cleanup while actual B claim is held
-            release.set()
-            with pytest.raises(Crash):
-                await b_task
-            result = await asyncio.wait_for(a_task, 10)
+            if corrupt_owned:
+                a_cache.write_bytes(b"corrupt retired A cache")
+                vectors.fail_delete = True
+
+            result = await asyncio.wait_for(
+                deletion.request_document_delete(a.knowledge_base_id, a.document_id), 10
+            )
             if corrupt_owned:
                 assert result.state == "delete_failed"
                 result = await deletion.resume(result.id)
             assert result.state == "deleted"
-            assert not a_cache.exists() and not orphan.exists() and not partial.exists()
-            assert sentinel.exists() and b_cache.exists()
+            assert not b_task.done() and not a_cache.exists()
             assert b_cache.read_bytes() == b_cache_before
-            assert generation in vectors.deletions[0][2]
             assert all(
-                scope[0] != a.knowledge_base_id for scope in vectors.scopes[generation].values()
-            )
-            assert any(
                 scope[0] == b.knowledge_base_id for scope in vectors.scopes[generation].values()
             )
+            async with factory() as session:
+                assert await current_canonical(session, a.document_id) is None
+                journal = await session.get(KnowledgeDeletionJob, result.id)
+                assert str(generation) not in journal.checkpoint_json["generationIds"]
+
+            release.set()
+            with pytest.raises(Crash):
+                await b_task
             monkeypatch.setattr(coordinator, "mark_ready", original_ready)
             if not terminal_history:
                 await publisher(parts).run_revision(b_operation)
-                assert all(
-                    scope[0] != a.knowledge_base_id
-                    for rows in vectors.scopes.values()
-                    for scope in rows.values()
-                )  # B's recovered publication cannot reinsert A in any generation.
-                async with factory() as session:
-                    assert (await session.get(KnowledgeMutation, b_operation)).state == "applied"
-                    assert await current_canonical(session, a.document_id) is None
+            async with factory() as session:
+                mutation = await session.get(KnowledgeMutation, b_operation)
+                assert mutation.state == ("failed" if terminal_history else "applied")
+                assert await current_canonical(session, a.document_id) is None
+                if not terminal_history:
                     assert (
                         await current_canonical(session, b.document_id)
                     ).id != b.candidate_canonical_id
-            else:
-                async with factory() as session:
-                    assert (await session.get(KnowledgeMutation, b_operation)).state == "failed"
         finally:
             release.set()
+            if b_task is not None:
+                await asyncio.gather(b_task, return_exceptions=True)
             await engine.dispose()
 
     run(exercise())
@@ -325,17 +293,15 @@ def test_all_disabled_and_delete_last_publish_zero_effective_points(postgres_url
             await publisher(parts).run_metadata(service.worker.ids[-1])
             async with factory() as session:
                 current = (await session.get(KnowledgeGenerationCatalog, 1)).current_generation_id
-                assert vectors.points[current] == {}
+                assert current not in vectors.points
+                assert vectors.upserts == 1
                 assert await current_canonical(session, a.document_id) is not None
             assert (
                 await deletion.request_document_delete(a.knowledge_base_id, a.document_id)
             ).state == "deleted"
             async with factory() as session:
                 catalog = await session.get(KnowledgeGenerationCatalog, 1)
-                assert (
-                    catalog.high_water_mark == 2
-                    and vectors.points[catalog.current_generation_id] == {}
-                )
+                assert catalog.high_water_mark == 2 and not any(vectors.points.values())
                 assert await current_canonical(session, a.document_id) is None
         finally:
             await engine.dispose()

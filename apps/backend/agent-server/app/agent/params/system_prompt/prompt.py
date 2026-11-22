@@ -28,15 +28,19 @@ When the user asks for an answer from the application knowledge base or for a
 claim justified by its uploaded documents, delegate to knowledge-researcher
 and use its structured KnowledgeDelivery. Keep original source locations,
 values, units, applicability conditions, and exceptions with each finding.
+The task's verified citations contain the original source anchors. The desktop
+opens them from the task sidebar. Their completeness does not depend on an
+external URL, so do not delegate again to request one.
 Delegate the user's actual evidence questions and include their known document
 and clause identifiers. For a specific lookup, keep the assigned questions
 focused on that fact and its applicable conditions.
 Report conflicts and missing evidence. A deferred item is verified and can be
 recalled with its original run, task and item identifiers in a fresh knowledge
-task. Delegate a focused follow-up when another library search can resolve
-the gap. If the required project measurements or parameters have not been
-provided, state what is needed and carry that gap into the answer. Use the
-main agent's web tools for public sources.
+task. Finish with the verified result when it covers the requested facts.
+Delegate a focused follow-up only for a remaining requested fact another
+library search can resolve. If the required project measurements or parameters
+have not been provided, state what is needed and carry that gap into the answer.
+Use the main agent's web tools for public sources.
 Keep machine evidence identifiers and evidence JSON out of user-facing prose.
 Delegate read-only enterprise document questions directly to the knowledge
 subagent. Do not run commands or inspect local files for knowledge-only

@@ -1697,6 +1697,15 @@ class WorkspaceService:
             if sealed_draft is not None:
                 task, workspace, binding = await self._lock_workspace_task(session, sealed_draft[0])
                 await self._validate_workspace_task(session, task, workspace, binding, self._now())
+            else:
+                workspace_id = await session.scalar(
+                    select(WorkspaceRunLease.workspace_id).where(WorkspaceRunLease.id == lease_id)
+                )
+                if workspace_id is None:
+                    raise WorkspaceRunLeaseNotFound()
+                # The ChangeSet insert needs binding foreign-key locks. Take the
+                # same owner locks as draft abandonment before locking the lease.
+                await self._get_workspace_and_binding(session, workspace_id, for_update=True)
             lease = await session.scalar(
                 select(WorkspaceRunLease).where(WorkspaceRunLease.id == lease_id).with_for_update()
             )

@@ -22,6 +22,7 @@ from src.modules.knowledge.ingestion.chunking.registry import resolve_template
 from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunk
 from src.modules.knowledge.ingestion.stages.normalize import MinerUNormalizer, SegmentRepresentation
 from src.modules.knowledge.models import CanonicalRevision, SourceRevision
+from src.modules.knowledge.reading import KnowledgeReader
 from src.modules.knowledge.representation.builder import RepresentationBuilder
 from src.modules.knowledge.representation.canonical import (
     CanonicalReader,
@@ -30,6 +31,7 @@ from src.modules.knowledge.representation.canonical import (
     canonical_from_normalized,
 )
 from src.modules.knowledge.representation.pages import PageRenderer, PageRenderingError
+from src.modules.knowledge.research import ResearchMember
 from src.modules.knowledge.retrieval.contracts import PageLocation, PageRegion, UnknownLocation
 from src.modules.knowledge.retrieval.profile import RepresentationProfile
 from src.modules.knowledge.schemas import KnowledgeTextContent
@@ -713,6 +715,43 @@ async def test_region_image_and_hierarchy_use_observed_locations(tmp_path):
         for u in result.units
         if u.parent_entity_id
     )
+
+
+async def test_captionless_figure_read_includes_same_page_visual_context(tmp_path):
+    store, ids, source, reference = setup_source(tmp_path, pdf_bytes(pages=2))
+    builder, canonical, _, (figure,) = materialize(
+        store,
+        ids,
+        source,
+        reference,
+        [{"type": "image", "text": "Figure", "bbox": [150, 400, 300, 700], "page_idx": 0}],
+    )
+    manifest = await builder.build(canonical, profile())
+    member = ResearchMember(
+        knowledge_base_id=ids.knowledge_base_id,
+        document_id=ids.document_id,
+        source_revision_id=source.id,
+        canonical_revision_id=canonical.id,
+        document_revision=1,
+    )
+    chunk = KnowledgeChunk(
+        chunk_id=uuid4(),
+        block_ids=(figure.block.block_id,),
+        ordinal=0,
+        content="Figure",
+        text_format="plain",
+        token_count=1,
+        source_locations=(figure.location,),
+    )
+    body_map = {figure.block.block_id: figure}
+    normal = KnowledgeReader._chunk_view(member, chunk, body_map, manifest)
+    assert normal is not None and not normal.visuals
+    visual = KnowledgeReader._chunk_view(member, chunk, body_map, manifest, visuals=True)
+    assert visual is not None and visual.source_locations == (figure.location,)
+    region, page = visual.visuals
+    assert region.location == figure.location
+    assert page.location == PageLocation(kind="page", physical_page=1)
+    assert page.representation_id != region.representation_id
 
 
 @pytest.mark.parametrize(

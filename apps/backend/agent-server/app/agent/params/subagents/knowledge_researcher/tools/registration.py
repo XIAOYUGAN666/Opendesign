@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from time import perf_counter
 from typing import Annotated
 
 from langchain.tools import ToolRuntime
@@ -20,6 +21,7 @@ from app.agent.params.subagents.knowledge_researcher.tools.decision import selec
 from app.agent.params.subagents.knowledge_researcher.tools.plan import update_research_plan
 from app.agent.params.subagents.knowledge_researcher.tools.recall import recall_verified_items
 
+_TEXT_SEARCH = frozenset({"search_hybrid", "search_lexical", "search_semantic"})
 _PRODUCTS = {
     "navigate_tree": {"navigation", "tree"},
     "list_document_outline": {"page_index"},
@@ -65,9 +67,16 @@ def _track(tool: StructuredTool) -> StructuredTool:
                 rejection = {"status": "waiting_for_evidence", "items": sorted(missing)}
         if rejection:
             return (json.dumps(rejection), {}) if tool.response_format == "content_and_artifact" else rejection
-        result = await tool.coroutine(**kwargs)
-        if tool.name in {"search_hybrid", "search_lexical", "search_semantic"}:
-            result = await select_candidates(result, run)
+        with run.measure(tool.name):
+            result = await tool.coroutine(**kwargs)
+        if tool.name in _TEXT_SEARCH:
+            with run.measure("decision"):
+                result = await select_candidates(result, run)
+        if run.first_candidate_ms is None and (
+            (tool.name in _TEXT_SEARCH and any(group["hits"] for group in result))
+            or (tool.name == "locate_evidence" and result["hits"])
+        ):
+            run.first_candidate_ms = round((perf_counter() - run.started_at) * 1000)
         key = item_id or "task"
         run.observed_tools.setdefault(key, set()).add(tool.name)
         if tool.response_format == "content_and_artifact":

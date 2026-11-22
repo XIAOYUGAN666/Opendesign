@@ -233,7 +233,8 @@ def test_visibility_admission_advances_hwm_once_then_reconciles(postgres_url, tm
                 assert operation.state == "applied"
                 reservation = (await load_operation_checkpoint(session, operation_id)).checkpoint
                 assert reservation.generation_reservation.indexed_canonical_revision_ids == ()
-                assert vectors.points[catalog.current_generation_id] == {}
+                assert catalog.current_generation_id not in vectors.points
+                assert vectors.upserts == 1
                 assert (await session.get(KnowledgeDocument, job.document_id)).enabled is False
         finally:
             await engine.dispose()
@@ -530,7 +531,8 @@ def test_paused_admission_verification_does_not_hold_catalog_or_owner_locks(
             first, canonical, manifest = await ingested(parts, tmp_path)
             second, _, _ = await ingested(parts, tmp_path, 1)
             service = replace(service, worker=Queue())
-            original = CanonicalReader.load_manifest
+            method = "load_manifest" if flow == "chunk" else "load_read_manifest"
+            original = getattr(CanonicalReader, method)
 
             async def pause(reader, value):
                 if value.id == canonical.id and not entered.is_set():
@@ -538,7 +540,7 @@ def test_paused_admission_verification_does_not_hold_catalog_or_owner_locks(
                     await release.wait()
                 return await original(reader, value)
 
-            monkeypatch.setattr(CanonicalReader, "load_manifest", pause)
+            monkeypatch.setattr(CanonicalReader, method, pause)
             if flow == "chunk":
                 pending = asyncio.create_task(
                     service.submit_chunk_mutation(

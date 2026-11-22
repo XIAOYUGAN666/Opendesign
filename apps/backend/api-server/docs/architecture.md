@@ -28,6 +28,8 @@ Workspace service 是所有 Workspace、binding、intent 与 Workspace sync 业�
 
 放弃沿既有 Workspace／binding／task 锁核对当前封存阶段、所有累计 stage 的持久租约锚点、同 Thread lease 和 ChangeSet，拒绝过期引用、未封存、执行中、apply／recovery 或结果未知状态。它只放弃本 Thread 当前未提交的累计 overlay，保留已经应用的文件与其他 Thread。事务同时记录 abandoned，并仅将精确 DraftReference 所指 stage 拥有的 interrupted lease 终止为 aborted，清除该租约 heartbeat；其他 lease、Thread 和已有 completed 事实不批量改写。随后删除该旧版本明确拥有的私有 blob key；清理未确认时返回 `cleanupComplete=false`，原精确请求可重试，不复活旧租约，也不通过前缀删除后来生成的数据。回执保留原封存 version，不能当作新的 task version。
 
+普通 ChangeSet 登记先锁定 Workspace 和当前 binding，再锁定 run lease。提交与放弃草稿由同一所有者顺序协调，避免登记 ChangeSet 时的外键锁与草稿事务互相等待。
+
 前向 migration [0009](../migrations/versions/0009_allow_workspace_task_draft_abandon.py) 为既有 stage 增加 abandoned 状态和受原 Task expiry 约束的清理重试事实；没有新增任务系统。它已在唯一临时 PostgreSQL 数据库通过 [migration](../tests/integration/test_workspace_migrations.py) 和 [真实 HTTP／竞争测试](../tests/integration/test_workspaces_api.py)，不表示日常应用数据库已经迁移。Agent 的图结束、执行环境结算和插件资源释放仍由 Agent owner 分别确认，不能用本 API 回执替代。
 
 前向 migration [0011](../migrations/versions/0011_bind_task_overlay_stage_lease.py) 增加 stage 的 nullable lease 外键；nullable 仅保留无法证明归属的历史行，新 stage 请求必须携带并持久绑定租约。迁移不猜测、不回填历史 anchor；任何累计 stage 缺失 anchor 都拒绝 abandon。迁移和两次暂停后的 stage／seal／abandon 回归使用唯一临时 PostgreSQL 数据库验证；日常库升级属于显式授权的维护动作，不由测试或启动过程擅自执行。

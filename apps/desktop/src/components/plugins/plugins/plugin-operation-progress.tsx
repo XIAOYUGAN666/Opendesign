@@ -16,7 +16,7 @@ import type {
   PluginOperationV3,
 } from "@/lib/plugins/view-types";
 import { pluginOperationMessage } from "@/lib/plugins/plugin-error-guidance";
-import { useInstallationProgress } from "../use-installation-progress";
+import { useInstallationProgress } from "@/components/plugins/use-installation-progress";
 
 const stageLabels: Record<PluginOperationStageV2, string> = {
   queued: "准备安装",
@@ -104,10 +104,9 @@ export function PluginOperationProgress({
         ? "更新"
         : "安装";
     const target = operation?.targetVersion;
-    const title =
-      completed
-        ? `${action}完成`
-        : operation?.discarding && running
+    const title = completed
+      ? `${action}完成`
+      : operation?.discarding && running
         ? "正在退出并恢复"
         : operation?.cancelRequested && running
           ? "当前步骤完成后暂停"

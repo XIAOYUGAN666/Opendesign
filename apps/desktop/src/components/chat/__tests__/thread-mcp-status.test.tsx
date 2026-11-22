@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import { createPluginSessionClient } from "@/lib/plugins/agent-client";
-import { ThreadMcpStatus } from "../thread-mcp-status";
+import { ThreadMcpStatus } from "@/components/chat/thread-mcp-status";
 
 jest.mock("@/lib/plugins/agent-client", () => ({
   createPluginSessionClient: jest.fn(),
@@ -50,17 +50,15 @@ test("reads existing MCP state and ignores a response for the previous thread", 
 test("shows the tools already discovered for a ready server", async () => {
   jest.mocked(createPluginSessionClient).mockReturnValue({
     subscribeMcp: jest.fn(),
-    mcpStatus: jest
-      .fn()
-      .mockResolvedValue([
-        {
-          id: "docs",
-          pluginId: "sample@official",
-          ready: true,
-          reason: null,
-          tools: ["read_document", "search"],
-        },
-      ]),
+    mcpStatus: jest.fn().mockResolvedValue([
+      {
+        id: "docs",
+        pluginId: "sample@official",
+        ready: true,
+        reason: null,
+        tools: ["read_document", "search"],
+      },
+    ]),
   });
   render(
     <ThreadMcpStatus

@@ -24,6 +24,7 @@ from app.agent.params.subagents.knowledge_researcher.retrieval.models import (
     ExactLocation,
     GrepInput,
     RetrievalModel,
+    RetrievalResult,
     SearchInput,
 )
 
@@ -32,6 +33,18 @@ class DocumentBrowse(RetrievalModel):
     knowledge_base_id: UUID | None = None
     offset: int = Field(default=0, ge=0)
     limit: int = Field(default=30, ge=1, le=100)
+
+
+def _search_preview(result: RetrievalResult) -> dict:
+    payload = result.model_dump(mode="json", exclude_none=True)
+    for candidate in payload["hits"]:
+        locations = {}
+        for location in candidate["source_locations"]:
+            # Region geometry is available on the verified original read.
+            location.pop("region", None)
+            locations.setdefault(tuple(location.items()), location)
+        candidate["source_locations"] = list(locations.values())
+    return payload
 
 
 def direct_tools(
@@ -54,7 +67,7 @@ def direct_tools(
             results = await engine.search(
                 await snapshot(), SearchInput.model_validate(kwargs), mode
             )
-            return [item.model_dump(mode="json") for item in results]
+            return [_search_preview(item) for item in results]
 
         tools.append(
             StructuredTool.from_function(

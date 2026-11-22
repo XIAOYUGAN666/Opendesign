@@ -309,7 +309,10 @@ test("toolbars remain reachable in narrow and dark layouts", async ({
 
 test("toast stack preserves operation identity", async ({ page }, testInfo) => {
   await installKnowledgeFixture(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install({ time: new Date("2026-11-04T00:00:00Z") });
   await page.goto(`/knowledge?base=${BASE}`);
+  await page.clock.pauseAt(new Date("2026-11-04T01:00:00Z"));
   await page.getByRole("button", { name: "取消", exact: true }).click();
   await page.getByRole("button", { name: "重试", exact: true }).click();
   await page
@@ -321,28 +324,28 @@ test("toast stack preserves operation identity", async ({ page }, testInfo) => {
     nodes.map((node) => node.getAttribute("data-operation-id")),
   );
   expect(new Set(ids).size).toBe(3);
-  const group = page.getByRole("group", { name: "可关闭通知", exact: true });
+  const group = page.locator('[data-slot="toast-viewport"]');
   const front = group.locator('[data-stack-position="front"]');
   const second = group.locator('[data-stack-position="second"]');
   const background = group.locator('[data-stack-position="background"]');
   await expect(front).toContainText("更新启用状态成功");
   await expect(second).toContainText("重新提交处理成功");
-  await expect(background).toBeHidden();
-  await expectTokenStyle(front, "background-color", "--ds-surface-overlay");
-  const offset = await second.evaluate((element) => {
-    const probe = document.createElement("span");
-    probe.style.translate = "0 var(--ds-space-200)";
-    element.append(probe);
-    const result = {
-      actual: getComputedStyle(element).translate,
-      expected: getComputedStyle(probe).translate,
-    };
-    probe.remove();
-    return result;
-  });
-  expect(offset.actual).toBe(offset.expected);
+  const backgroundContent = background.locator('[data-slot="toast-content"]');
+  await expect(backgroundContent).toHaveAttribute("data-behind");
+  await expect(backgroundContent).toHaveCSS("opacity", "0");
+  await expectTokenStyle(
+    front,
+    "background-color",
+    "--ds-background-success-bold",
+  );
+  const collapsed = await Promise.all(
+    [front, second].map((item) => item.boundingBox()),
+  );
+  expect(collapsed[1]!.y).toBeGreaterThan(collapsed[0]!.y);
+  expect(collapsed[1]!.y).toBeLessThan(collapsed[0]!.y + collapsed[0]!.height);
   await front.hover();
-  await expect(background).toBeVisible();
+  await expect(backgroundContent).toHaveAttribute("data-expanded");
+  await expect(backgroundContent).toHaveCSS("opacity", "1");
   const expanded = await Promise.all(
     [front, second, background].map((item) => item.boundingBox()),
   );
@@ -353,9 +356,8 @@ test("toast stack preserves operation identity", async ({ page }, testInfo) => {
     expanded[1]!.y + expanded[1]!.height,
   );
   await page.mouse.move(0, 400);
-  await expect(background).toBeHidden();
+  await expect(backgroundContent).toHaveCSS("opacity", "0");
   await page.screenshot({ path: testInfo.outputPath("toast-stack.png") });
-  await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(roots).toHaveCount(3);
   expect(
     await roots.evaluateAll((nodes) =>
@@ -364,7 +366,7 @@ test("toast stack preserves operation identity", async ({ page }, testInfo) => {
   ).toEqual(ids);
 });
 
-test("operation feedback gives eight seconds after hover and preserves critical IDs", async ({
+test("operation feedback pauses its five-second deadline and preserves critical IDs", async ({
   page,
 }) => {
   await installKnowledgeFixture(page);
@@ -383,19 +385,20 @@ test("operation feedback gives eight seconds after hover and preserves critical 
   const success = roots.first();
   await expect(success).toHaveAttribute("data-type", "success");
   const successId = await success.getAttribute("data-operation-id");
+  await page.clock.fastForward(1000);
   await success.hover();
   await page.clock.fastForward(16000);
   await expect(success).toHaveAttribute("data-operation-id", successId!);
   await expect(success).toContainText("更新启用状态成功");
   await page.mouse.move(0, 400);
-  await page.clock.fastForward(7999);
+  await page.clock.fastForward(3999);
   await expect(success).toHaveAttribute("data-operation-id", successId!);
   await expect(success).not.toHaveAttribute("data-ending-style");
   await page.clock.fastForward(1);
   await expect(
     page.locator("[data-operation-id]:not([data-ending-style])"),
   ).toHaveCount(0);
-  // Keep Base UI's exit lifecycle distinct from the eight-second deadline.
+  // Allow Base UI to remove the toast after its exit lifecycle.
   await page.clock.runFor(200);
   await expect(roots).toHaveCount(0);
 

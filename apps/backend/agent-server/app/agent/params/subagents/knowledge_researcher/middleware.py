@@ -111,17 +111,20 @@ class InvestigationMiddleware(AgentMiddleware[InvestigationState, ResearchRun]):
                 async with asyncio.timeout_at(run.deadline):
                     current = request.override(model=model)
                     try:
-                        response = await handler(current)
+                        with run.measure("model"):
+                            response = await handler(current)
                     except StructuredOutputValidationError as error:
                         run.tokens += (error.ai_message.usage_metadata or {}).get("total_tokens", 0)
                         if reason := run.exhausted():
                             run.stop_reason = reason
                             break
                         run.rounds += 1
-                        response = await handler(current.override(
+                        retry = current.override(
                             messages=[*current.messages, HumanMessage(content=_REPAIR_DRAFT)],
                             tools=[],
-                        ))
+                        )
+                        with run.measure("model"):
+                            response = await handler(retry)
                 messages = response.result if isinstance(response, ModelResponse) else [response]
                 for message in messages:
                     if isinstance(message, AIMessage):
@@ -163,8 +166,9 @@ class InvestigationMiddleware(AgentMiddleware[InvestigationState, ResearchRun]):
     async def aafter_agent(self, state, runtime):
         run = runtime.context
         try:
-            async with asyncio.timeout(run.limits.finalization_seconds):
-                delivery = await finalize_delivery(state, run, runtime.store)
+            with run.measure("finalize"):
+                async with asyncio.timeout(run.limits.finalization_seconds):
+                    delivery = await finalize_delivery(state, run, runtime.store)
         except (TimeoutError, KnowledgeSearchClientError):
             delivery = KnowledgeDelivery(
                 outcome="failed", stop_reason="finalization_unavailable",

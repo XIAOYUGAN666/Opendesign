@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
+from time import perf_counter
 
 from deepagents.middleware.subagents import CompiledSubAgent
 from langchain.agents import create_agent
@@ -38,6 +40,7 @@ from app.agent.params.subagents.knowledge_researcher.visuals import create_child
 from app.agent.run_context import EffectiveRunContext
 
 KNOWLEDGE_SUBAGENT_NAME = "knowledge-researcher"
+_LOGGER = logging.getLogger(__name__)
 
 
 async def _initial_quotes(owner: ArtifactRetrieval, messages, run: ResearchRun):
@@ -111,7 +114,8 @@ def build_knowledge_graph(
             correlation=correlation, scope=AllActiveGlobalScope(kind="all_active_global"),
         ), limits=limits, decision_model=decision_model)
         try:
-            async with (engine_factory or open_direct_retrieval)() as engine:
+            retrieval = engine_factory() if engine_factory else open_direct_retrieval(measure=run.measure)
+            async with retrieval as engine:
                 tools = await research_tools(engine, run)
                 prompts = await _initial_quotes(ArtifactRetrieval(engine, run.evidence), state["messages"], run)
                 researcher = create_agent(
@@ -130,6 +134,20 @@ def build_knowledge_graph(
                 )
         except (KnowledgeSearchClientError, ValidationError, OSError):
             return await _failure("research_context_unavailable")
+        finally:
+            _LOGGER.info(
+                "knowledge_task_timing %s",
+                json.dumps({
+                    "wall_ms": round((perf_counter() - run.started_at) * 1000),
+                    "rounds": run.rounds,
+                    "usage": run.tokens,
+                    "first_candidate_ms": run.first_candidate_ms,
+                    "phases": {
+                        phase: {"calls": count, "sum_ms": round(seconds * 1000)}
+                        for phase, (count, seconds) in sorted(run.timings.items())
+                    },
+                }),
+            )
         return {
             "messages": result["messages"],
             "structured_response": result["structured_response"],

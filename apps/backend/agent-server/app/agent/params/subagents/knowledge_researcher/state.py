@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from time import perf_counter
 from typing import Annotated, NotRequired
 
 from langgraph.graph import MessagesState
@@ -44,6 +46,9 @@ class ResearchRun:
     observed_tools: dict[str, set[str]] = field(default_factory=dict)
     supporting_items: dict[str, str] = field(default_factory=dict)
     calculations: dict[str, dict] = field(default_factory=dict)
+    timings: dict[str, tuple[int, float]] = field(default_factory=dict)
+    started_at: float = field(default_factory=perf_counter, init=False)
+    first_candidate_ms: int | None = field(default=None, init=False)
 
     def __post_init__(self):
         self._snapshot: PublicationSnapshotView | None = None
@@ -55,15 +60,29 @@ class ResearchRun:
     def correlation(self) -> SafeSearchCorrelation:
         return self.request.correlation
 
+    def record_timing(self, phase: str, seconds: float) -> None:
+        count, elapsed = self.timings.get(phase, (0, 0.0))
+        self.timings[phase] = (count + 1, elapsed + seconds)
+
+    @contextmanager
+    def measure(self, phase: str):
+        start = perf_counter()
+        try:
+            yield
+        finally:
+            self.record_timing(phase, perf_counter() - start)
+
     async def snapshot(self) -> PublicationSnapshotView:
         async with self._refresh_lock:
             if self._snapshot is None or self._snapshot.expires_at <= datetime.now(UTC):
-                self._snapshot = await self.authority.open_publication_snapshot(self.request)
+                with self.measure("snapshot"):
+                    self._snapshot = await self.authority.open_publication_snapshot(self.request)
             return self._snapshot
 
     async def refresh(self) -> PublicationSnapshotView:
         async with self._refresh_lock:
-            self._snapshot = await self.authority.open_publication_snapshot(self.request)
+            with self.measure("snapshot"):
+                self._snapshot = await self.authority.open_publication_snapshot(self.request)
             return self._snapshot
 
     def exhausted(self) -> str:

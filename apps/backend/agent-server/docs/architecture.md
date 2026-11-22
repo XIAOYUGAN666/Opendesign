@@ -172,6 +172,8 @@ Skills 作为官方签名插件包的一部分安装。Run 按准入时的启用
 
 正文检索与知识界面诊断共用 Qdrant 官方 Python SDK。BM25 和语义召回默认以 Qdrant RRF 融合，独立重排由 `KNOWLEDGE_RERANK_MODEL` 显式启用。Agent Server 读取 `KNOWLEDGE_QDRANT_URL`、`KNOWLEDGE_QDRANT_READ_KEY` 和 `KNOWLEDGE_DASHSCOPE_API_KEY`，通过 Business API 的[生成契约](../app/agent/params/subagents/knowledge_researcher/contracts_generated.py)取得发布范围并回读同版原文。
 
+模型的正文搜索候选携带精读标识和位置标签，精读时取回区域坐标并校验同版来源。精读未解析出图注的 PDF 图块时，同版原页图像提供图块之外的题注和上下文。主任务可直接使用已核验的引用锚点。子图的 `knowledge_task_timing` 记录总耗时、调用次数和各阶段累计耗时，用于区分模型、检索与原文读取的成本。
+
 调查最多 120 轮、50 万实际 token 和 15 分钟，最终交付最多再用 90 秒。同轮独立工具经原生 ToolNode 并行。调查用已校验引句检查事项覆盖，缺证据时定向补查。模型结构化草稿校验失败时，在当前预算内纠正一次，仍失败则交付可核验的部分证据和缺口。原生 `task` 回传 `KnowledgeDelivery`，包括事实、引用、冲突、缺口和可继续取回的已核验事项。结构化交付前复核发布状态，附带的原件与切块锚点均对应实际读过的版本。Business API 的旧搜索路由已退役。
 
 父级 `KnowledgeVisualDeliveryMiddleware` 按原生 task 调用 ID 和当前 Thread 识别 `KnowledgeContext`。父子模型在调用前通过 Business API 验证授权和证据，再从受控端点读取有界 PNG。图片仅通过官方 `request.override` 进入本次模型请求副本，原工具消息和 checkpoint 保存引用。合成请求已验证 Responses 图像序列化，图像质量及桌面业务闭环另行验收。

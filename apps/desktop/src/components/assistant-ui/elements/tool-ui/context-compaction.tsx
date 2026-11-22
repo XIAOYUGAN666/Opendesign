@@ -5,8 +5,8 @@ import {
   CollapsibleContent,
   CollapsibleRoot,
   CollapsibleTrigger,
-} from "../collapsible-root";
-import { TooltipIconButton } from "../tooltip-icon-button";
+} from "@/components/assistant-ui/elements/collapsible-root";
+import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import type { ContextCompactionRecord } from "@/lib/agent-server/generated/presentation-contract";
 

@@ -25,7 +25,7 @@ class Scripted(FakeMessagesListChatModel):
 
 
 @pytest.mark.parametrize("behavior", ["complete", "limit", "forged"])
-async def test_native_task_returns_only_the_validated_delivery(behavior):
+async def test_native_task_returns_only_the_validated_delivery(behavior, caplog):
     from app.agent.params.subagents.knowledge_researcher.config import LIMITS
     index = library("native-fixture")
     document = member(index)
@@ -75,7 +75,21 @@ async def test_native_task_returns_only_the_validated_delivery(behavior):
         subagents=[{"name": "knowledge-researcher", "description": "查企业资料", "mode": "isolated", "runnable": graph}],
         middleware=[RunActivityMiddleware(scope="root", effective_run_context=None)],
     )
-    response = await parent.ainvoke({"messages": [HumanMessage(content="核验荷载")]})
+    with caplog.at_level("INFO", logger=build_knowledge_graph.__module__):
+        response = await parent.ainvoke({"messages": [HumanMessage(content="核验荷载")]})
+    timing, = (
+        json.loads(record.getMessage().removeprefix("knowledge_task_timing "))
+        for record in caplog.records
+        if record.getMessage().startswith("knowledge_task_timing ")
+    )
+    assert timing["rounds"] == (1 if behavior == "limit" else 2)
+    assert timing["usage"] == 0
+    assert timing["phases"]["model"]["calls"] == timing["rounds"]
+    assert timing["phases"]["read_evidence"]["calls"] == 1
+    assert timing["phases"]["finalize"]["calls"] == 1
+    logged = json.dumps(timing, ensure_ascii=False)
+    assert "荷载" not in logged
+    assert "token" not in logged
     message, = (message for message in response["messages"] if isinstance(message, ToolMessage))
     delivered = json.loads(message.content)
     assert "附录" not in message.content
@@ -168,6 +182,47 @@ async def test_analysis_requires_current_original_value_and_unit():
     assert accepted["calculation_id"] in run.calculations
     rejected = await analyze_evidence.coroutine(inputs=[supported.model_copy(update={"unit": "N"})], **arguments)
     assert rejected["status"] == "input_evidence_unavailable"
+
+
+async def test_search_tool_deduplicates_page_labels_but_preserves_read_targets():
+    from app.agent.params.subagents.knowledge_researcher.contracts_generated import (
+        PageLocation, SafeSearchCorrelation,
+    )
+    from app.agent.params.subagents.knowledge_researcher.retrieval.models import LocatedChunk, RetrievalResult
+    from app.agent.params.subagents.knowledge_researcher.retrieval.tools import direct_tools
+
+    revision, source, chunk = uuid4(), uuid4(), uuid4()
+    first = PageLocation.model_validate({
+        "kind": "page", "physicalPage": 13, "printedLabel": "3",
+        "region": {"bbox": [10, 20, 30, 40], "coordinateSpace": "page_points"},
+    })
+    second = first.model_copy(update={"printed_label": "4", "physical_page": 14})
+    hit = LocatedChunk(
+        point_id=uuid4(), chunk_id=chunk, knowledge_base_id=uuid4(), document_id=uuid4(),
+        document_name="规范.pdf", source_revision_id=source, canonical_revision_id=revision,
+        source_locations=(first, first, second), excerpt="适用条件",
+    )
+    result = RetrievalResult(query="条文", hits=(hit,))
+
+    class Search:
+        async def search(self, *_args):
+            return (result,)
+
+    async def current():
+        return None
+
+    tool = next(item for item in direct_tools(Search(), current, None, SafeSearchCorrelation())
+                if item.name == "search_lexical")
+    candidate = (await tool.coroutine(queries=["条文"]))[0]["hits"][0]
+    assert candidate["chunk_id"] == str(chunk)
+    assert candidate["canonical_revision_id"] == str(revision)
+    assert candidate["source_revision_id"] == str(source)
+    assert candidate["excerpt"] == "适用条件"
+    assert candidate["source_locations"] == [
+        {"kind": "page", "physical_page": 13, "printed_label": "3"},
+        {"kind": "page", "physical_page": 14, "printed_label": "4"},
+    ]
+    assert len(result.hits[0].source_locations) == 3
 
 
 def test_mineru_table_proves_value_with_unit_from_the_same_column():

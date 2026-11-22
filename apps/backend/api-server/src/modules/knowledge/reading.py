@@ -193,10 +193,15 @@ class KnowledgeReader:
             ):
                 raise ValueError("canonical identity mismatch")
             manifest = await self._canonical.load_read_manifest(row)
-            name = await session.scalar(
-                select(KnowledgeDocument.display_name)
-                .where(KnowledgeDocument.id == member.document_id)
-            ) if include_title else None
+            name = (
+                await session.scalar(
+                    select(KnowledgeDocument.display_name).where(
+                        KnowledgeDocument.id == member.document_id
+                    )
+                )
+                if include_title
+                else None
+            )
             # Only parsed first revisions have no extra user-declared locations.
             filter_location = location if row.parent_canonical_revision_id is None else None
         if manifest.source.knowledge_base_id != member.knowledge_base_id:
@@ -366,7 +371,12 @@ class KnowledgeReader:
                     if chunk is None:
                         continue
                     view = self._chunk_view(
-                        member, chunk, bodies, representation, target, request.visuals,
+                        member,
+                        chunk,
+                        bodies,
+                        representation,
+                        target,
+                        request.visuals,
                         name=document.name,
                     )
                     near: tuple[OriginalChunkView | None, ...] = ()
@@ -377,7 +387,9 @@ class KnowledgeReader:
                             if item is not None and item in rows
                         ]
                         near = tuple(
-                            self._chunk_view(member, row, bodies, representation, name=document.name)
+                            self._chunk_view(
+                                member, row, bodies, representation, name=document.name
+                            )
                             for row in neighbors
                         )
                     items[index] = items[index].model_copy(
@@ -465,6 +477,29 @@ class KnowledgeReader:
             for body in source_bodies
             if evidence_kind(body) in {"table", "image", "chart", "formula"}
         }
+        regions = []
+        pages = []
+        if visuals and media_ids:
+            captionless_figures = {
+                body.block.block_id
+                for body in source_bodies
+                if (
+                    evidence_kind(body) in {"image", "chart"}
+                    and body.location.kind == "page"
+                    and not body.block.captions
+                )
+            }
+            for unit in representation.units:
+                if not 0 < unit.content_reference.size_bytes <= _MAX_QUERY_IMAGE_BYTES:
+                    continue
+                if unit.representation_kind == "region_visual" and unit.entity_id in media_ids:
+                    regions.append(unit)
+                elif (
+                    unit.representation_kind == "page_visual"
+                    and not captionless_figures.isdisjoint(unit.canonical_block_ids)
+                ):
+                    # The PDF can show a caption omitted from the parsed image crop.
+                    pages.append(unit)
         images = tuple(
             VisualEvidenceReference(
                 canonical_revision_id=member.canonical_revision_id,
@@ -474,12 +509,8 @@ class KnowledgeReader:
                 sha256=unit.content_reference.sha256,
                 size_bytes=unit.content_reference.size_bytes,
             )
-            for unit in representation.units
-            if visuals
-            and unit.representation_kind == "region_visual"
-            and unit.entity_id in media_ids
-            and 0 < unit.content_reference.size_bytes <= _MAX_QUERY_IMAGE_BYTES
-        )[:8]
+            for unit in (*regions, *pages)[:8]
+        )
         return OriginalChunkView(
             canonical_revision_id=member.canonical_revision_id,
             source_revision_id=member.source_revision_id,

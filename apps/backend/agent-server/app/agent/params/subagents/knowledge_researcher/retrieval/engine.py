@@ -3,7 +3,8 @@ from __future__ import annotations
 import asyncio
 import os
 from collections import OrderedDict
-from contextlib import asynccontextmanager
+from collections.abc import Callable
+from contextlib import AbstractContextManager, asynccontextmanager, nullcontext
 from datetime import UTC, datetime
 from itertools import zip_longest
 from uuid import UUID
@@ -100,11 +101,13 @@ class DirectRetrieval:
         *,
         reranker: QueryReranker | None = None,
         concurrency: int = 8,
+        measure: Callable[[str], AbstractContextManager[None]] | None = None,
     ) -> None:
         self.client = client
         self.embeddings = embeddings
         self.reranker = reranker
         self.slots = asyncio.Semaphore(concurrency)
+        self.measure = measure or (lambda _phase: nullcontext())
         self._cache: OrderedDict[
             tuple[UUID, RecallMode, str], tuple[RetrievalResult, ...]
         ] = OrderedDict()
@@ -116,7 +119,8 @@ class DirectRetrieval:
 
     async def _embed_query(self, query: str, library: LibraryScope) -> list[float]:
         async with self.slots:
-            return await self.embeddings.embed(query, library.index.profile.encoding)
+            with self.measure("embedding"):
+                return await self.embeddings.embed(query, library.index.profile.encoding)
 
     async def ranked(
         self,
@@ -161,13 +165,14 @@ class DirectRetrieval:
         else:
             kwargs.update(query=vector, using="dense")
         async with self.slots:
-            if group:
-                result = await self.client.query_points_groups(
-                    group_by="document_id", group_size=1, **kwargs
-                )
-                return tuple(point for row in result.groups for point in row.hits)
-            result = await self.client.query_points(**kwargs)
-            return tuple(result.points)
+            with self.measure("qdrant_recall"):
+                if group:
+                    result = await self.client.query_points_groups(
+                        group_by="document_id", group_size=1, **kwargs
+                    )
+                    return tuple(point for row in result.groups for point in row.hits)
+                result = await self.client.query_points(**kwargs)
+                return tuple(result.points)
 
     async def search(
         self,
@@ -337,7 +342,9 @@ class DirectRetrieval:
 
 
 @asynccontextmanager
-async def open_direct_retrieval():
+async def open_direct_retrieval(
+    *, measure: Callable[[str], AbstractContextManager[None]] | None = None
+):
     async with httpx.AsyncClient(timeout=25, trust_env=False) as http:
         provider = ModelStudioQueries.from_environment(http)
         client = AsyncQdrantClient(
@@ -347,7 +354,10 @@ async def open_direct_retrieval():
         )
         try:
             yield DirectRetrieval(
-                client, provider, reranker=provider if provider.rerank_model else None
+                client,
+                provider,
+                reranker=provider if provider.rerank_model else None,
+                measure=measure,
             )
         finally:
             await client.close()

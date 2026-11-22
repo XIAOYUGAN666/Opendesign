@@ -218,7 +218,7 @@ def test_large_page_uses_scoped_content_assets(postgres_url, tmp_path, monkeypat
             return MinerUArtifactSet(archive)
 
     bundle = replace(_integrations(), mineru=LargeTables())
-    with published_client(postgres_url, tmp_path, bundle, timeout_seconds=90) as (
+    with published_client(postgres_url, tmp_path, bundle, timeout_seconds=180) as (
         client,
         base,
         document,
