@@ -118,26 +118,36 @@ def exact(value: str) -> str:
     return "".join(value.upper().split())
 
 
+def block_types(kinds):
+    selected = set(kinds)
+    for aliases in ({"image", "picture", "figure"}, {"equation", "formula"}):
+        if selected & aliases:
+            selected.update(aliases)
+    return q.FieldCondition(key="block_type", match=q.MatchAny(any=sorted(selected)))
+
+
 def location_conditions(location: ExactLocation) -> list:
     fields = {
+        "document_name": location.document_name,
         "chunk_id": location.chunk_id,
         "canonical_revision_id": location.canonical_revision_id,
         "standard_number": exact(location.standard_number)
         if location.standard_number
         else None,
-        "clause_number": exact(location.clause_number)
+        "clause_number": exact(location.clause_number).removeprefix("§")
         if location.clause_number
         else None,
         "printed_label": location.printed_label,
         "section_path": location.section_title,
         "slide_number": location.slide_number,
-        "block_type": location.block_type,
     }
     conditions = [
         match(key, str(value) if isinstance(value, UUID) else value)
         for key, value in fields.items()
         if value is not None
     ]
+    if location.block_type:
+        conditions.append(block_types((location.block_type,)))
     if location.point_ids:
         conditions.append(
             q.HasIdCondition(has_id=[str(item) for item in location.point_ids])

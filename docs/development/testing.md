@@ -50,6 +50,8 @@
 
 参考 RAGFlow 分离候选片段与原文精读的做法，搜索工具只向模型回传候选内容、去重后的位置标签和精读标识。精读重新取得原文区域。主任务收到已核验引用即可使用桌面原页入口，并只为仍可解决的待证事项追加委派。任务服务记录不含查询与原文的 `knowledge_task_timing` 聚合计数，模型、候选判断、向量化、Qdrant 和精读阶段的并行计时按累计调用耗时解释。[RAGFlow 候选片段实现](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/agentic_rag/locate_search.go#L224)
 
+三份资料联合题在相同 Windows 实机和 GPT-6 Luna 配置下连续复测。旧成功样本首包 135.0 秒、整轮 297.6 秒。最终实现两轮首包分别为 59.1、53.3 秒，整轮分别为 74.9、81.5 秒。两轮各一次委派和一次读图，调查模型分别调用 3、2 次。模型从同版整页核对图题和上下文，并从重叠的图块局部读到 13 mm、「锚栓」和「开裂」。侧栏的区域引用打开 GB 55001 第 13 页、GB 55002 第 40 和 18 页、手册第 41 页。原件第 39 页是 §5.6 的起始页，本题选取的 §5.6.3 第 2 款位于第 40 页。复测期间资料曾批量停用，有一轮证据在交付前因发布状态变化退出，另一轮在停用窗口内无命中，这两轮未计入成功样本。[RAGFlow 锚点精读](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/agentic_rag/tool_list_chunks.go#L241) · [RAGFlow 收尾路径](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/agentic_rag/agent.go#L582)
+
 ### 回归复核
 
 Agent Server 最终全量 1236 通过、67 跳过。原生 `task` 往返断言覆盖阶段统计、已核验的引用坐标和结构化回传。

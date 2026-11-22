@@ -26,6 +26,7 @@ from app.agent.params.subagents.knowledge_researcher.retrieval.models import (
     RetrievalModel,
     RetrievalResult,
     SearchInput,
+    location_labels,
 )
 
 
@@ -35,15 +36,14 @@ class DocumentBrowse(RetrievalModel):
     limit: int = Field(default=30, ge=1, le=100)
 
 
+class ToolSearchInput(SearchInput):
+    limit: int = Field(default=3, ge=1, le=100, description="优先精读首批候选，证据不足时扩大")
+
+
 def _search_preview(result: RetrievalResult) -> dict:
     payload = result.model_dump(mode="json", exclude_none=True)
     for candidate in payload["hits"]:
-        locations = {}
-        for location in candidate["source_locations"]:
-            # Region geometry is available on the verified original read.
-            location.pop("region", None)
-            locations.setdefault(tuple(location.items()), location)
-        candidate["source_locations"] = list(locations.values())
+        candidate["source_locations"] = location_labels(candidate["source_locations"])
     return payload
 
 
@@ -65,7 +65,7 @@ def direct_tools(
 
         async def recall(mode=mode, **kwargs):
             results = await engine.search(
-                await snapshot(), SearchInput.model_validate(kwargs), mode
+                await snapshot(), ToolSearchInput.model_validate(kwargs), mode
             )
             return [_search_preview(item) for item in results]
 
@@ -74,7 +74,7 @@ def direct_tools(
                 name=f"search_{mode}",
                 description=description,
                 coroutine=recall,
-                args_schema=SearchInput,
+                args_schema=ToolSearchInput,
                 handle_tool_error=True,
             )
         )
@@ -83,7 +83,7 @@ def direct_tools(
         result = await engine.locate(
             await snapshot(), ExactLocation.model_validate(kwargs)
         )
-        return result.model_dump(mode="json")
+        return _search_preview(result)
 
     async def metadata(**kwargs):
         result = await search_metadata(

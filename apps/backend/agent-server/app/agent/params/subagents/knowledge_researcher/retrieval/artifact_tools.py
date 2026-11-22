@@ -2,11 +2,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
+from collections import OrderedDict
+from itertools import zip_longest
 from typing import Literal
+from weakref import WeakValueDictionary
 
 from langchain_core.tools import StructuredTool
-from pydantic import Field
-from qdrant_client import models as q
+from pydantic import Field, model_validator
+
+from app.agent.params.subagents.knowledge_researcher.contracts_generated import ChunkReadTarget
 
 from app.agent.params.subagents.knowledge_researcher.retrieval.artifacts import (
     ArtifactRetrieval,
@@ -20,14 +25,30 @@ from app.agent.params.subagents.knowledge_researcher.retrieval.engine import (
 from app.agent.params.subagents.knowledge_researcher.retrieval.evidence import (
     EvidenceRead,
 )
-from app.agent.params.subagents.knowledge_researcher.retrieval.filters import libraries
+from app.agent.params.subagents.knowledge_researcher.retrieval.filters import block_types, exact, libraries
 from app.agent.params.subagents.knowledge_researcher.retrieval.models import (
+    ExactLocation,
     Query,
     RetrievalFailure,
     RetrievalModel,
     RetrievalResult,
     SearchTarget,
 )
+
+
+class LocatedEvidenceRead(EvidenceRead):
+    targets: tuple[ChunkReadTarget, ...] = Field(default=(), max_length=8)
+    locations: tuple[ExactLocation, ...] = Field(default=(), max_length=8)
+
+    @model_validator(mode="after")
+    def require_address(self):
+        if not (self.targets or self.locations):
+            raise ValueError("supply chunk targets or exact source locations")
+        return self
+
+
+_CAPTION = re.compile(r"(表|TABLE|图|FIG(?:URE)?\.?)(\d+(?:[.-]\d+)+)")
+_IMAGE_TYPES = frozenset({"image", "figure", "picture"})
 
 
 class VisualSearch(RetrievalModel):
@@ -47,12 +68,7 @@ async def search_visual(
     engine = artifacts.engine
     engine.require_current(snapshot)
     selected = libraries(snapshot, request.target)
-    kinds = set(request.media_types)
-    if "image" in kinds:
-        kinds.update(("picture", "figure"))
-    if "formula" in kinds:
-        kinds.add("equation")
-    condition = q.FieldCondition(key="block_type", match=q.MatchAny(any=sorted(kinds)))
+    condition = block_types(request.media_types)
 
     async def lookup(library):
         try:
@@ -87,6 +103,146 @@ async def search_visual(
 
 def artifact_tools(owner: ArtifactRetrieval) -> tuple[StructuredTool, ...]:
     output = []
+    located = OrderedDict()
+    original_reads = OrderedDict()
+    read_locks = WeakValueDictionary()
+
+    async def resolve_location(snapshot, location, visuals):
+        if visuals and _CAPTION.fullmatch(exact(location.block_type or "")):
+            location = location.model_copy(update={
+                "section_title": location.section_title or location.block_type, "block_type": "image",
+            })
+        result = await owner.engine.locate(snapshot, location)
+        if result.hits or result.status != "complete":
+            return result
+        # A caption identifier sometimes arrives in the clause or section input.
+        # The published index stores numeric clauses and typed figure/table chunks.
+        for field in ("clause_number", "section_title"):
+            label = exact(getattr(location, field) or "")
+            caption = _CAPTION.fullmatch(label)
+            if not caption:
+                continue
+            number = caption[2]
+            if caption[1] in {"表", "TABLE"}:
+                if location.block_type not in (None, "table"):
+                    return result
+                clause = location.clause_number if field == "section_title" else None
+                narrowed = location.model_copy(update={field: None, "block_type": "table",
+                                                       "clause_number": clause or number.split("-")[0]})
+                candidates = await owner.engine.locate(snapshot, narrowed)
+                pattern = re.compile(re.escape(label) + r"(?![.\d-])")
+                hits = tuple(hit for hit in candidates.hits if pattern.search(exact(hit.excerpt)))
+                return candidates.model_copy(update={"hits": hits})
+            if visuals and location.physical_pages and location.block_type in (None, "figure", "picture", "image"):
+                # These are page images for visual inspection. The figure number
+                # is established by reading its caption, never by this fallback.
+                location = location.model_copy(update={field: None, "block_type": "image"})
+                result = await owner.engine.locate(snapshot, location)
+                break
+        if (visuals and result.status == "complete" and not result.hits
+                and location.physical_pages and location.block_type in _IMAGE_TYPES
+                and location.document_name and "." not in location.document_name):
+            candidates = await owner.engine.locate(snapshot, location.model_copy(update={"document_name": None}))
+            abbreviation = exact(location.document_name)
+
+            def matches(name):
+                # Require the given prefix, then the remaining characters in order.
+                # Only use this within the already constrained page/type candidates.
+                title = exact(name or "")
+                if len(abbreviation) < 4 or not title.startswith(abbreviation[:2]):
+                    return False
+                remaining = iter(title[2:])
+                return all(character in remaining for character in abbreviation[2:])
+
+            hits = tuple(hit for hit in candidates.hits if matches(hit.document_name))
+            if len({hit.document_id for hit in hits}) == 1:
+                return candidates.model_copy(update={"hits": hits})
+        return result
+
+    async def locate_for_read(snapshot, location, visuals):
+        key = (snapshot.id, location.model_dump_json(), visuals)
+        if key not in located:
+            result = await resolve_location(snapshot, location, visuals)
+            if result.status != "complete":
+                return result
+            located[key] = result
+            if len(located) > 64:
+                located.popitem(last=False)
+        return located[key]
+
+    async def read_targets(snapshot, request, visuals):
+        key = (snapshot.id, request.raw, request.neighbors, visuals)
+        identifiers = tuple(dict.fromkeys(target.model_dump_json() for target in request.targets))
+        lock = read_locks.setdefault((key, tuple(sorted(identifiers))), asyncio.Lock())
+        async with lock:
+            cached = {identifier: original_reads[key, identifier] for identifier in identifiers
+                      if (key, identifier) in original_reads}
+            if cached:
+                evidence_ids = tuple(dict.fromkeys(
+                    chunk["evidence_id"] for item in cached.values()
+                    for chunk in (item["primary"], *item["neighbors"]) if chunk["evidence_id"]
+                ))
+                current = {record.evidence_id for record in await owner.evidence.validate(evidence_ids)}
+                if not evidence_ids or current != set(evidence_ids):
+                    for identifier in cached:
+                        original_reads.pop((key, identifier), None)
+            missing = {target.model_dump_json(): target for target in request.targets
+                       if (key, target.model_dump_json()) not in original_reads}
+            if missing:
+                result = await owner.evidence.read(request.model_copy(update={"targets": tuple(missing.values())}), visuals=visuals)
+                if result["status"] != "ok":
+                    return result
+                fetched = dict(zip(missing, result["items"], strict=True))
+                for identifier, item in fetched.items():
+                    if "primary" in item:
+                        original_reads[key, identifier] = item
+            else:
+                fetched = {}
+            items = [original_reads.get((key, identifier)) or fetched[identifier] for identifier in identifiers]
+            while len(original_reads) > 96:
+                original_reads.popitem(last=False)
+        return {"status": "ok", "items": items}
+
+    async def read_original(request: LocatedEvidenceRead, *, visuals=False):
+        snapshot = await owner.evidence.snapshot()
+        if not request.locations:
+            return await read_targets(snapshot, request, visuals)
+        locations = {location.model_dump_json(): location for location in request.locations}
+        matches = await asyncio.gather(
+            *(locate_for_read(snapshot, location, visuals) for location in locations.values())
+        )
+        targets = {target.model_dump_json(): target for target in request.targets}
+        omitted = set()
+        for batch in zip_longest(*(result.hits for result in matches)):
+            for index, hit in enumerate(batch):
+                if hit is None:
+                    continue
+                target = ChunkReadTarget(
+                    chunk_id=hit.chunk_id,
+                    canonical_revision_id=hit.canonical_revision_id,
+                    source_revision_id=hit.source_revision_id,
+                )
+                key = target.model_dump_json()
+                if key in targets or len(targets) < 8:
+                    targets.setdefault(key, target)
+                else:
+                    omitted.add(index)
+        unresolved = []
+        for index, (location, result) in enumerate(zip(locations.values(), matches, strict=True)):
+            if result.status != "complete" or not result.hits or index in omitted:
+                unresolved.append({
+                    "location": location.model_dump(mode="json", exclude_defaults=True),
+                    "status": result.status if result.status != "complete"
+                    else "refine_location" if index in omitted else "no_match",
+                })
+        if not targets:
+            return {"status": "location_unresolved", "items": [], "unresolved_locations": unresolved}
+        result = await read_targets(
+            snapshot,
+            EvidenceRead(targets=tuple(targets.values()), raw=request.raw, neighbors=request.neighbors),
+            visuals,
+        )
+        return result | {"unresolved_locations": unresolved} if unresolved else result
 
     def tool(name, description, schema, action):
         async def invoke(**kwargs):
@@ -147,22 +303,24 @@ def artifact_tools(owner: ArtifactRetrieval) -> tuple[StructuredTool, ...]:
     )
     tool(
         "read_evidence",
-        "核对引句或回读切块及邻块。按工具返回的证据标识引用。",
-        EvidenceRead,
-        owner.evidence.read,
+        "回读原文和可选邻块。已知完整文件名或标准号及原页、条款时，可在 locations 直接定位并精读；已知切块锚点时使用 targets。",
+        LocatedEvidenceRead,
+        read_original,
     )
 
     async def visual_candidates(request):
         return (await search_visual(owner, request)).model_dump(mode="json")
 
     async def read_visual(request):
-        result = await owner.evidence.read(request, visuals=True)
+        result = await read_original(request, visuals=True)
         sources = [
             item["primary"] for item in result.get("items", ()) if "primary" in item
         ]
+        media = [item for item in sources if item["visuals"]]
+        result["media_status"] = "original_images" if media else "text_only"
         return json.dumps(result, ensure_ascii=False), {
-            "locators": [locator for item in sources for locator in item["locators"]],
-            "visuals": [ref for item in sources for ref in item["visuals"]],
+            "locators": [locator for item in media for locator in item["locators"]],
+            "visuals": [ref for item in media for ref in item["visuals"]],
         }
 
     tool(
@@ -173,14 +331,14 @@ def artifact_tools(owner: ArtifactRetrieval) -> tuple[StructuredTool, ...]:
     )
 
     async def read_visual_tool(**kwargs):
-        return await read_visual(EvidenceRead.model_validate(kwargs))
+        return await read_visual(LocatedEvidenceRead.model_validate(kwargs))
 
     output.append(
         StructuredTool.from_function(
             name="read_visual",
-            description="按原件和处理结果版本回读图表、原图定位、表头和注释。",
+            description="回读同版图表原件、表头和图注。可用切块 targets，或用 locations 指定完整文件名、原页和图表类型直接定位精读。",
             coroutine=read_visual_tool,
-            args_schema=EvidenceRead,
+            args_schema=LocatedEvidenceRead,
             response_format="content_and_artifact",
             handle_tool_error=True,
         )

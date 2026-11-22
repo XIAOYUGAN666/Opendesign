@@ -8,6 +8,7 @@ from contextlib import AbstractContextManager, asynccontextmanager, nullcontext
 from datetime import UTC, datetime
 from itertools import zip_longest
 from uuid import UUID
+from weakref import WeakValueDictionary
 
 import httpx
 from pydantic import ValidationError
@@ -108,9 +109,10 @@ class DirectRetrieval:
         self.reranker = reranker
         self.slots = asyncio.Semaphore(concurrency)
         self.measure = measure or (lambda _phase: nullcontext())
-        self._cache: OrderedDict[
-            tuple[UUID, RecallMode, str], tuple[RetrievalResult, ...]
-        ] = OrderedDict()
+        self._cache: OrderedDict[tuple[UUID, RecallMode, str, str], RetrievalResult] = OrderedDict()
+        self._query_locks: WeakValueDictionary[tuple[UUID, RecallMode, str, str], asyncio.Lock] = (
+            WeakValueDictionary()
+        )
 
     @staticmethod
     def require_current(snapshot: PublicationSnapshotView) -> None:
@@ -181,39 +183,37 @@ class DirectRetrieval:
         mode: RecallMode,
     ) -> tuple[RetrievalResult, ...]:
         self.require_current(snapshot)
-        key = (snapshot.id, mode, request.model_dump_json())
-        if key in self._cache:
-            self._cache.move_to_end(key)
-            return self._cache[key]
         selected = libraries(snapshot, request.target)
-        vectors: dict[tuple[str, str], asyncio.Task[list[float]]] = {}
-        if mode != "lexical":
-            for query in request.queries:
-                for library in selected:
-                    space = (library.index.dense_space_id, query)
-                    if space not in vectors:
-                        vectors[space] = asyncio.create_task(
-                            self._embed_query(query, library)
-                        )
-        try:
-            output = tuple(
-                await asyncio.gather(
-                    *(
-                        self._search_query(query, selected, request, mode, vectors)
-                        for query in request.queries
-                    )
-                )
-            )
-            if all(result.status == "complete" for result in output):
-                self._cache[key] = output
-                if len(self._cache) > 64:
-                    self._cache.popitem(last=False)
-            return output
-        finally:
-            for work in vectors.values():
-                if not work.done():
-                    work.cancel()
-            await asyncio.gather(*vectors.values(), return_exceptions=True)
+        options = request.model_dump_json(exclude={"queries"})
+
+        async def recall(query: str) -> RetrievalResult:
+            key = (snapshot.id, mode, options, query)
+            lock = self._query_locks.setdefault(key, asyncio.Lock())
+            async with lock:
+                self.require_current(snapshot)
+                if key in self._cache:
+                    self._cache.move_to_end(key)
+                    return self._cache[key]
+                vectors: dict[tuple[str, str], asyncio.Task[list[float]]] = {}
+                if mode != "lexical":
+                    for library in selected:
+                        space = (library.index.dense_space_id, query)
+                        if space not in vectors:
+                            vectors[space] = asyncio.create_task(self._embed_query(query, library))
+                try:
+                    result = await self._search_query(query, selected, request, mode, vectors)
+                    if result.status == "complete":
+                        self._cache[key] = result
+                        if len(self._cache) > 64:
+                            self._cache.popitem(last=False)
+                    return result
+                finally:
+                    for work in vectors.values():
+                        if not work.done():
+                            work.cancel()
+                    await asyncio.gather(*vectors.values(), return_exceptions=True)
+
+        return tuple(await asyncio.gather(*(recall(query) for query in request.queries)))
 
     async def _search_query(
         self, query, selected, request, mode, vectors

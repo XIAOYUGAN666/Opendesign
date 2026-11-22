@@ -6,7 +6,8 @@ import asyncio
 import base64
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from io import BytesIO
 from uuid import UUID
 
 from langchain.agents.middleware import AgentMiddleware, ModelResponse, wrap_model_call
@@ -14,6 +15,7 @@ from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.runnables.config import ensure_config, set_config_context
 from langsmith.run_helpers import tracing_context
 from openai import APIError
+from PIL import Image, UnidentifiedImageError
 from pydantic import ValidationError
 
 from app.agent.params.subagents.knowledge_researcher.client import (
@@ -39,6 +41,7 @@ from app.agent.params.subagents.knowledge_researcher.schemas import (
     KNOWLEDGE_DEPENDENCIES,
     KNOWLEDGE_SOURCE_REVIEW,
     KnowledgeContext,
+    KnowledgeDelivery,
     KnowledgeSourceReview,
 )
 from app.agent.params.subagents.knowledge_researcher.state import ResearchRun
@@ -53,6 +56,24 @@ _LOGGER = logging.getLogger(__name__)
 class VisualBudget:
     remaining_count: int = LIMITS.max_visual_count
     remaining_bytes: int = LIMITS.max_visual_bytes_total
+    shown: set[str] = field(default_factory=set)
+
+
+def _visual_sections(data: bytes) -> tuple[bytes, ...]:
+    """Keep both halves of a large source region readable at model input scale."""
+    try:
+        with Image.open(BytesIO(data)) as image:
+            width, height = image.size
+            if min(width, height) < 350 or width * height > 4_000_000:
+                return ()
+            sections = []
+            for box in ((0, 0, width, height * 3 // 5), (0, height * 2 // 5, width, height)):
+                with image.crop(box) as section, BytesIO() as output:
+                    section.save(output, "PNG")
+                    sections.append(output.getvalue())
+            return tuple(sections)
+    except (OSError, UnidentifiedImageError, Image.DecompressionBombError):
+        return ()
 
 
 async def _visual_blocks(
@@ -61,10 +82,15 @@ async def _visual_blocks(
     correlation: SafeSearchCorrelation,
     references: Sequence[VisualEvidenceReference],
     budget: VisualBudget,
-) -> tuple[list[dict[str, str]], list[str]]:
-    blocks: list[dict[str, str]] = []
+    *,
+    inspect_regions: bool = False,
+) -> tuple[list[dict], list[str]]:
+    blocks = []
     encoded: list[str] = []
     for ref in references:
+        key = ref.model_dump_json()
+        if key in budget.shown:
+            continue
         if budget.remaining_count <= 0 or budget.remaining_bytes < ref.size_bytes:
             break
         if ref.size_bytes > LIMITS.max_visual_bytes_each:
@@ -76,18 +102,33 @@ async def _visual_blocks(
                 )
         except (KnowledgeSearchClientError, TimeoutError):
             continue
-        budget.remaining_count -= 1
-        budget.remaining_bytes -= len(data)
-        value = base64.b64encode(data).decode("ascii")
         label = ref.location.model_dump_json(by_alias=True, exclude_none=True)
-        blocks.append({"type": "text", "text": f"以下原图对应资料位置 {label}。"})
-        blocks.append({"type": "image", "base64": value, "mime_type": ref.mime_type})
-        encoded.append(value)
+        location = ref.location
+        sections = ()
+        if (inspect_regions and budget.remaining_count >= 3 and len(references) == 2
+                and location.kind == "page" and location.region is not None
+                and any(other.location.kind == "page" and other.location.region is None
+                        and other.location.physical_page == location.physical_page for other in references)):
+            sections = await asyncio.to_thread(_visual_sections, data)
+            if max(map(len, sections), default=0) > LIMITS.max_visual_bytes_each or (
+                    sum(map(len, sections)) + max(other.size_bytes for other in references)
+                    > budget.remaining_bytes):
+                sections = ()
+        views = tuple(zip(("上部局部", "下部局部"), sections)) if sections else (("原图", data),)
+        for name, view in views:
+            budget.remaining_count -= 1
+            budget.remaining_bytes -= len(view)
+            value = base64.b64encode(view).decode("ascii")
+            mime_type = "image/png" if sections else ref.mime_type
+            blocks.append({"type": "text", "text": f"以下{name}对应同版原图位置 {label}。"})
+            blocks.append({"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{value}", "detail": "high"}})
+            encoded.append(value)
+        budget.shown.add(key)
     return blocks, encoded
 
 
 def _copy_with_images(
-    message: ToolMessage, blocks: list[dict[str, str]], *, incomplete: bool
+    message: ToolMessage, blocks: list[dict], *, incomplete: bool
 ) -> ToolMessage:
     content = [{"type": "text", "text": message.content}] if isinstance(message.content, str) else list(message.content)
     content.extend(blocks)
@@ -156,7 +197,9 @@ def create_child_visual_middleware(client: KnowledgeSearchClient):
             return await handler(request.override(messages=messages))
         locators = tuple(evidence.values())
         valid_id = await validated_context_id(client, current_id, context.correlation, locators)
-        for index, message, message_locators, refs in scoped_results:
+        # Keep the first observed image of each source available across rounds.
+        # Later reads of other sources must not evict a previously examined figure.
+        for index, message, message_locators, refs in reversed(scoped_results):
             if valid_id is None:
                 messages[index] = message.model_copy(update={"content": STALE_KNOWLEDGE, "artifact": None})
                 continue
@@ -167,14 +210,18 @@ def create_child_visual_middleware(client: KnowledgeSearchClient):
                 continue
             revisions = {locator.canonical_revision_id for locator in message_locators}
             refs = [ref for ref in refs if ref.canonical_revision_id in revisions]
-            blocks, images = await _visual_blocks(client, valid_id, context.correlation, refs, budget)
-            messages[index] = _copy_with_images(message, blocks, incomplete=len(images) != len(refs))
+            blocks, images = await _visual_blocks(client, valid_id, context.correlation, refs, budget, inspect_regions=True)
+            messages[index] = _copy_with_images(message, blocks, incomplete=any(
+                ref.model_dump_json() not in budget.shown | context.shown_visuals for ref in refs
+            ))
             encoded.extend(images)
         response = await _invoke_private(
             request, handler, messages, encoded, hold_until_verified=valid_id is not None,
         )
         if valid_id is not None and await validated_context_id(client, valid_id, context.correlation, locators) is None:
             return AIMessage(content=STALE_KNOWLEDGE)
+        if valid_id is not None and isinstance(response, ModelResponse):
+            context.shown_visuals.update(budget.shown)
         return response
 
     return deliver_child_visuals
@@ -223,6 +270,9 @@ class KnowledgeVisualDeliveryMiddleware(AgentMiddleware):
             if not isinstance(message, ToolMessage) or message is not request.messages[index]:
                 continue
             context = validation.packets.get(message.tool_call_id)
+            if isinstance(context, KnowledgeDelivery):
+                messages[index] = message.model_copy(update={"content": context.model_input_json()})
+                continue
             if not isinstance(context, KnowledgeContext) or not context.visuals or not context.correlation:
                 continue
             if not allow_images:
@@ -231,7 +281,7 @@ class KnowledgeVisualDeliveryMiddleware(AgentMiddleware):
             blocks, images = await _visual_blocks(
                 self._client, validation.context_ids[message.tool_call_id], context.correlation, context.visuals, budget,
             )
-            messages[index] = _copy_with_images(message, blocks, incomplete=len(images) != len(context.visuals))
+            messages[index] = _copy_with_images(message, blocks, incomplete=any(ref.model_dump_json() not in budget.shown for ref in context.visuals))
             encoded.extend(images)
         response = await _invoke_private(
             request, handler, messages, encoded, hold_until_verified=bool(dependencies),

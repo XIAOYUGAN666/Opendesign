@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -12,7 +13,7 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
     SafeSearchCorrelation,
     VisualEvidenceReference,
 )
-from app.agent.params.subagents.knowledge_researcher.retrieval.models import SourceLocation
+from app.agent.params.subagents.knowledge_researcher.retrieval.models import SourceLocation, location_labels
 
 KNOWLEDGE_DEPENDENCIES = "knowledge_dependencies"
 KNOWLEDGE_SOURCE_REVIEW = "knowledge_source_review"
@@ -120,6 +121,14 @@ class KnowledgeDelivery(EvidenceContract):
     conflicts: tuple[EvidenceConflict, ...] = ()
     gaps: tuple[EvidenceGap, ...] = ()
     deferred_items: tuple[DeferredItem, ...] = ()
+
+    def model_input_json(self) -> str:
+        """Parent model view of the delivery. The checkpoint retains the exact original locators."""
+        packet = self.model_dump(mode="json", by_alias=True, exclude_none=True,
+                                 exclude={"citations": {"__all__": {"locators"}}})
+        for citation in packet["citations"]:
+            citation["locations"] = location_labels(citation["locations"])
+        return json.dumps(packet, ensure_ascii=False, separators=(",", ":"))
 
 
 

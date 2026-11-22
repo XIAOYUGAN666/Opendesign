@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -30,6 +31,15 @@ SourceLocation = Annotated[
     | UnknownLocation,
     Field(discriminator="kind"),
 ]
+
+
+def location_labels(locations: list[dict]) -> list[dict]:
+    labels = {}
+    for location in locations:
+        label = {key: value for key, value in location.items() if value is not None
+                 and (key != "region" or location["kind"] != "page")}
+        labels[json.dumps(label, sort_keys=True)] = label
+    return list(labels.values())
 
 
 class RetrievalModel(BaseModel):
@@ -91,6 +101,7 @@ class IntegerRange(RetrievalModel):
 
 class ExactLocation(RetrievalModel):
     target: SearchTarget = Field(default_factory=SearchTarget)
+    document_name: Query | None = Field(default=None, description="仅填已知的完整文件名及扩展名；简称留空，通过命中的 document_name 核对")
     point_ids: tuple[UUID, ...] = Field(default=(), max_length=100)
     chunk_id: UUID | None = None
     canonical_revision_id: UUID | None = None
@@ -103,12 +114,14 @@ class ExactLocation(RetrievalModel):
     columns: IntegerRange | None = None
     section_title: Query | None = None
     slide_number: int | None = Field(default=None, ge=1)
-    block_type: Query | None = None
+    block_type: Query | None = Field(default=None, description="块类型，例如 image、table、text、formula。图号和表号填入 section_title")
 
     @model_validator(mode="after")
     def require_locator(self) -> ExactLocation:
         if not any(
-            getattr(self, key) for key in type(self).model_fields if key != "target"
+            getattr(self, key)
+            for key in type(self).model_fields
+            if key not in {"target", "document_name"}
         ):
             raise ValueError("supply a source locator")
         return self

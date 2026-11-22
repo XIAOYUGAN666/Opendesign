@@ -59,7 +59,7 @@ def _track(tool: StructuredTool) -> StructuredTool:
         if item_id is None and len(plan) == 1:
             item_id = next(iter(plan))
         rejection = None
-        if item_id is None and len(plan) > 1 or item_id is not None and item_id not in plan:
+        if (item_id is None and len(plan) > 1) or (plan and item_id is not None and item_id not in plan):
             rejection = {"status": "select_research_item", "items": list(plan)}
         if item_id in plan:
             missing = set(plan[item_id].depends_on) - set(run.supporting_items.values())
@@ -70,8 +70,7 @@ def _track(tool: StructuredTool) -> StructuredTool:
         with run.measure(tool.name):
             result = await tool.coroutine(**kwargs)
         if tool.name in _TEXT_SEARCH:
-            with run.measure("decision"):
-                result = await select_candidates(result, run)
+            result = await select_candidates(result, run, measure=lambda: run.measure("decision"))
         if run.first_candidate_ms is None and (
             (tool.name in _TEXT_SEARCH and any(group["hits"] for group in result))
             or (tool.name == "locate_evidence" and result["hits"])

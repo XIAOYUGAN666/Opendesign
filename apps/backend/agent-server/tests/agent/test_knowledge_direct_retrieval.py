@@ -1,3 +1,4 @@
+import asyncio
 import os
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -126,6 +127,24 @@ class FakeQdrant:
         )
 
 
+async def test_search_reuses_query_across_overlapping_batches_and_scope():
+    index = library("cached")
+    revision = member(index)
+    current = snapshot((index,), (revision,))
+    provider = Embeddings()
+    qdrant = FakeQdrant({index.collection: record(index, revision, "胶合木")})
+    reader = DirectRetrieval(qdrant, provider)
+    left, right = await asyncio.gather(
+        reader.search(current, SearchInput(queries=("甲", "乙")), "hybrid"),
+        reader.search(current, SearchInput(queries=("乙", "丙")), "hybrid"),
+    )
+    assert left[1] == right[0]
+    assert len(qdrant.calls) == len(provider.requests) == 3
+    await reader.search(current, SearchInput(queries=("乙",), limit=3), "hybrid")
+    await reader.search(snapshot((index,), (revision,)), SearchInput(queries=("乙",)), "hybrid")
+    assert len(qdrant.calls) == len(provider.requests) == 5
+
+
 async def test_multi_library_shares_compatible_vectors_and_preserves_failure_status():
     indexes = (library("one"), library("two"), library("failed", "other"))
     members = tuple(member(index) for index in indexes)
@@ -191,6 +210,7 @@ async def test_qdrant_uses_published_membership_for_bm25_hybrid_nested_location_
         cell_spans=(span, other_sheet),
     )
     another = record(base, active, "timber 2026")
+    another.payload["block_type"] = ["image"]
     another.vector = {}
     stale = record(base, withdrawn, "timber 1999")
     metadata = record(base, active, "", kind="metadata")
@@ -218,6 +238,8 @@ async def test_qdrant_uses_published_membership_for_bm25_hybrid_nested_location_
         )
         engine = DirectRetrieval(client, Embeddings())
         current = snapshot((base,), (active,))
+        figure = await engine.locate(current, ExactLocation(document_name="Fixture", block_type="figure"))
+        assert [str(item.point_id) for item in figure.hits] == [another.id]
         request = SearchInput(queries=("timber",))
         (lexical,) = await engine.search(current, request, "lexical")
         assert {str(item.point_id) for item in lexical.hits} == {one.id, another.id}

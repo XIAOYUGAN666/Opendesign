@@ -24,7 +24,37 @@ class Scripted(FakeMessagesListChatModel):
         return self
 
 
-@pytest.mark.parametrize("behavior", ["complete", "limit", "forged"])
+async def test_candidate_selection_protects_each_query_head_and_batches_remaining_hits():
+    from app.agent.params.subagents.knowledge_researcher.tools.decision import CandidateSelection, select_candidates
+
+    batches = []
+
+    class Judge:
+        def with_structured_output(self, schema, *, include_raw):
+            return self
+
+        async def ainvoke(self, messages):
+            batches.append(json.loads(messages[-1].content))
+            return {
+                "parsed": CandidateSelection(evidence_candidates=[1]),
+                "raw": SimpleNamespace(usage_metadata={"total_tokens": 18}),
+            }
+
+    run = SimpleNamespace(decision_model=Judge(), tokens=0, limits=SimpleNamespace(token_budget=1000))
+    heads = [
+        {"query": query, "hits": [{"excerpt": f"{query}-{rank}"} for rank in range(3)]}
+        for query in ("荷载", "场地")
+    ]
+    assert await select_candidates(heads, run) == heads
+    assert not batches
+    wide = [group | {"hits": group["hits"] + [{"excerpt": "补充"}]} for group in heads]
+    selected = await select_candidates(wide, run)
+    assert selected == [heads[0], wide[1]]
+    assert [[row["query"] for row in batch] for batch in batches] == [["荷载", "场地"]]
+    assert run.tokens == 18
+
+
+@pytest.mark.parametrize("behavior", ["complete", "limit", "forged", "many_locators"])
 async def test_native_task_returns_only_the_validated_delivery(behavior, caplog):
     from app.agent.params.subagents.knowledge_researcher.config import LIMITS
     index = library("native-fixture")
@@ -37,6 +67,14 @@ async def test_native_task_returns_only_the_validated_delivery(behavior, caplog)
     ).hexdigest()
 
     class Source(Authority):
+        async def read_chunks(self, context_id, request):
+            result = await super().read_chunks(context_id, request)
+            if behavior == "many_locators":
+                chunk = result.items[0].primary
+                locator, = chunk.locators
+                chunk.locators = [locator.model_copy(update={"block_id": uuid4()}) for _ in range(160)]
+            return result
+
         async def open_publication_snapshot(self, request):
             assert request.scope.kind == "all_active_global"
             assert request.correlation.task_tool_call_id.root == "task-fixture"
@@ -108,6 +146,9 @@ async def test_native_task_returns_only_the_validated_delivery(behavior, caplog)
     assert delivered["citations"][0]["evidence_id"] == evidence_id
     assert delivered["citations"][0]["quote"] == "5 kN"
     assert delivered["citations"][0]["locations"][0]["physicalPage"] == 4
+    if behavior == "many_locators":
+        assert len(delivered["citations"][0]["locators"]) == 160
+        assert not delivered["deferred_items"]
 
 
 async def test_snapshot_controls_tool_availability_and_escopes_reads():
@@ -150,6 +191,92 @@ async def test_snapshot_controls_tool_availability_and_escopes_reads():
     }
     result = await tool.coroutine(runtime=runtime, item_id="site", queries=["场地"])
     assert result[0]["query"] == "场地"
+    independent = SimpleNamespace(state={}, context=run)
+    result = await tool.coroutine(runtime=independent, item_id="loads", queries=["荷载"])
+    assert result[0]["query"] == "荷载"
+
+
+async def test_exact_read_resolves_and_deduplicates_published_chunk_anchors():
+    from app.agent.params.subagents.knowledge_researcher.contracts_generated import SafeSearchCorrelation
+    from app.agent.params.subagents.knowledge_researcher.retrieval.artifact_tools import artifact_tools
+    from app.agent.params.subagents.knowledge_researcher.retrieval.artifacts import ArtifactRetrieval
+    from app.agent.params.subagents.knowledge_researcher.retrieval.evidence import EvidenceSession
+    from app.agent.params.subagents.knowledge_researcher.retrieval.models import LocatedChunk, RetrievalResult
+
+    index = library("exact-read")
+    document = member(index)
+    published = snapshot((index,), (document,))
+    authority = Authority((document,))
+    chunk = uuid4()
+
+    async def current():
+        return published
+
+    class Search:
+        async def locate(self, selected, location):
+            assert selected.id == published.id
+            assert location.document_name == "规范.pdf"
+            if location.clause_number == "表2.2.2-1":
+                return RetrievalResult(query="", hits=())
+            return RetrievalResult(query="", hits=(LocatedChunk(
+                excerpt="表 2.2.2-1 普通房屋",
+                point_id=uuid4(), chunk_id=chunk, document_name="规范.pdf",
+                document_id=document.document_id, knowledge_base_id=index.knowledge_base_id,
+                canonical_revision_id=document.canonical_revision_id,
+                source_revision_id=document.source_revision_id,
+            ),))
+
+    session = EvidenceSession(authority, current, SafeSearchCorrelation())
+    tools = artifact_tools(ArtifactRetrieval(Search(), session))
+    read = next(tool for tool in tools if tool.name == "read_evidence")
+    location = {"document_name": "规范.pdf", "physical_pages": {"first": 4, "last": 4}}
+    result = await read.coroutine(locations=[location, location])
+    assert len(authority.reads) == 1 and len(authority.reads[0][1].targets) == 1
+    (item,) = result["items"]
+    assert item["primary"]["sourceLocations"][0]["physicalPage"] == 4
+    assert item["primary"]["evidence_id"] in session.records
+    result = await read.coroutine(locations=[{"document_name": "规范.pdf", "clause_number": "表2.2.2-1"}])
+    assert result["items"][0]["primary"]["evidence_id"] == item["primary"]["evidence_id"]
+    assert len(authority.reads) == 1
+
+
+async def test_visual_read_resolves_caption_and_unique_short_name_on_the_requested_page():
+    from app.agent.params.subagents.knowledge_researcher.contracts_generated import SafeSearchCorrelation
+    from app.agent.params.subagents.knowledge_researcher.retrieval.artifact_tools import artifact_tools
+    from app.agent.params.subagents.knowledge_researcher.retrieval.artifacts import ArtifactRetrieval
+    from app.agent.params.subagents.knowledge_researcher.retrieval.evidence import EvidenceSession
+    from app.agent.params.subagents.knowledge_researcher.retrieval.models import LocatedChunk, RetrievalResult
+
+    index = library("caption-read")
+    document, near_neighbor = member(index), member(index)
+    published = snapshot((index,), (document, near_neighbor))
+    authority = Authority((document, near_neighbor))
+    calls = []
+
+    async def current():
+        return published
+
+    class Search:
+        async def locate(self, selected, location):
+            calls.append(location)
+            if location.document_name or location.section_title:
+                return RetrievalResult(query="", hits=())
+            assert location.block_type == "image"
+            return RetrievalResult(query="", hits=tuple(LocatedChunk(
+                point_id=uuid4(), chunk_id=uuid4(), document_name=name,
+                document_id=source.document_id, knowledge_base_id=index.knowledge_base_id,
+                canonical_revision_id=source.canonical_revision_id, source_revision_id=source.source_revision_id,
+            ) for source, name in [(document, "木材设计手册.pdf"), (near_neighbor, "木材行业报告.pdf")]))
+
+    with_source = ArtifactRetrieval(Search(), EvidenceSession(authority, current, SafeSearchCorrelation()))
+    visual = next(tool for tool in artifact_tools(with_source) if tool.name == "read_visual")
+    request = {"document_name": "木材手册", "block_type": "图3.4", "physical_pages": {"first": 4, "last": 4}}
+    first = await visual.coroutine(locations=[request])
+    assert json.loads(first[0])["status"] == "ok"
+    assert await visual.coroutine(locations=[request]) == first
+    assert len(authority.reads) == 1
+    assert authority.reads[0][1].targets[0].source_revision_id == document.source_revision_id
+    assert len(calls) == 3 and all(call.physical_pages.first == 4 for call in calls)
 
 
 async def test_analysis_requires_current_original_value_and_unit():
@@ -299,3 +426,76 @@ def test_provider_draft_stays_in_structured_state_and_out_of_the_child_transcrip
     sanitized = _sanitize_child_model_response(response)
     assert sanitized.structured_response == draft
     assert sanitized.result[0].content == ""
+
+
+def test_read_projection_keeps_original_text_and_addresses_once_without_mutating_transcript():
+    from app.agent.params.subagents.knowledge_researcher.middleware import _model_read_messages
+
+    original = {"evidence_id": "a" * 64, "text": "确切的引句", "sourceRevisionId": "rev",
+                "sourceLocations": [{"kind": "page", "physicalPage": 39, "region": {"bbox": [1, 2, 3, 4]}}],
+                "locators": [{"blockId": "original-block"}]}
+    payload = {"status": "ok", "items": [{"primary": original, "neighbors": [original]}]}
+    message = ToolMessage(name="read_visual", tool_call_id="read", content=json.dumps(payload),
+                          artifact={"visuals": ["original-reference"]})
+    projected, = _model_read_messages([message])
+    rows = json.loads(projected.content)["items"]
+    assert rows[0]["primary"]["sourceLocations"] == [{"kind": "page", "physicalPage": 39}]
+    assert rows[0]["primary"]["sourceRevisionId"] == "rev"
+    assert rows[0]["primary"]["text"] == "确切的引句"
+    assert rows[0]["neighbors"] == [{"evidence_id": "a" * 64}]
+    assert projected.artifact == message.artifact
+    assert json.loads(message.content) == payload
+
+
+def test_citation_quotes_the_requested_clause_past_the_preview_boundary():
+    from app.agent.params.subagents.knowledge_researcher.finalize import _citation_quote
+
+    target = "屋面支撑与主体构件应采用螺栓连接。"
+    source = "条款前文。" * 110 + target + "条款下文。" * 50
+    quote = _citation_quote(source, [f"原文规定{target}"])
+    assert target in quote and quote in source and len(quote) <= 400
+
+
+@pytest.mark.parametrize("shown", [False, True])
+async def test_figure_only_dimension_stays_in_the_observation_when_image_was_shown(shown):
+    from app.agent.params.subagents.knowledge_researcher.contracts_generated import (
+        AllActiveGlobalScope, ResearchOpenRequest, SafeSearchCorrelation, VisualEvidenceReference,
+    )
+    from app.agent.params.subagents.knowledge_researcher.finalize import finalize_delivery
+    from app.agent.params.subagents.knowledge_researcher.retrieval.evidence import EvidenceRead
+    from app.agent.params.subagents.knowledge_researcher.state import ResearchRun
+    from tests.agent.test_knowledge_context_delivery import VISUAL
+
+    index = library("figure")
+    document = member(index)
+    ref = VisualEvidenceReference.model_validate(VISUAL | {"canonicalRevisionId": str(document.canonical_revision_id)})
+
+    class Source(Authority):
+        async def open_publication_snapshot(self, request):
+            return snapshot((index,), (document,))
+
+        async def read_chunks(self, context_id, request):
+            result = await super().read_chunks(context_id, request)
+            result.items[0].primary.visuals = [ref]
+            return result
+
+    run = ResearchRun(Source((document,)), ResearchOpenRequest(
+        scope=AllActiveGlobalScope(kind="all_active_global"), correlation=SafeSearchCorrelation(),
+    ))
+    read = await run.evidence.read(EvidenceRead(targets=[{
+        "canonical_revision_id": document.canonical_revision_id, "source_revision_id": document.source_revision_id,
+        "chunk_id": uuid4(),
+    }]))
+    identifier = read["items"][0]["primary"]["evidence_id"]
+    if shown:
+        run.shown_visuals.add(ref.model_dump_json())
+    claim = "原图标注为 13 mm。"
+    state = {"structured_response": {"items": [{
+        "item_id": "figure", "claim": claim, "value": 13, "unit": "mm", "evidence_ids": [identifier],
+    }]}}
+    delivery = await finalize_delivery(state, run, None)
+    if shown:
+        assert delivery.items[0].claim == claim and delivery.items[0].value is None
+        assert delivery.citations[0].locators
+    else:
+        assert not delivery.items

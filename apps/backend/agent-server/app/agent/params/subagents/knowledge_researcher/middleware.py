@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import asyncio
+import json
 
 from langchain.agents.middleware import AgentMiddleware, hook_config
 from langchain.agents.middleware.types import ModelResponse
@@ -12,6 +13,7 @@ from pydantic import ValidationError
 
 from app.agent.params.subagents.knowledge_researcher.client import KnowledgeSearchClientError
 from app.agent.params.subagents.knowledge_researcher.finalize import finalize_delivery
+from app.agent.params.subagents.knowledge_researcher.retrieval.models import location_labels
 from app.agent.params.subagents.knowledge_researcher.schemas import EvidenceGap, KnowledgeDelivery
 from app.agent.params.subagents.knowledge_researcher.state import InvestigationState, ResearchRun
 
@@ -21,6 +23,39 @@ _REPAIR_DRAFT = (
     "适用条件放入 conditions，出处使用已有 evidence_ids。缺少证据的事项列入 gaps。"
 )
 _LOGGER = logging.getLogger(__name__)
+
+
+def _model_read_messages(messages):
+    """Describe each verified source once across the current model request."""
+    def project(chunk, seen):
+        identifier = chunk.get("evidence_id")
+        if not identifier:
+            return chunk
+        if identifier in seen:
+            return {"evidence_id": identifier}
+        seen.add(identifier)
+        view = {key: value for key, value in chunk.items()
+                if key not in {"locators", "visualTargets", "visuals", "sourceLocations"}}
+        return view | {"sourceLocations": location_labels(chunk.get("sourceLocations", []))}
+
+    projected = []
+    seen = set()
+    for message in messages:
+        if (isinstance(message, ToolMessage) and message.name in {"read_evidence", "read_visual"}
+                and isinstance(message.content, str)):
+            try:
+                payload = json.loads(message.content)
+            except ValueError:
+                payload = None
+            if isinstance(payload, dict) and isinstance(payload.get("items"), list):
+                for item in payload["items"]:
+                    if "primary" in item:
+                        item.pop("original_media", None)
+                        item["primary"] = project(item["primary"], seen)
+                        item["neighbors"] = [project(chunk, seen) for chunk in item.get("neighbors", ())]
+                message = message.model_copy(update={"content": json.dumps(payload, ensure_ascii=False, separators=(",", ":"))})
+        projected.append(message)
+    return projected
 
 
 def _safe_model_error_category(error: Exception) -> str:
@@ -109,7 +144,7 @@ class InvestigationMiddleware(AgentMiddleware[InvestigationState, ResearchRun]):
             run.rounds += 1
             try:
                 async with asyncio.timeout_at(run.deadline):
-                    current = request.override(model=model)
+                    current = request.override(model=model, messages=_model_read_messages(request.messages))
                     try:
                         with run.measure("model"):
                             response = await handler(current)

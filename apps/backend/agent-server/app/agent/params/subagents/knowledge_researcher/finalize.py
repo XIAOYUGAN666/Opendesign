@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from difflib import SequenceMatcher
+
 from pydantic import ValidationError
 from langchain_core.messages import HumanMessage
 from langchain_core.messages.utils import count_tokens_approximately
@@ -22,6 +24,21 @@ from app.agent.params.subagents.knowledge_researcher.tools.analysis import conta
 
 def task_evidence_key(run_id, task_id) -> str:
     return f"{run_id}:{task_id}"
+
+
+def _citation_quote(text, statements):
+    """Keep a contiguous original excerpt around the passage used by the finding."""
+    if len(text) <= 400:
+        return text or None
+    matcher = SequenceMatcher(b=text)
+    best_start, best_size = 0, 0
+    for statement in statements:
+        matcher.set_seq1(statement)
+        match = matcher.find_longest_match()
+        if match.size > best_size:
+            best_start, best_size = match.b, match.size
+    start = min(max(0, best_start - max(0, 400 - best_size) // 2), len(text) - 400)
+    return text[start:start + 400]
 
 
 async def finalize_delivery(state: dict, run: ResearchRun, store) -> KnowledgeDelivery:
@@ -60,7 +77,21 @@ async def finalize_delivery(state: dict, run: ResearchRun, store) -> KnowledgeDe
             return contains_value(text, item.value, item.unit)
         return True
 
-    findings = tuple(item for item in draft.items if valid(item))
+    def checked_finding(item: Finding) -> Finding | None:
+        if valid(item):
+            return item
+        if (item.calculation_id or not isinstance(item.value, (float, int))
+                or (allowed and item.item_id not in allowed) or not set(item.evidence_ids) <= evidence.keys()):
+            return None
+        # A visual transcription can be cited as such. Machine-usable numeric fields
+        # still require the exact value and unit in the original text or table.
+        shown = any(ref.model_dump_json() in run.shown_visuals
+                    for identifier in item.evidence_ids for ref in evidence[identifier].visuals)
+        if shown and contains_value(item.claim, item.value, item.unit):
+            return item.model_copy(update={"value": None, "unit": None})
+        return None
+
+    findings = tuple(finding for item in draft.items if (finding := checked_finding(item)) is not None)
     conflicts = tuple(
         conflict for conflict in draft.conflicts
         if all(position.item_id == conflict.item_id and valid(position) for position in conflict.positions)
@@ -96,9 +127,10 @@ async def finalize_delivery(state: dict, run: ResearchRun, store) -> KnowledgeDe
     snapshot = await run.snapshot()
 
     def citations(items: tuple[Finding, ...], disputed: tuple[EvidenceConflict, ...]) -> tuple[EvidenceCitation, ...]:
-        ids = tuple(dict.fromkeys(identifier
-            for item in (*items, *(point for conflict in disputed for point in conflict.positions))
-            for identifier in item.evidence_ids))
+        statements = {}
+        for finding in (*items, *(point for conflict in disputed for point in conflict.positions)):
+            for identifier in finding.evidence_ids:
+                statements.setdefault(identifier, []).extend((finding.claim, *finding.conditions, *finding.exceptions))
         return tuple(
             EvidenceCitation(
                 evidence_id=identifier, document_id=item.document_id,
@@ -108,9 +140,9 @@ async def finalize_delivery(state: dict, run: ResearchRun, store) -> KnowledgeDe
                 canonical_revision_id=item.canonical_revision_id,
                 chunk_id=item.chunk_id, start=item.start, end=item.end,
                 locations=tuple(item.source_locations), locators=tuple(item.locators),
-                quote=item.text[:240] if item.text else None,
+                quote=_citation_quote(item.text, excerpts),
             )
-            for identifier in ids for item in (evidence[identifier],)
+            for identifier, excerpts in statements.items() for item in (evidence[identifier],)
         )
 
     complete = not gaps and not conflicts and stop == "evidence_complete"
@@ -122,7 +154,7 @@ async def finalize_delivery(state: dict, run: ResearchRun, store) -> KnowledgeDe
         correlation=run.correlation if covered else None, expires_at=snapshot.expires_at if covered else None,
         items=findings, citations=citations(findings, conflicts), conflicts=conflicts, gaps=tuple(gaps.values()),
     )
-    if count_tokens_approximately([HumanMessage(content=full.model_dump_json())]) <= run.limits.delivery_tokens:
+    if count_tokens_approximately([HumanMessage(content=full.model_input_json())]) <= run.limits.delivery_tokens:
         return full
     retained = full.model_copy(update={"outcome": "partial", "items": (), "conflicts": (), "citations": ()})
     deferred = []
@@ -131,7 +163,7 @@ async def finalize_delivery(state: dict, run: ResearchRun, store) -> KnowledgeDe
         items = (*retained.items, *(item for item in findings if item.item_id == item_id))
         disputed = (*retained.conflicts, *(item for item in conflicts if item.item_id == item_id))
         proposed = retained.model_copy(update={"items": items, "conflicts": disputed, "citations": citations(items, disputed)})
-        if count_tokens_approximately([HumanMessage(content=proposed.model_dump_json())]) <= run.limits.delivery_tokens:
+        if count_tokens_approximately([HumanMessage(content=proposed.model_input_json())]) <= run.limits.delivery_tokens:
             retained = proposed
         elif run.correlation.run_id and run.correlation.task_tool_call_id and store:
             deferred.append(DeferredItem(

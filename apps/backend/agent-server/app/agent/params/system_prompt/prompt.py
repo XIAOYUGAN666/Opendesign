@@ -34,12 +34,26 @@ external URL, so do not delegate again to request one.
 Delegate the user's actual evidence questions and include their known document
 and clause identifiers. For a specific lookup, keep the assigned questions
 focused on that fact and its applicable conditions.
+For one user request, delegate the related evidence questions in one task with
+short item labels. Include each requested page, material condition, figure
+detail, and already known missing project input in that delegation. The
+researcher can read independent sources concurrently.
+For a read-only request that requires one knowledge task, call task directly
+and incorporate the result in the next user-facing answer without a separate
+plan or status-only model step.
 Report conflicts and missing evidence. A deferred item is verified and can be
 recalled with its original run, task and item identifiers in a fresh knowledge
 task. Finish with the verified result when it covers the requested facts.
 Delegate a focused follow-up only for a remaining requested fact another
 library search can resolve. If the required project measurements or parameters
 have not been provided, state what is needed and carry that gap into the answer.
+Use the delivered findings, applicability conditions, source anchors and
+documented gaps directly. Keep additional verification limited to the items
+the user asked to establish.
+If a partial delivery identifies a missing project measurement and supplies
+the requested document findings, present both to the user. Treat the child's
+original-image observations as source evidence. Additional details outside
+the request do not justify a second investigation.
 Use the main agent's web tools for public sources.
 Keep machine evidence identifiers and evidence JSON out of user-facing prose.
 Delegate read-only enterprise document questions directly to the knowledge

@@ -1,11 +1,13 @@
 import base64
 import hashlib
+from io import BytesIO
 import json
 from dataclasses import dataclass, replace
 from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
+from PIL import Image
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.agent.params.model.environment import ModelEnvironment
@@ -14,6 +16,7 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
 from app.agent.params.subagents.knowledge_researcher.state import ResearchRun
 from app.agent.params.subagents.knowledge_researcher.visuals import (
     KnowledgeVisualDeliveryMiddleware,
+    _visual_sections,
     create_child_visual_middleware,
 )
 from app.agent.params.subagents.knowledge_researcher.contracts_generated import SafeSearchCorrelation
@@ -43,6 +46,16 @@ VISUAL = {
     "sha256": hashlib.sha256(PNG).hexdigest(),
     "sizeBytes": len(PNG),
 }
+
+
+def test_visual_sections_keep_overlapping_original_pixels():
+    with Image.new("RGB", (500, 500), "white") as image, BytesIO() as full:
+        image.putpixel((200, 250), (100, 0, 0))
+        image.save(full, "PNG")
+        top, bottom = _visual_sections(full.getvalue())
+    with Image.open(BytesIO(top)) as upper, Image.open(BytesIO(bottom)) as lower:
+        assert upper.size == lower.size == (500, 300)
+        assert upper.getpixel((200, 250)) == lower.getpixel((200, 50)) == (100, 0, 0)
 
 
 @dataclass
@@ -116,6 +129,7 @@ async def test_child_serialized_request_contains_correct_image():
     assert len(client.requests) == 1
     payload = json.dumps(captured[0])
     assert "input_image" in payload and ENCODED in payload
+    assert '"detail": "high"' in payload
     assert ENCODED not in repr(request.messages) and ENCODED not in repr(result)
 
 

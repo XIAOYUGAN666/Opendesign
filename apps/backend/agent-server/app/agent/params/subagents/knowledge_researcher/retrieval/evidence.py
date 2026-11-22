@@ -66,7 +66,9 @@ class EvidenceSession:
         address = f"{item.source_revision_id}:{item.canonical_revision_id}:{item.chunk_id}:{item.start}:{item.end}"
         digest = hashlib.sha256(address.encode()).hexdigest()
         record = EvidenceRecord(evidence_id=digest, statement=item)
-        self.records.setdefault(digest, record)
+        previous = self.records.setdefault(digest, record)
+        if item.visuals and not previous.statement.visuals:
+            self.records[digest] = record
         return self.records[digest]
 
     async def validate(
