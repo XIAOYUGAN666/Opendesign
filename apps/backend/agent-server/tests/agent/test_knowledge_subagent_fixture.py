@@ -77,10 +77,10 @@ def test_server_child_tool_returns_are_real_protocol_messages(tmp_path):
         for prompt, name, args, status, text in (
             (
                 "知识库失败",
-                "search_knowledge",
-                {"queries": [{"text": "知识库失败"}]},
+                "search_lexical",
+                {"queries": ["知识库失败"]},
                 "error",
-                "检索暂不可用",
+                "qdrant_unavailable",
             ),
             (
                 "通用检查任务",
@@ -255,10 +255,10 @@ def test_server_child_tool_returns_are_real_protocol_messages(tmp_path):
     [
         (
             "知识库失败",
-            "search_knowledge",
-            {"queries": [{"text": "知识库失败"}]},
+            "search_lexical",
+            {"queries": ["知识库失败"]},
             "error",
-            "检索暂不可用",
+            "qdrant_unavailable",
         ),
         (
             "通用检查任务",
@@ -384,8 +384,8 @@ async def test_fixture_stream_exposes_real_child_namespace_and_search_tool() -> 
         if isinstance(message, AIMessage)
         for call in message.tool_calls
     }
-    search = next(call for call in calls.values() if call["name"] == "search_knowledge")
-    assert search["args"] == {"queries": [{"text": "知识库成功"}]}
+    search = next(call for call in calls.values() if call["name"] == "search_lexical")
+    assert search["args"] == {"queries": ["知识库成功"]}
     search_return = next(
         message
         for message in messages
@@ -393,7 +393,7 @@ async def test_fixture_stream_exposes_real_child_namespace_and_search_tool() -> 
     )
     assert "合成跨度为 12 米" in search_return.content
     assert not any(
-        call["name"] not in {"task", "search_knowledge", "KnowledgeDraft"} for call in calls.values()
+        call["name"] not in {"task", "search_lexical", "read_evidence", "EvidenceDraft"} for call in calls.values()
     )
 
 
@@ -409,10 +409,10 @@ async def test_fixture_empty_and_failure_remain_distinct_structured_outcomes():
         outputs[prompt] = json.loads(task.content)
         assert not task.artifact
         assert not any(item.get("name") == "sources" for item in result.get("ui", ()))
-    assert outputs["知识库成功"]["answer"] == "合成跨度为 12 米。"
+    assert outputs["知识库成功"]["items"][0]["claim"] == "合成跨度为 12 米。"
     assert outputs["知识库成功"]["citations"]
-    assert outputs["知识库无证据"]["gaps"] == ["no_evidence"]
-    assert outputs["知识库失败"]["gaps"] == ["retrieval_unavailable"]
+    assert outputs["知识库无证据"]["outcome"] == "no_evidence"
+    assert outputs["知识库失败"]["outcome"] == "failed"
 
 
 async def test_fixture_nonknowledge_child_uses_the_same_standard_task_route():

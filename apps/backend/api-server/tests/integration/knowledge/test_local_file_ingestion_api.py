@@ -53,7 +53,7 @@ def test_local_intake_is_tauri_only_staged_and_idempotent(
         base = client.post(
             "/api/v1/knowledge-bases", headers=HEADERS, json={"name": "Codes"}
         ).json()
-        route = f"/api/internal/v1/knowledge-bases/{base['id']}/ingestions"
+        route = f"/api/internal/v1/knowledge-bases/{base['id']}/document-intakes"
         payload = _request(source)
         assert client.post(route, headers=HEADERS, json=payload).status_code == 403
         assert (
@@ -98,7 +98,7 @@ def test_per_file_failure_does_not_rollback_good_sibling(postgres_url: str, tmp_
             "/api/v1/knowledge-bases", headers=HEADERS, json={"name": "Mixed"}
         ).json()
         response = client.post(
-            f"/api/internal/v1/knowledge-bases/{base['id']}/ingestions",
+            f"/api/internal/v1/knowledge-bases/{base['id']}/document-intakes",
             headers=TAURI_HEADERS,
             json={
                 "idempotencyKey": str(uuid4()),
@@ -117,7 +117,7 @@ def test_per_file_failure_does_not_rollback_good_sibling(postgres_url: str, tmp_
         assert str(tmp_path) not in response.text
 
 
-def test_hash_dedup_versioning_and_cross_base_ownership(postgres_url: str, tmp_path: Path) -> None:
+def test_explicit_replacement_and_cross_base_ownership(postgres_url: str, tmp_path: Path) -> None:
     command.upgrade(_config(postgres_url), "head")
     original = tmp_path / "original.pdf"
     renamed = tmp_path / "renamed.pdf"
@@ -136,25 +136,27 @@ def test_hash_dedup_versioning_and_cross_base_ownership(postgres_url: str, tmp_p
         right = client.post(
             "/api/v1/knowledge-bases", headers=HEADERS, json={"name": "Right"}
         ).json()
-        left_route = f"/api/internal/v1/knowledge-bases/{left['id']}/ingestions"
+        left_route = f"/api/internal/v1/knowledge-bases/{left['id']}/document-intakes"
         first = client.post(left_route, headers=TAURI_HEADERS, json=_request(original)).json()[0]
         same_name = client.post(left_route, headers=TAURI_HEADERS, json=_request(original)).json()[
             0
         ]
-        assert same_name["stage"] == "duplicate"
-        assert same_name["documentId"] == first["documentId"]
+        assert same_name["documentId"] != first["documentId"]
 
         _await_stage(client, first["id"], "published")
         _valid_pdf(original, "changed")
-        changed = client.post(left_route, headers=TAURI_HEADERS, json=_request(original)).json()[0]
+        changed = client.post(
+            left_route, headers=TAURI_HEADERS,
+            json={**_request(original), "replaceDocumentId": first["documentId"]},
+        ).json()[0]
         assert changed["stage"] == "source_prepared"
         _await_stage(client, changed["id"], "published")
 
         renamed_result = client.post(
             left_route, headers=TAURI_HEADERS, json=_request(renamed)
         ).json()[0]
-        assert renamed_result["stage"] == "duplicate"
-        assert renamed_result["documentId"] == first["documentId"]
+        assert renamed_result["stage"] == "source_prepared"
+        assert renamed_result["documentId"] != first["documentId"]
 
         versions = client.get(
             f"/api/v1/knowledge-bases/{left['id']}/documents/{first['documentId']}/versions",
@@ -163,7 +165,7 @@ def test_hash_dedup_versioning_and_cross_base_ownership(postgres_url: str, tmp_p
         assert [item["versionNumber"] for item in versions] == [2, 1]
 
         independent = client.post(
-            f"/api/internal/v1/knowledge-bases/{right['id']}/ingestions",
+            f"/api/internal/v1/knowledge-bases/{right['id']}/document-intakes",
             headers=TAURI_HEADERS,
             json=_request(renamed),
         ).json()[0]
@@ -184,7 +186,7 @@ def test_startup_quarantines_only_stale_staging_without_database_owner(
             "/api/v1/knowledge-bases", headers=HEADERS, json={"name": "Recovery"}
         ).json()
         accepted = client.post(
-            f"/api/internal/v1/knowledge-bases/{base['id']}/ingestions",
+            f"/api/internal/v1/knowledge-bases/{base['id']}/document-intakes",
             headers=TAURI_HEADERS,
             json=_request(source),
         ).json()[0]

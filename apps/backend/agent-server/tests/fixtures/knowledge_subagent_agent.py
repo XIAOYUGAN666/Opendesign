@@ -5,6 +5,9 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import httpx
@@ -16,14 +19,24 @@ from app.agent.params.subagents.knowledge_researcher.definition import (
     create_knowledge_researcher,
 )
 from app.agent.params.subagents.knowledge_researcher.contracts_generated import (
+    ChunkAddress,
+    ChunkReadItem,
+    ChunkReadResult,
+    DenseEncoding,
     EvidenceValidity,
+    KnowledgeIndexProfile,
+    OriginalChunkView,
+    PageLocation,
+    PublicationSnapshotView,
+    PublishedLibraryIndexView,
+    PublishedRevisionView,
     ResearchContextView,
-    SearchHit,
-    SearchResult,
+    EvidenceLocator,
 )
 from app.agent.params.subagents.knowledge_researcher.scope import (
     KnowledgeResearchContext,
 )
+from app.agent.params.subagents.knowledge_researcher.retrieval.models import LocatedChunk, RetrievalResult
 from app.agent.params.middleware.run_activity import RunActivityMiddleware
 from app.agent.run_config import normalize_run_config
 from deepagents import create_deep_agent
@@ -39,18 +52,18 @@ from langchain_core.messages import (
 )
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
-EVIDENCE = SearchHit.model_validate({
-    "locator": {
-        "canonicalRevisionId": str(UUID(int=3)), "blockId": str(UUID(int=4)),
-        "location": {"kind": "page", "physicalPage": 1},
-    },
-    "knowledgeBaseId": str(UUID(int=1)), "documentId": str(UUID(int=2)),
-    "documentName": "合成文档.pdf", "kind": "text", "excerpt": "合成跨度为 12 米。",
-    "branches": ["lexical", "text_dense", "visual_dense"], "queryIndices": [0],
-})
+SOURCE = UUID(int=5)
+TEXT = "合成跨度为 12 米。"
+LOCATOR = EvidenceLocator(
+    canonical_revision_id=UUID(int=3), block_id=UUID(int=4),
+    location=PageLocation(kind="page", physical_page=1),
+)
+BASE_ID = UUID(int=1)
+DOCUMENT_ID = UUID(int=2)
+DOCUMENT_NAME = "合成文档.pdf"
 
 
-class SyntheticSearchClient:
+class SyntheticAuthority:
     async def open(self, request):
         digest = hashlib.sha256(request.correlation.model_dump_json().encode()).digest()
         return ResearchContextView.model_validate({
@@ -63,14 +76,10 @@ class SyntheticSearchClient:
             "status": "valid", "contextId": str(context_id), "expiresAt": "2030-01-01T00:00:00Z",
         })
 
-    async def search_context(self, context_id, request) -> SearchResult:
-        query = request.queries[0].text
+    async def search_fixture(self, query: str) -> RetrievalResult:
         if "取消" in query:
-            # A cancellable fixture window, analogous to the existing Tool Activity fixture.
             await asyncio.sleep(3)
         elif "执行过程" in query:
-            # Hold the synthetic business response until the browser driver
-            # has inspected the running native tool. No SSE timing shim.
             async with httpx.AsyncClient(timeout=25) as http:
                 response = await http.get(
                     "http://127.0.0.1:8124/__fixture__/knowledge-response",
@@ -79,33 +88,63 @@ class SyntheticSearchClient:
                 response.raise_for_status()
         if "失败" in query:
             raise KnowledgeSearchClientError("qdrant_unavailable")
-        no_evidence = "无证据" in query
-        partial = "部分" in query
-        many = "多证据" in query
-        evidence = (
-            ()
-            if no_evidence
-            else tuple(
-                EVIDENCE.model_copy(
-                    update={
-                        "locator": EVIDENCE.locator.model_copy(update={"block_id": UUID(int=index + 3)}),
-                        "excerpt": "合成跨度为 12 米。" + "工程证据ABC-123。" * 18,
-                    }
-                )
-                for index in range(1, 13)
+        count = 0 if "无证据" in query else 12 if "多证据" in query else 1
+        hits = tuple(
+            LocatedChunk(
+                point_id=UUID(int=4 + offset), chunk_id=UUID(int=4 + offset),
+                knowledge_base_id=BASE_ID, document_id=DOCUMENT_ID,
+                canonical_revision_id=LOCATOR.canonical_revision_id,
+                source_revision_id=SOURCE, document_name=DOCUMENT_NAME,
+                source_locations=[LOCATOR.location],
+                excerpt=TEXT if count == 1 else TEXT + "工程证据ABC-123。" * 18,
             )
-            if many
-            else (EVIDENCE,)
+            for offset in range(count)
         )
-        return SearchResult(
-            status="no_evidence"
-            if no_evidence
-            else "partial"
-            if partial
-            else "ok",
-            hits=list(evidence),
-            gaps=["合成图片证据缺失。"] if partial else [],
+        return RetrievalResult(query=query, hits=hits)
+
+    async def open_publication_snapshot(self, request):
+        current = await self.open(request)
+        library = PublishedLibraryIndexView(
+            knowledge_base_id=BASE_ID,
+            collection="fixture-index", encoding_id="fixture", dense_space_id="fixture",
+            profile=KnowledgeIndexProfile(encoding=DenseEncoding(dimensions=2, model="fixture")),
         )
+        member = PublishedRevisionView(
+            knowledge_base_id=library.knowledge_base_id, document_id=DOCUMENT_ID,
+            canonical_revision_id=LOCATOR.canonical_revision_id,
+            source_revision_id=SOURCE, metadata_revision=1,
+        )
+        return PublicationSnapshotView(
+            id=current.id, expires_at=datetime.now(UTC) + timedelta(hours=1), catalog_revision=1,
+            knowledge_base_ids=[library.knowledge_base_id], members=[member], libraries=[library],
+            artifacts=[], index=None,
+        )
+
+    async def read_chunks(self, context_id, request):
+        items = []
+        for target in request.targets:
+            address = ChunkAddress(
+                canonical_revision_id=target.canonical_revision_id,
+                source_revision_id=target.source_revision_id, chunk_id=target.chunk_id,
+            )
+            end = target.end.root if target.end is not None else len(TEXT)
+            location = PageLocation(kind="page", physical_page=1)
+            original = OriginalChunkView(
+                **address.model_dump(), knowledge_base_id=BASE_ID,
+                document_id=DOCUMENT_ID, document_name=DOCUMENT_NAME,
+                original=True, text_format="plain", text=TEXT[target.start:end], start=target.start,
+                end=end, locators=[LOCATOR.model_copy(update={"block_id": address.chunk_id})],
+                source_locations=[location],
+            )
+            items.append(ChunkReadItem(address=address, primary=original))
+        return ChunkReadResult(items=items)
+
+    @asynccontextmanager
+    async def engine(self):
+        async def search(snapshot, request, mode):
+            return [await self.search_fixture(query) for query in request.queries]
+
+        yield SimpleNamespace(search=search)
 
 
 def _last_human(messages: list[BaseMessage]) -> str:
@@ -140,44 +179,42 @@ class DeterministicChildModel(DeterministicModel):
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
         del stop, run_manager, kwargs
-        tool_result = next(
-            (
-                message
-                for message in reversed(messages)
-                if isinstance(message, ToolMessage)
-                and message.name == "search_knowledge"
-            ),
-            None,
-        )
-        if tool_result is None:
-            answer = AIMessage(
-                content="",
-                id=str(uuid4()),
-                tool_calls=[
-                    {
-                        "id": str(uuid4()),
-                        "name": "search_knowledge",
-                        "args": {"queries": [{"text": _last_human(messages) or "合成知识库问题"}]},
-                    }
-                ],
-            )
+        results = {msg.name: msg for msg in messages if isinstance(msg, ToolMessage)}
+        search = results.get("search_lexical")
+        read = results.get("read_evidence")
+        question = _last_human(messages)
+        if search is None:
+            name, args = "search_lexical", {"queries": [question or "合成知识库问题"]}
+        elif search.status == "error":
+            name, args = "EvidenceDraft", {"gaps": [{
+                "item_id": "task", "reason": "service_failure", "missing": "知识库检索暂不可用。",
+            }]}
+        elif read is None:
+            raw = search.content
+            if isinstance(raw, list):
+                raw = "".join(block.get("text", "") for block in raw if isinstance(block, dict))
+            hit = next(iter(json.loads(raw)[0]["hits"]), None)
+            if hit is None:
+                name, args = "EvidenceDraft", {"gaps": [{
+                    "item_id": "task", "reason": "no_match", "missing": "知识库中未找到相关内容。",
+                }]}
+            else:
+                name, args = "read_evidence", {"targets": [{
+                    **{key: hit[key] for key in ("canonical_revision_id", "source_revision_id", "chunk_id")},
+                    "start": 0, "end": len(TEXT), "quote": TEXT,
+                }]}
         else:
-            artifact = tool_result.artifact if isinstance(tool_result.artifact, dict) else {}
-            draft = {
-                "answer": (
-                    "知识库检索暂不可用。"
-                    if tool_result.status == "error"
-                    else "合成跨度为 12 米。"
-                    if "12" in str(tool_result.content)
-                    else "知识库中未找到相关内容。"
-                ),
-                "citations": list(artifact.get("locators", []))[:1],
-            }
-            answer = AIMessage(
-                content="",
-                id=str(uuid4()),
-                tool_calls=[{"id": str(uuid4()), "name": "KnowledgeDraft", "args": draft}],
-            )
+            payload = json.loads(read.content)
+            evidence_id = payload["items"][0]["primary"]["evidence_id"]
+            name, args = "EvidenceDraft", {"items": [{
+                "item_id": "task", "claim": TEXT, "value": 12, "unit": "米",
+                "evidence_ids": [evidence_id],
+            }]}
+            if "部分" in question:
+                args["gaps"] = [{
+                    "item_id": "figure", "reason": "insufficient_evidence", "missing": "合成图片证据缺失。",
+                }]
+        answer = AIMessage(content="", id=str(uuid4()), tool_calls=[{"id": str(uuid4()), "name": name, "args": args}])
         return ChatResult(generations=[ChatGeneration(message=answer)])
 
 
@@ -243,20 +280,24 @@ class DeterministicParentModel(DeterministicModel):
                     continue
                 reply = str(message.content)
                 if reply.startswith("{"):
-                    reply = json.loads(reply)["answer"]
+                    delivery = json.loads(reply)
+                    reply = "\n".join(item["claim"] for item in delivery.get("items", ()))
+                    if not reply:
+                        reply = next(iter(delivery.get("gaps", ())), {}).get("missing", "知识库检索暂不可用。")
                 replies.append(reply)
             content = "\n".join(replies)
             answer = AIMessage(content=content, id=str(uuid4()))
         return ChatResult(generations=[ChatGeneration(message=answer)])
 
 
+fixture_source = SyntheticAuthority()
 child: CompiledSubAgent = create_knowledge_researcher(
     model_environment=ModelEnvironment(
         openai_api_key="fixture", deepseek_api_key="fixture"
     ),
     context=KnowledgeResearchContext(thread_id=UUID(int=1), logical_run_id=UUID(int=2)),
     model=DeterministicChildModel(),
-    client=SyntheticSearchClient(),
+    client=fixture_source, engine_factory=fixture_source.engine,
 )
 
 
@@ -326,7 +367,7 @@ async def server_agent(config: RunnableConfig, runtime: ServerRuntime):
         model_environment=ModelEnvironment("fixture", "fixture"),
         context=KnowledgeResearchContext(thread_id=UUID(int=1), logical_run_id=UUID(int=2)),
         model=DeterministicChildModel(),
-        client=SyntheticSearchClient(),
+        client=fixture_source, engine_factory=fixture_source.engine,
         effective_run_context=effective,
     )
     scoped_inspector = {

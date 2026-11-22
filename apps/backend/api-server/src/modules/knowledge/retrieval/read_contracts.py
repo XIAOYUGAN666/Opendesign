@@ -133,6 +133,7 @@ class ChunkReadRequest(RetrievalWireModel):
 class OriginalChunkView(ChunkAddress):
     knowledge_base_id: UUID
     document_id: UUID
+    document_name: str | None = Field(default=None, max_length=255)
     text: VerbatimText
     text_format: TextFormat
     start: int

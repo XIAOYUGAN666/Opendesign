@@ -15,7 +15,6 @@ from src.modules.common.exceptions import ApiContractViolation
 from src.modules.knowledge.exceptions import KnowledgeSearchFailure
 from src.modules.knowledge.reading import KnowledgeReader
 from src.modules.knowledge.research import ResearchService
-from src.modules.knowledge.retrieval.coordinator import KnowledgeRetrievalCoordinator
 from src.modules.knowledge.service import KnowledgeService
 from src.modules.workspaces.service import WorkspaceService
 
@@ -78,8 +77,3 @@ def get_knowledge_reader(request: Request) -> KnowledgeReader:
     if not isinstance(reader, KnowledgeReader):
         raise KnowledgeSearchFailure("retrieval_unavailable")
     return reader
-
-
-def get_knowledge_retrieval(request: Request) -> KnowledgeRetrievalCoordinator | None:
-    service = getattr(request.app.state, "knowledge_retrieval", None)
-    return service if isinstance(service, KnowledgeRetrievalCoordinator) else None

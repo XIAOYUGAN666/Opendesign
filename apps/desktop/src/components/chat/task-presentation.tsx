@@ -41,6 +41,8 @@ import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.a
 import {
   findKnowledgeSourceStatus,
   KnowledgeContextView,
+  KnowledgeDeliveryView,
+  parseKnowledgeDelivery,
   parseKnowledgeContext,
 } from "./knowledge-context";
 import {
@@ -428,6 +430,7 @@ export function TaskToolUI(
   const knowledgeContext = knowledgeTask
     ? parseKnowledgeContext(props.result)
     : null;
+  const delivery = knowledgeTask ? parseKnowledgeDelivery(props.result) : null;
   const sourceStatus = knowledgeContext
     ? findKnowledgeSourceStatus(stream?.messages ?? [], props.toolCallId)
     : undefined;
@@ -466,7 +469,9 @@ export function TaskToolUI(
             : props.argsText}
         </p>
         {knowledgeTask ? (
-          knowledgeContext ? (
+          delivery ? (
+            <KnowledgeDeliveryView delivery={delivery} />
+          ) : knowledgeContext ? (
             <KnowledgeContextView
               context={knowledgeContext}
               sourceStatus={sourceStatus}

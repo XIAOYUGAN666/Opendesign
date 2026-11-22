@@ -75,7 +75,7 @@ def test_cancel_is_idempotent_and_retry_invalidates_generation(
             "/api/v1/knowledge-bases", headers=HEADERS, json={"name": "Cancel"}
         ).json()
         job = client.post(
-            f"/api/internal/v1/knowledge-bases/{base['id']}/ingestions",
+            f"/api/internal/v1/knowledge-bases/{base['id']}/document-intakes",
             headers=TAURI_HEADERS,
             json=_request(source),
         ).json()[0]
@@ -140,7 +140,7 @@ def test_six_segments_start_without_confirmation(postgres_url: str, tmp_path: Pa
             "/api/v1/knowledge-bases", headers=HEADERS, json={"name": "Large"}
         ).json()
         accepted = client.post(
-            f"/api/internal/v1/knowledge-bases/{base['id']}/ingestions",
+            f"/api/internal/v1/knowledge-bases/{base['id']}/document-intakes",
             headers=TAURI_HEADERS,
             json=_request(source),
         )
@@ -186,7 +186,7 @@ def test_small_pdf_is_prepared_without_confirmation(postgres_url: str, tmp_path:
             "/api/v1/knowledge-bases", headers=HEADERS, json={"name": "Small"}
         ).json()
         job = client.post(
-            f"/api/internal/v1/knowledge-bases/{base['id']}/ingestions",
+            f"/api/internal/v1/knowledge-bases/{base['id']}/document-intakes",
             headers=TAURI_HEADERS,
             json=_request(source),
         ).json()[0]
@@ -244,7 +244,7 @@ def test_oversized_non_pdf_requires_pdf_without_creating_segments(
             "/api/v1/knowledge-bases", headers=HEADERS, json={"name": filename}
         ).json()
         job = client.post(
-            f"/api/internal/v1/knowledge-bases/{base['id']}/ingestions",
+            f"/api/internal/v1/knowledge-bases/{base['id']}/document-intakes",
             headers=TAURI_HEADERS,
             json=_request(source),
         ).json()[0]

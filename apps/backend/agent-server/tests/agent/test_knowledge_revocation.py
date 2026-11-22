@@ -17,12 +17,11 @@ from app.agent.params.subagents.knowledge_researcher.dependencies import (
     project_valid_knowledge,
     validate_knowledge_dependencies,
 )
-from app.agent.params.subagents.knowledge_researcher.finalize import finalize_context
 from app.agent.params.subagents.knowledge_researcher.schemas import KNOWLEDGE_SOURCE_REVIEW
 from app.agent.params.subagents.knowledge_researcher.visuals import KnowledgeVisualDeliveryMiddleware
 from app.security.auth import validate_client_presentation_state
-from tests.agent.test_knowledge_context_delivery import Request, VALIDITY, VisualApi, _state
-from tests.agent.test_knowledge_research_graph import ResearchModel
+from tests.agent.test_knowledge_context_delivery import Request, VALIDITY, VisualApi, history_packet
+from tests.integration.test_knowledge_task_roundtrip import Scripted as ResearchModel
 
 
 THREAD = UUID(int=5)
@@ -30,7 +29,7 @@ SENSITIVE = "已读取被停用公式"
 
 
 def _conversation():
-    packet = finalize_context(_state(), VALIDITY)
+    packet = history_packet()
     return [
         AIMessage(id="research", content="", tool_calls=[{
             "name": "task", "id": "task-1", "args": {"subagent_type": "knowledge-researcher"},
@@ -77,7 +76,7 @@ async def test_revocation_before_publish_blocks_valid_answer():
     model = create_luna_research_model(ModelEnvironment("test-only", ""))
 
     async def handler(projected):
-        assert "第 24 页" in projected.messages[-1].content
+        assert "第 24 页" in projected.messages[-1].text
         client.valid = False
         return AIMessage(content=SENSITIVE)
 
@@ -96,7 +95,7 @@ async def test_resume_rechecks_expired_context():
             return VALIDITY.model_copy(update={"context_id": UUID(int=103)})
 
     messages = _conversation()
-    expired = finalize_context(_state(), VALIDITY).model_copy(update={
+    expired = history_packet().model_copy(update={
         "expires_at": VALIDITY.expires_at.replace(year=2000),
     })
     messages[1].content = expired.model_dump_json()

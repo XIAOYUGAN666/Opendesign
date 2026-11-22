@@ -1951,6 +1951,7 @@ class KnowledgeService:
             store,
             source_kind=prepared.source_kind,
             display_url=prepared.display_url,
+            versioned=True,
         )
         if accepted.stage == IngestionStage.SOURCE_PREPARED:
             await self._enqueue(accepted.id)
@@ -2222,6 +2223,7 @@ class KnowledgeService:
         source_kind: SourceKind,
         display_url: str | None,
         admission: VersionedLocalFileIngestionRequest | None = None,
+        versioned: bool = False,
     ) -> KnowledgeIngestionView:
         async with operation_claim(self.session_factory, job_id, wait=True):
             return await self._reserve_staged_source(
@@ -2233,6 +2235,7 @@ class KnowledgeService:
                 source_kind=source_kind,
                 display_url=display_url,
                 admission=admission,
+                versioned=versioned or admission is not None,
             )
 
     async def _reserve_staged_source(
@@ -2246,6 +2249,7 @@ class KnowledgeService:
         source_kind: SourceKind,
         display_url: str | None,
         admission: VersionedLocalFileIngestionRequest | None = None,
+        versioned: bool = False,
     ) -> KnowledgeIngestionView:
         async with self.session_factory.begin() as session:
             base = await session.scalar(
@@ -2281,7 +2285,7 @@ class KnowledgeService:
                     .order_by(SourceRevision.created_at, SourceRevision.id)
                     .limit(1)
                 )
-                if admission is None
+                if not versioned
                 else None
             )
             if duplicate_source is not None:
@@ -2314,7 +2318,7 @@ class KnowledgeService:
                 await session.flush()
                 return self._ingestion_view(job)
             document = None
-            if admission is None:
+            if not versioned:
                 document = await session.scalar(
                     select(KnowledgeDocument)
                     .where(
@@ -2324,7 +2328,7 @@ class KnowledgeService:
                     )
                     .with_for_update()
                 )
-            elif admission.replace_document_id is not None:
+            elif admission is not None and admission.replace_document_id is not None:
                 try:
                     document = await self._get_document_row(
                         session, knowledge_base_id, admission.replace_document_id
@@ -2335,7 +2339,7 @@ class KnowledgeService:
             if document is None:
                 document_id = uuid4()
                 display_name = staged.display_name
-                if admission is not None:
+                if versioned:
                     names = set(
                         await session.scalars(
                             select(KnowledgeDocument.display_name).where(
@@ -2356,7 +2360,7 @@ class KnowledgeService:
                     source_kind=source_kind,
                     source_identity_sha256=(
                         hashlib.sha256(document_id.bytes).hexdigest()
-                        if admission is not None
+                        if versioned
                         else staged.source_identity_sha256
                     ),
                     display_name=display_name,
@@ -2383,10 +2387,10 @@ class KnowledgeService:
                 )
                 .freeze()
                 .model_dump(mode="json")
-                if admission is not None
+                if versioned
                 else None,
-                enrichment_plan=base.enrichment_plan if admission is not None else None,
-                compilation_plan=base.compilation_plan if admission is not None else None,
+                enrichment_plan=base.enrichment_plan if versioned else None,
+                compilation_plan=base.compilation_plan if versioned else None,
                 stage=IngestionStage.ACCEPTED,
                 progress=0,
                 checkpoint_json={

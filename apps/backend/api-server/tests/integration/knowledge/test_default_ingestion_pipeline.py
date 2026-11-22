@@ -177,7 +177,7 @@ def _accept(client, source):
     assert response.status_code == 201
     base_id = response.json()["id"]
     response = client.post(
-        f"/api/internal/v1/knowledge-bases/{base_id}/ingestions",
+        f"/api/internal/v1/knowledge-bases/{base_id}/document-intakes",
         headers=TAURI_HEADERS,
         json={
             "idempotencyKey": str(uuid4()),

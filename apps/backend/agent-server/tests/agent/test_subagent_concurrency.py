@@ -31,7 +31,7 @@ from langgraph_sdk import get_sync_client
 
 from tests.fixtures.knowledge_subagent_agent import (
     DeterministicChildModel,
-    SyntheticSearchClient,
+    SyntheticAuthority,
 )
 from tests.support.agent_server_process import running_agent_server
 
@@ -78,16 +78,15 @@ class InvocationProbe(AgentMiddleware):
             self.samples.append((task_id, "exit", monotonic(), self.active))
 
 
-class ControlledSearch(SyntheticSearchClient):
+class ControlledSearch(SyntheticAuthority):
     def __init__(self):
         self.started = asyncio.Queue()
         self.gates = {f"task-{index}": asyncio.Event() for index in range(6)}
 
-    async def search_context(self, context_id, request):
-        query = request.queries[0].text
+    async def search_fixture(self, query):
         await self.started.put(query)
         await self.gates[query].wait()
-        return await super().search_context(context_id, request)
+        return await super().search_fixture(query)
 
 
 def graph(client, probe, *, responses, checkpointer=None):
@@ -95,7 +94,7 @@ def graph(client, probe, *, responses, checkpointer=None):
         model_environment=ModelEnvironment("fixture", "fixture"),
         context=KnowledgeResearchContext(thread_id=UUID(int=1), logical_run_id=UUID(int=2)),
         model=DeterministicChildModel(),
-        client=client,
+        client=client, engine_factory=client.engine,
     )
     return create_deep_agent(
         model=ParentModel(responses=responses),
@@ -107,11 +106,11 @@ def graph(client, probe, *, responses, checkpointer=None):
 
 @pytest.mark.asyncio
 async def test_recoverable_business_failure_keeps_the_other_real_branch_result():
-    class Service(SyntheticSearchClient):
-        async def search_context(self, context_id, request):
-            if request.queries[0].text == "failed":
+    class Service(SyntheticAuthority):
+        async def search_fixture(self, query):
+            if query == "failed":
                 raise KnowledgeSearchClientError("qdrant_unavailable")
-            return await super().search_context(context_id, request)
+            return await super().search_fixture(query)
 
     agent = graph(
         Service(),
@@ -124,7 +123,7 @@ async def test_recoverable_business_failure_keeps_the_other_real_branch_result()
         for m in state["messages"]
         if isinstance(m, ToolMessage)
     }
-    assert json.loads(results["success"])["answer"] == "合成跨度为 12 米。"
+    assert json.loads(results["success"])["items"][0]["claim"] == "合成跨度为 12 米。"
     assert not json.loads(results["failed"])["citations"]
     assert "structured_response" not in state and "knowledge_deadline" not in state
     assert not any(
@@ -140,14 +139,13 @@ async def test_recoverable_business_failure_keeps_the_other_real_branch_result()
 
 @pytest.mark.asyncio
 async def test_unhandled_graph_error_resume_reuses_successful_pending_write():
-    class Service(SyntheticSearchClient):
+    class Service(SyntheticAuthority):
         def __init__(self):
             self.calls = Counter()
             self.success_started = asyncio.Event()
             self.fail_once = True
 
-        async def search_context(self, context_id, request):
-            query = request.queries[0].text
+        async def search_fixture(self, query):
             self.calls[query] += 1
             if query == "success":
                 self.success_started.set()
@@ -157,7 +155,7 @@ async def test_unhandled_graph_error_resume_reuses_successful_pending_write():
                 if self.fail_once:
                     self.fail_once = False
                     raise RuntimeError("unhandled program defect")
-            return await super().search_context(context_id, request)
+            return await super().search_fixture(query)
 
     service = Service()
     agent = graph(
@@ -175,7 +173,7 @@ async def test_unhandled_graph_error_resume_reuses_successful_pending_write():
     assert service.calls == {"success": 1, "failed": 2}
     results = [m for m in state["messages"] if isinstance(m, ToolMessage)]
     assert {m.tool_call_id for m in results} == {"success", "failed"}
-    assert all(json.loads(m.content)["answer"] == "合成跨度为 12 米。" for m in results)
+    assert all(json.loads(m.content)["items"][0]["claim"] == "合成跨度为 12 米。" for m in results)
 
 
 async def test_standard_compiled_child_reaches_three_defers_fourth_and_allows_later_wave():
@@ -230,19 +228,18 @@ async def test_standard_compiled_child_reaches_three_defers_fourth_and_allows_la
     } >= {f"task-{index}" for index in range(6)}
 
 
-class InterruptingSearch(SyntheticSearchClient):
+class InterruptingSearch(SyntheticAuthority):
     def __init__(self):
         self.calls = Counter()
         self.completed = asyncio.Event()
 
-    async def search_context(self, context_id, request):
-        task = request.queries[0].text
-        if task == "approval":
+    async def search_fixture(self, query):
+        if query == "approval":
             await self.completed.wait()
             interrupt({"question": "approve child search"})
-        self.calls[task] += 1
-        result = await super().search_context(context_id, request)
-        if task == "completed":
+        self.calls[query] += 1
+        result = await super().search_fixture(query)
+        if query == "completed":
             self.completed.set()
         return result
 

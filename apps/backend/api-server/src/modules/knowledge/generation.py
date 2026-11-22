@@ -49,6 +49,7 @@ from src.modules.knowledge.models import (
     KnowledgeDeletionJob,
     KnowledgeDocument,
     KnowledgeGenerationCatalog,
+    KnowledgeIndexProjection,
     KnowledgeIngestionJob,
     KnowledgeMutation,
     SourceRevision,
@@ -466,6 +467,8 @@ class GenerationCoordinator:
         embedding: EmbeddingStage,
         indexing: KnowledgeIndexingStage,
         hybrid_index: IndexProjectionStage | None = None,
+        *,
+        hybrid_only: bool = False,
     ) -> None:
         self.sessions = session_factory
         self.store = store
@@ -474,6 +477,7 @@ class GenerationCoordinator:
         self.embedding = embedding
         self.indexing = indexing
         self.hybrid_index = hybrid_index
+        self.hybrid_only = hybrid_only
 
     async def prepare(
         self,
@@ -1012,7 +1016,7 @@ class GenerationCoordinator:
         working = (
             set(reservation.indexed_canonical_revision_ids) - reservation.inherited_canonical_ids
         )
-        if working:
+        if working and not self.hybrid_only:
             for entry in reservation.canonical_map:
                 if entry.canonical_revision_id in working:
                     await self.reader.load_manifest(await self._canonical(entry))
@@ -1020,13 +1024,18 @@ class GenerationCoordinator:
             await self.indexing.store.ensure_generation(
                 generation_id=reservation.generation_id, profile=reservation.profile
             )
-        if not reservation.index_prepared:
-            reservation = reservation.model_copy(update={"index_prepared": True})
+        if not reservation.index_prepared or (self.hybrid_only and reservation.partitions):
+            reservation = reservation.model_copy(update={
+                "index_prepared": True,
+                "partitions": () if self.hybrid_only else reservation.partitions,
+            })
             await self._save(operation_id, reservation)
         for entry in reservation.canonical_map:
             if entry.canonical_revision_id not in working:
                 continue
             representations = await self._representation(entry, reservation)
+            if self.hybrid_only and (self.hybrid_index is None or representations.chunk_content is None):
+                raise GenerationConflict("hybrid index input unavailable")
             if self.hybrid_index is not None and representations.chunk_content is not None:
                 canonical_manifest = await self.reader.load_manifest(await self._canonical(entry))
                 async with self.sessions() as session:
@@ -1053,6 +1062,8 @@ class GenerationCoordinator:
                     guard=guard,
                     operation_id=operation_id,
                 )
+            if self.hybrid_only:
+                continue
             for ordinal, partition in enumerate(representation_partitions(representations)):
                 key = (entry.canonical_revision_id, ordinal)
                 progress = next(
@@ -1465,6 +1476,20 @@ class GenerationCoordinator:
             if ref not in reservation.representation_manifests:
                 raise GenerationConflict("representation manifest address changed")
             assets.append(ref)
+            if self.hybrid_only:
+                async with self.sessions() as session:
+                    base = await session.get(KnowledgeBase, entry.knowledge_base_id)
+                    doc = await session.get(KnowledgeDocument, entry.document_id)
+                    if base is None or doc is None or representations.chunk_content is None:
+                        raise GenerationConflict("hybrid index input unavailable")
+                    profile = KnowledgeIndexProfile.model_validate(base.index_profile)
+                    receipt = await session.get(
+                        KnowledgeIndexProjection,
+                        (entry.canonical_revision_id, profile.encoding_id, doc.metadata_revision),
+                    )
+                    if receipt is None or not receipt.confirmed or receipt.cleanup_pending:
+                        raise _IncompleteIndex("hybrid index projection is unverified")
+                continue
             for ordinal, partition in enumerate(representation_partitions(representations)):
                 progress = next(
                     (

@@ -2,10 +2,13 @@ import Ajv2020 from "ajv/dist/2020";
 import { Badge } from "@/components/ui/badge";
 import {
   formatKnowledgeLocation,
+  knowledgeReferenceUrl,
+  parseKnowledgeLocations,
   safeKnowledgeText,
 } from "@/components/knowledge/shared/source-location";
 import type {
   KnowledgeContext,
+  KnowledgeDelivery,
   KnowledgeSourceReview,
 } from "@/lib/agent-server/generated/presentation-contract";
 import schema from "@/lib/agent-server/generated/presentation-contract.schema.json";
@@ -19,6 +22,99 @@ const validateReview = ajv.compile<KnowledgeSourceReview>({
   $defs: schema.$defs,
   $ref: "#/$defs/KnowledgeSourceReview",
 });
+
+const validateDelivery = ajv.compile<KnowledgeDelivery>({
+  $defs: schema.$defs,
+  $ref: "#/$defs/KnowledgeDelivery",
+});
+
+export function parseKnowledgeDelivery(
+  value: unknown,
+): KnowledgeDelivery | null {
+  if (typeof value === "string") {
+    if (value.length > 128_000) return null;
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  return validateDelivery(value) ? value : null;
+}
+
+export function KnowledgeDeliveryView({
+  delivery,
+}: {
+  delivery: KnowledgeDelivery;
+}) {
+  return (
+    <section
+      aria-label="知识子智能体交付"
+      className="space-y-2 text-sm"
+      data-slot="knowledge-delivery"
+    >
+      {delivery.items?.map((finding) => (
+        <div key={finding.item_id}>
+          <p>{safeKnowledgeText(finding.claim)}</p>
+          {finding.conditions?.map((condition) => (
+            <p key={condition} className="text-muted-foreground">
+              适用条件 · {safeKnowledgeText(condition)}
+            </p>
+          ))}
+          {finding.exceptions?.map((exception) => (
+            <p key={exception} className="text-muted-foreground">
+              例外 · {safeKnowledgeText(exception)}
+            </p>
+          ))}
+        </div>
+      ))}
+      {delivery.conflicts?.map((conflict) => (
+        <div key={conflict.item_id}>
+          <p className="font-medium">证据存在冲突</p>
+          {conflict.positions.map((position) => (
+            <p key={position.claim}>{safeKnowledgeText(position.claim)}</p>
+          ))}
+          {conflict.determination && (
+            <p>{safeKnowledgeText(conflict.determination)}</p>
+          )}
+        </div>
+      ))}
+      {delivery.citations?.map((citation) => (
+        <div key={citation.evidence_id} className="rounded-md border p-2">
+          <a
+            className="font-medium underline underline-offset-2"
+            href={knowledgeReferenceUrl(
+              citation.knowledge_base_id,
+              citation.document_id,
+              citation.canonical_revision_id,
+              parseKnowledgeLocations(JSON.stringify(citation.locations)),
+            )}
+          >
+            {safeKnowledgeText(citation.document_name)}
+            {citation.locations[0]
+              ? ` · ${formatKnowledgeLocation(citation.locations[0])}`
+              : ""}
+          </a>
+          {citation.quote && (
+            <blockquote className="mt-1 text-muted-foreground">
+              {safeKnowledgeText(citation.quote)}
+            </blockquote>
+          )}
+        </div>
+      ))}
+      {delivery.gaps?.map((gap) => (
+        <p key={gap.item_id} className="text-muted-foreground">
+          证据缺口 · {safeKnowledgeText(gap.missing)}
+        </p>
+      ))}
+      {delivery.deferred_items?.map((item) => (
+        <p key={item.item_id} className="text-muted-foreground">
+          可继续取回 · {safeKnowledgeText(item.description)}
+        </p>
+      ))}
+    </section>
+  );
+}
 
 export function parseKnowledgeContext(value: unknown): KnowledgeContext | null {
   let candidate = value;

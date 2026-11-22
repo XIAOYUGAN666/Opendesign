@@ -269,31 +269,45 @@ export type Messages = (
   | FunctionMessageChunk
   | ToolMessageChunk
 )[];
-export type Kind4 = "knowledge_context";
-export type Status2 = "verified" | "partial" | "unavailable";
-export type Answer = string;
-export type Contextid = string | null;
+export type Kind4 = "knowledge_delivery";
+export type Outcome1 = "complete" | "partial" | "no_evidence" | "failed";
+export type StopReason = string;
+export type ContextId = string | null;
 export type Runid2 = Runid3 | null;
 export type Runid3 = string;
 export type Tasktoolcallid3 = Tasktoolcallid4 | null;
 export type Tasktoolcallid4 = string;
 export type Threadid7 = Threadid8 | null;
 export type Threadid8 = string;
-export type Expiresat = string | null;
+export type ExpiresAt = string | null;
+export type ItemId = string;
+export type Claim = string;
+export type Value = number | string | null;
+export type Unit = string | null;
 /**
  * @maxItems 8
  */
-export type Requirements = string[];
-export type Blockid = string;
-export type Canonicalrevisionid = string;
-export type Location =
-  | PageLocation
-  | SlideLocation
-  | SheetLocation
-  | DocumentLocation
-  | WebLocation
-  | ImageLocation
-  | UnknownLocation;
+export type Conditions = string[];
+/**
+ * @maxItems 8
+ */
+export type Exceptions = string[];
+/**
+ * @minItems 1
+ * @maxItems 8
+ */
+export type EvidenceIds = string[];
+export type CalculationId = string | null;
+export type Items = Finding[];
+export type EvidenceId = string;
+export type DocumentId = string;
+export type KnowledgeBaseId = string;
+export type DocumentName = string;
+export type SourceRevisionId = string;
+export type CanonicalRevisionId = string;
+export type ChunkId = string;
+export type Start = number;
+export type End = number;
 export type Kind5 = "page";
 export type Physicalpage = number;
 export type Printedlabel = string | null;
@@ -318,28 +332,88 @@ export type Fragment1 = string;
 export type Kind9 = "web";
 export type Kind10 = "image";
 export type Kind11 = "unknown";
+export type Locations = (
+  | PageLocation
+  | SlideLocation
+  | SheetLocation
+  | DocumentLocation
+  | WebLocation
+  | ImageLocation
+  | UnknownLocation
+)[];
+export type Blockid = string;
+export type Canonicalrevisionid = string;
+export type Location =
+  | PageLocation
+  | SlideLocation
+  | SheetLocation
+  | DocumentLocation
+  | WebLocation
+  | ImageLocation
+  | UnknownLocation;
+export type Locators = EvidenceLocator[];
+export type Quote = string | null;
+export type RevisionLabel = string | null;
+export type Citations = EvidenceCitation[];
+export type ItemId1 = string;
+/**
+ * @minItems 2
+ * @maxItems 6
+ */
+export type Positions = Finding[];
+export type Determination = string | null;
+export type Conflicts = EvidenceConflict[];
+export type ItemId2 = string;
+export type Missing = string;
+export type Reason1 =
+  | "no_match"
+  | "unpublished"
+  | "insufficient_evidence"
+  | "source_changed"
+  | "service_failure"
+  | "budget";
+/**
+ * @maxItems 8
+ */
+export type Checked = string[];
+export type NextCheck = string | null;
+export type Gaps = EvidenceGap[];
+export type ItemId3 = string;
+export type Description = string;
+export type OriginalRunId = string;
+export type OriginalTaskId = string;
+export type DeferredItems = DeferredItem[];
+export type Kind12 = "knowledge_context";
+export type Status2 = "verified" | "partial" | "unavailable";
+export type Answer = string;
+export type Contextid = string | null;
+export type Expiresat = string | null;
+/**
+ * @maxItems 8
+ */
+export type Requirements = string[];
 /**
  * @maxItems 12
  */
-export type Citations = EvidenceLocator[];
+export type Citations1 = EvidenceLocator[];
 export type Text = string;
 /**
  * @maxItems 12
  */
 export type Quotes = EvidenceQuote[];
-export type Kind12 = "bases" | "documents" | "count";
+export type Kind13 = "bases" | "documents" | "count";
 export type Countunit = "canonical_evidence" | null;
 export type Coverage = "verified" | "partial" | "unknown";
 export type Id15 = string;
-export type Kind13 = "base";
+export type Kind14 = "base";
 export type Name15 = string;
 export type Baseid = string;
 export type Id16 = string;
-export type Kind14 = "document";
+export type Kind15 = "document";
 export type Name16 = string;
 export type Blockkind =
   "text" | "table" | "formula" | "image" | "chart" | "code" | "auxiliary";
-export type Kind15 = "block";
+export type Kind16 = "block";
 /**
  * @maxItems 24
  */
@@ -350,7 +424,7 @@ export type Cell = string;
  */
 export type Cells = Cell[];
 export type Cellscomplete = boolean;
-export type Kind16 = "table_row";
+export type Kind17 = "table_row";
 export type Rownumber = number;
 /**
  * @maxItems 50
@@ -362,7 +436,7 @@ export type Exhausted = boolean;
 /**
  * @maxItems 32
  */
-export type Gaps = string[];
+export type Gaps1 = string[];
 export type Nextcursor = Nextcursor1 | null;
 export type Nextcursor1 = string;
 export type Observedcount = Observedcount1 | null;
@@ -400,7 +474,7 @@ export type Pendingvisuals = VisualEvidenceReference[];
 /**
  * @maxItems 16
  */
-export type Gaps1 = string[];
+export type Gaps2 = string[];
 export type Tasktoolcallid5 = string;
 export type Status4 = "verified" | "revoked" | "recheck_required";
 
@@ -412,6 +486,7 @@ export interface PresentationContract {
   toolErrorArtifact: ToolErrorArtifactV1;
   taskSessionSummary: TaskSessionSummary;
   taskSessionTranscript: TaskSessionTranscript;
+  knowledgeDelivery: KnowledgeDelivery;
   knowledgeContext: KnowledgeContext;
   knowledgeSourceReview: KnowledgeSourceReview;
 }
@@ -1006,31 +1081,48 @@ export interface ResponseMetadata11 {
 export interface Artifact1 {
   [k: string]: unknown;
 }
-export interface KnowledgeContext {
-  kind: Kind4;
-  status: Status2;
-  answer: Answer;
-  contextId?: Contextid;
+export interface KnowledgeDelivery {
+  kind?: Kind4;
+  outcome: Outcome1;
+  stop_reason: StopReason;
+  context_id?: ContextId;
   correlation?: SafeSearchCorrelation | null;
-  expiresAt?: Expiresat;
-  requirements?: Requirements;
+  expires_at?: ExpiresAt;
+  items?: Items;
   citations?: Citations;
-  quotes?: Quotes;
-  catalog?: Catalog;
-  visuals?: Visuals;
-  pendingCitations?: Pendingcitations;
-  pendingVisuals?: Pendingvisuals;
-  gaps?: Gaps1;
+  conflicts?: Conflicts;
+  gaps?: Gaps;
+  deferred_items?: DeferredItems;
 }
 export interface SafeSearchCorrelation {
   runId?: Runid2;
   taskToolCallId?: Tasktoolcallid3;
   threadId?: Threadid7;
 }
-export interface EvidenceLocator {
-  blockId: Blockid;
-  canonicalRevisionId: Canonicalrevisionid;
-  location: Location;
+export interface Finding {
+  item_id: ItemId;
+  claim: Claim;
+  value?: Value;
+  unit?: Unit;
+  conditions?: Conditions;
+  exceptions?: Exceptions;
+  evidence_ids: EvidenceIds;
+  calculation_id?: CalculationId;
+}
+export interface EvidenceCitation {
+  evidence_id: EvidenceId;
+  document_id: DocumentId;
+  knowledge_base_id: KnowledgeBaseId;
+  document_name: DocumentName;
+  source_revision_id: SourceRevisionId;
+  canonical_revision_id: CanonicalRevisionId;
+  chunk_id: ChunkId;
+  start: Start;
+  end: End;
+  locations: Locations;
+  locators: Locators;
+  quote?: Quote;
+  revision_label?: RevisionLabel;
 }
 export interface PageLocation {
   kind: Kind5;
@@ -1068,12 +1160,51 @@ export interface ImageLocation {
 export interface UnknownLocation {
   kind: Kind11;
 }
+export interface EvidenceLocator {
+  blockId: Blockid;
+  canonicalRevisionId: Canonicalrevisionid;
+  location: Location;
+}
+export interface EvidenceConflict {
+  item_id: ItemId1;
+  positions: Positions;
+  determination?: Determination;
+}
+export interface EvidenceGap {
+  item_id: ItemId2;
+  missing: Missing;
+  reason: Reason1;
+  checked?: Checked;
+  next_check?: NextCheck;
+}
+export interface DeferredItem {
+  item_id: ItemId3;
+  description: Description;
+  original_run_id: OriginalRunId;
+  original_task_id: OriginalTaskId;
+}
+export interface KnowledgeContext {
+  kind: Kind12;
+  status: Status2;
+  answer: Answer;
+  contextId?: Contextid;
+  correlation?: SafeSearchCorrelation | null;
+  expiresAt?: Expiresat;
+  requirements?: Requirements;
+  citations?: Citations1;
+  quotes?: Quotes;
+  catalog?: Catalog;
+  visuals?: Visuals;
+  pendingCitations?: Pendingcitations;
+  pendingVisuals?: Pendingvisuals;
+  gaps?: Gaps2;
+}
 export interface EvidenceQuote {
   locator: EvidenceLocator;
   text: Text;
 }
 export interface KnowledgeCatalogPage {
-  kind: Kind12;
+  kind: Kind13;
   result: BrowseResult;
 }
 export interface BrowseResult {
@@ -1081,32 +1212,32 @@ export interface BrowseResult {
   coverage: Coverage;
   entries?: Entries;
   exhausted?: Exhausted;
-  gaps?: Gaps;
+  gaps?: Gaps1;
   nextCursor?: Nextcursor;
   observedCount?: Observedcount;
   status: Status3;
 }
 export interface BrowseBase {
   id: Id15;
-  kind: Kind13;
+  kind: Kind14;
   name: Name15;
 }
 export interface BrowseDocument {
   baseId: Baseid;
   id: Id16;
-  kind: Kind14;
+  kind: Kind15;
   name: Name16;
 }
 export interface BrowseBlock {
   blockKind: Blockkind;
-  kind: Kind15;
+  kind: Kind16;
   locator: EvidenceLocator;
   sectionPath?: Sectionpath;
 }
 export interface BrowseTableRow {
   cells: Cells;
   cellsComplete?: Cellscomplete;
-  kind: Kind16;
+  kind: Kind17;
   rowNumber: Rownumber;
 }
 export interface VisualEvidenceReference {

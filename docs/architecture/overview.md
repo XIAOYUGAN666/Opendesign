@@ -1,6 +1,6 @@
 # 当前架构
 
-知识库文档/分块管理沿 Frontend → API HTTP；原件通过 API scoped asset → Native 保存，手工图片通过 Native → API 私有 intake → public asset ID。Frontend 保留同一个主侧栏/API lifecycle；API 是目录、修订、发布、删除及 Qdrant application owner。Tauri 仅拥有选择/保存和校验传输，Agent 不访问私有路径或直连向量库。合同与验证范围见[API 架构](../../apps/backend/api-server/docs/architecture.md)及 [Desktop 架构](../../apps/desktop/docs/architecture.md)。
+知识库文档/分块管理沿 Frontend → API HTTP；原件通过 API scoped asset → Native 保存，手工图片通过 Native → API 私有 intake → public asset ID。Frontend 保留同一个主侧栏/API lifecycle；Business API 管理目录、原件修订、PostgreSQL 发布和 Qdrant 写端。知识子智能体使用官方 SDK 直连 Qdrant 读端，按发布快照检索，再通过定位读取接口回读同版原文。Tauri 管理原生选择、保存和校验传输。合同与验证范围见[API 架构](../../apps/backend/api-server/docs/architecture.md)及 [Desktop 架构](../../apps/desktop/docs/architecture.md)。
 
 最后核实：2026-09-24
 
@@ -14,7 +14,7 @@ OpenDesign 是由 Desktop Host、api-server、Agent Server 与 MCP Connectors �
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
 | Next.js Desktop Frontend | 用户意图、App Router/UI composition、assistant-ui presentation、知识库目录/摄取状态呈现、主题与安全 submission                                                                                                           | model/tool 执行、LangGraph state、connector process、工程软件 state、Qdrant                    |
 | Tauri Core               | Windows/webview permission、开发态 Agent/API child lifecycle、签名插件安装与 connector lifecycle、loopback readiness、runtime reconcile、退出清理、原生 picker → API intent                                               | MCP config、Agent orchestration、checkpoint、tool schema、business transaction、工程 workflow |
-| api-server               | Workspace / WorkspaceBinding aggregate、Knowledge catalog/ingestion/artifact/Qdrant、Thread workspace task/overlay、snapshot、短期 lease、ChangeSet/apply journal、本机 mutation、PostgreSQL transaction、私有路径/bytes | Agent thread/run/checkpoint、Tauri state、connector/E2B lifecycle                              |
+| api-server               | Workspace / WorkspaceBinding aggregate、Knowledge catalog/ingestion/artifact/Qdrant 写端、Thread workspace task/overlay、snapshot、短期 lease、ChangeSet/apply journal、本机 mutation、PostgreSQL transaction、私有路径/bytes | Agent thread/run/checkpoint、Tauri state、connector/E2B lifecycle                              |
 | Agent Server             | LangGraph graph/run、thread/checkpoint、middleware、Thread-scoped offline/online E2B lifecycle、generation mapping/reconciliation、profile transition/recovery                                                           | 本机路径/mutation、connector package/process lifecycle、Desktop UI                             |
 | MCP Connector            | 单个工程软件 API 的 typed tool contract、validation、session、risk annotation 与外部软件 error                                                                                                                           | Agent orchestration、业务数据、Desktop state、应用 lifecycle                                  |
 

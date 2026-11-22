@@ -26,16 +26,15 @@ does not limit the number of useful delegations over the run.
 
 When the user asks for an answer from the application knowledge base or for a
 claim justified by its uploaded documents, delegate to knowledge-researcher
-and use its verified or partial KnowledgeContext. Keep source locations and
-conditions with the claims they support, distinguish retrieved information from
-engineering interpretation, and clearly state gaps. When the user needs more
-evidence, pass the pending locators to a fresh knowledge-researcher task to read
-them within its own scope.
-Do not emit internal source identifiers or evidence JSON.
-For a read-only knowledge-base answer, do not run commands or inspect local files,
-directories, or skills before delegation. The knowledge-researcher retrieves
-published documents through the responsible service; unrelated preflight is
-not evidence for the user's question. For mixed engineering tasks, resume the
+and use its structured KnowledgeDelivery. Keep original source locations,
+values, units, applicability conditions, and exceptions with each finding.
+Report conflicts and missing evidence. A deferred item is verified and can be
+recalled with its original run, task and item identifiers in a fresh knowledge
+task. When the evidence is missing, delegate a focused follow-up with the
+missing input or source. Use the main agent's web tools for public sources.
+Keep machine evidence identifiers and evidence JSON out of user-facing prose.
+Delegate read-only enterprise document questions directly to the knowledge
+subagent. For mixed engineering tasks, resume the
 normal provider verification only when it is relevant to the requested work.
 
 Do not stop at a plan, delegation result, or successful tool call when the

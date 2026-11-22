@@ -19,8 +19,6 @@ from pydantic import JsonValue
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from src.modules.attachments.service import AttachmentService
-from src.modules.common.exceptions import ApiError
 from src.modules.knowledge.artifacts.manifest import (
     CanonicalManifest,
     GenerationArtifact,
@@ -77,7 +75,6 @@ from src.modules.knowledge.retrieval.read_contracts import (
     EvidenceBlock,
     EvidenceKind,
     EvidenceReadTarget,
-    ImageQueryReference,
     LocationReadTarget,
     OriginalChunkView,
     PrintedPageReadTarget,
@@ -119,37 +116,11 @@ def document_compilation_page(
     )
 
 
-async def read_query_image(
-    attachments: AttachmentService,
-    reference: ImageQueryReference,
-    context: ResearchContext,
-) -> tuple[str, bytes]:
-    if str(reference.scope.thread_id) != context.correlation.thread_id:
-        raise KnowledgeSearchFailure("invalid_visual_asset")
-    try:
-        view = await attachments.get(reference.attachment_id, reference.scope)
-        if (
-            view.status not in {"sealed", "referenced"}
-            or view.mime_type not in {"image/png", "image/jpeg", "image/webp"}
-            or not 1 <= view.size_bytes <= _MAX_QUERY_IMAGE_BYTES
-        ):
-            raise ValueError("unsupported attachment")
-        current, stream = await attachments.open_content(reference.attachment_id, reference.scope)
-        with stream:
-            if current.status not in {"sealed", "referenced"} or current.sha256 != view.sha256:
-                raise ValueError("attachment changed")
-            data = await asyncio.to_thread(stream.read, _MAX_QUERY_IMAGE_BYTES + 1)
-        if len(data) != view.size_bytes:
-            raise ValueError("attachment size mismatch")
-        return view.mime_type, data
-    except (ApiError, OSError, ValueError):
-        raise KnowledgeSearchFailure("invalid_visual_asset") from None
-
-
 @dataclass(frozen=True, slots=True)
 class DocumentEvidence:
     manifest: CanonicalManifest
     bodies: tuple[CanonicalBody, ...]
+    name: str | None = None
 
     def locator(self, body: CanonicalBody) -> EvidenceLocator:
         return EvidenceLocator(
@@ -212,6 +183,7 @@ class KnowledgeReader:
         block_ids: frozenset[UUID] | None = None,
         location: SourceLocation | None = None,
         include_relations: bool = False,
+        include_title: bool = False,
     ) -> DocumentEvidence:
         async with self._sessions() as session:
             row = await session.get(CanonicalRevision, member.canonical_revision_id)
@@ -221,6 +193,10 @@ class KnowledgeReader:
             ):
                 raise ValueError("canonical identity mismatch")
             manifest = await self._canonical.load_read_manifest(row)
+            name = await session.scalar(
+                select(KnowledgeDocument.display_name)
+                .where(KnowledgeDocument.id == member.document_id)
+            ) if include_title else None
             # Only parsed first revisions have no extra user-declared locations.
             filter_location = location if row.parent_canonical_revision_id is None else None
         if manifest.source.knowledge_base_id != member.knowledge_base_id:
@@ -263,6 +239,7 @@ class KnowledgeReader:
                     key=lambda body: (body.block.reading_order, body.block.block_id),
                 )
             ),
+            name,
         )
 
     async def load_representations(
@@ -382,14 +359,15 @@ class KnowledgeReader:
                 block_ids = frozenset(
                     identifier for chunk in rows.values() for identifier in chunk.block_ids
                 )
-                document = await self.load_document(member, block_ids=block_ids)
+                document = await self.load_document(member, block_ids=block_ids, include_title=True)
                 bodies = {body.block.block_id: body for body in document.bodies}
                 for index, target in targets:
                     chunk = rows.get(target.chunk_id)
                     if chunk is None:
                         continue
                     view = self._chunk_view(
-                        member, chunk, bodies, representation, target, request.visuals
+                        member, chunk, bodies, representation, target, request.visuals,
+                        name=document.name,
                     )
                     near: tuple[OriginalChunkView | None, ...] = ()
                     if request.neighbors and view is not None:
@@ -399,7 +377,7 @@ class KnowledgeReader:
                             if item is not None and item in rows
                         ]
                         near = tuple(
-                            self._chunk_view(member, row, bodies, representation)
+                            self._chunk_view(member, row, bodies, representation, name=document.name)
                             for row in neighbors
                         )
                     items[index] = items[index].model_copy(
@@ -451,6 +429,8 @@ class KnowledgeReader:
         representation: RepresentationManifest,
         target: ChunkReadTarget | None = None,
         visuals: bool = False,
+        *,
+        name: str | None = None,
     ) -> OriginalChunkView | None:
         start = target.start if target else 0
         if start > len(chunk.content):
@@ -506,6 +486,7 @@ class KnowledgeReader:
             chunk_id=chunk.chunk_id,
             knowledge_base_id=member.knowledge_base_id,
             document_id=member.document_id,
+            document_name=name,
             text=chunk.content[start:end],
             text_format=chunk.text_format,
             start=start,

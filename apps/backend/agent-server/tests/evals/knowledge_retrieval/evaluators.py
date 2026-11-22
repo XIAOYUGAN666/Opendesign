@@ -8,7 +8,7 @@ from langchain_core.messages import ToolMessage
 from pydantic import ValidationError
 
 from app.agent.params.subagents.knowledge_researcher.dependencies import knowledge_tasks
-from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeContext
+from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeContext, KnowledgeDelivery
 
 
 def extract_observed_agent_output(state: dict[str, Any]) -> dict[str, Any]:
@@ -20,9 +20,12 @@ def extract_observed_agent_output(state: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(message, ToolMessage) or message.tool_call_id not in calls:
             continue
         try:
-            packet = KnowledgeContext.model_validate_json(message.text)
+            packet = KnowledgeDelivery.model_validate_json(message.text)
         except ValidationError:
-            continue
+            try:
+                packet = KnowledgeContext.model_validate_json(message.text)
+            except ValidationError:
+                continue
         tasks[message.tool_call_id] = packet.model_dump(mode="json", by_alias=True)
     return {"tasks": tasks, "answer": final.text, "source_message_id": final.id}
 
@@ -60,7 +63,7 @@ def context_delivery(run: Any, example: Any) -> dict[str, Any]:
     expected = _outputs(example)
     packets = tuple(
         packet for packet in _outputs(run).get("tasks", {}).values()
-        if packet["status"] in {"verified", "partial"}
+        if packet.get("outcome", packet.get("status")) in {"complete", "verified", "partial"}
     )
     if expected.get("unsupported"):
         return _score(not packets, "unsupported evidence withheld")
@@ -70,6 +73,12 @@ def context_delivery(run: Any, example: Any) -> dict[str, Any]:
 
     def matches(required: dict[str, Any], packet: dict[str, Any]) -> bool:
         for citation in packet.get("citations", ()):
+            if packet.get("kind") == "knowledge_delivery":
+                if any(location_matches(required["location"], loc) for loc in citation["locations"]) and all(
+                    term in (citation.get("quote") or "") for term in required.get("excerpt_terms", ())
+                ):
+                    return True
+                continue
             if not location_matches(required["location"], citation["location"]):
                 continue
             if required.get("visual") and not any(

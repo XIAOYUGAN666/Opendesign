@@ -489,6 +489,42 @@
       "title": "ContextUsageRecord",
       "type": "object"
     },
+    "DeferredItem": {
+      "additionalProperties": false,
+      "properties": {
+        "item_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Item Id",
+          "type": "string"
+        },
+        "description": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "original_run_id": {
+          "format": "uuid",
+          "title": "Original Run Id",
+          "type": "string"
+        },
+        "original_task_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Original Task Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "item_id",
+        "description",
+        "original_run_id",
+        "original_task_id"
+      ],
+      "title": "DeferredItem",
+      "type": "object"
+    },
     "DocumentLocation": {
       "additionalProperties": false,
       "properties": {
@@ -497,6 +533,173 @@
       },
       "required": ["kind", "paragraph"],
       "title": "DocumentLocation",
+      "type": "object"
+    },
+    "EvidenceCitation": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "document_id": {
+          "format": "uuid",
+          "title": "Document Id",
+          "type": "string"
+        },
+        "knowledge_base_id": {
+          "format": "uuid",
+          "title": "Knowledge Base Id",
+          "type": "string"
+        },
+        "document_name": { "title": "Document Name", "type": "string" },
+        "source_revision_id": {
+          "format": "uuid",
+          "title": "Source Revision Id",
+          "type": "string"
+        },
+        "canonical_revision_id": {
+          "format": "uuid",
+          "title": "Canonical Revision Id",
+          "type": "string"
+        },
+        "chunk_id": { "format": "uuid", "title": "Chunk Id", "type": "string" },
+        "start": { "title": "Start", "type": "integer" },
+        "end": { "title": "End", "type": "integer" },
+        "locations": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "document": "#/$defs/DocumentLocation",
+                "image": "#/$defs/ImageLocation",
+                "page": "#/$defs/PageLocation",
+                "sheet": "#/$defs/SheetLocation",
+                "slide": "#/$defs/SlideLocation",
+                "unknown": "#/$defs/UnknownLocation",
+                "web": "#/$defs/WebLocation"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              { "$ref": "#/$defs/PageLocation" },
+              { "$ref": "#/$defs/SlideLocation" },
+              { "$ref": "#/$defs/SheetLocation" },
+              { "$ref": "#/$defs/DocumentLocation" },
+              { "$ref": "#/$defs/WebLocation" },
+              { "$ref": "#/$defs/ImageLocation" },
+              { "$ref": "#/$defs/UnknownLocation" }
+            ]
+          },
+          "title": "Locations",
+          "type": "array"
+        },
+        "locators": {
+          "items": { "$ref": "#/$defs/EvidenceLocator" },
+          "title": "Locators",
+          "type": "array"
+        },
+        "quote": {
+          "anyOf": [{ "maxLength": 400, "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Quote"
+        },
+        "revision_label": {
+          "anyOf": [{ "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Revision Label"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "document_id",
+        "knowledge_base_id",
+        "document_name",
+        "source_revision_id",
+        "canonical_revision_id",
+        "chunk_id",
+        "start",
+        "end",
+        "locations",
+        "locators"
+      ],
+      "title": "EvidenceCitation",
+      "type": "object"
+    },
+    "EvidenceConflict": {
+      "additionalProperties": false,
+      "properties": {
+        "item_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Item Id",
+          "type": "string"
+        },
+        "positions": {
+          "items": { "$ref": "#/$defs/Finding" },
+          "maxItems": 6,
+          "minItems": 2,
+          "title": "Positions",
+          "type": "array"
+        },
+        "determination": {
+          "anyOf": [
+            { "maxLength": 1000, "minLength": 1, "type": "string" },
+            { "type": "null" }
+          ],
+          "default": null,
+          "title": "Determination"
+        }
+      },
+      "required": ["item_id", "positions"],
+      "title": "EvidenceConflict",
+      "type": "object"
+    },
+    "EvidenceGap": {
+      "additionalProperties": false,
+      "properties": {
+        "item_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Item Id",
+          "type": "string"
+        },
+        "missing": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Missing",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "no_match",
+            "unpublished",
+            "insufficient_evidence",
+            "source_changed",
+            "service_failure",
+            "budget"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "checked": {
+          "default": [],
+          "items": { "maxLength": 1000, "minLength": 1, "type": "string" },
+          "maxItems": 8,
+          "title": "Checked",
+          "type": "array"
+        },
+        "next_check": {
+          "anyOf": [
+            { "maxLength": 1000, "minLength": 1, "type": "string" },
+            { "type": "null" }
+          ],
+          "default": null,
+          "title": "Next Check"
+        }
+      },
+      "required": ["item_id", "missing", "reason"],
+      "title": "EvidenceGap",
       "type": "object"
     },
     "EvidenceLocator": {
@@ -632,6 +835,70 @@
         "sandboxGeneration"
       ],
       "title": "FileChangeIdentity",
+      "type": "object"
+    },
+    "Finding": {
+      "additionalProperties": false,
+      "properties": {
+        "item_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Item Id",
+          "type": "string"
+        },
+        "claim": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Claim",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            { "type": "integer" },
+            { "type": "number" },
+            { "type": "string" },
+            { "type": "null" }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "unit": {
+          "anyOf": [{ "maxLength": 40, "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Unit"
+        },
+        "conditions": {
+          "default": [],
+          "items": { "maxLength": 1000, "minLength": 1, "type": "string" },
+          "maxItems": 8,
+          "title": "Conditions",
+          "type": "array"
+        },
+        "exceptions": {
+          "default": [],
+          "items": { "maxLength": 1000, "minLength": 1, "type": "string" },
+          "maxItems": 8,
+          "title": "Exceptions",
+          "type": "array"
+        },
+        "evidence_ids": {
+          "items": { "pattern": "^[0-9a-f]{64}$", "type": "string" },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "calculation_id": {
+          "anyOf": [
+            { "pattern": "^[0-9a-f]{64}$", "type": "string" },
+            { "type": "null" }
+          ],
+          "default": null,
+          "title": "Calculation Id"
+        }
+      },
+      "required": ["item_id", "claim", "evidence_ids"],
+      "title": "Finding",
       "type": "object"
     },
     "Fragment": { "maxLength": 255, "title": "Fragment", "type": "string" },
@@ -1002,6 +1269,81 @@
       },
       "required": ["kind", "status", "answer"],
       "title": "KnowledgeContext",
+      "type": "object"
+    },
+    "KnowledgeDelivery": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "knowledge_delivery",
+          "default": "knowledge_delivery",
+          "title": "Kind",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": ["complete", "partial", "no_evidence", "failed"],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "stop_reason": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Stop Reason",
+          "type": "string"
+        },
+        "context_id": {
+          "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Context Id"
+        },
+        "correlation": {
+          "anyOf": [
+            { "$ref": "#/$defs/SafeSearchCorrelation" },
+            { "type": "null" }
+          ],
+          "default": null
+        },
+        "expires_at": {
+          "anyOf": [
+            { "format": "date-time", "type": "string" },
+            { "type": "null" }
+          ],
+          "default": null,
+          "title": "Expires At"
+        },
+        "items": {
+          "default": [],
+          "items": { "$ref": "#/$defs/Finding" },
+          "title": "Items",
+          "type": "array"
+        },
+        "citations": {
+          "default": [],
+          "items": { "$ref": "#/$defs/EvidenceCitation" },
+          "title": "Citations",
+          "type": "array"
+        },
+        "conflicts": {
+          "default": [],
+          "items": { "$ref": "#/$defs/EvidenceConflict" },
+          "title": "Conflicts",
+          "type": "array"
+        },
+        "gaps": {
+          "default": [],
+          "items": { "$ref": "#/$defs/EvidenceGap" },
+          "title": "Gaps",
+          "type": "array"
+        },
+        "deferred_items": {
+          "default": [],
+          "items": { "$ref": "#/$defs/DeferredItem" },
+          "title": "Deferred Items",
+          "type": "array"
+        }
+      },
+      "required": ["outcome", "stop_reason"],
+      "title": "KnowledgeDelivery",
       "type": "object"
     },
     "KnowledgeSourceReview": {
@@ -1951,6 +2293,7 @@
     "toolErrorArtifact": { "$ref": "#/$defs/ToolErrorArtifactV1" },
     "taskSessionSummary": { "$ref": "#/$defs/TaskSessionSummary" },
     "taskSessionTranscript": { "$ref": "#/$defs/TaskSessionTranscript" },
+    "knowledgeDelivery": { "$ref": "#/$defs/KnowledgeDelivery" },
     "knowledgeContext": { "$ref": "#/$defs/KnowledgeContext" },
     "knowledgeSourceReview": { "$ref": "#/$defs/KnowledgeSourceReview" }
   },
@@ -1962,6 +2305,7 @@
     "toolErrorArtifact",
     "taskSessionSummary",
     "taskSessionTranscript",
+    "knowledgeDelivery",
     "knowledgeContext",
     "knowledgeSourceReview"
   ],

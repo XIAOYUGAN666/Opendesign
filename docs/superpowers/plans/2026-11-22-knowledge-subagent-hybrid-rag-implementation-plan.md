@@ -224,6 +224,8 @@
 
 参考 [RAGFlow 聊天 Agentic 启动](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/service/agentic_pipeline.go#L76)、[调查收尾](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/agentic_rag/agent.go#L560)、[子任务回传](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/agent/component/agent.go#L1011)。
 
+实现映射：Desktop 原生文件选择和 URL 上传均进入版本化流水线，正式索引只写新的 Qdrant 投影。旧 Business API 搜索路由与 Agent 搜索代理已移除。原生 `task` 返回逐项证据、冲突、缺口及可取回事项。真实 Luna 验证使用确定性资料端口，实际三份资料按任务 15 验收。
+
 ### 14. 主聊天任务状态、实时侧栏及恢复
 
 **落位**　Desktop 的 `MyAssistant.tsx`、`chat/task-presentation.tsx`、`chat/sidepanel/`、`app/(chat)/@sidepanel/`。Agent Server 的 `app/agent/params/middleware/task_sessions.py` 及现有子图流、服务端历史与测试。

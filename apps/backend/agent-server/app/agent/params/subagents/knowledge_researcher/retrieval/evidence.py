@@ -77,7 +77,7 @@ class EvidenceSession:
             member.canonical_revision_id: member.source_revision_id
             for member in snapshot.members
         }
-        valid = []
+        candidates = []
         for identifier in dict.fromkeys(evidence_ids):
             record = self.records.get(identifier)
             if record is None:
@@ -86,15 +86,27 @@ class EvidenceSession:
             if by_revision.get(item.canonical_revision_id) != item.source_revision_id:
                 self.records.pop(identifier, None)
                 continue
+            candidates.append(record)
+        if not candidates:
+            return ()
+        all_locators = {
+            locator.model_dump_json(): locator
+            for record in candidates
+            for locator in record.statement.locators
+        }
+
+        async def verified(locators):
             result = await self.authority.validate(
-                snapshot.id,
-                ResearchValidateRequest(
-                    correlation=self.correlation, evidence=item.locators[:256]
-                ),
+                snapshot.id, ResearchValidateRequest(correlation=self.correlation, evidence=list(locators))
             )
-            if result.status == "valid":
-                valid.append(record)
-        return tuple(valid)
+            return result.status == "valid"
+
+        if len(all_locators) <= 256 and await verified(all_locators.values()):
+            return tuple(candidates)
+        return tuple([
+            record for record in candidates
+            if len(record.statement.locators) <= 256 and await verified(record.statement.locators)
+        ])
 
     @staticmethod
     def quote_target(source: CompilationSource) -> ChunkReadTarget:

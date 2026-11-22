@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from starlette.applications import Starlette
 from app.security.run_requests import RunRequestMiddleware
 from tests.agent.test_subagent_concurrency import InvocationProbe, ParentModel, wave
-from tests.fixtures.knowledge_subagent_agent import SyntheticSearchClient
+from tests.fixtures.knowledge_subagent_agent import SyntheticAuthority
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from app.security import auth as authorization
@@ -84,15 +84,14 @@ app = Starlette(lifespan=lifespan)
 app.add_middleware(RunRequestMiddleware)
 business_calls = Counter()
 
-class Service(SyntheticSearchClient):
-    async def search_context(self, context_id, request):
-        query = request.queries[0].text
+class Service(SyntheticAuthority):
+    async def search_fixture(self, query):
         if query == "approval":
             await asyncio.sleep(0.1)
             interrupt({"question": "approve child search"})
         await asyncio.sleep(0.05)
         business_calls[query] += 1
-        return await super().search_context(context_id, request)
+        return await super().search_fixture(query)
 
 class MeasuredParent(ParentModel):
     probe: object
@@ -125,7 +124,7 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
     from tests.fixtures.knowledge_subagent_agent import DeterministicChildModel
     child = create_knowledge_researcher(model_environment=ModelEnvironment("fixture", "fixture"),
         context=KnowledgeResearchContext(thread_id=UUID(int=1), logical_run_id=UUID(int=2)),
-        model=DeterministicChildModel(), client=Service())
+        model=DeterministicChildModel(), client=(source := Service()), engine_factory=source.engine)
     yield create_deep_agent(model=MeasuredParent(probe=probe, worker_limit=config.get("max_concurrency"),
         responses=[wave([f"task-{i}" for i in range(4)]),wave(["task-4", "task-5"])]),
         subagents=[child], middleware=[probe, RunActivityMiddleware(effective_run_context=None)])

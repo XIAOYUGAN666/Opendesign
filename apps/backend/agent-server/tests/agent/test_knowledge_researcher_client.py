@@ -14,7 +14,6 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
     ReadRequest,
     ResearchOpenRequest,
     ResearchValidateRequest,
-    SearchRequest,
     VisualReadRequest,
 )
 
@@ -48,10 +47,6 @@ async def test_generated_research_open_read_and_visual_contract() -> None:
                 return httpx.Response(200, json={
                     "status": "valid", "contextId": str(context_id), "expiresAt": "2030-01-01T00:00:00Z",
                 })
-            case "search":
-                assert "expectedSnapshotId" not in json.loads(request.content)
-                assert "/research-contexts/" in request.url.path
-                return httpx.Response(200, json={"status": "no_evidence", "hits": []})
             case "visual":
                 return httpx.Response(200, content=png, headers={"content-type": "image/png"})
         pytest.fail("unexpected API operation")
@@ -75,15 +70,12 @@ async def test_generated_research_open_read_and_visual_contract() -> None:
     assert (await client.validate(opened.id, ResearchValidateRequest.model_validate({
         "correlation": correlation, "evidence": [],
     }))).context_id == opened.id
-    assert (await client.search_context(opened.id, SearchRequest.model_validate({
-        "correlation": correlation, "queries": [{"text": "section"}],
-    }))).status == "no_evidence"
     request = VisualReadRequest.model_validate({"correlation": correlation, "visual": visual})
     assert await client.visual(opened.id, request) == png
     forged = VisualReadRequest.model_validate({"correlation": correlation, "visual": {**visual, "sha256": "0" * 64}})
     with pytest.raises(KnowledgeSearchClientError, match="invalid_visual_asset"):
         await client.visual(opened.id, forged)
-    assert calls == ["research-contexts", "read", "browse", "validate", "search", "visual", "visual"]
+    assert calls == ["research-contexts", "read", "browse", "validate", "visual", "visual"]
 
 def _open_request():
     return ResearchOpenRequest.model_validate({

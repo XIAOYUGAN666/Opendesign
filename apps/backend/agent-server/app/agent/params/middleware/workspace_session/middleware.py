@@ -22,9 +22,6 @@ _READONLY_TOOLS = frozenset(
         "fetch_web_page",
         "web_search",
         "web_fetch",
-        "search_knowledge",
-        "get_knowledge_detail",
-        "list_knowledge",
     }
 )
 _WORKSPACE_TOOLS = frozenset(

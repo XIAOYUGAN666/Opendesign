@@ -252,7 +252,7 @@ def validate_client_presentation_state(state: Any) -> None:
                 packet = json.loads(content)
             except ValueError:
                 continue
-            if isinstance(packet, Mapping) and packet.get("kind") == "knowledge_context":
+            if isinstance(packet, Mapping) and packet.get("kind") in {"knowledge_context", "knowledge_delivery"}:
                 raise ValueError("SERVER_PRESENTATION_STATE_FORBIDDEN")
 
 

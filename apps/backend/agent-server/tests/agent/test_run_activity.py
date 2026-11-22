@@ -438,7 +438,7 @@ async def test_parent_and_parallel_children_keep_actual_scoped_activity():
     from tests.agent.test_subagent_concurrency import ParentModel, wave
     from tests.fixtures.knowledge_subagent_agent import (
         DeterministicChildModel,
-        SyntheticSearchClient,
+        SyntheticAuthority,
     )
 
     ctx = authority()
@@ -446,7 +446,7 @@ async def test_parent_and_parallel_children_keep_actual_scoped_activity():
         model_environment=ModelEnvironment("fixture", "fixture"),
         context=KnowledgeResearchContext(),
         model=DeterministicChildModel(),
-        client=SyntheticSearchClient(),
+        client=(source := SyntheticAuthority()), engine_factory=source.engine,
         effective_run_context=ctx,
     )
     graph = create_deep_agent(

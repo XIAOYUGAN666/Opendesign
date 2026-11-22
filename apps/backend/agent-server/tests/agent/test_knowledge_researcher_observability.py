@@ -35,5 +35,5 @@ async def test_text_only_task_and_child_keep_official_trace_hierarchy_tags() -> 
     assert any(item.get("lc_agent_name") == "knowledge-researcher" for item in metadata), metadata
     assert any(item.get("ls_agent_type") == "subagent" for item in context_metadata)
     assert "task" in tool_names
-    assert "search_knowledge" in tool_names
+    assert "search_lexical" in tool_names
     assert all("PRIVATE_VISUAL_SENTINEL" not in str(item) for item in metadata)

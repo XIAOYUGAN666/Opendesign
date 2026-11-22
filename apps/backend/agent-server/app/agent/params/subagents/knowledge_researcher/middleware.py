@@ -1,11 +1,18 @@
 from __future__ import annotations
 
 import logging
+import asyncio
 
-from langchain.agents.middleware import wrap_model_call
+from langchain.agents.middleware import AgentMiddleware, hook_config
 from langchain.agents.middleware.types import ModelResponse
 from langchain_core.messages import AIMessage, ToolMessage
 from openai import APIError
+from pydantic import ValidationError
+
+from app.agent.params.subagents.knowledge_researcher.client import KnowledgeSearchClientError
+from app.agent.params.subagents.knowledge_researcher.finalize import finalize_delivery
+from app.agent.params.subagents.knowledge_researcher.schemas import EvidenceGap, KnowledgeDelivery
+from app.agent.params.subagents.knowledge_researcher.state import InvestigationState, ResearchRun
 
 _SAFE_FAILURE = "知识库检索暂不可用，请稍后重试。"
 _LOGGER = logging.getLogger(__name__)
@@ -72,10 +79,77 @@ def _sanitize_child_model_response(response):
     )
 
 
-@wrap_model_call
-async def sanitize_research_model(request, handler):
-    try:
-        return _sanitize_child_model_response(await handler(request))
-    except APIError as error:
-        _LOGGER.warning("knowledge model call failed category=%s", _safe_model_error_category(error))
-        return AIMessage(content=_SAFE_FAILURE)
+class InvestigationMiddleware(AgentMiddleware[InvestigationState, ResearchRun]):
+    state_schema = InvestigationState
+
+    def __init__(self, alternatives=()):
+        self.alternatives = alternatives
+
+    @hook_config(can_jump_to=["end"])
+    async def abefore_model(self, state, runtime):
+        run = runtime.context
+        if reason := run.exhausted():
+            run.stop_reason = reason
+            return {"jump_to": "end"}
+        return None
+
+    async def awrap_model_call(self, request, handler):
+        run = request.runtime.context
+        for model in (request.model, *self.alternatives):
+            if reason := run.exhausted():
+                run.stop_reason = reason
+                break
+            run.rounds += 1
+            try:
+                async with asyncio.timeout_at(run.deadline):
+                    response = await handler(request.override(model=model))
+                messages = response.result if isinstance(response, ModelResponse) else [response]
+                for message in messages:
+                    if isinstance(message, AIMessage):
+                        run.tokens += (message.usage_metadata or {}).get("total_tokens", 0)
+                return response
+            except TimeoutError:
+                run.stop_reason = "investigation_timeout"
+                break
+            except (APIError, ValidationError, ConnectionError, ValueError, RuntimeError) as error:
+                _LOGGER.warning("knowledge model call failed category=%s", _safe_model_error_category(error))
+        run.stop_reason = run.stop_reason or "model_unavailable"
+        return AIMessage(content="")
+
+    async def awrap_tool_call(self, request, handler):
+        run = request.runtime.context
+        reason = run.exhausted()
+        if reason and reason != "round_limit":
+            run.stop_reason = reason
+            return ToolMessage(content=reason, tool_call_id=request.tool_call["id"])
+        try:
+            async with asyncio.timeout_at(run.deadline):
+                return await handler(request)
+        except TimeoutError:
+            run.stop_reason = "investigation_timeout"
+            return ToolMessage(content=run.stop_reason, tool_call_id=request.tool_call["id"])
+        except KnowledgeSearchClientError as error:
+            if error.code in {"research_context_stale", "research_context_expired"}:
+                await run.refresh()
+                content = "来源版本已变化。请重新检索当前事项并回读新锚点。"
+            else:
+                content = error.code
+            return ToolMessage(content=content, tool_call_id=request.tool_call["id"])
+
+    async def aafter_agent(self, state, runtime):
+        run = runtime.context
+        try:
+            async with asyncio.timeout(run.limits.finalization_seconds):
+                delivery = await finalize_delivery(state, run, runtime.store)
+        except (TimeoutError, KnowledgeSearchClientError):
+            delivery = KnowledgeDelivery(
+                outcome="failed", stop_reason="finalization_unavailable",
+                gaps=(EvidenceGap(item_id="task", reason="service_failure", missing="当前发布证据无法完成最终校验。"),),
+            )
+        if delivery.items:
+            text = "\n".join(item.claim for item in delivery.items)
+        elif delivery.outcome == "failed" or delivery.stop_reason == "model_unavailable":
+            text = _SAFE_FAILURE
+        else:
+            text = "当前研究未取得足以交付的可核验证据。"
+        return {"structured_response": delivery.model_dump(mode="json", by_alias=True), "messages": [AIMessage(content=text)]}

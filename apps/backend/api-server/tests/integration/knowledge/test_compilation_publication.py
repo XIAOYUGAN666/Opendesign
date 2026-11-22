@@ -68,6 +68,7 @@ def test_compilation_is_published_as_a_unit_and_reprocessing_keeps_original_revi
         runner.coordinator.hybrid_index = IndexProjectionStage(
             factory, store, canonical, Index(), Encoder()
         )
+        runner.coordinator.hybrid_only = True
         runner.publication.verify_hybrid = True
         reader = KnowledgeReader(factory, store, b"read-contract-test")
         research = ResearchService(factory, store)
@@ -117,6 +118,7 @@ def test_compilation_is_published_as_a_unit_and_reprocessing_keeps_original_revi
                 for ref in manifest.asset_refs
                 if ref.relative_path.endswith("/compilation.json")
             )
+            assert runner.coordinator.indexing.store.upserts == 0
             products = read_compilation(store, artifact)
             assert [product.template.kind for product in products] == ["page_index", "wiki"]
             assert products[1].records[0].sources[0].quote == "Complete engineering statement"

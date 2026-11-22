@@ -23,6 +23,7 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
 from app.agent.params.subagents.knowledge_researcher.schemas import (
     KNOWLEDGE_DEPENDENCIES,
     KnowledgeContext,
+    KnowledgeDelivery,
     KnowledgeSourceReview,
 )
 from app.agent.params.subagents.knowledge_researcher.scope import task_correlation_id
@@ -36,7 +37,7 @@ _MAX_CONTEXTS = 24
 class DependencyValidation:
     context_ids: dict[str, UUID]
     unavailable: frozenset[str]
-    packets: dict[str, KnowledgeContext]
+    packets: dict[str, KnowledgeContext | KnowledgeDelivery]
     reviews: tuple[KnowledgeSourceReview, ...]
 
 
@@ -96,7 +97,7 @@ def _tool_dependencies(messages: Sequence[BaseMessage]) -> dict[str, frozenset[s
 
 def _contexts(
     messages: Sequence[BaseMessage], task_ids: set[str]
-) -> dict[str, KnowledgeContext | None]:
+) -> dict[str, KnowledgeContext | KnowledgeDelivery | None]:
     results = {}
     for message in messages:
         if not isinstance(message, ToolMessage) or message.tool_call_id not in task_ids:
@@ -106,7 +107,10 @@ def _contexts(
             try:
                 packet = KnowledgeContext.model_validate_json(message.content)
             except ValidationError:
-                pass
+                try:
+                    packet = KnowledgeDelivery.model_validate_json(message.content)
+                except ValidationError:
+                    pass
         results[message.tool_call_id] = packet
     return results
 
@@ -135,24 +139,40 @@ async def validate_knowledge_dependencies(
 
     semaphore = asyncio.Semaphore(6)
 
-    async def verify(task_id: str, packet: KnowledgeContext) -> tuple[str, UUID | None, bool]:
+    def has_evidence(packet: KnowledgeContext | KnowledgeDelivery) -> bool:
+        if isinstance(packet, KnowledgeDelivery):
+            return bool(packet.citations) and packet.outcome in {"complete", "partial"}
+        return packet.status != "unavailable"
+
+    async def verify(task_id: str, packet: KnowledgeContext | KnowledgeDelivery) -> tuple[str, UUID | None, bool]:
         correlation = packet.correlation
         if (
             thread_id is None or packet.context_id is None or correlation is None
+            or correlation.thread_id is None
             or correlation.thread_id.root != str(thread_id)
             or correlation.task_tool_call_id is None
             or correlation.task_tool_call_id.root != task_correlation_id(task_id)
         ):
             return task_id, None, False
+        if isinstance(packet, KnowledgeDelivery):
+            locators = tuple({
+                locator.model_dump_json(): locator
+                for citation in packet.citations for locator in citation.locators
+            }.values())
+        else:
+            locators = (*packet.citations, *packet.pending_citations)
         async with semaphore:
-            context_id, revoked = await _check_context(
-                client, packet.context_id, correlation, (*packet.citations, *packet.pending_citations)
-            )
+            checks = await asyncio.gather(*(
+                _check_context(client, packet.context_id, correlation, locators[start : start + 256])
+                for start in (range(0, len(locators), 256) if locators else (0,))
+            ))
+        context_id = checks[0][0] if all(check[0] for check in checks) else None
+        revoked = any(check[1] for check in checks)
         return task_id, context_id, revoked
 
     candidates = {
         key: packet for key in reversed(contexts)
-        if key in requested and (packet := contexts[key]) is not None and packet.status != "unavailable"
+        if key in requested and (packet := contexts[key]) is not None and has_evidence(packet)
     }
     try:
         async with asyncio.timeout(10):
@@ -165,7 +185,7 @@ async def validate_knowledge_dependencies(
     revoked = {key for key, _, stale in checked if stale}
     unavailable = frozenset(
         key for key in requested
-        if contexts.get(key) is not None and contexts[key].status == "unavailable"
+        if (packet := contexts.get(key)) is not None and not has_evidence(packet)
     )
     reviews = tuple(
         KnowledgeSourceReview.model_validate({

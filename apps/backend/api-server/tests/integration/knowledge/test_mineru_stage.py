@@ -108,7 +108,7 @@ def test_parse_stage_persists_resume_and_every_archive_member(
             "/api/v1/knowledge-bases", headers=HEADERS, json={"name": "Parsed"}
         ).json()
         job = client.post(
-            f"/api/internal/v1/knowledge-bases/{base['id']}/ingestions",
+            f"/api/internal/v1/knowledge-bases/{base['id']}/document-intakes",
             headers=TAURI_HEADERS,
             json={
                 "idempotencyKey": str(uuid4()),

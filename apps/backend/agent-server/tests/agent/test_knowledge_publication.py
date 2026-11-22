@@ -3,7 +3,7 @@
 import pytest
 from langchain_core.messages import HumanMessage, ToolMessage
 
-from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeContext
+from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeDelivery
 from tests.fixtures.knowledge_subagent_agent import agent
 
 
@@ -13,9 +13,9 @@ async def test_parent_preserves_the_verified_native_task_packet():
     task = next(
         m for m in state["messages"] if isinstance(m, ToolMessage) and m.name == "task"
     )
-    context = KnowledgeContext.model_validate_json(task.content)
-    assert context.status == "verified" and context.answer == "合成跨度为 12 米。"
-    assert context.citations[0].location.physical_page == 1
+    context = KnowledgeDelivery.model_validate_json(task.content)
+    assert context.outcome == "complete" and context.items[0].claim == "合成跨度为 12 米。"
+    assert context.citations[0].locations[0].physical_page == 1
     assert "12 米" in state["messages"][-1].text
     assert not task.artifact
     assert not any(item["name"] == "sources" for item in state.get("ui", []))

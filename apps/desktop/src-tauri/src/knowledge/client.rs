@@ -1,7 +1,6 @@
 use std::{future::Future, path::PathBuf, pin::Pin, time::Duration};
 
 use reqwest::{redirect::Policy, Client, Response, StatusCode};
-use serde::Serialize;
 use uuid::Uuid;
 
 use super::api_contract_generated::{
@@ -235,13 +234,6 @@ impl KnowledgeIntakeClient for LocalKnowledgeIntakeClient {
     > {
         let endpoint = endpoint.to_string();
         Box::pin(async move {
-            #[derive(Serialize)]
-            #[serde(rename_all = "camelCase")]
-            struct IntakeRequest {
-                idempotency_key: Uuid,
-                files: Vec<LocalFileSelection>,
-            }
-
             let files = selected_paths
                 .iter()
                 .enumerate()
@@ -259,27 +251,9 @@ impl KnowledgeIntakeClient for LocalKnowledgeIntakeClient {
                         })
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let (operation, request) = if let Some(document_id) = replace_document_id {
-                (
-                    "document-intakes",
-                    serde_json::to_value(VersionedLocalFileIngestionRequest {
-                        idempotency_key,
-                        files,
-                        replace_document_id: Some(document_id),
-                    }),
-                )
-            } else {
-                (
-                    "ingestions",
-                    serde_json::to_value(IntakeRequest {
-                        idempotency_key,
-                        files,
-                    }),
-                )
-            };
-            let request = request.map_err(|_| contract_error())?;
+            let request = VersionedLocalFileIngestionRequest { idempotency_key, files, replace_document_id };
             let url = format!(
-                "{endpoint}/api/internal/v1/knowledge-bases/{knowledge_base_id}/{operation}"
+                "{endpoint}/api/internal/v1/knowledge-bases/{knowledge_base_id}/document-intakes"
             );
 
             let mut retried_timeout = false;

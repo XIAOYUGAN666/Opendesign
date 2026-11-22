@@ -28,8 +28,6 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
     ResearchOpenRequest,
     ResearchValidateRequest,
     SafeSearchCorrelation,
-    SearchRequest,
-    SearchResult,
     VisualReadRequest,
 )
 from app.workspace_runtime.environment import (
@@ -129,13 +127,6 @@ class KnowledgeSearchClient:
     ) -> EvidenceValidity:
         return await self._post(
             f"research-contexts/{context_id}/validate", request, EvidenceValidity
-        )
-
-    async def search_context(
-        self, context_id: UUID, request: SearchRequest
-    ) -> SearchResult:
-        return await self._post(
-            f"research-contexts/{context_id}/search", request, SearchResult
         )
 
     async def visual(self, context_id: UUID, request: VisualReadRequest) -> bytes:

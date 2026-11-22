@@ -55,7 +55,6 @@ from src.modules.knowledge.reading import KnowledgeReader
 from src.modules.knowledge.representation.builder import RepresentationBuilder
 from src.modules.knowledge.representation.canonical import CanonicalReader, CanonicalWriter
 from src.modules.knowledge.research import ResearchService
-from src.modules.knowledge.retrieval.coordinator import KnowledgeRetrievalCoordinator
 from src.modules.knowledge.retrieval.profile import production_representation_profile
 from src.modules.knowledge.revisions import KnowledgeRevisionPublisher
 from src.modules.knowledge.service import KnowledgeService, resume_source_under_claim
@@ -285,6 +284,7 @@ def create_app(
                         EmbeddingStage(integrations.embeddings, store, cache),
                         KnowledgeIndexingStage(integrations.vector_store),
                         hybrid_index=hybrid_index,
+                        hybrid_only=hybrid_index is not None,
                     )
                     publication = PublicationService(
                         sessions, store, verify_hybrid=hybrid_index is not None
@@ -367,18 +367,6 @@ def create_app(
                     store,
                     active_settings.api_server_agent_token.get_secret_value().encode(),
                 )
-                if (
-                    integrations is not None
-                    and integrations.reranker is not None
-                    and isinstance(integrations.vector_store, QdrantKnowledgeStore)
-                ):
-                    app.state.knowledge_retrieval = KnowledgeRetrievalCoordinator(
-                        app.state.session_factory,
-                        integrations.vector_store,
-                        integrations.embeddings,
-                        integrations.reranker,
-                        app.state.knowledge_reader,
-                    )
                 app.state.knowledge_integrations = integrations
                 app.state.knowledge_worker = worker
                 await service.recover_stale_local_staging()
@@ -413,7 +401,6 @@ def create_app(
                 app.state.knowledge_ready = False
                 app.state.knowledge_research = None
                 app.state.knowledge_reader = None
-                app.state.knowledge_retrieval = None
 
     app = FastAPI(
         docs_url="/docs" if development else None,
@@ -435,7 +422,6 @@ def create_app(
     app.state.knowledge_service = None
     app.state.knowledge_research = None
     app.state.knowledge_reader = None
-    app.state.knowledge_retrieval = None
     app.state.knowledge_ready = False
     app.state.knowledge_max_source_bytes = active_settings.knowledge_max_source_bytes
     app.state.knowledge_url_source_router_factory = knowledge_url_source_router_factory

@@ -31,7 +31,7 @@ def published_client(postgres_url, tmp_path, integrations=None, source=None, *, 
             "/api/v1/knowledge-bases", headers=HEADERS, json={"name": "Management"}
         ).json()
         job = client.post(
-            f"/api/internal/v1/knowledge-bases/{base['id']}/ingestions",
+            f"/api/internal/v1/knowledge-bases/{base['id']}/document-intakes",
             headers=TAURI_HEADERS,
             json={
                 "idempotencyKey": str(uuid4()),
@@ -104,17 +104,18 @@ def test_unpublished_document_can_be_renamed_but_cannot_be_enabled(postgres_url,
         )
 
 
-def test_duplicate_receipt_does_not_replace_processing_info(postgres_url, tmp_path):
+def test_same_name_upload_does_not_replace_processing_info(postgres_url, tmp_path):
     with published_client(postgres_url, tmp_path) as (client, base, document, _):
-        duplicate = client.post(
-            f"/api/internal/v1/knowledge-bases/{base}/ingestions",
+        uploaded = client.post(
+            f"/api/internal/v1/knowledge-bases/{base}/document-intakes",
             headers=TAURI_HEADERS,
             json={
                 "idempotencyKey": str(uuid4()),
                 "files": [{"ordinal": 0, "selectedPath": str(tmp_path / "sample.pdf")}],
             },
         )
-        assert duplicate.status_code == 200 and duplicate.json()[0]["stage"] == "duplicate"
+        assert uploaded.status_code == 200
+        assert uploaded.json()[0]["documentId"] != document
         path = f"/api/v1/knowledge-bases/{base}/documents/{document}"
         assert client.get(path, headers=HEADERS).json()["latestIngestion"]["stage"] == "published"
         info = client.get(path + "/info", headers=HEADERS).json()

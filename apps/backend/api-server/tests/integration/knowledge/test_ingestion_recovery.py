@@ -66,7 +66,7 @@ def test_status_and_retry_restore_precise_checkpoint_and_enqueue_once(
         ).json()["id"]
         source = _pdf(tmp_path / "beam.pdf")
         accepted = client.post(
-            f"/api/internal/v1/knowledge-bases/{base_id}/ingestions",
+            f"/api/internal/v1/knowledge-bases/{base_id}/document-intakes",
             headers=TAURI_HEADERS,
             json={
                 "idempotencyKey": str(uuid4()),

@@ -25,17 +25,16 @@ def test_child_construction_is_local_and_uses_native_research_graph(monkeypatch)
     assert isinstance(child["runnable"], CompiledStateGraph)
     assert child["name"] == "knowledge-researcher"
     assert seen[0].openai_api_key == "test-key"
-    assert {"initialize", "research", "verify", "deliver"} <= set(child["runnable"].nodes)
-    assert all(name in child["description"] for name in
-               ("search_knowledge", "read_knowledge", "browse_knowledge"))
+    assert {"investigate"} <= set(child["runnable"].nodes)
+    assert child["mode"] == "isolated"
 
 
-def test_luna_medium_independent_of_composer_uses_official_responses_transport():
+def test_luna_high_independent_of_composer_uses_official_responses_transport():
     model = definition.create_luna_research_model(ModelEnvironment("synthetic-key", ""))
     assert model.model_name == "gpt-6-luna"
     assert model.use_responses_api is True
     assert model.store is False
-    assert model.reasoning == {"effort": "medium", "summary": "detailed"}
+    assert model.reasoning == {"effort": "high", "summary": "detailed"}
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["sync", "async"])

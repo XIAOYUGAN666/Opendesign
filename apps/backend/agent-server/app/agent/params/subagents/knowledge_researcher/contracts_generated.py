@@ -37,19 +37,6 @@ class ApiErrorEnvelope(BaseModel):
     error: ApiErrorBody
 
 
-class AttachmentScope(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-        populate_by_name=True,
-    )
-    principal: Literal['local-user'] = Field('local-user', title='Principal')
-    thread_id: UUID = Field(..., alias='threadId', title='Threadid')
-    workspace_binding_version: int = Field(
-        ..., alias='workspaceBindingVersion', ge=1, title='Workspacebindingversion'
-    )
-    workspace_id: UUID = Field(..., alias='workspaceId', title='Workspaceid')
-
-
 class BrowseBase(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -223,15 +210,6 @@ class EvidenceValidity(BaseModel):
     status: Literal['valid', 'unavailable'] = Field(..., title='Status')
 
 
-class ImageQueryReference(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-        populate_by_name=True,
-    )
-    attachment_id: UUID = Field(..., alias='attachmentId', title='Attachmentid')
-    scope: AttachmentScope
-
-
 class KnowledgeIndexProfile(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -265,6 +243,10 @@ class LibraryArtifactSummary(BaseModel):
     slug: str | None = Field(..., title='Slug')
     title: str = Field(..., title='Title')
     version_id: UUID = Field(..., alias='versionId', title='Versionid')
+
+
+class DocumentName(RootModel[str]):
+    root: str = Field(..., max_length=255, title='Documentname')
 
 
 class PageRegion(BaseModel):
@@ -495,28 +477,6 @@ class SafeSearchCorrelation(BaseModel):
     thread_id: ThreadId | None = Field(None, alias='threadId', title='Threadid')
 
 
-class SearchBranchIssue(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-        populate_by_name=True,
-    )
-    branch: Literal['lexical', 'text_dense', 'visual_dense', 'exact', 'text_rerank', 'visual_rerank'] = (
-        Field(..., title='Branch')
-    )
-    code: Literal['unavailable', 'timeout', 'unsupported', 'incomplete'] = (
-        Field(..., title='Code')
-    )
-    query_index: int = Field(..., alias='queryIndex', ge=0, lt=8, title='Queryindex')
-
-
-class QueryIndice(RootModel[int]):
-    root: int = Field(..., ge=0, lt=8)
-
-
-class ExactTerm(RootModel[str]):
-    root: str = Field(..., max_length=128, min_length=1)
-
-
 class SelectedScope(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -662,42 +622,6 @@ class ResearchOpenRequest(BaseModel):
     )
 
 
-class SearchQuery(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-        populate_by_name=True,
-    )
-    document_id: UUID | None = Field(None, alias='documentId', title='Documentid')
-    exact_terms: list[ExactTerm] = Field(
-        [], alias='exactTerms', max_length=12, title='Exactterms', validate_default=True
-    )
-    kinds: list[Literal['text', 'table', 'formula', 'image', 'chart', 'code', 'auxiliary']] = (
-        Field([], max_length=7, title='Kinds')
-    )
-    location: (
-        PageLocation
-        | SlideLocation
-        | SheetLocation
-        | DocumentLocation
-        | WebLocation
-        | ImageLocation
-        | UnknownLocation
-        | None
-    ) = Field(None, title='Location')
-    text: str = Field('', max_length=1024, title='Text')
-
-
-class SearchRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-        populate_by_name=True,
-    )
-    correlation: SafeSearchCorrelation
-    image: ImageQueryReference | None = None
-    limit: int = Field(12, ge=1, le=30, title='Limit')
-    queries: list[SearchQuery] = Field(..., max_length=8, min_length=1, title='Queries')
-
-
 class VisualEvidenceReference(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -824,6 +748,9 @@ class OriginalChunkView(BaseModel):
     )
     chunk_id: UUID = Field(..., alias='chunkId', title='Chunkid')
     document_id: UUID = Field(..., alias='documentId', title='Documentid')
+    document_name: DocumentName | None = Field(
+        None, alias='documentName', title='Documentname'
+    )
     end: int = Field(..., title='End')
     knowledge_base_id: UUID = Field(
         ..., alias='knowledgeBaseId', title='Knowledgebaseid'
@@ -900,51 +827,6 @@ class ResearchValidateRequest(BaseModel):
     )
     correlation: SafeSearchCorrelation
     evidence: list[EvidenceLocator] = Field(..., max_length=256, title='Evidence')
-
-
-class SearchHit(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-        populate_by_name=True,
-    )
-    branches: list[Literal['lexical', 'text_dense', 'visual_dense', 'exact']] = (
-        Field(..., max_length=4, min_length=1, title='Branches')
-    )
-    document_id: UUID = Field(..., alias='documentId', title='Documentid')
-    document_name: str = Field(
-        ..., alias='documentName', max_length=255, title='Documentname'
-    )
-    excerpt: str = Field(..., max_length=2000, title='Excerpt')
-    kind: Literal['text', 'table', 'formula', 'image', 'chart', 'code', 'auxiliary'] = (
-        Field(..., title='Kind')
-    )
-    knowledge_base_id: UUID = Field(
-        ..., alias='knowledgeBaseId', title='Knowledgebaseid'
-    )
-    locator: EvidenceLocator
-    query_indices: list[QueryIndice] = Field(
-        ..., alias='queryIndices', max_length=8, min_length=1, title='Queryindices'
-    )
-    visuals: list[VisualEvidenceReference] = Field(
-        [], max_length=4, title='Visuals', validate_default=True
-    )
-
-
-class SearchResult(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-        populate_by_name=True,
-    )
-    branch_issues: list[SearchBranchIssue] = Field(
-        [],
-        alias='branchIssues',
-        max_length=48,
-        title='Branchissues',
-        validate_default=True,
-    )
-    gaps: list[str] = Field([], max_length=32, title='Gaps')
-    hits: list[SearchHit] = Field(..., max_length=30, title='Hits')
-    status: Literal['ok', 'no_evidence', 'partial'] = Field(..., title='Status')
 
 
 class BrowseBlock(BaseModel):

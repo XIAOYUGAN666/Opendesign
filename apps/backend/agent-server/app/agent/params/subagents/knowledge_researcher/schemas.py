@@ -12,6 +12,7 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
     SafeSearchCorrelation,
     VisualEvidenceReference,
 )
+from app.agent.params.subagents.knowledge_researcher.retrieval.models import SourceLocation
 
 KNOWLEDGE_DEPENDENCIES = "knowledge_dependencies"
 KNOWLEDGE_SOURCE_REVIEW = "knowledge_source_review"
@@ -35,20 +36,91 @@ class KnowledgeCatalogPage(BaseModel):
     result: BrowseResult
 
 
-class KnowledgeDraft(BaseModel):
-    """The model proposes findings and citations from the current research tools."""
-
+class EvidenceContract(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    answer: str = Field(min_length=1, max_length=6000)
-    requirements: tuple[Annotated[str, Field(min_length=1, max_length=500)], ...] = Field(
-        default=(), max_length=8
-    )
-    citations: tuple[EvidenceLocator, ...] = Field(default=(), max_length=24)
-    quotes: tuple[EvidenceQuote, ...] = Field(default=(), max_length=12)
-    catalog_only: bool = False
-    gaps: tuple[Annotated[str, Field(min_length=1, max_length=500)], ...] = Field(
-        default=(), max_length=12
-    )
+
+
+Identifier = Annotated[str, Field(min_length=1, max_length=128)]
+EvidenceId = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+FactText = Annotated[str, Field(min_length=1, max_length=1000)]
+
+
+class ResearchItem(EvidenceContract):
+    item_id: Identifier
+    question: FactText
+    priority: Literal["blocking", "supporting"] = "supporting"
+    depends_on: tuple[Identifier, ...] = Field(default=(), max_length=12)
+
+
+class Finding(EvidenceContract):
+    item_id: Identifier
+    claim: FactText
+    value: int | float | str | None = None
+    unit: str | None = Field(default=None, max_length=40)
+    conditions: tuple[FactText, ...] = Field(default=(), max_length=8)
+    exceptions: tuple[FactText, ...] = Field(default=(), max_length=8)
+    evidence_ids: tuple[EvidenceId, ...] = Field(min_length=1, max_length=8)
+    calculation_id: EvidenceId | None = None
+
+
+class EvidenceConflict(EvidenceContract):
+    item_id: Identifier
+    positions: tuple[Finding, ...] = Field(min_length=2, max_length=6)
+    determination: FactText | None = None
+
+
+class EvidenceGap(EvidenceContract):
+    item_id: Identifier
+    missing: FactText
+    reason: Literal["no_match", "unpublished", "insufficient_evidence", "source_changed", "service_failure", "budget"]
+    checked: tuple[FactText, ...] = Field(default=(), max_length=8)
+    next_check: FactText | None = None
+
+
+class EvidenceDraft(EvidenceContract):
+    """Proposed findings indexed by the delegated items and verified evidence IDs."""
+
+    items: tuple[Finding, ...] = Field(default=(), max_length=40)
+    conflicts: tuple[EvidenceConflict, ...] = Field(default=(), max_length=12)
+    gaps: tuple[EvidenceGap, ...] = Field(default=(), max_length=24)
+
+
+class EvidenceCitation(EvidenceContract):
+    evidence_id: EvidenceId
+    document_id: UUID
+    knowledge_base_id: UUID
+    document_name: str
+    source_revision_id: UUID
+    canonical_revision_id: UUID
+    chunk_id: UUID
+    start: int
+    end: int
+    locations: tuple[SourceLocation, ...]
+    locators: tuple[EvidenceLocator, ...]
+    quote: str | None = Field(default=None, max_length=400)
+    revision_label: str | None = None
+
+
+class DeferredItem(EvidenceContract):
+    item_id: Identifier
+    description: FactText
+    original_run_id: UUID
+    original_task_id: Identifier
+
+
+class KnowledgeDelivery(EvidenceContract):
+    kind: Literal["knowledge_delivery"] = "knowledge_delivery"
+    outcome: Literal["complete", "partial", "no_evidence", "failed"]
+    stop_reason: Identifier
+    context_id: UUID | None = None
+    correlation: SafeSearchCorrelation | None = None
+    expires_at: AwareDatetime | None = None
+    items: tuple[Finding, ...] = ()
+    citations: tuple[EvidenceCitation, ...] = ()
+    conflicts: tuple[EvidenceConflict, ...] = ()
+    gaps: tuple[EvidenceGap, ...] = ()
+    deferred_items: tuple[DeferredItem, ...] = ()
+
 
 
 class KnowledgeContext(BaseModel):

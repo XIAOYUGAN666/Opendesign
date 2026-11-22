@@ -310,16 +310,15 @@ def test_research_http_requires_agent_principal_and_same_task(postgres_url, tmp_
         assert incorrect_error == missing_error
 
 
-def test_search_finishing_after_delete_cannot_return_old_context(postgres_url, tmp_path):
+def test_read_finishing_after_delete_cannot_return_old_context(postgres_url, tmp_path):
     from httpx import ASGITransport, AsyncClient
 
     from src.infrastructure.app_factory import create_app
     from src.interfaces.api.dependencies import (
-        get_attachment_service,
+        get_knowledge_reader,
         get_knowledge_research,
-        get_knowledge_retrieval,
     )
-    from src.modules.knowledge.retrieval.read_contracts import SearchResult
+    from src.modules.knowledge.retrieval.read_contracts import ReadResult
     from tests.unit.infrastructure.test_settings import make_settings
 
     command.upgrade(config(postgres_url), "head")
@@ -342,29 +341,32 @@ def test_search_finishing_after_delete_cannot_return_old_context(postgres_url, t
                 profile=manifest.profile,
             )
 
-            class Search:
-                async def search(self, request, context, *, image, guard):
+            class Reader:
+                async def read(self, request, context):
                     assert context.members[0].document_id == canonical.document_id
                     await deletion.admit_document(base_id, canonical.document_id)
-                    # Deliberately return as if a recall already buffered a response.
-                    return SearchResult(status="no_evidence", hits=())
+                    return ReadResult(items=())
 
             app = create_app(make_settings(api_server_data_dir=str(tmp_path)))
-            app.dependency_overrides[get_attachment_service] = object
+            app.dependency_overrides[get_knowledge_reader] = Reader
             app.dependency_overrides[get_knowledge_research] = lambda: research
-            app.dependency_overrides[get_knowledge_retrieval] = Search
-            path = f"/api/internal/v1/knowledge/research-contexts/{handle.id}/search"
+            path = f"/api/internal/v1/knowledge/research-contexts/{handle.id}"
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://testserver"
             ) as client:
                 result = await client.post(
-                    path,
+                    path + "/read",
                     json={
-                        "queries": [{"text": "timber"}],
+                        "targets": [{"kind": "location", "documentId": str(canonical.document_id),
+                                     "location": {"kind": "page", "physicalPage": 1}}],
                         "correlation": CORRELATION.model_dump(by_alias=True),
                     },
                     headers={"Authorization": "Bearer agent-token-for-unit-tests"},
                 )
+                retired = await client.post(path + "/search", json={}, headers={
+                    "Authorization": "Bearer agent-token-for-unit-tests",
+                })
+            assert retired.status_code == 404
             assert result.status_code == 409
             assert result.json()["error"]["details"] == {"code": "research_context_stale"}
             assert not (await research.open(scope, CORRELATION, principal=AGENT)).members

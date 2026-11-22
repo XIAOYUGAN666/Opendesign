@@ -38,9 +38,10 @@ from app.agent.params.subagents.knowledge_researcher.dependencies import (
 from app.agent.params.subagents.knowledge_researcher.schemas import (
     KNOWLEDGE_DEPENDENCIES,
     KNOWLEDGE_SOURCE_REVIEW,
+    KnowledgeContext,
     KnowledgeSourceReview,
 )
-from app.agent.params.subagents.knowledge_researcher.state import ResearchToolContext
+from app.agent.params.subagents.knowledge_researcher.state import ResearchRun
 from app.agent.run_context import EffectiveRunContext
 from app.attachments.model_capabilities import model_capabilities
 
@@ -120,8 +121,9 @@ def create_child_visual_middleware(client: KnowledgeSearchClient):
     @wrap_model_call
     async def deliver_child_visuals(request, handler):
         context = request.runtime.context
-        if not isinstance(context, ResearchToolContext):
+        if not isinstance(context, ResearchRun):
             return await handler(request)
+        current_id = (await context.snapshot()).id
         messages = list(request.messages)
         encoded = []
         budget = VisualBudget()
@@ -132,9 +134,9 @@ def create_child_visual_middleware(client: KnowledgeSearchClient):
             message = messages[index]
             if (
                 not isinstance(message, ToolMessage)
-                or message.name not in {"search_knowledge", "read_knowledge", "browse_knowledge"}
+                or message.name != "read_visual"
                 or not isinstance(message.artifact, dict)
-                or not (message.artifact.get("locators") or message.name == "browse_knowledge")
+                or not message.artifact.get("locators")
             ):
                 continue
             try:
@@ -153,7 +155,7 @@ def create_child_visual_middleware(client: KnowledgeSearchClient):
         if not scoped_results:
             return await handler(request.override(messages=messages))
         locators = tuple(evidence.values())
-        valid_id = await validated_context_id(client, context.context_id, context.correlation, locators)
+        valid_id = await validated_context_id(client, current_id, context.correlation, locators)
         for index, message, message_locators, refs in scoped_results:
             if valid_id is None:
                 messages[index] = message.model_copy(update={"content": STALE_KNOWLEDGE, "artifact": None})
@@ -221,7 +223,7 @@ class KnowledgeVisualDeliveryMiddleware(AgentMiddleware):
             if not isinstance(message, ToolMessage) or message is not request.messages[index]:
                 continue
             context = validation.packets.get(message.tool_call_id)
-            if not context or not context.visuals or not context.correlation:
+            if not isinstance(context, KnowledgeContext) or not context.visuals or not context.correlation:
                 continue
             if not allow_images:
                 messages[index] = message.model_copy(update={"content": message.content + "\n" + _UNSUPPORTED})
