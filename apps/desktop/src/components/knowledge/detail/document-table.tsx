@@ -105,6 +105,9 @@ export function DocumentTable({
   onInfo,
   onCancel,
   onRetry,
+  onProcessing,
+  onReplace,
+  onReprocess,
   pendingById = new Set(),
 }: {
   title: string;
@@ -120,6 +123,9 @@ export function DocumentTable({
   onInfo: (id: string, signal?: AbortSignal) => Promise<KnowledgeDocumentInfo>;
   onCancel: (jobId: string) => Promise<void>;
   onRetry: (jobId: string) => Promise<void>;
+  onProcessing?: (ids: string[], kind: "metadata" | "chunking") => void;
+  onReplace?: (id: string) => Promise<void>;
+  onReprocess?: (ids: string[]) => void;
   pendingById?: ReadonlySet<string>;
 }) {
   const [search, setSearch] = useState(""),
@@ -495,6 +501,42 @@ export function DocumentTable({
                               <PencilIcon />
                               重命名
                             </DropdownMenuItem>
+                            {onProcessing ? (
+                              <>
+                                <DropdownMenuItem
+                                  onClick={() =>
+                                    onProcessing([document.id], "metadata")
+                                  }
+                                >
+                                  编辑元数据
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() =>
+                                    onProcessing([document.id], "chunking")
+                                  }
+                                >
+                                  切分模板
+                                </DropdownMenuItem>
+                              </>
+                            ) : null}
+                            {onReplace ? (
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  void onReplace(document.id).catch(
+                                    () => undefined,
+                                  )
+                                }
+                              >
+                                选择替换文件
+                              </DropdownMenuItem>
+                            ) : null}
+                            {onReprocess && document.currentVersionId ? (
+                              <DropdownMenuItem
+                                onClick={() => onReprocess([document.id])}
+                              >
+                                重新处理
+                              </DropdownMenuItem>
+                            ) : null}
                             <DropdownMenuItem
                               onClick={() =>
                                 void onDownload(document).catch(() => undefined)
@@ -538,6 +580,36 @@ export function DocumentTable({
           className="absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-[var(--ds-radius-large)] border bg-popover px-3 py-2 shadow-[var(--ds-shadow-overlay)]"
         >
           <Badge variant="count">已选择 {selectedDocuments.length}</Badge>
+          {onProcessing ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={selectionBusy}
+              onClick={() =>
+                onProcessing(
+                  selectedDocuments.map(({ id }) => id),
+                  "metadata",
+                )
+              }
+            >
+              批量编辑元数据
+            </Button>
+          ) : null}
+          {onReprocess ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={
+                selectionBusy ||
+                selectedDocuments.some(
+                  ({ currentVersionId }) => !currentVersionId,
+                )
+              }
+              onClick={() => onReprocess(selectedDocuments.map(({ id }) => id))}
+            >
+              重新处理
+            </Button>
+          ) : null}
           <Button
             variant="ghost"
             size="sm"

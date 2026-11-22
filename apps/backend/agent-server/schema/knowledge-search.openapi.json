@@ -1,0 +1,806 @@
+{
+  "components": {
+    "schemas": {
+      "DocumentLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "document",
+            "title": "Kind",
+            "type": "string"
+          },
+          "paragraph": {
+            "minimum": 1,
+            "title": "Paragraph",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "paragraph"
+        ],
+        "title": "DocumentLocation",
+        "type": "object"
+      },
+      "Fragment": {
+        "maxLength": 255,
+        "title": "Fragment",
+        "type": "string"
+      },
+      "ImageLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "image",
+            "title": "Kind",
+            "type": "string"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PageRegion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "ImageLocation",
+        "type": "object"
+      },
+      "KnowledgeSearchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "cross_languages": {
+            "default": [],
+            "items": {
+              "pattern": "^[\\w -]{1,32}$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Cross Languages",
+            "type": "array"
+          },
+          "group_by_document": {
+            "default": false,
+            "title": "Group By Document",
+            "type": "boolean"
+          },
+          "limit": {
+            "default": 12,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetadataSearch"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "minimum_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Minimum Score"
+          },
+          "mode": {
+            "default": "hybrid",
+            "enum": [
+              "hybrid",
+              "lexical",
+              "semantic"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "query": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/SearchTarget"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "KnowledgeSearchRequest",
+        "type": "object"
+      },
+      "KnowledgeSearchResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/RetrievalResult"
+          },
+          "timings_ms": {
+            "$ref": "#/components/schemas/SearchTimings"
+          }
+        },
+        "required": [
+          "result",
+          "timings_ms"
+        ],
+        "title": "KnowledgeSearchResponse",
+        "type": "object"
+      },
+      "LocatedChunk": {
+        "additionalProperties": false,
+        "properties": {
+          "block_type": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Block Type",
+            "type": "array"
+          },
+          "canonical_revision_id": {
+            "format": "uuid",
+            "title": "Canonical Revision Id",
+            "type": "string"
+          },
+          "chunk_id": {
+            "format": "uuid",
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_name": {
+            "title": "Document Name",
+            "type": "string"
+          },
+          "excerpt": {
+            "default": "",
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "knowledge_base_id": {
+            "format": "uuid",
+            "title": "Knowledge Base Id",
+            "type": "string"
+          },
+          "library_rank": {
+            "default": 1,
+            "title": "Library Rank",
+            "type": "integer"
+          },
+          "ordinal": {
+            "default": 0,
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "point_id": {
+            "format": "uuid",
+            "title": "Point Id",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Score"
+          },
+          "section_path": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Section Path",
+            "type": "array"
+          },
+          "source_locations": {
+            "default": [],
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "document": "#/components/schemas/DocumentLocation",
+                  "image": "#/components/schemas/ImageLocation",
+                  "page": "#/components/schemas/PageLocation",
+                  "sheet": "#/components/schemas/SheetLocation",
+                  "slide": "#/components/schemas/SlideLocation",
+                  "unknown": "#/components/schemas/UnknownLocation",
+                  "web": "#/components/schemas/WebLocation"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/PageLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/SlideLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/SheetLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/DocumentLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/WebLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/ImageLocation"
+                },
+                {
+                  "$ref": "#/components/schemas/UnknownLocation"
+                }
+              ]
+            },
+            "title": "Source Locations",
+            "type": "array"
+          },
+          "source_revision_id": {
+            "format": "uuid",
+            "title": "Source Revision Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "point_id",
+          "chunk_id",
+          "knowledge_base_id",
+          "document_id",
+          "source_revision_id",
+          "canonical_revision_id",
+          "document_name"
+        ],
+        "title": "LocatedChunk",
+        "type": "object"
+      },
+      "MetadataCondition": {
+        "additionalProperties": false,
+        "properties": {
+          "case_sensitive": {
+            "default": true,
+            "title": "Case Sensitive",
+            "type": "boolean"
+          },
+          "field": {
+            "pattern": "^[\\w-]{1,64}$",
+            "title": "Field",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "text",
+              "text_list",
+              "integer",
+              "number",
+              "boolean",
+              "date"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "operator": {
+            "enum": [
+              "eq",
+              "in",
+              "not_eq",
+              "gte",
+              "lte",
+              "contains",
+              "is_null"
+            ],
+            "title": "Operator",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Value"
+          }
+        },
+        "required": [
+          "field",
+          "kind",
+          "operator"
+        ],
+        "title": "MetadataCondition",
+        "type": "object"
+      },
+      "MetadataSearch": {
+        "additionalProperties": false,
+        "properties": {
+          "groups": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/MetadataCondition"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Groups",
+            "type": "array"
+          },
+          "limit": {
+            "default": 60,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "target": {
+            "$ref": "#/components/schemas/SearchTarget"
+          }
+        },
+        "required": [
+          "groups"
+        ],
+        "title": "MetadataSearch",
+        "type": "object"
+      },
+      "PageLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "page",
+            "title": "Kind",
+            "type": "string"
+          },
+          "physicalPage": {
+            "minimum": 1,
+            "title": "Physicalpage",
+            "type": "integer"
+          },
+          "printedLabel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Printedlabel"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PageRegion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "kind",
+          "physicalPage"
+        ],
+        "title": "PageLocation",
+        "type": "object"
+      },
+      "PageRegion": {
+        "additionalProperties": false,
+        "properties": {
+          "bbox": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Bbox",
+            "type": "array"
+          },
+          "coordinateSpace": {
+            "enum": [
+              "normalized_1000",
+              "normalized_1",
+              "page_points"
+            ],
+            "title": "Coordinatespace",
+            "type": "string"
+          },
+          "rotationDegrees": {
+            "default": 0,
+            "enum": [
+              0,
+              90,
+              180,
+              270
+            ],
+            "title": "Rotationdegrees",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bbox",
+          "coordinateSpace"
+        ],
+        "title": "PageRegion",
+        "type": "object"
+      },
+      "RetrievalFailure": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "qdrant_unavailable",
+              "embedding_unavailable",
+              "rerank_unavailable"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "knowledge_base_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Knowledge Base Id"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "RetrievalFailure",
+        "type": "object"
+      },
+      "RetrievalResult": {
+        "additionalProperties": false,
+        "properties": {
+          "failures": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RetrievalFailure"
+            },
+            "title": "Failures",
+            "type": "array"
+          },
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/LocatedChunk"
+            },
+            "title": "Hits",
+            "type": "array"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "status": {
+            "default": "complete",
+            "enum": [
+              "complete",
+              "partial",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query",
+          "hits"
+        ],
+        "title": "RetrievalResult",
+        "type": "object"
+      },
+      "SearchTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "document_ids": {
+            "default": [],
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Document Ids",
+            "type": "array"
+          },
+          "knowledge_base_ids": {
+            "default": [],
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Knowledge Base Ids",
+            "type": "array"
+          }
+        },
+        "title": "SearchTarget",
+        "type": "object"
+      },
+      "SearchTimings": {
+        "additionalProperties": false,
+        "properties": {
+          "metadata": {
+            "minimum": 0,
+            "title": "Metadata",
+            "type": "number"
+          },
+          "retrieval": {
+            "minimum": 0,
+            "title": "Retrieval",
+            "type": "number"
+          },
+          "snapshot": {
+            "minimum": 0,
+            "title": "Snapshot",
+            "type": "number"
+          },
+          "total": {
+            "minimum": 0,
+            "title": "Total",
+            "type": "number"
+          },
+          "translation": {
+            "minimum": 0,
+            "title": "Translation",
+            "type": "number"
+          }
+        },
+        "required": [
+          "snapshot",
+          "translation",
+          "metadata",
+          "retrieval",
+          "total"
+        ],
+        "title": "SearchTimings",
+        "type": "object"
+      },
+      "SheetLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "cellRange": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cellrange"
+          },
+          "kind": {
+            "const": "sheet",
+            "title": "Kind",
+            "type": "string"
+          },
+          "sheetName": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Sheetname",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "sheetName"
+        ],
+        "title": "SheetLocation",
+        "type": "object"
+      },
+      "SlideLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "slide",
+            "title": "Kind",
+            "type": "string"
+          },
+          "objectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Objectid"
+          },
+          "slideNumber": {
+            "minimum": 1,
+            "title": "Slidenumber",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "slideNumber"
+        ],
+        "title": "SlideLocation",
+        "type": "object"
+      },
+      "UnknownLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "unknown",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "UnknownLocation",
+        "type": "object"
+      },
+      "WebLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "fragment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Fragment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fragment"
+          },
+          "kind": {
+            "const": "web",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "WebLocation",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Knowledge Search",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/knowledge/diagnostics": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSearchResponse"
+                }
+              }
+            },
+            "description": "Search result"
+          }
+        }
+      }
+    },
+    "/knowledge/search": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSearchResponse"
+                }
+              }
+            },
+            "description": "Search result"
+          }
+        }
+      }
+    }
+  }
+}

@@ -104,6 +104,7 @@ pub async fn pick_knowledge_chunk_image(
 pub async fn pick_knowledge_files(
     knowledge_base_id: String,
     idempotency_key: String,
+    replace_document_id: Option<Uuid>,
     app: tauri::AppHandle,
     api_server: tauri::State<'_, ApiServerLifecycleState>,
 ) -> Result<KnowledgeFileIntakeOutcome, KnowledgeCommandError> {
@@ -112,6 +113,7 @@ pub async fn pick_knowledge_files(
     pick_with_ports(
         &knowledge_base_id,
         &idempotency_key,
+        replace_document_id,
         &dialog,
         &client,
         &api_server,
@@ -122,6 +124,7 @@ pub async fn pick_knowledge_files(
 async fn pick_with_ports(
     knowledge_base_id: &str,
     idempotency_key: &str,
+    replace_document_id: Option<Uuid>,
     dialog: &dyn KnowledgeFileDialog,
     client: &dyn KnowledgeIntakeClient,
     api_server: &ApiServerLifecycleState,
@@ -151,6 +154,11 @@ async fn pick_with_ports(
     else {
         return Ok(KnowledgeFileIntakeOutcome::Cancelled);
     };
+    if replace_document_id.is_some() && selected_paths.len() != 1 {
+        return Err(KnowledgeCommandError::for_category(
+            KnowledgeErrorCategory::SelectionRejected,
+        ));
+    }
     let internal_token = api_server
         .internal_access_token()
         .map_err(|_| KnowledgeCommandError::for_category(KnowledgeErrorCategory::ApiUnavailable))?;
@@ -161,6 +169,7 @@ async fn pick_with_ports(
             knowledge_base_id,
             idempotency_key,
             selected_paths,
+            replace_document_id,
         )
         .await?;
     Ok(KnowledgeFileIntakeOutcome::Accepted { ingestions })
@@ -252,6 +261,7 @@ mod tests {
             _knowledge_base_id: uuid::Uuid,
             _idempotency_key: uuid::Uuid,
             _selected_paths: Vec<PathBuf>,
+            _replace_document_id: Option<uuid::Uuid>,
         ) -> Pin<
             Box<
                 dyn Future<Output = Result<Vec<KnowledgeIngestionView>, KnowledgeCommandError>>
@@ -306,14 +316,22 @@ mod tests {
     #[tokio::test]
     async fn malformed_ids_and_an_unready_api_fail_before_opening_the_dialog() {
         let api = ApiServerLifecycleState::new();
-        let malformed = pick_with_ports("not-a-uuid", "also-bad", &PanicDialog, &PanicClient, &api)
-            .await
-            .expect_err("malformed IDs rejected");
+        let malformed = pick_with_ports(
+            "not-a-uuid",
+            "also-bad",
+            None,
+            &PanicDialog,
+            &PanicClient,
+            &api,
+        )
+        .await
+        .expect_err("malformed IDs rejected");
         assert_eq!(malformed.category, KnowledgeErrorCategory::InvalidRequest);
 
         let unready = pick_with_ports(
             &uuid::Uuid::new_v4().to_string(),
             &uuid::Uuid::new_v4().to_string(),
+            None,
             &PanicDialog,
             &PanicClient,
             &api,

@@ -170,9 +170,14 @@ class MetadataResult(RetrievalModel):
 
 
 async def search_metadata(
-    engine: DirectRetrieval, snapshot: PublicationSnapshotView, request: MetadataSearch
+    engine: DirectRetrieval,
+    snapshot: PublicationSnapshotView,
+    request: MetadataSearch,
+    *,
+    all_matches: bool = False,
 ) -> MetadataResult:
     engine.require_current(snapshot)
+    limit = len(snapshot.members) if all_matches else request.limit
     native_groups = [
         [condition.native() for condition in group] for group in request.groups
     ]
@@ -260,7 +265,7 @@ async def search_metadata(
                             values=values,
                         )
                     )
-                    if len(output) > request.limit:
+                    if len(output) > limit:
                         return output, False, None
                 if cursor is None:
                     return output, True, None
@@ -278,7 +283,7 @@ async def search_metadata(
     )
     hits = tuple(item for rows, _, _ in results for item in rows)
     return MetadataResult(
-        hits=hits[: request.limit],
-        complete=len(hits) <= request.limit and all(done for _, done, _ in results),
+        hits=hits[:limit],
+        complete=len(hits) <= limit and all(done for _, done, _ in results),
         failures=tuple(issue for _, _, issue in results if issue is not None),
     )

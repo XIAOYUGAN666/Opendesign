@@ -33,6 +33,7 @@ from src.modules.knowledge.artifacts.store import (
     ArtifactStoreError,
 )
 from src.modules.knowledge.exceptions import KnowledgeSearchFailure
+from src.modules.knowledge.ingestion.compilation import CompilationKind
 from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunk
 from src.modules.knowledge.models import (
     CanonicalRevision,
@@ -88,6 +89,34 @@ from src.modules.knowledge.retrieval.read_contracts import (
 )
 
 _MAX_QUERY_IMAGE_BYTES = 8 * 1024 * 1024
+
+
+def document_compilation_page(
+    store: ArtifactStore,
+    manifest: RepresentationManifest,
+    *,
+    kind: CompilationKind | None,
+    offset: int,
+    limit: int,
+    record_ids: tuple[UUID, ...] = (),
+) -> DocumentArtifactsPage:
+    if manifest.compilation is None:
+        return DocumentArtifactsPage(kinds=(), items=())
+    products = read_compilation(store, manifest.compilation)
+    keys = frozenset(record_ids)
+    records = tuple(
+        DocumentArtifactRecord(kind=product.template.kind, record=record)
+        for product in products
+        if kind is None or kind == product.template.kind
+        for record in product.records
+        if not keys or record.id in keys
+    )
+    page = records[offset : offset + limit]
+    return DocumentArtifactsPage(
+        kinds=tuple(product.template.kind for product in products),
+        items=page,
+        next_offset=offset + len(page) if offset + len(page) < len(records) else None,
+    )
 
 
 async def read_query_image(
@@ -305,25 +334,14 @@ class KnowledgeReader:
             raise KnowledgeSearchFailure("artifact_unavailable")
         try:
             representation = await self.load_representations(member, context)
-            if representation.compilation is None:
-                return DocumentArtifactsPage(kinds=(), items=())
-            products = await asyncio.to_thread(
-                read_compilation, self._store, representation.compilation
-            )
-            records = tuple(
-                DocumentArtifactRecord(kind=product.template.kind, record=record)
-                for product in products
-                if request.kind is None or request.kind == product.template.kind
-                for record in product.records
-                if not request.record_ids or record.id in request.record_ids
-            )
-            page = records[request.offset : request.offset + request.limit]
-            return DocumentArtifactsPage(
-                kinds=tuple(product.template.kind for product in products),
-                items=page,
-                next_offset=request.offset + len(page)
-                if request.offset + len(page) < len(records)
-                else None,
+            return await asyncio.to_thread(
+                document_compilation_page,
+                self._store,
+                representation,
+                kind=request.kind,
+                offset=request.offset,
+                limit=request.limit,
+                record_ids=request.record_ids,
             )
         except (ArtifactStoreError, OSError, ValueError):
             raise KnowledgeSearchFailure("artifact_unavailable") from None

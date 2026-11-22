@@ -99,6 +99,7 @@ export function parseKnowledgeFileIntakeOutcome(
 }
 
 export type PickKnowledgeFilesOptions = {
+  readonly replaceDocumentId?: string;
   readonly isTauriRuntime?: () => boolean;
   readonly invokeImpl?: (
     command: string,
@@ -122,6 +123,9 @@ export async function pickKnowledgeFiles(
       {
         knowledgeBaseId: baseId,
         idempotencyKey: requestId,
+        ...(options.replaceDocumentId
+          ? { replaceDocumentId: assertKnowledgeId(options.replaceDocumentId) }
+          : {}),
       },
     );
     return parseKnowledgeFileIntakeOutcome(payload);

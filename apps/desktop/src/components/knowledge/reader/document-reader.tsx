@@ -30,27 +30,41 @@ import { SourcePreview } from "./source-preview";
 import { ChunkList } from "./chunk-list";
 import { ChunkEditorDialog } from "./chunk-editor-dialog";
 import { KIND_LABELS } from "./chunk-content";
+import { DocumentArtifacts } from "@/components/knowledge/artifacts/document-artifacts";
+import { pageLinks } from "@/components/knowledge/shared/source-location";
 
 export function DocumentReader({
   client,
   baseId,
   document,
   onBack,
+  fixedVersion,
+  initialLocations = [],
 }: {
   client: KnowledgeClient;
   baseId: string;
-  document: KnowledgeDocumentSummary;
+  document: Pick<
+    KnowledgeDocumentSummary,
+    "id" | "displayName" | "sourceMimeType" | "currentVersionId"
+  >;
   onBack: () => void;
+  fixedVersion?: string;
+  initialLocations?: KnowledgeChunkView["location"][];
 }) {
   const [query, setQuery] = useState<KnowledgeChunkQuery>({
       page: 1,
       pageSize: 10,
+      versionId: fixedVersion,
     }),
     [filter, setFilter] = useState<KnowledgeFilterValue>({}),
     [compact, setCompact] = useState(false),
     [links, setLinks] = useState<
       NonNullable<KnowledgeChunkView["sourceLinks"]>
-    >([]);
+    >(() => pageLinks(initialLocations));
+  const [locations, setLocations] = useState(initialLocations);
+  const [previewMode, setPreviewMode] = useState<"source" | "artifacts">(
+    "source",
+  );
   const chunks = useKnowledgeChunks(baseId, document.id, query, { client });
   const [editor, setEditor] = useState<{
       chunk?: KnowledgeChunkView;
@@ -68,7 +82,7 @@ export function DocumentReader({
     [],
   );
   const page = chunks.page,
-    versionId = page?.versionId ?? document.currentVersionId;
+    versionId = fixedVersion ?? page?.versionId ?? document.currentVersionId;
   async function mutate(command: KnowledgeChunkMutationCommand) {
     const id = crypto.randomUUID();
     let settled = false;
@@ -167,16 +181,52 @@ export function DocumentReader({
               />
             </div>
           </div>
-          <SourcePreview
-            client={client}
-            baseId={baseId}
-            documentId={document.id}
-            versionId={versionId}
-            links={links}
-            onDownload={async () => {
-              await saveKnowledgeDocument(baseId, document.id, versionId);
-            }}
-          />
+          <div
+            className="flex gap-2 border-b px-4 py-2"
+            aria-label="阅读器视图"
+          >
+            <Button
+              size="sm"
+              variant={previewMode === "source" ? "secondary" : "ghost"}
+              aria-pressed={previewMode === "source"}
+              onClick={() => setPreviewMode("source")}
+            >
+              原文预览
+            </Button>
+            <Button
+              size="sm"
+              variant={previewMode === "artifacts" ? "secondary" : "ghost"}
+              aria-pressed={previewMode === "artifacts"}
+              onClick={() => setPreviewMode("artifacts")}
+            >
+              编译产物
+            </Button>
+          </div>
+          {previewMode === "source" ? (
+            <SourcePreview
+              client={client}
+              baseId={baseId}
+              documentId={document.id}
+              versionId={versionId}
+              links={links}
+              locations={locations}
+              onDownload={async () => {
+                await saveKnowledgeDocument(baseId, document.id, versionId);
+              }}
+            />
+          ) : (
+            <DocumentArtifacts
+              client={client}
+              baseId={baseId}
+              documentId={document.id}
+              versionId={versionId}
+              onSource={(source) => {
+                setLocations(source.locations);
+                setLinks(pageLinks(source.locations));
+                setPreviewMode("source");
+              }}
+            />
+          )}
         </section>
         <section
           className="relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-r-[var(--ds-radius-large)] border border-l-0"
@@ -217,10 +267,12 @@ export function DocumentReader({
                   <SearchIcon />
                 </InputGroupAddon>
               </InputGroup>
-              <Button onClick={() => setEditor({})}>
-                <PlusIcon />
-                新增分块
-              </Button>
+              {!fixedVersion ? (
+                <Button onClick={() => setEditor({})}>
+                  <PlusIcon />
+                  新增分块
+                </Button>
+              ) : null}
             </KnowledgeHeader>
           </div>
           {page ? (
@@ -229,6 +281,8 @@ export function DocumentReader({
               baseId={baseId}
               documentId={document.id}
               page={page}
+              readOnly={!!fixedVersion}
+              locateStructured
               selectionScope={JSON.stringify([
                 query.search ?? "",
                 query.pointKinds ?? [],
@@ -248,7 +302,13 @@ export function DocumentReader({
                 }))
               }
               onLocate={(row) => {
-                setLinks(row.sourceLinks ?? []);
+                setLocations([row.location]);
+                setLinks(
+                  row.sourceLinks?.length
+                    ? row.sourceLinks
+                    : pageLinks([row.location]),
+                );
+                setPreviewMode("source");
                 if (
                   (row.sourceLinks ?? []).some(
                     (link) =>

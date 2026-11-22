@@ -149,9 +149,11 @@ class DirectRetrieval:
                         filter=scope,
                         using="search_text",
                         params=library.idf(),
-                        limit=48,
+                        limit=max(48, limit),
                     ),
-                    q.Prefetch(query=vector, filter=scope, using="dense", limit=48),
+                    q.Prefetch(
+                        query=vector, filter=scope, using="dense", limit=max(48, limit)
+                    ),
                 ],
             )
         elif mode == "lexical":
@@ -235,6 +237,7 @@ class DirectRetrieval:
                     actual_mode,
                     vector=vector,
                     group=request.group_by_document,
+                    limit=request.limit,
                 )
             except QDRANT_ERRORS:
                 failures.append(
@@ -247,7 +250,12 @@ class DirectRetrieval:
                 tuple(
                     result
                     for rank, point in enumerate(points, 1)
-                    if (result := hit(point, library, rank, request.target)) is not None
+                    if (
+                        request.minimum_score is None
+                        or point.score >= request.minimum_score
+                    )
+                    and (result := hit(point, library, rank, request.target))
+                    is not None
                 ),
                 failures,
                 True,
@@ -265,7 +273,9 @@ class DirectRetrieval:
                         else (item.canonical_revision_id, item.chunk_id)
                     )
                     unique.setdefault(key, item)
-        hits = list(unique.values())[: 48 if self.reranker else 12]
+        hits = list(unique.values())[
+            : max(48, request.limit) if self.reranker else request.limit
+        ]
         if self.reranker and len(hits) > 1:
             try:
                 ranking = await self.reranker.rerank(
@@ -276,7 +286,7 @@ class DirectRetrieval:
                 failures.append(RetrievalFailure(code="rerank_unavailable"))
         return RetrievalResult(
             query=query,
-            hits=tuple(hits[:12]),
+            hits=tuple(hits[: request.limit]),
             failures=tuple(failures),
             status=(
                 "partial"

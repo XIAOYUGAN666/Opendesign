@@ -6,6 +6,7 @@ import {
   disposeAgentServerFetch,
 } from "../../src/lib/agent-server/http-transport";
 import type { AgentServerConnection } from "../../src/lib/agent-server/agent-server-contract";
+import { searchKnowledge } from "../../src/lib/agent-server/knowledge-search-client";
 
 const timings: number[] = [];
 const controllers: AbortController[] = [];
@@ -87,6 +88,14 @@ async function run() {
     bytes.some((byte, index) => byte !== index % 256)
   )
     throw new Error("Native binary roundtrip mismatch.");
+  const knowledge = await searchKnowledge(
+    connection,
+    "diagnostics",
+    { query: "胶合木", mode: "lexical" },
+    new AbortController().signal,
+  );
+  if (knowledge.result.query !== "胶合木" || knowledge.timings_ms.total !== 10)
+    throw new Error("Native knowledge search roundtrip mismatch.");
   for (const controller of controllers) controller.abort();
   await Promise.all(background);
   disposeAgentServerFetch(connection);
@@ -100,6 +109,7 @@ async function run() {
     historyAndStateReads: timings.length * 2,
     events,
     binaryBytes: bytes.length,
+    knowledgeRoundtrip: true,
     totalMs,
     p50Ms: sorted[Math.floor(sorted.length * 0.5)],
     p95Ms: sorted[Math.floor(sorted.length * 0.95)],

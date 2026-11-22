@@ -3,16 +3,20 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
+from pydantic import TypeAdapter, ValidationError
 
 from src.infrastructure.auth.principals import Principal, require_public_principal
 from src.interfaces.api.dependencies import get_knowledge_service
 from src.modules.knowledge.indexing.profile import KnowledgeIndexProfile
 from src.modules.knowledge.indexing.rebuild import IndexProfileView
+from src.modules.knowledge.ingestion.compilation import CompilationKind
 from src.modules.knowledge.ingestion.compilation.contracts import CompilationPlan
 from src.modules.knowledge.ingestion.compilation.library_products import LibraryKind
 from src.modules.knowledge.ingestion.stages.enrich import EnrichmentPlan
+from src.modules.knowledge.retrieval.contracts import SourceLocation
+from src.modules.knowledge.retrieval.read_contracts import DocumentArtifactsPage
 from src.modules.knowledge.schemas import (
     DeletionView,
     DocumentChunkingCommand,
@@ -44,6 +48,7 @@ from src.modules.knowledge.schemas import (
     KnowledgeIngestionView,
     KnowledgeOperationView,
     KnowledgePreviewView,
+    KnowledgeSourcePage,
     LibraryArtifactDetail,
     LibraryArtifactDiff,
     LibraryArtifactPage,
@@ -53,6 +58,7 @@ from src.modules.knowledge.schemas import (
 from src.modules.knowledge.service import KnowledgeService
 
 router = APIRouter(tags=["knowledge"], dependencies=[Depends(require_public_principal)])
+_location: TypeAdapter[SourceLocation] = TypeAdapter(SourceLocation)
 
 
 @router.get("/knowledge-bases/{base_id}/artifacts")
@@ -61,10 +67,11 @@ async def browse_artifacts(
     service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
     kind: LibraryKind | None = None,
     key: Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")] = None,
+    slug: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
 ) -> LibraryArtifactPage:
-    return await service.browse_artifacts(base_id, kind, key, offset, limit)
+    return await service.browse_artifacts(base_id, kind, key, offset, limit, slug=slug)
 
 
 @router.get("/knowledge-bases/{base_id}/artifacts/diff")
@@ -292,6 +299,37 @@ async def get_preview(
     service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
 ) -> KnowledgePreviewView:
     return await service.get_preview(knowledge_base_id, document_id, version_id)
+
+
+@router.get("/knowledge-bases/{base_id}/documents/{document_id}/versions/{version_id}/source-view")
+async def get_source_view(
+    base_id: UUID,
+    document_id: UUID,
+    version_id: UUID,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+    page: Annotated[int | None, Query(ge=1)] = None,
+    focus: Annotated[str | None, Query(max_length=2000)] = None,
+) -> KnowledgeSourcePage:
+    try:
+        location = _location.validate_json(focus) if focus else None
+    except ValidationError:
+        raise HTTPException(status_code=422, detail="Invalid source location") from None
+    return await service.source_view(base_id, document_id, version_id, page, location)
+
+
+@router.get("/knowledge-bases/{base_id}/documents/{document_id}/versions/{version_id}/artifacts")
+async def get_document_artifacts(
+    base_id: UUID,
+    document_id: UUID,
+    version_id: UUID,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+    kind: CompilationKind | None = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> DocumentArtifactsPage:
+    return await service.get_document_artifacts(
+        base_id, document_id, version_id, kind, offset, limit
+    )
 
 
 @router.get(

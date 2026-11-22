@@ -207,6 +207,8 @@
 
 参考 [RAGFlow 设置和检索调用](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/web/src/services/knowledge-service.ts#L171)、[Artifacts 页面](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/web/src/pages/dataset/compilation/index.tsx)、[Wiki 编辑提交](https://github.com/infiniflow/ragflow/blob/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/web/src/pages/dataset/compilation/hooks/use-commit-artifact.ts#L48)。
 
+实现映射：知识库搜索和诊断使用现有 Agent 传输并生成前端契约。库内配置、文档操作及发布的产物沿各自数据接口读写。历史引用使用固定修订的原件入口，PDF 保留页和区域，其他结构化来源在同版预览中定位，原件可下载。
+
 ### 13. 接管原生 task 调查，退役旧检索实现
 
 **落位**　Agent Server 的 `knowledge_researcher/definition.py`、`config.py`、`prompts.py`、`state.py`、`middleware.py`、`schemas.py`、`finalize.py`、`tools/`、`client.py`、父级 `factory.py`。同一任务修改 Business API 的旧查询实现和启动接线、生成契约、架构和仓库规则。

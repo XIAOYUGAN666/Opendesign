@@ -4,7 +4,10 @@ use reqwest::{redirect::Policy, Client, Response, StatusCode};
 use serde::Serialize;
 use uuid::Uuid;
 
-use super::api_contract_generated::{KnowledgeDownloadView, KnowledgeImageIntakeView};
+use super::api_contract_generated::{
+    KnowledgeDownloadView, KnowledgeImageIntakeView, LocalFileSelection,
+    VersionedLocalFileIngestionRequest,
+};
 use super::{
     types::{validate_ingestions, KnowledgeIngestionPolicy},
     KnowledgeCommandError, KnowledgeErrorCategory, KnowledgeIngestionView,
@@ -36,6 +39,7 @@ pub(crate) trait KnowledgeIntakeClient: Send + Sync + 'static {
         knowledge_base_id: Uuid,
         idempotency_key: Uuid,
         selected_paths: Vec<PathBuf>,
+        replace_document_id: Option<Uuid>,
     ) -> Pin<
         Box<
             dyn Future<Output = Result<Vec<KnowledgeIngestionView>, KnowledgeCommandError>>
@@ -221,6 +225,7 @@ impl KnowledgeIntakeClient for LocalKnowledgeIntakeClient {
         knowledge_base_id: Uuid,
         idempotency_key: Uuid,
         selected_paths: Vec<PathBuf>,
+        replace_document_id: Option<Uuid>,
     ) -> Pin<
         Box<
             dyn Future<Output = Result<Vec<KnowledgeIngestionView>, KnowledgeCommandError>>
@@ -230,13 +235,6 @@ impl KnowledgeIntakeClient for LocalKnowledgeIntakeClient {
     > {
         let endpoint = endpoint.to_string();
         Box::pin(async move {
-            #[derive(Serialize)]
-            #[serde(rename_all = "camelCase")]
-            struct LocalFileSelection {
-                ordinal: usize,
-                selected_path: String,
-            }
-
             #[derive(Serialize)]
             #[serde(rename_all = "camelCase")]
             struct IntakeRequest {
@@ -251,7 +249,7 @@ impl KnowledgeIntakeClient for LocalKnowledgeIntakeClient {
                     path.as_os_str()
                         .to_str()
                         .map(|selected_path| LocalFileSelection {
-                            ordinal,
+                            ordinal: ordinal as i64,
                             selected_path: selected_path.to_string(),
                         })
                         .ok_or_else(|| {
@@ -261,12 +259,27 @@ impl KnowledgeIntakeClient for LocalKnowledgeIntakeClient {
                         })
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let request = IntakeRequest {
-                idempotency_key,
-                files,
+            let (operation, request) = if let Some(document_id) = replace_document_id {
+                (
+                    "document-intakes",
+                    serde_json::to_value(VersionedLocalFileIngestionRequest {
+                        idempotency_key,
+                        files,
+                        replace_document_id: Some(document_id),
+                    }),
+                )
+            } else {
+                (
+                    "ingestions",
+                    serde_json::to_value(IntakeRequest {
+                        idempotency_key,
+                        files,
+                    }),
+                )
             };
+            let request = request.map_err(|_| contract_error())?;
             let url = format!(
-                "{endpoint}/api/internal/v1/knowledge-bases/{knowledge_base_id}/ingestions"
+                "{endpoint}/api/internal/v1/knowledge-bases/{knowledge_base_id}/{operation}"
             );
 
             let mut retried_timeout = false;

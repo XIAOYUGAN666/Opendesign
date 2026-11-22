@@ -2,6 +2,8 @@
 
 知识库在既有静态 `/knowledge` 和主侧栏右侧组合卡片目录、库文档及完整原文/分块 reader，使用同一 API lifecycle。Frontend 经 KnowledgeClient 提交目录/修订/状态/资产请求，本机选图和原件保存经窄 Tauri IPC；后台事实归 API/PostgreSQL。实现见 [页面](../src/components/knowledge/knowledge-page.tsx)、[reader](../src/components/knowledge/reader/document-reader.tsx)及[验证说明](../../../docs/development/testing.md#知识库管理与分块修订验证)。
 
+知识库正文搜索和诊断复用 Agent 的连接与原生 HTTP 传输，结果按已发布修订带回原文定位。目录、配置、编译产物及原件与预览由 Business API 提供。同版引用从原件元数据恢复阅读器，PDF 使用原页坐标，结构化预览使用文档、工作表、幻灯片或网页位置。实现见 [检索客户端](../src/lib/agent-server/knowledge-search-client.ts)和[引用阅读器](../src/components/knowledge/reader/reference-reader.tsx)。
+
 同一 API 连接和知识库内，刷新期间及可重试错误后保留最近成功读取的详情。页面区分超时并提供重试，切换知识库或连接后清除上一份详情。
 
 文档删除提交后重新读取文档目录。当前操作的受理、清理完成与失败通过通知呈现，失败通知提供按文档重试。

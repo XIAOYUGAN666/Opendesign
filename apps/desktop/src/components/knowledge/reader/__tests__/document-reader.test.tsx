@@ -10,6 +10,60 @@ jest.mock("pdfjs-dist", () => ({
   getDocument: (...args: unknown[]) => mockGetDocument(...args),
 }));
 const id = "11111111-1111-4111-8111-111111111111";
+test("a sheet citation opens the original revision at the server-located source block", async () => {
+  const location = {
+    kind: "sheet",
+    sheetName: "材料",
+    cellRange: "B2:D2",
+  } as const;
+  const getSourcePage = jest.fn(async () => ({
+    versionId: id,
+    page: 2,
+    pages: 3,
+    locatedChunkId: id,
+    items: [
+      {
+        chunkId: id,
+        versionId: id,
+        revision: 1,
+        enabled: true,
+        origin: "parsed",
+        pointKind: "text_chunk",
+        location,
+        content: { kind: "text_chunk", text: "原表数据" },
+      },
+    ],
+  }));
+  const sourceClient = {
+    getKnowledgePreview: jest.fn(async () => ({
+      status: "unavailable",
+      kind: "none",
+    })),
+    getSourcePage,
+  } as unknown as KnowledgeClient;
+  const rendered = render(
+    <SourcePreview
+      client={sourceClient}
+      baseId={id}
+      documentId={id}
+      versionId={id}
+      links={[]}
+      locations={[location]}
+      onDownload={jest.fn()}
+    />,
+  );
+  expect(await screen.findByText("原表数据")).toBeInTheDocument();
+  expect(getSourcePage.mock.calls[0]).toEqual([
+    id,
+    id,
+    id,
+    new URLSearchParams({ focus: JSON.stringify(location) }),
+    expect.any(AbortSignal),
+  ]);
+  expect(
+    rendered.container.querySelector("[data-evidence-anchor]"),
+  ).toHaveTextContent("工作表 材料 · B2:D2");
+});
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {

@@ -94,10 +94,7 @@ await new Promise((resolve, reject) =>
         extensions: [".tsx", ".ts", ".js", ".json"],
         alias: {
           "@": path.join(desktopRoot, "src"),
-          "plugin-client": path.join(
-            desktopRoot,
-            "src/lib/plugins/client.ts",
-          ),
+          "plugin-client": path.join(desktopRoot, "src/lib/plugins/client.ts"),
         },
       },
       module: {
@@ -130,6 +127,7 @@ let pendingHistory = 0;
 let stateReads = 0;
 let unauthorized = 0;
 let agentRequests = 0;
+let knowledgeRequests = 0;
 let browserAgentRequests = 0;
 let unexpectedAgentRequests = 0;
 const unexpectedPaths = [];
@@ -536,9 +534,7 @@ const server = createServer(async (request, response) => {
       );
       return;
     }
-    const end = /^\/threads\/([^/]+)\/execution\/end$/u.exec(
-      parsed.pathname,
-    );
+    const end = /^\/threads\/([^/]+)\/execution\/end$/u.exec(parsed.pathname);
     if (end) {
       endReads++;
       readsFor(end[1]).end++;
@@ -720,6 +716,30 @@ const server = createServer(async (request, response) => {
     for (let index = 0; index < bytes.length; index++)
       bytes[index] = index % 256;
     response.end(bytes);
+    return;
+  }
+  if (request.url === "/knowledge/diagnostics" && request.method === "POST") {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    const { query, mode } = JSON.parse(body);
+    if (query !== "胶合木" || mode !== "lexical") {
+      response.writeHead(422).end();
+      return;
+    }
+    knowledgeRequests++;
+    response.setHeader("content-type", "application/json");
+    response.end(
+      JSON.stringify({
+        result: { query, status: "complete", failures: [], hits: [] },
+        timings_ms: {
+          snapshot: 4,
+          translation: 0,
+          metadata: 0,
+          retrieval: 6,
+          total: 10,
+        },
+      }),
+    );
     return;
   }
   const history = request.url?.endsWith("/history");
@@ -991,7 +1011,8 @@ try {
     unauthorized !== 0 ||
     browserAgentRequests !== 0 ||
     unexpectedAgentRequests !== 0 ||
-    agentRequests !== 47 ||
+    agentRequests !== 48 ||
+    knowledgeRequests !== 1 ||
     result.maxMs >= 2000
   )
     process.exitCode = 1;

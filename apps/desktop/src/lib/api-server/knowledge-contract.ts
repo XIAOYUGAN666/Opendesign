@@ -3,6 +3,7 @@ import schema from "./knowledge.schema.generated.json";
 import type { components, operations } from "./knowledge-contract.generated";
 
 type Schemas = components["schemas"];
+export type KnowledgeSchema<K extends keyof Schemas> = Schemas[K];
 export type KnowledgeBaseState = Schemas["KnowledgeBaseState"];
 export type KnowledgeDocumentState = Schemas["DocumentState"];
 export type KnowledgeSourceKind = Schemas["SourceKind"];

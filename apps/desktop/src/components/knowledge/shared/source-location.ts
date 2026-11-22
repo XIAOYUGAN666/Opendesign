@@ -1,4 +1,71 @@
 import type { EvidenceLocator } from "@/lib/agent-server/generated/presentation-contract";
+import {
+  assertKnowledgeId,
+  parseKnowledgeSchema,
+  type KnowledgeSchema,
+} from "@/lib/api-server/knowledge-contract";
+
+type Location = KnowledgeSchema<"KnowledgeChunkView">["location"];
+const locationSchemas = {
+  page: "PageLocation",
+  sheet: "SheetLocation",
+  slide: "SlideLocation",
+  document: "DocumentLocation",
+  web: "WebLocation",
+  image: "ImageLocation",
+  unknown: "UnknownLocation",
+} as const;
+
+export function parseKnowledgeLocations(raw: string | null): Location[] {
+  if (!raw || raw.length > 10_000) return [];
+  try {
+    const decoded: unknown = JSON.parse(raw);
+    if (!Array.isArray(decoded) || decoded.length > 24) return [];
+    return decoded.map((value) => {
+      const kind = value?.kind;
+      if (typeof kind !== "string" || !Object.hasOwn(locationSchemas, kind))
+        throw new Error("Invalid location");
+      return parseKnowledgeSchema(
+        locationSchemas[kind as keyof typeof locationSchemas],
+        value,
+      );
+    });
+  } catch {
+    return [];
+  }
+}
+
+export function knowledgeReferenceUrl(
+  baseId: string,
+  documentId: string,
+  versionId: string,
+  locations: readonly Location[],
+) {
+  const params = new URLSearchParams({
+    base: assertKnowledgeId(baseId),
+    document: assertKnowledgeId(documentId),
+    version: assertKnowledgeId(versionId),
+  });
+  if (locations.length)
+    params.set("locations", JSON.stringify(locations.slice(0, 24)));
+  return `/knowledge?${params}`;
+}
+
+export function pageLinks(
+  locations: readonly Location[],
+): NonNullable<KnowledgeSchema<"KnowledgeChunkView">["sourceLinks"]> {
+  return locations.flatMap((location) =>
+    location.kind !== "page"
+      ? []
+      : [
+          {
+            pageIndex: location.physicalPage - 1,
+            bbox: location.region?.bbox,
+            coordinateSpace: location.region?.coordinateSpace,
+          },
+        ],
+  );
+}
 
 export function safeKnowledgeText(value: string): string {
   return value

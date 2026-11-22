@@ -45,6 +45,8 @@ class SearchInput(RetrievalModel):
     queries: tuple[Query, ...] = Field(min_length=1, max_length=5)
     target: SearchTarget = Field(default_factory=SearchTarget)
     group_by_document: bool = False
+    limit: int = Field(default=12, ge=1, le=100)
+    minimum_score: float | None = Field(default=None, allow_inf_nan=False)
 
 
 class LocatedChunk(RetrievalModel):

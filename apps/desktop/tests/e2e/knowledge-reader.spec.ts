@@ -1,5 +1,86 @@
 import { test, expect } from "@playwright/test";
-import { installKnowledgeFixture, BASE, DOC } from "./fixtures/knowledge";
+import {
+  installKnowledgeFixture,
+  ASSET,
+  BASE,
+  DOC,
+  VERSION,
+} from "./fixtures/knowledge";
+
+test("diagnostics searches the selected library and opens the exact revision", async ({
+  page,
+}) => {
+  await installKnowledgeFixture(page);
+  await page.route("**/knowledge/diagnostics", async (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().postDataJSON()).toMatchObject({
+      query: "胶合木",
+      mode: "lexical",
+      target: { knowledge_base_ids: [BASE] },
+    });
+    return route.fulfill({
+      json: {
+        timings_ms: {
+          snapshot: 4,
+          translation: 0,
+          metadata: 0,
+          retrieval: 13,
+          total: 17,
+        },
+        result: {
+          query: "胶合木",
+          status: "complete",
+          failures: [],
+          hits: [
+            {
+              point_id: DOC,
+              chunk_id: DOC,
+              knowledge_base_id: BASE,
+              document_id: DOC,
+              source_revision_id: VERSION,
+              canonical_revision_id: VERSION,
+              document_name: "原件测试.pdf",
+              excerpt: "胶合木原文",
+              source_locations: [{ kind: "page", physicalPage: 2 }],
+            },
+          ],
+        },
+      },
+    });
+  });
+  await page.route(`**/versions/${VERSION}/download`, (route) =>
+    route.fulfill({
+      json: {
+        assetId: ASSET,
+        versionId: VERSION,
+        filename: "原件测试.pdf",
+        mediaType: "application/pdf",
+        sizeBytes: 1024,
+        sha256: "b".repeat(64),
+      },
+    }),
+  );
+  await page.goto(`/knowledge?base=${BASE}`);
+  await page.getByRole("button", { name: "检索诊断", exact: true }).click();
+  await page.getByLabel("检索方式").selectOption("lexical");
+  await page.getByLabel("检索问题").fill("胶合木");
+  await page.getByRole("button", { name: "运行检索", exact: true }).click();
+  await expect(page.getByText("胶合木原文", { exact: true })).toBeVisible();
+  await expect(page.getByText(/召回 13 ms/)).toBeVisible();
+  await page.getByRole("button", { name: "原件测试.pdf" }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`document=${DOC}&version=${VERSION}`),
+  );
+  await expect(
+    page.getByRole("heading", { name: "原件测试.pdf" }),
+  ).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "原文页码" })).toContainText(
+    "第 2 页",
+  );
+  await expect(
+    page.getByRole("button", { name: "新增分块", exact: true }),
+  ).toHaveCount(0);
+});
 test("reader leaves main sidebar available", async ({ page }) => {
   await installKnowledgeFixture(page);
   await page.goto(`/knowledge?base=${BASE}&document=${DOC}`);

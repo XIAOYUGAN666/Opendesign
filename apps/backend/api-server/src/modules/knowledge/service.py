@@ -77,6 +77,7 @@ from src.modules.knowledge.ingestion.chunking.registry import (
     compatible_templates,
     resolve_template,
 )
+from src.modules.knowledge.ingestion.compilation import CompilationKind
 from src.modules.knowledge.ingestion.compilation.contracts import CompilationPlan
 from src.modules.knowledge.ingestion.compilation.evidence import SourceScope
 from src.modules.knowledge.ingestion.compilation.library import LibraryPublisher
@@ -123,9 +124,19 @@ from src.modules.knowledge.models import (
 )
 from src.modules.knowledge.previews import prepare_preview
 from src.modules.knowledge.provider_policy import MINERU_POLICY
-from src.modules.knowledge.representation.builder import read_enrichment_receipt
-from src.modules.knowledge.representation.canonical import CanonicalReader, CanonicalWriter
+from src.modules.knowledge.reading import document_compilation_page, matches_location
+from src.modules.knowledge.representation.builder import (
+    read_enrichment_receipt,
+    read_representation_metadata,
+)
+from src.modules.knowledge.representation.canonical import (
+    CanonicalReader,
+    CanonicalWriter,
+    _reference,
+)
 from src.modules.knowledge.representation.formats import FORMATS
+from src.modules.knowledge.retrieval.contracts import SourceLocation
+from src.modules.knowledge.retrieval.read_contracts import DocumentArtifactsPage
 from src.modules.knowledge.schemas import (
     DeletionView,
     DocumentChunkingView,
@@ -158,6 +169,7 @@ from src.modules.knowledge.schemas import (
     KnowledgeIngestionView,
     KnowledgeOperationView,
     KnowledgePreviewView,
+    KnowledgeSourcePage,
     LibraryArtifactDetail,
     LibraryArtifactDiff,
     LibraryArtifactPage,
@@ -245,6 +257,8 @@ class KnowledgeService:
         key: str | None,
         offset: int,
         limit: int,
+        *,
+        slug: str | None = None,
     ) -> LibraryArtifactPage:
         async with self.session_factory() as session:
             await self._get_base_row(session, base_id)
@@ -254,6 +268,8 @@ class KnowledgeService:
             )
             if kind:
                 statement = statement.where(KnowledgeLibraryArtifact.kind == kind)
+            if slug:
+                statement = statement.where(KnowledgeLibraryArtifact.slug == slug)
             if key:
                 statement = statement.where(KnowledgeLibraryArtifact.key == key)
             else:
@@ -996,6 +1012,118 @@ class KnowledgeService:
                 original_reference(source, version_id),
                 source.source_mime_type,
             )
+
+    async def get_document_artifacts(
+        self,
+        base_id: UUID,
+        document_id: UUID,
+        version_id: UUID,
+        kind: CompilationKind | None,
+        offset: int,
+        limit: int,
+    ) -> DocumentArtifactsPage:
+        async with self.session_factory() as session:
+            await self._get_version_document(session, base_id, document_id, version_id)
+            members = await IndexProfileCoordinator.published_members(
+                session, base_id, document_id=document_id
+            )
+        if not members or members[0].canonical_id != version_id:
+            return DocumentArtifactsPage(kinds=(), items=())
+
+        def read() -> DocumentArtifactsPage:
+            try:
+                with self.store.open_verified(_reference(members[0].manifest)) as stream:
+                    manifest = read_representation_metadata(stream.read(8_000_001))
+                if manifest.canonical_revision_id != version_id:
+                    raise KnowledgeAssetNotFound()
+                return document_compilation_page(
+                    self.store, manifest, kind=kind, offset=offset, limit=limit
+                )
+            except (ArtifactStoreError, OSError, ValueError):
+                raise KnowledgeAssetNotFound() from None
+
+        return await run_in_threadpool(read)
+
+    async def source_view(
+        self,
+        base_id: UUID,
+        document_id: UUID,
+        version_id: UUID,
+        page_number: int | None,
+        location: SourceLocation | None,
+    ) -> KnowledgeSourcePage:
+        from src.modules.knowledge.management import body_view
+
+        page_size = 20
+        reader = CanonicalReader(self.session_factory, self.store)
+        async with self.session_factory() as session:
+            await self._get_version_document(session, base_id, document_id, version_id)
+            canonical = await session.get(CanonicalRevision, version_id)
+            if canonical is None or canonical.document_id != document_id:
+                raise KnowledgeAssetNotFound()
+            original = await session.scalar(
+                select(CanonicalRevision)
+                .where(
+                    CanonicalRevision.document_id == document_id,
+                    CanonicalRevision.source_revision_id == canonical.source_revision_id,
+                    CanonicalRevision.revision_number <= canonical.revision_number,
+                    CanonicalRevision.parent_canonical_revision_id.is_(None),
+                )
+                .order_by(CanonicalRevision.revision_number.desc())
+                .limit(1)
+            )
+            if original is None:
+                raise KnowledgeAssetNotFound()
+            manifest = await reader.load_read_manifest(original)
+
+        focused = next(
+            (
+                position
+                for position, block in enumerate(manifest.blocks)
+                if location is not None and matches_location(location, block.location)
+            ),
+            None,
+        )
+        pages = max(1, (len(manifest.blocks) + page_size - 1) // page_size)
+        page = min(pages, page_number or (focused // page_size + 1 if focused is not None else 1))
+        start = (page - 1) * page_size
+
+        def render() -> tuple[KnowledgeChunkView, ...]:
+            result = []
+            for ordinal, block in enumerate(manifest.blocks[start : start + page_size], start):
+                body = reader.read_body(block)
+                if body.origin != "parsed":
+                    continue
+                view = body_view(body, document_id=document_id, ordinal=ordinal)
+                inline = len(view.content.model_dump_json().encode()) <= 4096
+                result.append(
+                    KnowledgeChunkView(
+                        chunk_id=view.chunk_id,
+                        version_id=original.id,
+                        revision=view.revision,
+                        point_kind=view.content.kind,
+                        enabled=True,
+                        content=view.content if inline else None,
+                        content_asset_id=None
+                        if inline
+                        else uuid5(original.id, f"chunk-content:{view.chunk_id}"),
+                        location=view.location,
+                        source_links=view.source_links,
+                        origin="parsed",
+                    )
+                )
+            return tuple(result)
+
+        items = await run_in_threadpool(render)
+        return KnowledgeSourcePage(
+            version_id=version_id,
+            page=page,
+            pages=pages,
+            items=items,
+            located_chunk_id=manifest.blocks[focused].block_id
+            if focused is not None and start <= focused < start + page_size
+            else None,
+        )
 
     async def get_asset(
         self, base_id: UUID, document_id: UUID, version_id: UUID, asset_id: UUID

@@ -19,15 +19,6 @@ fn get_application_permission_profile(
         },
     }
 }
-#[tauri::command]
-fn list_plugins() -> Vec<crate::plugins::host::types::PluginViewV2> {
-    Vec::new()
-}
-#[tauri::command]
-fn list_package_skill_references() -> Vec<crate::plugins::local_skill_package::PackageSkillReferenceV1> {
-    Vec::new()
-}
-
 // Included only in the lifecycle owner's cfg(test) module. This starts a real,
 // isolated WebView with production IPC handlers and a synthetic ready endpoint.
 #[test]
@@ -105,8 +96,6 @@ fn native_agent_http_webview_fixture() {
             crate::agent_server::commands::get_agent_server_status,
             get_api_server_status,
             get_application_permission_profile,
-            list_plugins,
-            list_package_skill_references,
             crate::agent_server::http_transport::create_agent_http_request,
             crate::agent_server::http_transport::send_agent_http_request,
             crate::agent_server::http_transport::read_agent_http_body,

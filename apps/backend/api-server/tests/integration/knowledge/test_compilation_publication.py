@@ -145,6 +145,19 @@ def test_compilation_is_published_as_a_unit_and_reprocessing_keeps_original_revi
             assert read.items[0].primary.original
             assert read.items[0].primary.text == source.quote
             assert read.items[0].primary.locators
+            public = await service.get_document_artifacts(
+                base, accepted.document_id, member.canonical_revision_id, "wiki", 0, 20
+            )
+            assert public == result
+            view = await service.source_view(
+                base,
+                accepted.document_id,
+                member.canonical_revision_id,
+                None,
+                read.items[0].primary.locators[0].location,
+            )
+            assert view.version_id == member.canonical_revision_id
+            assert view.located_chunk_id in {item.chunk_id for item in view.items}
             bad = target.model_copy(update={"quote": "fabricated quote"})
             assert (
                 await reader.read_chunks(

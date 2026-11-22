@@ -15,6 +15,9 @@ jest.mock("next/navigation", () => ({
 jest.mock("@/components/api-server-provider", () => ({
   useApiServerRuntime: () => ({ state: { phase: "failed" }, retry: jest.fn() }),
 }));
+jest.mock("@/components/MyAssistant", () => ({
+  useOptionalAgentServerRuntime: () => undefined,
+}));
 jest.mock("@/hooks/use-knowledge-catalog", () => ({
   useKnowledgeCatalog: () => ({
     phase: mockCatalogPhase,

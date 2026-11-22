@@ -10,6 +10,7 @@ from pathlib import Path
 from starlette.applications import Starlette
 from starlette.routing import Route
 from app.control_api.attachments import routes as attachment_routes
+from app.control_api.knowledge_search import routes as knowledge_search_routes
 
 from app.control_api.workspace_runtime import (
     abandon_changeset,
@@ -158,6 +159,7 @@ app = Starlette(
         *plugin_management_routes,
         *thread_execution_routes,
         *attachment_routes,
+        *knowledge_search_routes,
         Route(
             "/application/permission-profile",
             get_application_permission_profile,

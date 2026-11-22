@@ -149,7 +149,7 @@ class IndexProfileCoordinator:
 
     @staticmethod
     async def published_members(
-        session: AsyncSession, base_id: UUID
+        session: AsyncSession, base_id: UUID, *, document_id: UUID | None = None
     ) -> tuple[RevisionToProject, ...]:
         current = await session.scalar(
             select(IndexGeneration.manifest_json)
@@ -167,6 +167,7 @@ class IndexProfileCoordinator:
             ref.document_id: ref
             for ref in manifest.asset_refs
             if ref.knowledge_base_id == base_id
+            and (document_id is None or ref.document_id == document_id)
             and ref.version_id in indexed
             and ref.relative_path == f"representations/{manifest.profile.sha256}/manifest.json"
         }

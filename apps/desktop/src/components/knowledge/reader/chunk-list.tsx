@@ -24,7 +24,7 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { ChunkContent, KIND_LABELS, readChunkContent } from "./chunk-content";
-import { formatKnowledgeLocation } from "../shared/source-location";
+import { formatKnowledgeLocation } from "@/components/knowledge/shared/source-location";
 import type { KnowledgeClient } from "@/lib/api-server/knowledge-client";
 import type {
   KnowledgeChunkPage,
@@ -35,6 +35,8 @@ import type {
 type Row = KnowledgeChunkView;
 type Context = { client: KnowledgeClient; baseId: string; documentId: string };
 type Actions = {
+  readOnly?: boolean;
+  locateStructured?: boolean;
   onLocate: (row: Row) => void;
   onEdit: (row: Row, content: KnowledgeChunkContent) => void;
   onDelete: (row: Row) => void;
@@ -80,6 +82,7 @@ export function ChunkList({
       <div className="flex h-12 shrink-0 items-center justify-between border-b px-5">
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           <Checkbox
+            disabled={props.readOnly}
             checked={all}
             indeterminate={
               !all && page.items.some((row) => selected.has(row.chunkId))
@@ -289,6 +292,7 @@ function ChunkRow({
       <header className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Checkbox
+            disabled={props.readOnly}
             aria-label={`选择分块 ${row.chunkId}`}
             checked={selected}
             onCheckedChange={onSelect}
@@ -301,7 +305,7 @@ function ChunkRow({
         <Switch
           size="sm"
           checked={row.enabled}
-          disabled={busy}
+          disabled={busy || props.readOnly}
           aria-label={`启用分块 ${row.chunkId}`}
           onCheckedChange={() =>
             void props.onToggle(row).catch(() => undefined)
@@ -331,7 +335,10 @@ function ChunkRow({
         <Button
           variant="ghost"
           size="xs"
-          disabled={!row.sourceLinks?.some((link) => link.pageIndex != null)}
+          disabled={
+            !(props.locateStructured && row.location.kind !== "unknown") &&
+            !row.sourceLinks?.some((link) => link.pageIndex != null)
+          }
           onClick={() => props.onLocate(row)}
         >
           <LocateFixedIcon />
@@ -341,7 +348,12 @@ function ChunkRow({
           <Button
             size="xs"
             variant="ghost"
-            disabled={busy || !content || !(row.editableFields ?? []).length}
+            disabled={
+              props.readOnly ||
+              busy ||
+              !content ||
+              !(row.editableFields ?? []).length
+            }
             onClick={() => {
               if (content) props.onEdit(row, content);
             }}
@@ -352,7 +364,7 @@ function ChunkRow({
           <Button
             size="xs"
             variant="ghost"
-            disabled={busy}
+            disabled={busy || props.readOnly}
             onClick={() => props.onDelete(row)}
           >
             <Trash2Icon />

@@ -16,6 +16,8 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatKnowledgeLocation } from "@/components/knowledge/shared/source-location";
+import { StructuredSourcePreview } from "./structured-source-preview";
 import type { KnowledgeClient } from "@/lib/api-server/knowledge-client";
 import type {
   KnowledgeChunkView,
@@ -134,8 +136,13 @@ export function SourcePreview({
   documentId,
   versionId,
   links,
+  locations = [],
   onDownload,
-}: Context & { links: readonly Link[]; onDownload: () => Promise<void> }) {
+}: Context & {
+  links: readonly Link[];
+  locations?: KnowledgeChunkView["location"][];
+  onDownload: () => Promise<void>;
+}) {
   const [preview, setPreview] = useState<KnowledgePreviewView | null>(null),
     [pdf, setPdf] = useState<PDFDocumentProxy | null>(null),
     [media, setMedia] = useState<string | null>(null),
@@ -146,6 +153,13 @@ export function SourcePreview({
     [page, setPage] = useState(0),
     [width, setWidth] = useState(480);
   const viewport = useRef<HTMLDivElement | null>(null);
+  const [selectedLocation, setSelectedLocation] = useState<{
+    locations: readonly KnowledgeChunkView["location"][];
+    index: number;
+  }>();
+  const located = locations.filter((location) => location.kind !== "unknown");
+  const focusIndex =
+    selectedLocation?.locations === locations ? selectedLocation.index : 0;
   useEffect(() => {
     const node = viewport.current;
     if (!node) return;
@@ -338,6 +352,11 @@ export function SourcePreview({
           </SelectContent>
         </Select>
       </div>
+      {locations.some((location) => location.kind !== "page") ? (
+        <p className="border-b px-4 py-2 text-xs text-muted-foreground">
+          {locations.map(formatKnowledgeLocation).join(" · ")}
+        </p>
+      ) : null}
       <div
         ref={viewport}
         onScroll={(event) => {
@@ -362,12 +381,15 @@ export function SourcePreview({
             </Button>
           </div>
         ) : preview?.status === "unavailable" ? (
-          <div className="flex flex-col items-center gap-3 p-8 text-sm text-muted-foreground">
-            <p>此格式暂不支持完整预览，仍可在分块结果中按原文位置阅读。</p>
-            <Button variant="outline" onClick={() => void onDownload()}>
-              下载原件
-            </Button>
-          </div>
+          <StructuredSourcePreview
+            key={versionId}
+            client={client}
+            baseId={baseId}
+            documentId={documentId}
+            versionId={versionId}
+            focus={located[focusIndex]}
+            onDownload={onDownload}
+          />
         ) : pdf ? (
           Array.from({ length: pdf.numPages }, (_, index) => (
             <PdfPage
@@ -379,12 +401,36 @@ export function SourcePreview({
             />
           ))
         ) : media ? (
-          // eslint-disable-next-line @next/next/no-img-element -- authorized object URL
-          <img
-            src={media}
-            alt="完整原文"
-            className="mx-auto h-auto max-w-full object-contain"
-          />
+          <div className="relative mx-auto w-fit max-w-full">
+            {/* eslint-disable-next-line @next/next/no-img-element -- authorized object URL */}
+            <img
+              src={media}
+              alt="完整原文"
+              className="h-auto max-w-full object-contain"
+            />
+            {locations.map((location, index) => {
+              if (
+                location.kind !== "image" ||
+                !location.region ||
+                location.region.coordinateSpace === "page_points"
+              )
+                return null;
+              const { bbox, coordinateSpace } = location.region;
+              const scale = coordinateSpace === "normalized_1" ? 100 : 0.1;
+              return (
+                <span
+                  key={index}
+                  className="pointer-events-none absolute border-2 border-[var(--ds-border-selected)] bg-[var(--ds-background-selected)]/50"
+                  style={{
+                    left: `${bbox[0] * scale}%`,
+                    top: `${bbox[1] * scale}%`,
+                    width: `${(bbox[2] - bbox[0]) * scale}%`,
+                    height: `${(bbox[3] - bbox[1]) * scale}%`,
+                  }}
+                />
+              );
+            })}
+          </div>
         ) : html ? (
           <iframe
             title="完整原文"
@@ -396,6 +442,24 @@ export function SourcePreview({
           <Skeleton className="min-h-96" />
         )}
       </div>
+      {preview?.status === "unavailable" && located.length > 1 ? (
+        <nav
+          className="flex flex-wrap gap-1 border-t p-2"
+          aria-label="原文位置"
+        >
+          {located.map((location, index) => (
+            <Button
+              size="sm"
+              variant={index === focusIndex ? "secondary" : "ghost"}
+              key={index}
+              aria-pressed={index === focusIndex}
+              onClick={() => setSelectedLocation({ locations, index })}
+            >
+              {formatKnowledgeLocation(location)}
+            </Button>
+          ))}
+        </nav>
+      ) : null}
     </div>
   );
 }

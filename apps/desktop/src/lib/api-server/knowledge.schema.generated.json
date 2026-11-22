@@ -129,6 +129,134 @@
         "title": "CompilationPlan",
         "type": "object"
       },
+      "CompilationRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "anyOf": [
+              { "maxLength": 160, "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Category"
+          },
+          "date_precision": {
+            "anyOf": [
+              {
+                "enum": ["day", "month", "year", "unresolved"],
+                "type": "string"
+              },
+              { "type": "null" }
+            ],
+            "title": "Date Precision"
+          },
+          "date_text": {
+            "anyOf": [
+              { "maxLength": 200, "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Date Text"
+          },
+          "date_value": {
+            "anyOf": [
+              { "format": "date", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Date Value"
+          },
+          "from_id": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "From Id"
+          },
+          "id": { "format": "uuid", "title": "Id", "type": "string" },
+          "key": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "ordinal": { "minimum": 0, "title": "Ordinal", "type": "integer" },
+          "parent_id": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Parent Id"
+          },
+          "related_slugs": {
+            "default": [],
+            "items": { "type": "string" },
+            "maxItems": 200,
+            "title": "Related Slugs",
+            "type": "array"
+          },
+          "role": {
+            "enum": [
+              "section",
+              "summary",
+              "entity",
+              "relation",
+              "branch",
+              "event",
+              "sequence",
+              "wiki_section",
+              "claim"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "slug": {
+            "anyOf": [
+              { "maxLength": 200, "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Slug"
+          },
+          "sources": {
+            "default": [],
+            "items": { "$ref": "#/components/schemas/CompilationSource" },
+            "maxItems": 200000,
+            "title": "Sources",
+            "type": "array"
+          },
+          "text": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "to_id": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "To Id"
+          },
+          "verified": {
+            "default": false,
+            "title": "Verified",
+            "type": "boolean"
+          },
+          "wiki_title": {
+            "anyOf": [
+              { "maxLength": 400, "minLength": 1, "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Wiki Title"
+          }
+        },
+        "required": ["id", "role", "key", "title", "ordinal"],
+        "title": "CompilationRecord",
+        "type": "object"
+      },
       "CompilationSource": {
         "additionalProperties": false,
         "properties": {
@@ -367,6 +495,61 @@
           }
         },
         "title": "DenseEncoding",
+        "type": "object"
+      },
+      "DocumentArtifactRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "page_index",
+              "tree",
+              "graph",
+              "mindmap",
+              "timeline",
+              "wiki",
+              "claims"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "record": { "$ref": "#/components/schemas/CompilationRecord" }
+        },
+        "required": ["kind", "record"],
+        "title": "DocumentArtifactRecord",
+        "type": "object"
+      },
+      "DocumentArtifactsPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": { "$ref": "#/components/schemas/DocumentArtifactRecord" },
+            "title": "Items",
+            "type": "array"
+          },
+          "kinds": {
+            "items": {
+              "enum": [
+                "page_index",
+                "tree",
+                "graph",
+                "mindmap",
+                "timeline",
+                "wiki",
+                "claims"
+              ],
+              "type": "string"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "nextOffset": {
+            "anyOf": [{ "type": "integer" }, { "type": "null" }],
+            "title": "Nextoffset"
+          }
+        },
+        "required": ["kinds", "items"],
+        "title": "DocumentArtifactsPage",
         "type": "object"
       },
       "DocumentChunkingCommand": {
@@ -2292,6 +2475,33 @@
           }
         },
         "title": "KnowledgeSourceLink",
+        "type": "object"
+      },
+      "KnowledgeSourcePage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": { "$ref": "#/components/schemas/KnowledgeChunkView" },
+            "title": "Items",
+            "type": "array"
+          },
+          "locatedChunkId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Locatedchunkid"
+          },
+          "page": { "minimum": 1, "title": "Page", "type": "integer" },
+          "pages": { "minimum": 1, "title": "Pages", "type": "integer" },
+          "versionId": {
+            "format": "uuid",
+            "title": "Versionid",
+            "type": "string"
+          }
+        },
+        "required": ["versionId", "page", "pages", "items"],
+        "title": "KnowledgeSourcePage",
         "type": "object"
       },
       "KnowledgeTableContent": {

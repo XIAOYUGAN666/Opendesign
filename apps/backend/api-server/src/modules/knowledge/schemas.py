@@ -469,6 +469,14 @@ class KnowledgeChunkPage(KnowledgeSchema):
     facets: dict[str, tuple[KnowledgeFacet, ...]]
 
 
+class KnowledgeSourcePage(KnowledgeSchema):
+    version_id: UUID
+    page: int = Field(ge=1)
+    pages: int = Field(ge=1)
+    located_chunk_id: UUID | None = None
+    items: tuple[KnowledgeChunkView, ...]
+
+
 class KnowledgeChunkPatch(KnowledgeSchema):
     model_config = ConfigDict(str_strip_whitespace=False)
     chunk_id: UUID

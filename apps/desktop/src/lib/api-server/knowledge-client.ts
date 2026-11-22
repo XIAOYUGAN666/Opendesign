@@ -20,6 +20,7 @@ import {
   type KnowledgeDocumentVersion,
   type KnowledgeIngestion,
   type KnowledgeIngestionPolicy,
+  type KnowledgeSchema,
 } from "./knowledge-contract";
 import type {
   KnowledgeBaseOrderCommand,
@@ -65,6 +66,7 @@ export type PatchKnowledgeBaseRequest = {
   readonly name?: string;
   readonly description?: string | null;
   readonly sortOrder?: number;
+  readonly chunkTemplate?: KnowledgeSchema<"KnowledgeBasePatch">["chunkTemplate"];
 };
 
 const MAX_RESPONSE_BYTES = 1024 * 1024;
@@ -119,6 +121,245 @@ export class KnowledgeClient {
 
   private documentPath(base: string, document: string) {
     return `/api/v1/knowledge-bases/${assertKnowledgeId(base)}/documents/${assertKnowledgeId(document)}`;
+  }
+
+  private basePath(base: string) {
+    return `/api/v1/knowledge-bases/${assertKnowledgeId(base)}`;
+  }
+
+  getEnrichment(base: string, signal?: AbortSignal) {
+    return this.request(this.basePath(base) + "/enrichment", {
+      method: "GET",
+      signal,
+      parse: (value) => parseKnowledgeSchema("EnrichmentPlan", value),
+    });
+  }
+
+  setEnrichment(base: string, body: KnowledgeSchema<"EnrichmentPlan">) {
+    return this.request(this.basePath(base) + "/enrichment", {
+      method: "PUT",
+      body,
+      parse: (value) => parseKnowledgeSchema("EnrichmentPlan", value),
+    });
+  }
+
+  getCompilation(base: string, signal?: AbortSignal) {
+    return this.request(this.basePath(base) + "/compilation", {
+      method: "GET",
+      signal,
+      parse: (value) => parseKnowledgeSchema("CompilationPlan", value),
+    });
+  }
+
+  setCompilation(base: string, body: KnowledgeSchema<"CompilationPlan">) {
+    return this.request(this.basePath(base) + "/compilation", {
+      method: "PUT",
+      body,
+      parse: (value) => parseKnowledgeSchema("CompilationPlan", value),
+    });
+  }
+
+  getIndexProfile(base: string, signal?: AbortSignal, rebuild?: string) {
+    return this.request(
+      this.basePath(base) +
+        "/index-profile" +
+        (rebuild ? `?rebuild_id=${assertKnowledgeId(rebuild)}` : ""),
+      {
+        method: "GET",
+        signal,
+        parse: (value) => parseKnowledgeSchema("IndexProfileView", value),
+      },
+    );
+  }
+
+  setIndexProfile(
+    base: string,
+    body: KnowledgeSchema<"KnowledgeIndexProfile">,
+  ) {
+    return this.request(this.basePath(base) + "/index-profile", {
+      method: "PUT",
+      body,
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+      parse: (value) => parseKnowledgeSchema("IndexProfileView", value),
+    });
+  }
+
+  getDocumentChunking(base: string, doc: string, signal?: AbortSignal) {
+    return this.request(this.documentPath(base, doc) + "/chunking", {
+      method: "GET",
+      signal,
+      parse: (value) => parseKnowledgeSchema("DocumentChunkingView", value),
+    });
+  }
+
+  setDocumentChunking(
+    base: string,
+    doc: string,
+    body: KnowledgeSchema<"DocumentChunkingCommand">,
+  ) {
+    return this.request(this.documentPath(base, doc) + "/chunking", {
+      method: "PUT",
+      body,
+      parse: (value) => parseKnowledgeSchema("DocumentChunkingView", value),
+    });
+  }
+
+  getDocumentMetadata(base: string, doc: string, signal?: AbortSignal) {
+    return this.request(this.documentPath(base, doc) + "/metadata", {
+      method: "GET",
+      signal,
+      parse: (value) => parseKnowledgeSchema("DocumentMetadataView", value),
+    });
+  }
+
+  patchDocumentMetadata(
+    base: string,
+    doc: string,
+    body: KnowledgeSchema<"DocumentMetadataPatch">,
+  ) {
+    return this.request(this.documentPath(base, doc) + "/metadata", {
+      method: "PATCH",
+      body,
+      parse: (value) => parseKnowledgeSchema("DocumentMetadataView", value),
+    });
+  }
+
+  patchBatchMetadata(
+    base: string,
+    body: KnowledgeSchema<"DocumentMetadataBatch">,
+  ) {
+    return this.request(this.basePath(base) + "/documents/metadata", {
+      method: "PATCH",
+      body,
+      parse: (value) => {
+        if (!Array.isArray(value)) throw new Error("Invalid metadata batch");
+        return value.map((item) =>
+          parseKnowledgeSchema("DocumentMetadataView", item),
+        );
+      },
+    });
+  }
+
+  reprocessDocuments(
+    base: string,
+    body: KnowledgeSchema<"DocumentReprocessingCommand">,
+  ) {
+    return this.request(this.basePath(base) + "/documents/reprocess", {
+      method: "POST",
+      body,
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+      parse: parseKnowledgeIngestionList,
+    });
+  }
+
+  browseArtifacts(
+    base: string,
+    parameters: URLSearchParams,
+    signal?: AbortSignal,
+  ) {
+    return this.request(this.basePath(base) + `/artifacts?${parameters}`, {
+      method: "GET",
+      signal,
+      parse: (value) => parseKnowledgeSchema("LibraryArtifactPage", value),
+    });
+  }
+
+  getArtifact(base: string, version: string, signal?: AbortSignal) {
+    return this.request(
+      this.basePath(base) + `/artifacts/${assertKnowledgeId(version)}`,
+      {
+        method: "GET",
+        signal,
+        parse: (value) => parseKnowledgeSchema("LibraryArtifactDetail", value),
+      },
+    );
+  }
+
+  getDocumentArtifacts(
+    base: string,
+    doc: string,
+    version: string,
+    parameters: URLSearchParams,
+    signal?: AbortSignal,
+  ) {
+    return this.request(
+      this.documentPath(base, doc) +
+        `/versions/${assertKnowledgeId(version)}/artifacts?${parameters}`,
+      {
+        method: "GET",
+        signal,
+        parse: (value) => parseKnowledgeSchema("DocumentArtifactsPage", value),
+      },
+    );
+  }
+
+  getSourcePage(
+    base: string,
+    doc: string,
+    version: string,
+    parameters: URLSearchParams,
+    signal?: AbortSignal,
+  ) {
+    return this.request(
+      this.documentPath(base, doc) +
+        `/versions/${assertKnowledgeId(version)}/source-view?${parameters}`,
+      {
+        method: "GET",
+        signal,
+        parse: (value) => parseKnowledgeSchema("KnowledgeSourcePage", value),
+      },
+    );
+  }
+
+  getDownload(
+    base: string,
+    doc: string,
+    version: string,
+    signal?: AbortSignal,
+  ) {
+    return this.request(
+      this.documentPath(base, doc) +
+        `/versions/${assertKnowledgeId(version)}/download`,
+      {
+        method: "GET",
+        signal,
+        parse: (value) => parseKnowledgeSchema("KnowledgeDownloadView", value),
+      },
+    );
+  }
+
+  compareArtifacts(
+    base: string,
+    before: string,
+    after: string,
+    signal?: AbortSignal,
+  ) {
+    const query = new URLSearchParams({
+      before: assertKnowledgeId(before),
+      after: assertKnowledgeId(after),
+    });
+    return this.request(this.basePath(base) + `/artifacts/diff?${query}`, {
+      method: "GET",
+      signal,
+      parse: (value) => parseKnowledgeSchema("LibraryArtifactDiff", value),
+    });
+  }
+
+  publishWiki(
+    base: string,
+    version: string,
+    body: KnowledgeSchema<"WikiPublishCommand">,
+  ) {
+    return this.request(
+      this.basePath(base) +
+        `/artifacts/${assertKnowledgeId(version)}/wiki-publications`,
+      {
+        method: "POST",
+        body,
+        headers: { "Idempotency-Key": crypto.randomUUID() },
+        parse: (value) => parseKnowledgeSchema("LibraryArtifactDetail", value),
+      },
+    );
   }
 
   getKnowledgeBaseOrder(options?: KnowledgeRequestOptions) {

@@ -17,6 +17,24 @@ import { notifyDocumentDeletion } from "./detail/document-deletions";
 import { SourceDialog } from "./ingestion/source-dialog";
 import { DeleteDialog } from "./shared/delete-dialog";
 import { DocumentReader } from "./reader/document-reader";
+import { ReferenceReader } from "./reader/reference-reader";
+import { KnowledgeSearchPanel } from "./detail/knowledge-search-panel";
+import { KnowledgeSettings } from "./detail/knowledge-settings";
+import { DocumentProcessingDialog } from "./detail/document-processing-dialog";
+import { KnowledgeArtifacts } from "./artifacts/knowledge-artifacts";
+import {
+  knowledgeReferenceUrl,
+  parseKnowledgeLocations,
+} from "./shared/source-location";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import type { KnowledgeSearchHit } from "@/lib/agent-server/knowledge-search-client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -78,6 +96,14 @@ function KnowledgeContent() {
   const baseId = valid(parameters.get("base"));
   const detail = useKnowledgeDetail(baseId);
   const documentId = valid(parameters.get("document"));
+  const versionId = valid(parameters.get("version"));
+  const locations = parameters.get("locations");
+  const requestedView = parameters.get("view");
+  const view = ["search", "diagnostics", "artifacts", "settings"].includes(
+    requestedView ?? "",
+  )
+    ? requestedView
+    : null;
   const connection = api.state.phase === "ready" ? api.state.connection : null;
   const client = useMemo(
     () => (connection ? new KnowledgeClient(connection) : null),
@@ -92,6 +118,12 @@ function KnowledgeContent() {
     value: KnowledgeIngestionPolicy;
   } | null>(null);
   const [intake, setIntake] = useState<readonly KnowledgeIngestion[]>([]);
+  const [processing, setProcessing] = useState<{
+    ids: string[];
+    kind: "metadata" | "chunking";
+  }>();
+  const [reprocess, setReprocess] = useState<string[]>([]);
+  const [reprocessing, setReprocessing] = useState(false);
   const ingestions = useKnowledgeIngestions({
     knowledgeBaseId: baseId,
     ingestions: intake,
@@ -235,6 +267,38 @@ function KnowledgeContent() {
     const result = await saveKnowledgeDocument(baseId, document.id, version);
     return result === "saved";
   }
+  function openHit(hit: KnowledgeSearchHit) {
+    router.push(
+      knowledgeReferenceUrl(
+        hit.knowledge_base_id,
+        hit.document_id,
+        hit.canonical_revision_id,
+        hit.source_locations ?? [],
+      ),
+    );
+  }
+  if (baseId && documentId && versionId && client)
+    return (
+      <ReferenceReader
+        key={`${baseId}/${documentId}/${versionId}/${locations ?? ""}`}
+        client={client}
+        baseId={baseId}
+        documentId={documentId}
+        versionId={versionId}
+        locations={parseKnowledgeLocations(locations)}
+        onBack={() => router.push(`/knowledge?base=${baseId}`)}
+      />
+    );
+  if (!baseId && view === "search")
+    return (
+      <div className="flex h-full min-h-0 flex-col gap-4 p-6 lg:p-10">
+        <KnowledgeHeader
+          title="知识库搜索"
+          onBack={() => router.push("/knowledge")}
+        />
+        <KnowledgeSearchPanel onOpen={openHit} />
+      </div>
+    );
   return (
     <div className="h-full min-h-0 min-w-0 overflow-hidden bg-background">
       {!baseId ? (
@@ -243,6 +307,12 @@ function KnowledgeContent() {
           className="flex h-full flex-col gap-6 overflow-y-auto p-6 lg:p-10"
         >
           <KnowledgeHeader title="知识库">
+            <Button
+              variant="outline"
+              onClick={() => router.push("/knowledge?view=search")}
+            >
+              搜索正文
+            </Button>
             <InputGroup className="w-40 lg:w-60">
               <InputGroupInput
                 aria-label="搜索知识库"
@@ -350,124 +420,297 @@ function KnowledgeContent() {
               </Button>
             </div>
           ) : null}
-          <div className={documentId ? "hidden" : "h-full p-6 lg:p-10"}>
-            <DocumentTable
-              title={base.name}
-              documents={base.documents.map((document) => ({
-                ...document,
-                latestIngestion:
-                  ingestions.jobs
-                    .filter((job) => job.documentId === document.id)
-                    .sort(
-                      (a, b) =>
-                        Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
-                    )[0] ?? document.latestIngestion,
-              }))}
-              onBack={() => router.push("/knowledge")}
-              headerMenu={menu}
-              sourceAction={
-                <SourceDialog
-                  policy={policy?.client === client ? policy.value : null}
-                  disabled={!client || base.state !== "active"}
-                  onPickFiles={async () => {
-                    const result = await pickKnowledgeFiles(
-                      base.id,
-                      crypto.randomUUID(),
-                    );
-                    if (result.outcome === "accepted") {
-                      setIntake((previous) => [
-                        ...previous,
-                        ...result.ingestions,
-                      ]);
-                      ingestions.upsert(result.ingestions);
-                      await detail.reload();
-                      toast.add({
-                        title: "文件已接收，开始处理",
-                        type: "info",
-                        timeout: undefined,
-                      });
+          <div
+            className={
+              documentId
+                ? "hidden"
+                : "grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[10rem_minmax(0,1fr)] lg:grid-rows-1"
+            }
+          >
+            <nav
+              aria-label="知识库功能"
+              className="flex flex-wrap content-start gap-2 border-b px-6 py-2 lg:flex-col lg:border-r lg:border-b-0 lg:p-3"
+            >
+              {(
+                [
+                  ["", "文件列表"],
+                  ["diagnostics", "检索诊断"],
+                  ["artifacts", "编译产物"],
+                  ["settings", "配置"],
+                ] as const
+              ).map(([target, label]) => (
+                <Button
+                  key={target}
+                  size="sm"
+                  className="lg:justify-start"
+                  variant={(view ?? "") === target ? "secondary" : "ghost"}
+                  aria-current={(view ?? "") === target ? "page" : undefined}
+                  onClick={() =>
+                    router.push(
+                      `/knowledge?base=${base.id}${target ? `&view=${target}` : ""}`,
+                    )
+                  }
+                >
+                  {label}
+                </Button>
+              ))}
+            </nav>
+            <div className="min-h-0 min-w-0">
+              {!documentId &&
+              client &&
+              (view === "diagnostics" ||
+                view === "artifacts" ||
+                view === "settings") ? (
+                <section className="flex h-full min-h-0 flex-col gap-4 overflow-auto p-6 lg:px-10">
+                  <KnowledgeHeader
+                    title={
+                      view === "diagnostics"
+                        ? "检索诊断"
+                        : view === "artifacts"
+                          ? "编译产物"
+                          : "知识库配置"
                     }
-                  }}
-                  onAddUrl={async (url) => {
-                    if (!client) return;
-                    const job = await client.acceptUrlIngestion(base.id, {
-                      url,
-                      idempotencyKey: crypto.randomUUID(),
-                    });
-                    ingestions.upsert([job]);
-                    await detail.reload();
-                    toast.add({
-                      title: "来源已接收，开始处理",
-                      type: "info",
-                      timeout: undefined,
-                    });
-                  }}
-                />
-              }
-              onOpen={(id) =>
-                router.push(`/knowledge?base=${base.id}&document=${id}`)
-              }
-              onPatch={(id, command) =>
-                feedback(
-                  command.displayName ? "重命名" : "更新启用状态",
-                  async () => {
-                    await detail.patchDocument(id, command);
-                  },
-                )
-              }
-              onDelete={deleteDocument}
-              onDownload={(document) =>
-                feedback("下载", () => download(document))
-              }
-              onBatch={(command) =>
-                feedback(
-                  "批量操作",
-                  async () => {
-                    const result = await detail.batchDocuments(command);
-                    if (command.action === "delete")
-                      trackDeletion(
-                        (result.items ?? [])
-                          .filter((item) => item.state === "applied")
-                          .map((item) => item.targetId),
-                      );
-                    if (command.action === "download")
-                      for (const item of result.items ?? []) {
-                        if (item.state === "applied") {
-                          const document = base.documents.find(
-                            (document) => document.id === item.targetId,
-                          );
-                          if (document) await download(document);
-                        }
+                    onBack={() => router.push(`/knowledge?base=${base.id}`)}
+                  />
+                  {view === "diagnostics" ? (
+                    <KnowledgeSearchPanel
+                      key={base.id}
+                      baseId={base.id}
+                      diagnostics
+                      onOpen={openHit}
+                    />
+                  ) : null}
+                  {view === "settings" ? (
+                    <KnowledgeSettings
+                      key={base.id}
+                      client={client}
+                      base={base}
+                      onChange={detail.reload}
+                    />
+                  ) : null}
+                  {view === "artifacts" ? (
+                    <KnowledgeArtifacts
+                      key={base.id}
+                      client={client}
+                      baseId={base.id}
+                      onSource={(source) =>
+                        router.push(
+                          knowledgeReferenceUrl(
+                            source.knowledge_base_id,
+                            source.document_id,
+                            source.canonical_revision_id,
+                            source.locations,
+                          ),
+                        )
                       }
-                    if (result.state !== "applied") {
-                      throw new PartialOperation(
-                        (result.items ?? []).filter(
-                          (item) =>
-                            item.state === "failed" ||
-                            item.state === "conflict",
-                        ).length,
-                      );
-                    }
-                  },
-                  command.action === "delete" ? "删除请求已受理" : undefined,
-                )
-              }
-              onInfo={detail.loadInfo}
-              onCancel={(id) =>
-                feedback("取消处理", async () => {
-                  await ingestions.cancel(id);
-                  await detail.reload();
-                })
-              }
-              onRetry={(id) =>
-                feedback("重新提交处理", async () => {
-                  await ingestions.retry(id);
-                  await detail.reload();
-                })
-              }
-              pendingById={pending}
-            />
+                    />
+                  ) : null}
+                </section>
+              ) : null}
+              <div
+                className={documentId || view ? "hidden" : "h-full p-6 lg:p-10"}
+              >
+                <DocumentTable
+                  title={base.name}
+                  documents={base.documents.map((document) => ({
+                    ...document,
+                    latestIngestion:
+                      ingestions.jobs
+                        .filter((job) => job.documentId === document.id)
+                        .sort(
+                          (a, b) =>
+                            Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
+                        )[0] ?? document.latestIngestion,
+                  }))}
+                  onBack={() => router.push("/knowledge")}
+                  headerMenu={menu}
+                  sourceAction={
+                    <SourceDialog
+                      policy={policy?.client === client ? policy.value : null}
+                      disabled={!client || base.state !== "active"}
+                      onPickFiles={async () => {
+                        const result = await pickKnowledgeFiles(
+                          base.id,
+                          crypto.randomUUID(),
+                        );
+                        if (result.outcome === "accepted") {
+                          setIntake((previous) => [
+                            ...previous,
+                            ...result.ingestions,
+                          ]);
+                          ingestions.upsert(result.ingestions);
+                          await detail.reload();
+                          toast.add({
+                            title: "文件已接收，开始处理",
+                            type: "info",
+                            timeout: undefined,
+                          });
+                        }
+                      }}
+                      onAddUrl={async (url) => {
+                        if (!client) return;
+                        const job = await client.acceptUrlIngestion(base.id, {
+                          url,
+                          idempotencyKey: crypto.randomUUID(),
+                        });
+                        ingestions.upsert([job]);
+                        await detail.reload();
+                        toast.add({
+                          title: "来源已接收，开始处理",
+                          type: "info",
+                          timeout: undefined,
+                        });
+                      }}
+                    />
+                  }
+                  onOpen={(id) =>
+                    router.push(`/knowledge?base=${base.id}&document=${id}`)
+                  }
+                  onPatch={(id, command) =>
+                    feedback(
+                      command.displayName ? "重命名" : "更新启用状态",
+                      async () => {
+                        await detail.patchDocument(id, command);
+                      },
+                    )
+                  }
+                  onDelete={deleteDocument}
+                  onDownload={(document) =>
+                    feedback("下载", () => download(document))
+                  }
+                  onBatch={(command) =>
+                    feedback(
+                      "批量操作",
+                      async () => {
+                        const result = await detail.batchDocuments(command);
+                        if (command.action === "delete")
+                          trackDeletion(
+                            (result.items ?? [])
+                              .filter((item) => item.state === "applied")
+                              .map((item) => item.targetId),
+                          );
+                        if (command.action === "download")
+                          for (const item of result.items ?? []) {
+                            if (item.state === "applied") {
+                              const document = base.documents.find(
+                                (document) => document.id === item.targetId,
+                              );
+                              if (document) await download(document);
+                            }
+                          }
+                        if (result.state !== "applied") {
+                          throw new PartialOperation(
+                            (result.items ?? []).filter(
+                              (item) =>
+                                item.state === "failed" ||
+                                item.state === "conflict",
+                            ).length,
+                          );
+                        }
+                      },
+                      command.action === "delete"
+                        ? "删除请求已受理"
+                        : undefined,
+                    )
+                  }
+                  onInfo={detail.loadInfo}
+                  onProcessing={
+                    client
+                      ? (ids, kind) => setProcessing({ ids, kind })
+                      : undefined
+                  }
+                  onReplace={
+                    client
+                      ? (id) =>
+                          feedback(
+                            "替换文件",
+                            async () => {
+                              const result = await pickKnowledgeFiles(
+                                base.id,
+                                crypto.randomUUID(),
+                                { replaceDocumentId: id },
+                              );
+                              if (result.outcome !== "accepted") return false;
+                              ingestions.upsert(result.ingestions);
+                              await detail.reload();
+                            },
+                            "替换文件已接收",
+                          )
+                      : undefined
+                  }
+                  onReprocess={client ? setReprocess : undefined}
+                  onCancel={(id) =>
+                    feedback("取消处理", async () => {
+                      await ingestions.cancel(id);
+                      await detail.reload();
+                    })
+                  }
+                  onRetry={(id) =>
+                    feedback("重新提交处理", async () => {
+                      await ingestions.retry(id);
+                      await detail.reload();
+                    })
+                  }
+                  pendingById={pending}
+                />
+              </div>
+            </div>
           </div>
+          {processing && client ? (
+            <DocumentProcessingDialog
+              key={`${base.id}/${processing.kind}/${processing.ids.join(",")}`}
+              client={client}
+              baseId={base.id}
+              documents={processing.ids}
+              kind={processing.kind}
+              onClose={() => {
+                setProcessing(undefined);
+                void detail.reload();
+              }}
+            />
+          ) : null}
+          {reprocess.length && client ? (
+            <Dialog
+              open
+              onOpenChange={(open) => {
+                if (!open && !reprocessing) setReprocess([]);
+              }}
+            >
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>重新处理所选文档</DialogTitle>
+                  <DialogDescription>{`用当前配置重新处理 ${reprocess.length} 篇文档。它们将在处理完成后重新进入搜索。`}</DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                  <Button
+                    variant="outline"
+                    disabled={reprocessing}
+                    onClick={() => setReprocess([])}
+                  >
+                    取消
+                  </Button>
+                  <Button
+                    disabled={reprocessing}
+                    onClick={() => {
+                      setReprocessing(true);
+                      void feedback("提交重新处理", async () => {
+                        const jobs = await client.reprocessDocuments(base.id, {
+                          documentIds: reprocess,
+                        });
+                        ingestions.upsert(jobs);
+                        setReprocess([]);
+                        await detail.reload();
+                      })
+                        .catch(() => undefined)
+                        .finally(() => setReprocessing(false));
+                    }}
+                  >
+                    重新处理
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          ) : null}
           {documentId ? (
             selectedDocument && client ? (
               <DocumentReader
