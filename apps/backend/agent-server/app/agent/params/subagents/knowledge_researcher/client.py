@@ -15,6 +15,8 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
     BrowseResult,
     EvidenceValidity,
     PublicationSnapshotView,
+    PublishedDocumentsPage,
+    PublishedDocumentsRequest,
     ReadRequest,
     ReadResult,
     ResearchContextView,
@@ -67,7 +69,9 @@ class KnowledgeSearchClient:
         self._transport = transport
 
     async def open(self, request: ResearchOpenRequest) -> ResearchContextView:
-        return await self._post("research-contexts", request, ResearchContextView, status=201)
+        return await self._post(
+            "research-contexts", request, ResearchContextView, status=201
+        )
 
     async def open_publication_snapshot(
         self, request: ResearchOpenRequest
@@ -77,18 +81,35 @@ class KnowledgeSearchClient:
         )
 
     async def read(self, context_id: UUID, request: ReadRequest) -> ReadResult:
-        return await self._post(f"research-contexts/{context_id}/read", request, ReadResult)
+        return await self._post(
+            f"research-contexts/{context_id}/read", request, ReadResult
+        )
+
+    async def published_documents(
+        self, context_id: UUID, request: PublishedDocumentsRequest
+    ) -> PublishedDocumentsPage:
+        return await self._post(
+            f"research-contexts/{context_id}/documents", request, PublishedDocumentsPage
+        )
 
     async def browse(self, context_id: UUID, request: BrowseRequest) -> BrowseResult:
-        return await self._post(f"research-contexts/{context_id}/browse", request, BrowseResult)
+        return await self._post(
+            f"research-contexts/{context_id}/browse", request, BrowseResult
+        )
 
-    async def validate(self, context_id: UUID, request: ResearchValidateRequest) -> EvidenceValidity:
+    async def validate(
+        self, context_id: UUID, request: ResearchValidateRequest
+    ) -> EvidenceValidity:
         return await self._post(
             f"research-contexts/{context_id}/validate", request, EvidenceValidity
         )
 
-    async def search_context(self, context_id: UUID, request: SearchRequest) -> SearchResult:
-        return await self._post(f"research-contexts/{context_id}/search", request, SearchResult)
+    async def search_context(
+        self, context_id: UUID, request: SearchRequest
+    ) -> SearchResult:
+        return await self._post(
+            f"research-contexts/{context_id}/search", request, SearchResult
+        )
 
     async def visual(self, context_id: UUID, request: VisualReadRequest) -> bytes:
         source = self._environment if self._environment is not None else os.environ
@@ -98,15 +119,25 @@ class KnowledgeSearchClient:
             size = int(receipt["size_bytes"])
             if not 1 <= size <= LIMITS.max_visual_bytes_each:
                 raise KnowledgeSearchClientError("invalid_visual_asset")
-            async with httpx.AsyncClient(
-                trust_env=False, timeout=LIMITS.api_timeout_seconds, transport=self._transport
-            ) as client, client.stream(
-                "POST",
-                f"{config.api_server_url}/api/internal/v1/knowledge/research-contexts/{context_id}/visual",
-                json=request.model_dump(by_alias=True, mode="json"),
-                headers={"Authorization": f"Bearer {config.api_server_agent_token.get_secret_value()}"},
-            ) as response:
-                if response.status_code != 200 or response.headers.get("content-type") != "image/png":
+            async with (
+                httpx.AsyncClient(
+                    trust_env=False,
+                    timeout=LIMITS.api_timeout_seconds,
+                    transport=self._transport,
+                ) as client,
+                client.stream(
+                    "POST",
+                    f"{config.api_server_url}/api/internal/v1/knowledge/research-contexts/{context_id}/visual",
+                    json=request.model_dump(by_alias=True, mode="json"),
+                    headers={
+                        "Authorization": f"Bearer {config.api_server_agent_token.get_secret_value()}"
+                    },
+                ) as response,
+            ):
+                if (
+                    response.status_code != 200
+                    or response.headers.get("content-type") != "image/png"
+                ):
                     raise KnowledgeSearchClientError("invalid_visual_asset")
                 data = bytearray()
                 async for chunk in response.aiter_bytes(chunk_size=64 * 1024):
@@ -136,7 +167,9 @@ class KnowledgeSearchClient:
         body = request.model_dump(by_alias=True, mode="json")
         try:
             async with httpx.AsyncClient(
-                trust_env=False, timeout=LIMITS.api_timeout_seconds, transport=self._transport
+                trust_env=False,
+                timeout=LIMITS.api_timeout_seconds,
+                transport=self._transport,
             ) as client:
                 response = await client.post(
                     f"{config.api_server_url}/api/internal/v1/knowledge/{operation}",

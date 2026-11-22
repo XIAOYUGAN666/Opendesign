@@ -236,6 +236,36 @@ class PrintedPageReadTarget(BaseModel):
     label: str = Field(..., max_length=80, min_length=1, title='Label')
 
 
+class PublishedDocumentEntry(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    canonical_revision_id: UUID = Field(
+        ..., alias='canonicalRevisionId', title='Canonicalrevisionid'
+    )
+    document_id: UUID = Field(..., alias='documentId', title='Documentid')
+    knowledge_base_id: UUID = Field(
+        ..., alias='knowledgeBaseId', title='Knowledgebaseid'
+    )
+    metadata_revision: int | None = Field(
+        None, alias='metadataRevision', title='Metadatarevision'
+    )
+    name: str = Field(..., title='Name')
+    source_revision_id: UUID = Field(
+        ..., alias='sourceRevisionId', title='Sourcerevisionid'
+    )
+
+
+class PublishedDocumentsPage(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    items: list[PublishedDocumentEntry] = Field(..., title='Items')
+    next_offset: int | None = Field(..., alias='nextOffset', title='Nextoffset')
+
+
 class PublishedLibraryArtifactView(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -498,6 +528,19 @@ class PageLocation(BaseModel):
     physical_page: int = Field(..., alias='physicalPage', ge=1, title='Physicalpage')
     printed_label: str | None = Field(None, alias='printedLabel', title='Printedlabel')
     region: PageRegion | None = None
+
+
+class PublishedDocumentsRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    correlation: SafeSearchCorrelation
+    knowledge_base_id: UUID | None = Field(
+        None, alias='knowledgeBaseId', title='Knowledgebaseid'
+    )
+    limit: int = Field(30, ge=1, le=100, title='Limit')
+    offset: int = Field(0, ge=0, title='Offset')
 
 
 class PublishedIndexView(BaseModel):

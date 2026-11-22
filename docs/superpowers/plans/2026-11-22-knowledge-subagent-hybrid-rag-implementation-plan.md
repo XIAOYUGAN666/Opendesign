@@ -180,6 +180,8 @@
 
 参考 [RAGFlow Agentic RAG 源码](https://github.com/infiniflow/ragflow/tree/e2a3e29cd3e3648db74944be6b3b2a26a316ebfb/internal/agentic_rag)、[Qdrant Query API](https://api.qdrant.tech/api-reference/search/query-points)。
 
+实现映射：子智能体检索模块直接读 Qdrant，并将同一发布范围应用到候选和 BM25 统计。切块定位支持同一工作表位置的行列交集。文档目录从 Business API 读取，元数据和正则检索报告本次覆盖范围。模型工具接线随任务 13 切换。
+
 ### 11. 编译专用工具、同版精读与引用登记
 
 **落位**　Agent Server 的 `knowledge_researcher/retrieval/`、`state.py`、`schemas.py`、`client.py`。`tools/` 的 `reading.py`、`navigation.py`、`graph.py`、`wiki.py`、`claims.py` 随任务 13 接管旧模块名。

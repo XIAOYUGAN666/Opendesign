@@ -143,4 +143,10 @@ def test_active_parameter_packages_have_one_factory_and_bounded_depth() -> None:
         assert (PARAMS_DIR / parameter_name / "factory.py").is_file()
 
     for path in PARAMS_DIR.rglob("*.py"):
-        assert len(path.relative_to(PARAMS_DIR).parts) <= 3, path
+        parts = path.relative_to(PARAMS_DIR).parts
+        # The knowledge query implementation has its own package shared by the
+        # delegate and the diagnostics route. Keep other parameters flat.
+        allowed_depth = (
+            4 if parts[:3] == ("subagents", "knowledge_researcher", "retrieval") else 3
+        )
+        assert len(parts) <= allowed_depth, path

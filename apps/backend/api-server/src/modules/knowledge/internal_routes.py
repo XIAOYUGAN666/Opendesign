@@ -24,6 +24,8 @@ from src.modules.knowledge.research import ResearchService
 from src.modules.knowledge.retrieval.contracts import (
     EvidenceValidity,
     PublicationSnapshotView,
+    PublishedDocumentsPage,
+    PublishedDocumentsRequest,
     ResearchContextView,
     ResearchOpenRequest,
     ResearchValidateRequest,
@@ -72,6 +74,16 @@ async def open_publication_snapshot(
     return await service.open_publication_snapshot(
         request.scope, request.correlation, principal=principal
     )
+
+
+@agent_knowledge_router.post("/research-contexts/{context_id}/documents")
+async def browse_published_documents(
+    context_id: UUID,
+    request: PublishedDocumentsRequest,
+    principal: AgentPrincipal,
+    research: ResearchOwner,
+) -> PublishedDocumentsPage:
+    return await research.browse_documents(context_id, request, principal=principal)
 
 
 @agent_knowledge_router.post("/research-contexts/{context_id}/library-artifacts/{version_id}")

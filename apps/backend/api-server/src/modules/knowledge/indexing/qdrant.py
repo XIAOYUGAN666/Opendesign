@@ -70,6 +70,16 @@ _FIELDS: dict[str, Any] = {
     "date": models.PayloadSchemaType.DATETIME,
     "verified": models.PayloadSchemaType.BOOL,
     "media": models.PayloadSchemaType.BOOL,
+    "cell_spans[].sheet_name": models.PayloadSchemaType.KEYWORD,
+    **dict.fromkeys(
+        (
+            "cell_spans[].row_first",
+            "cell_spans[].row_last",
+            "cell_spans[].column_first",
+            "cell_spans[].column_last",
+        ),
+        models.PayloadSchemaType.INTEGER,
+    ),
     "search_text": _TEXT_INDEX,
 }
 _REQUEST_BYTES = 8_000_000

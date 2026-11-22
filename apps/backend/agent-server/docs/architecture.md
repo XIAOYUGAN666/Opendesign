@@ -168,6 +168,8 @@ Skills 作为官方签名插件包的一部分安装。Run 按准入时的启用
 
 `knowledge-researcher` 由原生 `CompiledSubAgent` 承载。外层 LangGraph 固定研究句柄、调用内层官方 `create_agent`、校验证据，必要时执行一次有界补查。内层仅暴露检索、精读和遍历三个知识工具，固定使用 GPT-6 Luna `medium` 和 Responses API。工具客户端消费 Business API 的 [生成契约](../app/agent/params/subagents/knowledge_researcher/contracts_generated.py)，scope 和父消息附件引用由实际任务调用注入。标准 task 返回 `KnowledgeContext`，其中引文来自精读结果，引用和待续读的定位符绑定经过验证的资料版本。
 
+新的正文检索模块从 Business API 获取发布快照，再用 Qdrant 官方 Python SDK 读已发布的切块、元数据和原文定位。查询和 BM25 词频统计都按库、编码及已发布修订筛选。语义查询按已发布模型生成向量，兼容配置复用查询向量。模型工具和知识库诊断共用该模块。Agent Server 的 `.env` 可设置 `KNOWLEDGE_QDRANT_URL`、`KNOWLEDGE_QDRANT_READ_KEY` 和 `KNOWLEDGE_DASHSCOPE_API_KEY`。安装了独立重排模型时由 `KNOWLEDGE_RERANK_MODEL` 启用，运行接管前仍按实施计划逐项验证。
+
 检索服务的已知失败使用 `KnowledgeSearchClientError(ToolException)`，由 `search_knowledge.handle_tool_error` 返回安全内容；官方 BaseTool 生成带真实 call ID、`status="error"` 的 ToolMessage 并发出 `on_tool_end`。不在工具已经发出异常事件后再由外层 middleware 补服务失败返回。原物理重试预算保留，日志仅记录允许的业务类别；Deadline middleware 只负责其期限边界。未处理 RuntimeError、interrupt 和取消继续传播。该边界不保证浏览器 scoped transcript 的所有快照均已就绪；联合验收仍检查真实工具参数和返回。
 
 父级 `KnowledgeVisualDeliveryMiddleware` 按原生 task 调用 ID 和当前 Thread 识别 `KnowledgeContext`。父子模型在调用前通过 Business API 验证授权和证据，再从受控端点读取有界 PNG。图片仅通过官方 `request.override` 进入本次模型请求副本，原工具消息和 checkpoint 保存引用。合成请求已验证 Responses 图像序列化，图像质量及桌面业务闭环另行验收。

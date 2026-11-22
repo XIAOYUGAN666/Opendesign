@@ -179,6 +179,22 @@ class ResearchValidateRequest(RetrievalWireModel):
     evidence: tuple[EvidenceLocator, ...] = Field(max_length=256)
 
 
+class PublishedDocumentsRequest(RetrievalWireModel):
+    correlation: SafeSearchCorrelation
+    knowledge_base_id: UUID | None = None
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=30, ge=1, le=100)
+
+
+class PublishedDocumentEntry(PublishedRevisionView):
+    name: str
+
+
+class PublishedDocumentsPage(RetrievalWireModel):
+    items: tuple[PublishedDocumentEntry, ...]
+    next_offset: int | None
+
+
 class EvidenceValidity(RetrievalWireModel):
     status: Literal["valid", "unavailable"]
     context_id: UUID | None = None

@@ -25,9 +25,11 @@ from src.modules.knowledge.retrieval.contracts import (
 from src.modules.knowledge.retrieval.profile import TEXT_PAYLOAD_BYTE_CAP, text_payload_nfd_bytes
 
 _STANDARD = re.compile(
-    r"\b[A-Z]{2,8}(?:\s*[/／]\s*[A-Z]{1,4})?\s*\d{3,}(?:[‐‑–—-]\d{2,4})?\b", re.IGNORECASE
+    r"(?<![A-Z0-9])[A-Z]{2,8}(?:\s*[/／]\s*[A-Z]{1,4})?\s*\d{3,}(?:[‐‑–—-]\d{2,4})?(?![A-Z0-9])",
+    re.IGNORECASE,
 )
 _CLAUSE = re.compile(r"(?<![\d.])\d+(?:\.\d+){1,5}(?![\d.])|第[零一二三四五六七八九十百千\d]+条")
+_CELL = re.compile(r"\$?([A-Z]{1,3})\$?([1-9]\d*)(?::\$?([A-Z]{1,3})\$?([1-9]\d*))?", re.IGNORECASE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,8 +41,30 @@ class ProjectedPoint:
 
 
 def exact_key(value: str) -> str:
-    normalized = unicodedata.normalize("NFKC", value).replace("—", "-").replace("–", "-")
+    normalized = unicodedata.normalize("NFKC", value).translate(str.maketrans("‐‑–—", "----"))
     return "".join(normalized.upper().split())
+
+
+def _cell_span(location: SheetLocation) -> dict[str, str | int] | None:
+    if not location.cell_range or (cells := _CELL.fullmatch(location.cell_range)) is None:
+        return None
+
+    def column(label: str) -> int:
+        number = 0
+        for letter in label.upper():
+            number = 26 * number + ord(letter) - ord("A") + 1
+        return number
+
+    first_column, first_row, last_column, last_row = cells.groups()
+    a, b = sorted((column(first_column), column(last_column or first_column)))
+    c, d = sorted((int(first_row), int(last_row or first_row)))
+    return {
+        "sheet_name": location.sheet_name,
+        "row_first": c,
+        "row_last": d,
+        "column_first": a,
+        "column_last": b,
+    }
 
 
 def embedding_text(value: str) -> str | None:
@@ -99,6 +123,13 @@ def project_chunk(
             "document_name": title,
             "section_path": list(chunk.section_path),
             "search_text": "\n".join(filter(None, (chunk.content, extras.visual_description))),
+            "body_length": len(chunk.content),
+            "preview": (chunk.content or extras.visual_description or "")[:480],
+            "cell_spans": [
+                span
+                for item in locations
+                if isinstance(item, SheetLocation) and (span := _cell_span(item))
+            ],
             "keywords": list(extras.keywords),
             "tags": list(extras.tags),
             "questions": list(extras.questions),

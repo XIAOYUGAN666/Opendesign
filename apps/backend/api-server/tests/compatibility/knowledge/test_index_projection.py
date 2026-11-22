@@ -50,7 +50,7 @@ def test_profile_compatibility_is_independent_of_the_physical_collection():
 async def test_dense_title_weights_and_lexical_representation_are_independent(selection):
     profile = KnowledgeIndexProfile(encoding=DenseEncoding(dimensions=2), vector_input=selection)
     scope = SourceScope(uuid4(), uuid4(), uuid4(), uuid4())
-    block = chunk("原文。GB 55001-2021 条文 2.1.1")
+    block = chunk("按GB 55001-2021条文 2.1.1")
     enhanced = ChunkEnhancement(questions=("问题？",), summary="概要")
     named = project_chunk(scope, block, "手册", profile, enhanced)
     unnamed = project_chunk(scope, block, "", profile, enhanced)

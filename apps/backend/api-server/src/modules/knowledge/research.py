@@ -41,6 +41,9 @@ from src.modules.knowledge.retrieval.contracts import (
     EvidenceValidity,
     KnowledgeSearchScope,
     PublicationSnapshotView,
+    PublishedDocumentEntry,
+    PublishedDocumentsPage,
+    PublishedDocumentsRequest,
     PublishedIndexView,
     PublishedLibraryArtifactView,
     PublishedLibraryIndexView,
@@ -450,6 +453,55 @@ class ResearchService:
             await self._snapshot_transaction(session)
             return await self._current(
                 session, context_id, correlation, principal, allow_renewal=False
+            )
+
+    async def browse_documents(
+        self,
+        context_id: UUID,
+        request: PublishedDocumentsRequest,
+        *,
+        principal: Principal,
+    ) -> PublishedDocumentsPage:
+        async with self._sessions.begin() as session:
+            await self._snapshot_transaction(session)
+            context = await self._current(
+                session,
+                context_id,
+                request.correlation,
+                principal,
+                allow_renewal=False,
+            )
+            members = [
+                member
+                for member in context.members
+                if member.metadata_revision is not None
+                and (
+                    request.knowledge_base_id is None
+                    or member.knowledge_base_id == request.knowledge_base_id
+                )
+            ]
+            page = members[request.offset : request.offset + request.limit]
+            documents = await session.scalars(
+                select(KnowledgeDocument).where(
+                    KnowledgeDocument.id.in_({member.document_id for member in page}),
+                )
+            )
+            names = {doc.id: doc.display_name for doc in documents}
+            return PublishedDocumentsPage(
+                items=tuple(
+                    PublishedDocumentEntry(
+                        name=names[member.document_id],
+                        knowledge_base_id=member.knowledge_base_id,
+                        document_id=member.document_id,
+                        source_revision_id=member.source_revision_id,
+                        canonical_revision_id=member.canonical_revision_id,
+                        metadata_revision=member.metadata_revision,
+                    )
+                    for member in page
+                ),
+                next_offset=request.offset + len(page)
+                if request.offset + len(page) < len(members)
+                else None,
             )
 
     async def validate(
