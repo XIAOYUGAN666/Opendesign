@@ -1,5 +1,7 @@
 # 当前状态
 
+2026-11-24，插件异步子智能体为**已接通、部分验证**。Windows 原生验证覆盖签名插件角色列表、聊天点名、独立子线程、主聊天审批、空闲父线程和暂停恢复。Agent Server 重启后保留原子任务和待审批状态，点击「继续会话」后才回到原审批。Rhino 0.1.24 为签名预验收候选，正式市场仍提供 0.1.21。实机工作流、75 个对话工具逐项验收和市场更新的完成情况见[执行记录](superpowers/plans/2026-11-23-rhino-mcp-upstream-parity.md#已验证的执行记录)。
+
 Desktop ADS 基础及现有页面采用为**已实现并接通**：实际 [Foundations](../apps/desktop/docs/design-system-foundations.md)、[Components](../apps/desktop/docs/design-system-components.md)与[项目采用](../apps/desktop/docs/design-system.md)关联同源生成资产和逐文件审计。现有前端消费共享基础，暂未进入业务的适用控件明确登记“已实现但未接通”；续验已恢复本机数据库依赖，原生 IME／剪贴板与一条真实文本聊天通过；隔离原生实例完成官方签名安装、静态技能信任导入、刷新后的精确审批恢复及三种决定。官方 ApprovalCard 保持 registry 源码，通过共享样式接入 ADS。审批运行使用受控模型／E2B 边界，不代表真实工程软件事务；整进程重启缺失冻结 scope 时仍拒绝恢复。最新验收层级见[原生清单](../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md#ads-设计系统接入的原生复核2026-11-04)。
 
 2026-11-03，插件与技能统一目录为**已实现、部分验证**：共享卡片/筛选/分类、固定返回栏、详情菜单、对应 shimmer 骨架与有界内存缓存已接入现有 provider；官方技能安装/更新使用 Host operation，取消按发布/清理事实结算，新安装默认停用，更新保留偏好。API Key 已配置时留空保存不写/删凭据。自动测试、浏览器与原生证据分别见[目录测试](development/testing.md#插件与技能统一目录)和 [RFEM](../apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md)/[Rhino](../apps/desktop/tests/e2e/rhino-plugin-tauri-checklist.md) checklist。隔离原生已验证官方 RFEM 签名安装／取消清理／默认停用／正常重启、可信技能导入和卸载，以及 WebView 100%／125%／150% zoom；该 zoom 不是 Windows 全局 DPI。已配置 Key 空保存、旧版更新取消的原生分支及当前签名制品真实软件连接仍未验证，不能用 fixture 或历史连接结果替代。
