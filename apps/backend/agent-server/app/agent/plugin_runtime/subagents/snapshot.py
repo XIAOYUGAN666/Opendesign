@@ -2,20 +2,22 @@
 
 from dataclasses import dataclass
 
+from ..marketplace import manifest_interface
 from ..package.installed import installed_metadata
 from .definition import PluginRole
 
 
 @dataclass(frozen=True, slots=True)
 class AdmittedRole:
-    plugin_id: str
-    version: str
-    installation_id: str
+    plugin_id: str | None
+    version: str | None
+    installation_id: str | None
     definition: PluginRole
+    source_name: str | None = None
 
     @property
     def id(self) -> str:
-        return f"{self.plugin_id}:{self.definition.name}"
+        return f"{self.plugin_id}:{self.definition.name}" if self.plugin_id else self.definition.name
 
     def tool_entries(self, catalog):
         declared = {
@@ -36,7 +38,9 @@ def capture_plugin_roles(runtime, admitted) -> tuple[AdmittedRole, ...]:
         if not preferences.get(("plugin", release.marketplace, release.package_id), False):
             continue
         identity = f"{release.package_id}@{release.marketplace}"
-        for role in installed_metadata(runtime.layout, package).roles:
+        metadata = installed_metadata(runtime.layout, package)
+        label = manifest_interface(metadata.manifest).get("displayName") or release.package_id
+        for role in metadata.roles:
             if preferences.get(("subagent", identity, role.name), True):
-                roles.append(AdmittedRole(identity, release.version, package.installation_id, role))
+                roles.append(AdmittedRole(identity, release.version, package.installation_id, role, label))
     return tuple(roles)

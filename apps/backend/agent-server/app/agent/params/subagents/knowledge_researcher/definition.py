@@ -47,7 +47,7 @@ async def _initial_quotes(owner: ArtifactRetrieval, messages, run: ResearchRun):
     snapshot = await run.snapshot()
     if not any("claims" in member.artifact_kinds for member in snapshot.members):
         return messages
-    question = next((message.text.strip() for message in messages if isinstance(message, HumanMessage)), "")
+    question = next((message.text.strip() for message in reversed(messages) if isinstance(message, HumanMessage)), "")
     if not question:
         return messages
     try:
@@ -97,6 +97,7 @@ def build_knowledge_graph(
     decision_model: BaseChatModel | None = None,
     alternatives: tuple[BaseChatModel, ...] = (),
     limits: KnowledgeResearchLimits = LIMITS,
+    delegated_task_id: str | None = None,
 ):
     policy = InvestigationMiddleware(alternatives)
     visual = create_child_visual_middleware(client)
@@ -104,7 +105,7 @@ def build_knowledge_graph(
     strategy = ProviderStrategy(EvidenceDraft) if provider_format else ToolStrategy(EvidenceDraft)
 
     async def investigate(state: MessagesState):
-        task = current_activity_task_id()
+        task = delegated_task_id or current_activity_task_id()
         thread = effective_run_context.thread_id if effective_run_context else context.thread_id
         run_id = effective_run_context.logical_run_id if effective_run_context else context.logical_run_id
         if not task or thread is None or run_id is None:

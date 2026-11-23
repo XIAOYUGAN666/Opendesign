@@ -10,13 +10,15 @@ def test_agent_graph_uses_the_stable_agent_id() -> None:
         (WORKSPACE_ROOT / "langgraph.json").read_text(encoding="utf-8")
     )
 
-    assert config["graphs"] == {"agent": "./app/agent/agent.py:agent"}
+    assert config["graphs"]["agent"] == "./app/agent/agent.py:agent"
 
 
-def test_langgraph_config_registers_only_mainline_agent() -> None:
+def test_langgraph_config_registers_main_and_delegated_graphs() -> None:
     config = json.loads(Path("langgraph.json").read_text(encoding="utf-8"))
     assert config["graphs"] == {
         "agent": "./app/agent/agent.py:agent",
+        "plugin_subagent": "./app/agent/plugin_runtime/subagents/graph.py:plugin_subagent",
+        "knowledge_subagent": "./app/agent/params/subagents/knowledge_researcher/deployment.py:knowledge_subagent",
     }
     assert all("app/title" not in graph for graph in config["graphs"].values())
     assert config["env"] == ".env"

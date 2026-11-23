@@ -193,6 +193,8 @@ def validate_public_plugin_scope(value: Any) -> None:
             "logical_run_id",
             "logicalRunId",
             "effective_run_context",
+            "dispatch_id",
+            "parent_thread_id",
         }.intersection(value):
             raise ValueError("SERVER_PLUGIN_SCOPE_FORBIDDEN")
         for child in value.values():
@@ -225,7 +227,7 @@ def validate_client_presentation_state(state: Any) -> None:
             else fields.get("response_metadata") if isinstance(fields, Mapping)
             else None
         )
-        if isinstance(metadata, Mapping) and {KNOWLEDGE_DEPENDENCIES, KNOWLEDGE_SOURCE_REVIEW}.intersection(metadata):
+        if isinstance(metadata, Mapping) and {KNOWLEDGE_DEPENDENCIES, KNOWLEDGE_SOURCE_REVIEW, "knowledgeAsyncTaskId"}.intersection(metadata):
             raise ValueError("SERVER_PRESENTATION_STATE_FORBIDDEN")
         artifact = (
             message.artifact

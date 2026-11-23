@@ -11,6 +11,7 @@ from app.agent.plugin_runtime.discovery_contract import (
     PLUGIN_DISCOVERY_TOOL_NAME,
     PluginDiscoveryInput,
 )
+from app.agent.plugin_runtime.subagents.tasks import TASK_TOOL_NAMES
 
 from app.agent.params.middleware.approval.types import (
     ActionNormalizationError,
@@ -149,6 +150,13 @@ class ActionNormalizer:
             return _action(
                 kind="internal", tool_name=name,
                 payload={"serverIds": discovery.server_ids}, risk="read_only",
+            )
+        if name in TASK_TOOL_NAMES:
+            if not isinstance(args, dict):
+                raise ActionNormalizationError("ACTION_ARGUMENTS_INVALID")
+            return _action(
+                kind="internal", tool_name=name,
+                payload={"argumentsSha256": canonical_hash(args)}, risk="read_only",
             )
         if name in {"web_search", "web_fetch"}:
             schema = WebSearchInput if name == "web_search" else WebFetchInput

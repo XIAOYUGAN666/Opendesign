@@ -851,6 +851,41 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/subagent-roles": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path?: never;
+        readonly cookie?: never;
+      };
+      readonly requestBody?: never;
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["RoleOptions"];
+          };
+        };
+      };
+    };
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/threads/{thread_id}/execution/end": {
     readonly parameters: {
       readonly query?: never;
@@ -913,10 +948,219 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/threads/{threadId}/subagents": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly threadId: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody?: never;
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["SubagentList"];
+          };
+        };
+      };
+    };
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/threads/{threadId}/subagents/{taskId}": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly taskId: string;
+          readonly threadId: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody?: never;
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["SubagentDetail"];
+          };
+        };
+      };
+    };
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/threads/{threadId}/subagents/{taskId}/approval": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    readonly post: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly taskId: string;
+          readonly threadId: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody: {
+        readonly content: {
+          readonly "application/json": components["schemas"]["ResumeSubagentApproval"];
+        };
+      };
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["SubagentView"];
+          };
+        };
+      };
+    };
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/threads/{threadId}/subagents/control": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    readonly post: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly threadId: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody: {
+        readonly content: {
+          readonly "application/json": components["schemas"]["PauseSubagents"];
+        };
+      };
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["PauseSubagents"];
+          };
+        };
+      };
+    };
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /**
+     * ActionRequest
+     * @description Represents an action request with a name, args, and description.
+     */
+    readonly ActionRequest: {
+      /** Args */
+      readonly args: {
+        readonly [key: string]: unknown;
+      };
+      /** Description */
+      readonly description?: string;
+      /** Name */
+      readonly name: string;
+    };
+    /**
+     * ApprovalInterruptPayload
+     * @description Official HITL envelope, with an application-owned safe argument projection.
+     */
+    readonly ApprovalInterruptPayload: {
+      /** Action Requests */
+      readonly action_requests: readonly components["schemas"]["ActionRequest"][];
+      /** Review Configs */
+      readonly review_configs: readonly components["schemas"]["ReviewConfig"][];
+    };
+    /**
+     * ApprovalInterruptResponse
+     * @description Official decisions plus a bounded product extension for exact Thread grants.
+     */
+    readonly ApprovalInterruptResponse: {
+      /** Decisions */
+      readonly decisions: readonly (
+        | components["schemas"]["ApproveDecision"]
+        | components["schemas"]["RejectDecision"]
+      )[];
+      /**
+       * Grant Requests
+       * @default []
+       */
+      readonly grant_requests: readonly string[];
+    };
+    /**
+     * ApproveDecision
+     * @description Response when a human approves the action.
+     */
+    readonly ApproveDecision: {
+      /**
+       * Type
+       * @constant
+       */
+      readonly type: "approve";
+    };
     /** ConfigurationPatch */
     readonly ConfigurationPatch: {
       /** Expectedversion */
@@ -1003,6 +1247,14 @@ export interface components {
       readonly values: {
         readonly [key: string]: string | number | boolean | null;
       };
+    };
+    /** PauseSubagents */
+    readonly PauseSubagents: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      readonly action: "pause" | "continue";
     };
     /** PluginConfigurationView */
     readonly PluginConfigurationView: {
@@ -1218,6 +1470,65 @@ export interface components {
       /** Version */
       readonly version: number;
     };
+    /**
+     * RejectDecision
+     * @description Response when a human rejects the action.
+     */
+    readonly RejectDecision: {
+      /** Message */
+      readonly message?: string;
+      /**
+       * Type
+       * @constant
+       */
+      readonly type: "reject";
+    };
+    /** ResumeSubagentApproval */
+    readonly ResumeSubagentApproval: {
+      /** Responses */
+      readonly responses: {
+        readonly [
+          key: string
+        ]: components["schemas"]["ApprovalInterruptResponse"];
+      };
+      /**
+       * Runid
+       * Format: uuid
+       */
+      readonly runId: string;
+    };
+    /**
+     * ReviewConfig
+     * @description Policy for reviewing a HITL request.
+     */
+    readonly ReviewConfig: {
+      /** Action Name */
+      readonly action_name: string;
+      /** Allowed Decisions */
+      readonly allowed_decisions: readonly (
+        "approve" | "edit" | "reject" | "respond"
+      )[];
+      /** Args Schema */
+      readonly args_schema?: {
+        readonly [key: string]: unknown;
+      };
+    };
+    /** RoleOption */
+    readonly RoleOption: {
+      /** Description */
+      readonly description: string;
+      /** Id */
+      readonly id: string;
+      /** Name */
+      readonly name: string;
+      /** Sourcename */
+      readonly sourceName: string | null;
+    };
+    /** RoleOptions */
+    readonly RoleOptions: {
+      /** Roles */
+      readonly roles: readonly components["schemas"]["RoleOption"][];
+    };
     /** SettingsActionRequest */
     readonly SettingsActionRequest: {
       /** Action */
@@ -1375,6 +1686,101 @@ export interface components {
        * @constant
        */
       readonly type: "integer";
+    };
+    /** SubagentDetail */
+    readonly SubagentDetail: {
+      /** Interrupts */
+      readonly interrupts: readonly components["schemas"]["SubagentInterrupt"][];
+      /** Messages */
+      readonly messages: readonly {
+        readonly [key: string]: unknown;
+      }[];
+      readonly task: components["schemas"]["SubagentView"];
+    };
+    /** SubagentInterrupt */
+    readonly SubagentInterrupt: {
+      /** Id */
+      readonly id: string;
+      readonly payload: components["schemas"]["ApprovalInterruptPayload"];
+    };
+    /** SubagentList */
+    readonly SubagentList: {
+      /** Paused */
+      readonly paused: boolean;
+      /** Tasks */
+      readonly tasks: readonly components["schemas"]["SubagentView"][];
+    };
+    /** SubagentView */
+    readonly SubagentView: {
+      /** Events */
+      readonly events: readonly components["schemas"]["TaskEvent"][];
+      /** Finishedat */
+      readonly finishedAt: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      readonly id: string;
+      /** Model */
+      readonly model: string;
+      /** Reasoningeffort */
+      readonly reasoningEffort: string | null;
+      /** Roleid */
+      readonly roleId: string;
+      /** Rolename */
+      readonly roleName: string;
+      /** Runid */
+      readonly runId: string | null;
+      /** Sourcename */
+      readonly sourceName: string | null;
+      /**
+       * Startedat
+       * Format: date-time
+       */
+      readonly startedAt: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      readonly status:
+        | "starting"
+        | "running"
+        | "waiting"
+        | "paused"
+        | "completed"
+        | "failed"
+        | "cancelled";
+      /** Taskname */
+      readonly taskName: string;
+      /** Toolcallid */
+      readonly toolCallId: string | null;
+    };
+    /** TaskEvent */
+    readonly TaskEvent: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      readonly action:
+        | "started"
+        | "queued"
+        | "updated"
+        | "waiting"
+        | "paused"
+        | "continued"
+        | "completed"
+        | "failed"
+        | "cancelled";
+      /**
+       * Text
+       * @default null
+       */
+      readonly text: string | null;
+      /**
+       * Time
+       * Format: date-time
+       */
+      readonly time?: string;
     };
     /** ThreadMcpServer */
     readonly ThreadMcpServer: {

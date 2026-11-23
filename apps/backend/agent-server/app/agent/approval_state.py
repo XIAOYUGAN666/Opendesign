@@ -289,6 +289,10 @@ class ApprovalStateClient:
 
     async def read_pending(self, thread_id: UUID) -> PendingApprovalSnapshot | None:
         payload = await self._get_state(thread_id)
+        return self.parse_pending(thread_id, payload)
+
+    @staticmethod
+    def parse_pending(thread_id: UUID, payload: object) -> PendingApprovalSnapshot | None:
         if not isinstance(payload, dict):
             _LOGGER.warning("approval state read failed stage=payload")
             raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE")

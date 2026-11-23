@@ -12,6 +12,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.agent.run_config import normalize_run_config
+from app.agent.plugin_runtime.subagents.service import is_child_loopback
 
 _THREAD_RUN = re.compile(r"/threads/[^/]+/(?:runs(?:/(?:wait|stream))?|commands)")
 _THREAD_STATE = re.compile(r"/threads/[^/]+/state")
@@ -33,6 +34,15 @@ class RunRequestMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] == "http"
+            and scope["method"] == "POST"
+            and is_child_loopback(scope)
+            and (scope["path"] == "/threads" or _THREAD_RUN.fullmatch(scope["path"])
+                 or _THREAD_CANCEL.fullmatch(scope["path"]))
+        ):
+            await self.app(scope, receive, send)
+            return
         # Auth may be loaded from a file by the official server. Keep the
         # request-local marker in this canonical module and defer only these
         # stateless validators to avoid an auth/request module import cycle.

@@ -28,6 +28,7 @@ from app.security.approval_resume import ApprovalResumeMiddleware
 from app.security.run_requests import RunRequestMiddleware
 from app.control_api.plugin_management import routes as plugin_management_routes
 from app.control_api.thread_execution import routes as thread_execution_routes
+from app.control_api.subagents import routes as subagent_routes
 from app.agent.plugin_runtime.service import PluginRuntime
 from app.agent.plugin_runtime.composition import get_plugin_runtime_composition
 from app.agent.inspection import get_inspection_graph
@@ -158,6 +159,7 @@ app = Starlette(
     routes=[
         *plugin_management_routes,
         *thread_execution_routes,
+        *subagent_routes,
         *attachment_routes,
         *knowledge_search_routes,
         Route(

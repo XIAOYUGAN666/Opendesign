@@ -629,7 +629,7 @@ class ApprovalResumeCoordinator:
             )
 
     async def validate_and_claim(
-        self, thread_id: UUID, responses: Mapping[str, ApprovalInterruptResponse]
+        self, thread_id: UUID, responses: Mapping[str, ApprovalInterruptResponse], *, pending_reader=None
     ) -> ApprovalResumeClaim:
         if thread_id not in self._locks and len(self._locks) >= _MAX_TRACKED_THREADS:
             raise ApprovalResumeError("APPROVAL_STATE_UNAVAILABLE")
@@ -638,7 +638,8 @@ class ApprovalResumeCoordinator:
             if self.is_ending(thread_id):
                 raise ApprovalResumeError("APPROVAL_RESPONSE_CONFLICT")
             try:
-                snapshot = await self._state_client.read_pending(thread_id)
+                reader = pending_reader or self._state_client.read_pending
+                snapshot = await reader(thread_id)
             except ApprovalStateError as error:
                 raise ApprovalResumeError(error.category) from error
             if snapshot is None:
@@ -808,6 +809,11 @@ class ApprovalResumeMiddleware(BaseHTTPMiddleware):
             )
 
     async def __call__(self, scope, receive, send) -> None:
+        from app.agent.plugin_runtime.subagents.service import is_child_loopback
+
+        if is_child_loopback(scope):
+            await self.app(scope, receive, send)
+            return
         if (
             scope["type"] != "http"
             or scope.get("method") != "POST"

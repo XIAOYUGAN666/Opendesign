@@ -1,6 +1,113 @@
 {
   "components": {
     "schemas": {
+      "ActionRequest": {
+        "additionalProperties": false,
+        "description": "Represents an action request with a name, args, and description.",
+        "properties": {
+          "args": {
+            "additionalProperties": true,
+            "title": "Args",
+            "type": "object"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "args"
+        ],
+        "title": "ActionRequest",
+        "type": "object"
+      },
+      "ApprovalInterruptPayload": {
+        "additionalProperties": false,
+        "description": "Official HITL envelope, with an application-owned safe argument projection.",
+        "properties": {
+          "action_requests": {
+            "items": {
+              "$ref": "#/components/schemas/ActionRequest"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Action Requests",
+            "type": "array"
+          },
+          "review_configs": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewConfig"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Review Configs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "action_requests",
+          "review_configs"
+        ],
+        "title": "ApprovalInterruptPayload",
+        "type": "object"
+      },
+      "ApprovalInterruptResponse": {
+        "additionalProperties": false,
+        "description": "Official decisions plus a bounded product extension for exact Thread grants.",
+        "properties": {
+          "decisions": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ApproveDecision"
+                },
+                {
+                  "$ref": "#/components/schemas/RejectDecision"
+                }
+              ]
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Decisions",
+            "type": "array"
+          },
+          "grant_requests": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "title": "Grant Requests",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decisions"
+        ],
+        "title": "ApprovalInterruptResponse",
+        "type": "object"
+      },
+      "ApproveDecision": {
+        "additionalProperties": false,
+        "description": "Response when a human approves the action.",
+        "properties": {
+          "type": {
+            "const": "approve",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "ApproveDecision",
+        "type": "object"
+      },
       "ConfigurationPatch": {
         "additionalProperties": false,
         "properties": {
@@ -276,6 +383,24 @@
           "expectedRevision"
         ],
         "title": "OrdinaryConfigurationPatch",
+        "type": "object"
+      },
+      "PauseSubagents": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "pause",
+              "continue"
+            ],
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "PauseSubagents",
         "type": "object"
       },
       "PluginConfigurationView": {
@@ -803,6 +928,136 @@
         "title": "PreferenceSaved",
         "type": "object"
       },
+      "RejectDecision": {
+        "additionalProperties": false,
+        "description": "Response when a human rejects the action.",
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "const": "reject",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "RejectDecision",
+        "type": "object"
+      },
+      "ResumeSubagentApproval": {
+        "additionalProperties": false,
+        "properties": {
+          "responses": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ApprovalInterruptResponse"
+            },
+            "maxProperties": 16,
+            "minProperties": 1,
+            "title": "Responses",
+            "type": "object"
+          },
+          "runId": {
+            "format": "uuid",
+            "title": "Runid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "runId",
+          "responses"
+        ],
+        "title": "ResumeSubagentApproval",
+        "type": "object"
+      },
+      "ReviewConfig": {
+        "additionalProperties": false,
+        "description": "Policy for reviewing a HITL request.",
+        "properties": {
+          "action_name": {
+            "title": "Action Name",
+            "type": "string"
+          },
+          "allowed_decisions": {
+            "items": {
+              "enum": [
+                "approve",
+                "edit",
+                "reject",
+                "respond"
+              ],
+              "type": "string"
+            },
+            "title": "Allowed Decisions",
+            "type": "array"
+          },
+          "args_schema": {
+            "additionalProperties": true,
+            "title": "Args Schema",
+            "type": "object"
+          }
+        },
+        "required": [
+          "action_name",
+          "allowed_decisions"
+        ],
+        "title": "ReviewConfig",
+        "type": "object"
+      },
+      "RoleOption": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sourceName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourcename"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "sourceName"
+        ],
+        "title": "RoleOption",
+        "type": "object"
+      },
+      "RoleOptions": {
+        "properties": {
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleOption"
+            },
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "roles"
+        ],
+        "title": "RoleOptions",
+        "type": "object"
+      },
       "SettingsActionRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1258,6 +1513,238 @@
           "maximum"
         ],
         "title": "SettingsInteger",
+        "type": "object"
+      },
+      "SubagentDetail": {
+        "properties": {
+          "interrupts": {
+            "items": {
+              "$ref": "#/components/schemas/SubagentInterrupt"
+            },
+            "title": "Interrupts",
+            "type": "array"
+          },
+          "messages": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "task": {
+            "$ref": "#/components/schemas/SubagentView"
+          }
+        },
+        "required": [
+          "task",
+          "messages",
+          "interrupts"
+        ],
+        "title": "SubagentDetail",
+        "type": "object"
+      },
+      "SubagentInterrupt": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/ApprovalInterruptPayload"
+          }
+        },
+        "required": [
+          "id",
+          "payload"
+        ],
+        "title": "SubagentInterrupt",
+        "type": "object"
+      },
+      "SubagentList": {
+        "properties": {
+          "paused": {
+            "title": "Paused",
+            "type": "boolean"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/SubagentView"
+            },
+            "title": "Tasks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tasks",
+          "paused"
+        ],
+        "title": "SubagentList",
+        "type": "object"
+      },
+      "SubagentView": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/TaskEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finishedat"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "reasoningEffort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoningeffort"
+          },
+          "roleId": {
+            "title": "Roleid",
+            "type": "string"
+          },
+          "roleName": {
+            "title": "Rolename",
+            "type": "string"
+          },
+          "runId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runid"
+          },
+          "sourceName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourcename"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "title": "Startedat",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "starting",
+              "running",
+              "waiting",
+              "paused",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "taskName": {
+            "title": "Taskname",
+            "type": "string"
+          },
+          "toolCallId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Toolcallid"
+          }
+        },
+        "required": [
+          "id",
+          "runId",
+          "roleId",
+          "roleName",
+          "sourceName",
+          "taskName",
+          "toolCallId",
+          "model",
+          "reasoningEffort",
+          "status",
+          "startedAt",
+          "finishedAt",
+          "events"
+        ],
+        "title": "SubagentView",
+        "type": "object"
+      },
+      "TaskEvent": {
+        "properties": {
+          "action": {
+            "enum": [
+              "started",
+              "queued",
+              "updated",
+              "waiting",
+              "paused",
+              "continued",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Text"
+          },
+          "time": {
+            "format": "date-time",
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "TaskEvent",
         "type": "object"
       },
       "ThreadMcpServer": {
@@ -2144,6 +2631,187 @@
                 "schema": {
                   "additionalProperties": true,
                   "type": "object"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "uiBearer": []
+          }
+        ]
+      }
+    },
+    "/subagent-roles": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleOptions"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "uiBearer": []
+          }
+        ]
+      }
+    },
+    "/threads/{threadId}/subagents": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "threadId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubagentList"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "uiBearer": []
+          }
+        ]
+      }
+    },
+    "/threads/{threadId}/subagents/control": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "threadId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PauseSubagents"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PauseSubagents"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "uiBearer": []
+          }
+        ]
+      }
+    },
+    "/threads/{threadId}/subagents/{taskId}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "threadId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "taskId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubagentDetail"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "uiBearer": []
+          }
+        ]
+      }
+    },
+    "/threads/{threadId}/subagents/{taskId}/approval": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "threadId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "taskId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeSubagentApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubagentView"
                 }
               }
             },

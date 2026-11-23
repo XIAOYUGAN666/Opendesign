@@ -19,12 +19,17 @@ from app.control_api.plugin_management.mcp_status import ThreadMcpState
 from app.control_api.plugin_management.packages import OperationAction, OperationRequest, PluginDiagnostic, PluginOperationView
 from app.control_api.plugin_management.subagents import PluginSubagentDetail, PluginSubagentsView
 from app.control_api.thread_execution import routes as execution_routes
+from app.control_api.subagents import (
+    PauseSubagents, ResumeSubagentApproval, RoleOptions, SubagentDetail, SubagentList, SubagentView,
+    routes as subagent_routes,
+)
 from app.security.thread_execution_contract import EndTaskRequestV1, EndTaskResultV1, EndTaskStateV1
 
 PACKAGE = "/plugin-runtime/packages/{pluginId}"
 OPERATION = "/plugin-runtime/operations/{operationId}"
 THREAD_MCP = "/plugin-runtime/threads/{threadId}/mcp"
 THREAD_EXECUTION = "/threads/{thread_id}/execution/end"
+SUBAGENTS = "/threads/{threadId}/subagents"
 
 TYPED = {
     ("POST", PACKAGE + "/operations"): (OperationRequest, PluginOperationView),
@@ -40,6 +45,11 @@ TYPED = {
     ("GET", THREAD_MCP): (None, ThreadMcpState),
     ("POST", THREAD_EXECUTION): (EndTaskRequestV1, EndTaskResultV1),
     ("GET", THREAD_EXECUTION): (None, EndTaskStateV1),
+    ("GET", SUBAGENTS): (None, SubagentList),
+    ("GET", "/subagent-roles"): (None, RoleOptions),
+    ("POST", SUBAGENTS + "/control"): (PauseSubagents, PauseSubagents),
+    ("GET", SUBAGENTS + "/{taskId}"): (None, SubagentDetail),
+    ("POST", SUBAGENTS + "/{taskId}/approval"): (ResumeSubagentApproval, SubagentView),
 }
 
 
@@ -55,18 +65,19 @@ def build_openapi():
             return {"$ref": "#/components/schemas/" + model.__name__}
         return result
 
-    for route in [*routes, *execution_routes]:
-        path_item = paths.setdefault(route.path, {})
+    for route in [*routes, *execution_routes, *subagent_routes]:
+        path = route.path_format
+        path_item = paths.setdefault(path, {})
         for method in sorted(route.methods - {"HEAD"}):
-            request, response = TYPED.get((method, route.path), (None, dict))
-            role = "control" if "/credential-slots/" in route.path else "ui"
+            request, response = TYPED.get((method, path), (None, dict))
+            role = "control" if "/credential-slots/" in path else "ui"
             operation = {
                 "security": [{role + "Bearer": []}],
                 "responses": {"200": {"description": "Successful response", "content": {
                     "application/json": {"schema": schema(response)},
                 }}},
             }
-            params = re.findall(r"\{([^}]+)\}", route.path)
+            params = re.findall(r"\{([^}]+)\}", path)
             if params:
                 operation["parameters"] = [
                     {"name": name, "in": "path", "required": True, "schema": {"type": "string"}}

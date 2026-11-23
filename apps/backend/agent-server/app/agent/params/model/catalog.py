@@ -71,3 +71,10 @@ MODEL_REASONING_EFFORTS: dict[ModelId, set[ReasoningEffort]] = {
     "openai:gpt-6-luna": {"none", "low", "medium", "high", "xhigh", "max"},
     "openai:gpt-6.1-terra": {"none", "low", "medium", "high", "xhigh", "max"},
 }
+
+MODEL_DEFAULT_EFFORT: dict[ModelId, ReasoningEffort] = {
+    "deepseek:deepseek-flash": "high",
+    "deepseek:deepseek-v4-pro": "high",
+    "openai:gpt-6-luna": "medium",
+    "openai:gpt-6.1-terra": "medium",
+}

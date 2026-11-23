@@ -71,7 +71,13 @@ async def _check_context(
 
 
 def knowledge_tasks(messages: Sequence[BaseMessage]) -> set[str]:
-    return {
+    delegated = {
+        message.tool_call_id
+        for message in messages if isinstance(message, ToolMessage)
+        and message.name in {"check_async_task", "wait_async_task"}
+        and isinstance(message.response_metadata.get("knowledgeAsyncTaskId"), str)
+    }
+    return delegated | {
         call["id"]
         for message in messages if isinstance(message, AIMessage)
         for call in message.tool_calls
@@ -125,6 +131,11 @@ async def validate_knowledge_dependencies(
 ) -> DependencyValidation:
     task_ids = knowledge_tasks(messages)
     contexts = _contexts(messages, task_ids)
+    delegated_ids = {
+        message.tool_call_id: message.response_metadata["knowledgeAsyncTaskId"]
+        for message in messages if isinstance(message, ToolMessage)
+        and message.tool_call_id in task_ids and "knowledgeAsyncTaskId" in message.response_metadata
+    }
     tool_dependencies = _tool_dependencies(messages)
     if only is None:
         requested = set()
@@ -151,7 +162,7 @@ async def validate_knowledge_dependencies(
             or correlation.thread_id is None
             or correlation.thread_id.root != str(thread_id)
             or correlation.task_tool_call_id is None
-            or correlation.task_tool_call_id.root != task_correlation_id(task_id)
+            or correlation.task_tool_call_id.root != task_correlation_id(delegated_ids.get(task_id, task_id))
         ):
             return task_id, None, False
         if isinstance(packet, KnowledgeDelivery):

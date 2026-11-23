@@ -1,7 +1,9 @@
 {
   "dependencies": ["."],
   "graphs": {
-    "agent": "./app/agent/agent.py:agent"
+    "agent": "./app/agent/agent.py:agent",
+    "plugin_subagent": "./app/agent/plugin_runtime/subagents/graph.py:plugin_subagent",
+    "knowledge_subagent": "./app/agent/params/subagents/knowledge_researcher/deployment.py:knowledge_subagent"
   },
   "env": ".env",
   "auth": {

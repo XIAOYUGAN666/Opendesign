@@ -21,11 +21,13 @@ from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.permissions import create_permissions_param
 from app.agent.params.skills import create_skills_param
 from app.agent.params.skills.reload import RefreshingSkillsMiddleware
-from app.agent.params.subagents import create_subagents_param
+from app.agent.params.subagents.knowledge_researcher.deployment import knowledge_role
 from app.agent.params.subagents.knowledge_researcher.dependencies import KnowledgeSafeSummarization
 from app.agent.params.system_prompt import create_system_prompt_param
 from app.agent.params.tools import create_tools_param
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
+from app.agent.plugin_runtime.subagents.tools import create_plugin_task_tools
+from app.agent.plugin_runtime.subagents.mentions import RoleMentionMiddleware
 from app.agent.run_context import EffectiveRunContext
 
 if TYPE_CHECKING:
@@ -51,6 +53,7 @@ def assemble_agent_params(
     workspace_execution: bool = False,
     workspace_scope: object | None = None,
     plugin_catalog: PluginToolCatalog | RunPluginCatalog | None = None,
+    plugin_roles: tuple = (),
     skills_root: Path | None = None,
     skills_sources: tuple[str, ...] | None = None,
     attachment_backend: BackendProtocol | None = None,
@@ -60,18 +63,8 @@ def assemble_agent_params(
     plugin_catalog = (
         plugin_catalog if plugin_catalog is not None else PluginToolCatalog()
     )
-    tools = create_tools_param()
-    tools = [*tools, *plugin_catalog.tools]
-    subagents = create_subagents_param(
-        plugin_catalog=plugin_catalog,
-        model_environment=model_environment,
-        effective_run_context=effective_run_context,
-        workspace_scope=workspace_scope,
-        logger=logger,
-        skills_sources=skills_sources
-        if skills_sources is not None
-        else create_skills_param(),
-    )
+    plugin_roles = (knowledge_role(), *plugin_roles)
+    tools = [*create_tools_param(), *plugin_catalog.tools, *create_plugin_task_tools(plugin_roles, plugin_catalog, effective_run_context)]
     if backend is None:
         backend_param = (
             create_backend_param(
@@ -117,9 +110,10 @@ def assemble_agent_params(
                 effective_run_context=effective_run_context,
                 plugin_catalog=plugin_catalog,
             ),
+            RoleMentionMiddleware(plugin_roles, effective_run_context),
             *([attachment_middleware] if attachment_middleware is not None else []),
         ],
-        "subagents": subagents,
+        "subagents": [],
         "skills": list(skills_sources)
         if skills_sources is not None
         else create_skills_param(),

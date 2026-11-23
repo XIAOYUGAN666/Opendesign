@@ -47,6 +47,7 @@ from app.agent.params.middleware.approval.types import (
 )
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
 from app.agent.plugin_runtime.discovery_contract import PLUGIN_DISCOVERY_TOOL_NAME
+from app.agent.plugin_runtime.subagents.tasks import TASK_TOOL_NAMES
 from app.agent.plugin_runtime.errors import McpToolOutcomeUnknown, PluginAdmissionError
 from app.agent.plugin_runtime.errors import PluginRuntimeError
 from app.agent.params.model.environment import ModelEnvironment
@@ -755,6 +756,8 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         tool_call = request.tool_call
         if not isinstance(tool_call, dict):
             return _safe_tool_error({}, "PERMISSION_REVIEW_REQUIRED")
+        if tool_call.get("name") in TASK_TOOL_NAMES and request.tool is None:
+            return _safe_tool_error(tool_call, "ACTION_UNREGISTERED")
         effective = self._effective(request.state)
         if effective is None:
             return _safe_tool_error(tool_call, "PERMISSION_REVIEW_REQUIRED")
