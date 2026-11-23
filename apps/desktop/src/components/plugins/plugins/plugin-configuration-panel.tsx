@@ -14,6 +14,14 @@ import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Field,
   FieldDescription,
@@ -36,6 +44,8 @@ import type {
 import { pluginConfigurationError } from "@/lib/plugins/plugin-error-guidance";
 import type { PluginQuickActionRunner } from "@/hooks/use-plugin-lifecycle";
 import type { InitialConfigurationIntent } from "./plugin-detail-types";
+import { PluginSettingsSections } from "./plugin-settings-sections";
+import { PluginServerSettings } from "./plugin-server-settings";
 
 type Props = {
   readonly plugin: PluginViewV3;
@@ -485,9 +495,196 @@ function ConfigurationContent({
   if (
     configuration?.secretSlots.length === 0 &&
     ordinaryFields.length === 0 &&
-    !configuration.diagnosticsAvailable
+    !configuration.diagnosticsAvailable &&
+    !configuration.settingsActions
   )
     return null;
+  const form = (
+    <>
+      {pendingAction ? (
+        <p role="status">
+          {pendingAction === "save" ? "正在保存设置…" : "正在更新凭据…"}
+        </p>
+      ) : null}
+      {!slots ? (
+        <p role="status">凭据 Schema 与安全 slot 不一致，无法配置连接。</p>
+      ) : (
+        <FieldGroup>
+          {ordinaryFields.map(([fieldId, schema]) => {
+            const inputId = `${id}-field-${fieldId}`;
+            const value =
+              ordinaryDraft[fieldId] ??
+              ordinaryValues[fieldId] ??
+              schema.default;
+            const choices = Array.isArray(schema.enum)
+              ? schema.enum.filter(
+                  (item): item is string => typeof item === "string",
+                )
+              : [];
+            return (
+              <Field key={fieldId} data-disabled={disabled}>
+                <FieldLabel htmlFor={inputId}>
+                  {text(schema.title) ?? fieldId}
+                </FieldLabel>
+                {choices.length ? (
+                  <Select
+                    value={typeof value === "string" ? value : null}
+                    disabled={disabled}
+                    onValueChange={(next) => {
+                      if (next !== null)
+                        setOrdinaryDraft({ ...ordinaryDraft, [fieldId]: next });
+                    }}
+                  >
+                    <SelectTrigger id={inputId}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {choices.map((item) => (
+                        <SelectItem key={item} value={item}>
+                          {item}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : schema.type === "boolean" ? (
+                  <Switch
+                    id={inputId}
+                    checked={value === true}
+                    disabled={disabled}
+                    onCheckedChange={(checked) =>
+                      setOrdinaryDraft({
+                        ...ordinaryDraft,
+                        [fieldId]: checked,
+                      })
+                    }
+                  />
+                ) : (
+                  <Input
+                    id={inputId}
+                    type={schema.type === "string" ? "text" : "number"}
+                    min={
+                      typeof schema.minimum === "number"
+                        ? schema.minimum
+                        : undefined
+                    }
+                    max={
+                      typeof schema.maximum === "number"
+                        ? schema.maximum
+                        : undefined
+                    }
+                    step={schema.type === "number" ? "any" : undefined}
+                    disabled={disabled}
+                    value={
+                      typeof value === "string" || typeof value === "number"
+                        ? value
+                        : ""
+                    }
+                    onChange={(event) => {
+                      const input = event.target.value;
+                      setOrdinaryDraft({
+                        ...ordinaryDraft,
+                        [fieldId]:
+                          schema.type === "string" || input === ""
+                            ? input
+                            : Number(input),
+                      });
+                    }}
+                  />
+                )}
+                <FieldDescription>
+                  <Guide description={text(schema.description)} />
+                </FieldDescription>
+              </Field>
+            );
+          })}
+          {slots.map((field) => {
+            const slot = configuration?.secretSlots.find(
+              (slot) => slot.fieldId === field.fieldId,
+            );
+            return (
+              <Field key={field.fieldId} data-disabled={disabled}>
+                <FieldLabel htmlFor={`${id}-secret-${field.fieldId}`}>
+                  {text(field.schema.title) ?? field.fieldId}
+                </FieldLabel>
+                <Input
+                  id={`${id}-secret-${field.fieldId}`}
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder={
+                    slot?.configured
+                      ? "留空以继续使用已保存的 API Key"
+                      : "输入 API Key"
+                  }
+                  value={secrets[field.fieldId] ?? ""}
+                  disabled={disabled}
+                  onChange={(event) =>
+                    setSecrets({
+                      ...secrets,
+                      [field.fieldId]: event.target.value,
+                    })
+                  }
+                />
+                <FieldDescription>
+                  {slot?.configured
+                    ? "已配置；留空保留现有凭据，输入新值可更换。"
+                    : "尚未配置"}{" "}
+                  <Guide description={text(field.schema.description)} />
+                </FieldDescription>
+                {slot?.configured && !hideTrigger ? (
+                  <Button
+                    variant="outline"
+                    disabled={disabled}
+                    onClick={() => {
+                      setSecrets({});
+                      void run(async (captured) => {
+                        const saved = await client.deleteSecret({
+                          ...request(configurationRead!.viewRevision),
+                          fieldId: field.fieldId,
+                        });
+                        await readBack(captured, saved);
+                      }, "delete");
+                    }}
+                  >
+                    删除 {text(field.schema.title) ?? field.fieldId}
+                  </Button>
+                ) : null}
+              </Field>
+            );
+          })}
+        </FieldGroup>
+      )}
+      {configuration?.settingsActions?.toolSettings.length ? (
+        <PluginServerSettings
+          client={client}
+          packageId={plugin.packageId}
+          packageEnabled={plugin.enabled}
+          revision={plugin.revision}
+          onRefresh={onRefresh ?? (async () => {})}
+          toolIds={configuration.settingsActions.toolSettings}
+        />
+      ) : null}
+      {notice ? <p role="status">{notice}</p> : null}
+    </>
+  );
+  const footer = (
+    <DialogFooter>
+      <Button
+        variant="outline"
+        onClick={() => {
+          setSecrets({});
+          setOpen(false);
+        }}
+      >
+        取消
+      </Button>
+      <Button
+        disabled={disabled || !slots || requiredMissing}
+        onClick={saveSecrets}
+      >
+        保存
+      </Button>
+    </DialogFooter>
+  );
   return (
     <section aria-label="连接凭据" className="flex flex-col gap-3">
       {hideTrigger ? null : !configuration ? (
@@ -526,145 +723,32 @@ function ConfigurationContent({
           setOpen(value);
         }}
       >
-        <DialogContent className="max-h-[85vh] overflow-y-auto [scrollbar-gutter:stable] sm:max-w-[560px]">
+        <DialogContent className="max-h-[85vh] overflow-y-auto [scrollbar-gutter:stable] sm:max-w-[640px]">
           <DialogHeader>
             <DialogTitle>{plugin.displayName} 设置</DialogTitle>
             <DialogDescription>
               {text(root.description) ?? "配置此插件所需的选项与凭据。"}
             </DialogDescription>
           </DialogHeader>
-          {pendingAction ? (
-            <p role="status">
-              {pendingAction === "save" ? "正在保存设置…" : "正在更新凭据…"}
-            </p>
-          ) : null}
-          {!slots ? (
-            <p role="status">凭据 Schema 与安全 slot 不一致，无法配置连接。</p>
+          {open &&
+          configuration?.settingsActions &&
+          client.runSettingsAction ? (
+            <PluginSettingsSections
+              client={client}
+              packageId={plugin.packageId}
+              declaration={configuration.settingsActions}
+              disabled={disabled}
+              footer={footer}
+              onClose={() => setOpen(false)}
+            >
+              {form}
+            </PluginSettingsSections>
           ) : (
-            <FieldGroup>
-              {ordinaryFields.map(([fieldId, schema]) => {
-                const inputId = `${id}-field-${fieldId}`;
-                const value = ordinaryDraft[fieldId] ?? ordinaryValues[fieldId];
-                return (
-                  <Field key={fieldId} data-disabled={disabled}>
-                    <FieldLabel htmlFor={inputId}>
-                      {text(schema.title) ?? fieldId}
-                    </FieldLabel>
-                    {schema.type === "boolean" ? (
-                      <Input
-                        id={inputId}
-                        type="checkbox"
-                        checked={value === true}
-                        disabled={disabled}
-                        onChange={(event) =>
-                          setOrdinaryDraft({
-                            ...ordinaryDraft,
-                            [fieldId]: event.target.checked,
-                          })
-                        }
-                      />
-                    ) : (
-                      <Input
-                        id={inputId}
-                        type={schema.type === "string" ? "text" : "number"}
-                        disabled={disabled}
-                        value={
-                          typeof value === "string" || typeof value === "number"
-                            ? value
-                            : ""
-                        }
-                        onChange={(event) => {
-                          const input = event.target.value;
-                          setOrdinaryDraft({
-                            ...ordinaryDraft,
-                            [fieldId]:
-                              schema.type === "string" || input === ""
-                                ? input
-                                : Number(input),
-                          });
-                        }}
-                      />
-                    )}
-                    <FieldDescription>
-                      <Guide description={text(schema.description)} />
-                    </FieldDescription>
-                  </Field>
-                );
-              })}
-              {slots.map((field) => {
-                const slot = configuration?.secretSlots.find(
-                  (slot) => slot.fieldId === field.fieldId,
-                );
-                return (
-                  <Field key={field.fieldId} data-disabled={disabled}>
-                    <FieldLabel htmlFor={`${id}-secret-${field.fieldId}`}>
-                      {text(field.schema.title) ?? field.fieldId}
-                    </FieldLabel>
-                    <Input
-                      id={`${id}-secret-${field.fieldId}`}
-                      type="password"
-                      autoComplete="new-password"
-                      placeholder={
-                        slot?.configured
-                          ? "留空以继续使用已保存的 API Key"
-                          : "输入 API Key"
-                      }
-                      value={secrets[field.fieldId] ?? ""}
-                      disabled={disabled}
-                      onChange={(event) =>
-                        setSecrets({
-                          ...secrets,
-                          [field.fieldId]: event.target.value,
-                        })
-                      }
-                    />
-                    <FieldDescription>
-                      {slot?.configured
-                        ? "已配置；留空保留现有凭据，输入新值可更换。"
-                        : "尚未配置"}{" "}
-                      <Guide description={text(field.schema.description)} />
-                    </FieldDescription>
-                    {slot?.configured && !hideTrigger ? (
-                      <Button
-                        variant="outline"
-                        disabled={disabled}
-                        onClick={() => {
-                          setSecrets({});
-                          void run(async (captured) => {
-                            const saved = await client.deleteSecret({
-                              ...request(configurationRead!.viewRevision),
-                              fieldId: field.fieldId,
-                            });
-                            await readBack(captured, saved);
-                          }, "delete");
-                        }}
-                      >
-                        删除 {text(field.schema.title) ?? field.fieldId}
-                      </Button>
-                    ) : null}
-                  </Field>
-                );
-              })}
-            </FieldGroup>
+            <>
+              {form}
+              {footer}
+            </>
           )}
-          {notice ? <p role="status">{notice}</p> : null}
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setSecrets({});
-                setOpen(false);
-              }}
-            >
-              取消
-            </Button>
-            <Button
-              disabled={disabled || !slots || requiredMissing}
-              onClick={saveSecrets}
-            >
-              保存
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </section>

@@ -22,6 +22,7 @@ from .download import DownloadStatus, archive_offset, download_official_archive
 from .recovery import _complete_replacement, apply_setup
 from .remove import _remove_tree, clear_plugin_state, uninstall
 from .setup import SetupCancelled, SetupOperation, SetupRequest, run_setup_step
+from .settings_actions import SettingsActionRequest, SettingsActionResult, SettingsActions
 from .stage import stage_archive
 
 
@@ -276,7 +277,7 @@ class PackageOperations:
             root = self.runtime.layout.package_record(release).parent / ".credential-slots"
             atomic_write(root / f"{release.package_id}.json", json.dumps({"fields": fields}))
 
-    def _invoke(self, package: InstalledPackage, request: SetupRequest, on_progress=None, cancel=None) -> dict:
+    def _invoke(self, package: InstalledPackage, request: SetupRequest, on_progress=None, cancel=None, *, timeout=180) -> dict:
         layout = self.runtime.layout
         metadata = installed_metadata(layout, package)
         release = package.release
@@ -296,11 +297,41 @@ class PackageOperations:
         return run_setup_step(
             request, entry=entry, entry_digest=metadata.files[entry], cwd=metadata.root,
             data_directory=layout.package_data(release),
-            timeout=180, args=tuple(setup.get("args", ())), on_progress=on_progress,
-            administrator=request.step_id in setup.get("administratorSteps", ()),
+            timeout=timeout, args=tuple(setup.get("args", ())), on_progress=on_progress,
+            administrator=request.settings_action is None and request.step_id in setup.get("administratorSteps", ()),
             cancel=cancel,
             secret=secret,
         )
+
+    async def run_settings_action(self, package_id: str, input_: SettingsActionRequest) -> dict | None:
+        async with self._submission:
+            if await asyncio.to_thread(self._has_active_operation, package_id, tuple(self.tasks)):
+                raise ValueError("pluginOperationInProgress")
+            package = await asyncio.to_thread(self.current, package_id)
+            if package is None:
+                return None
+            metadata = await asyncio.to_thread(installed_metadata, self.runtime.layout, package)
+            setup = metadata.manifest.get("extensions", {}).get("ai.opendesign.desktop", {}).get("setup", {})
+            if "settings" not in setup:
+                raise ValueError("invalidSettingsAction")
+            settings = SettingsActions.model_validate(setup["settings"])
+            arguments = settings.normalize(input_)
+            timeout = next((command.timeoutSeconds for command in settings.commands if command.id == input_.action), 10)
+            request = SetupRequest(uuid4().hex, uuid4().hex, package.release.version, "settings-action",
+                                   settings_action=input_.action, arguments=arguments)
+            result = await asyncio.to_thread(self._invoke, package, request, timeout=timeout)
+            projection = {key: result[key] for key in SettingsActionResult.model_fields if key in result}
+            public = SettingsActionResult.model_validate(projection)
+            if input_.action == settings.statusAction:
+                fields = {field.id for field in settings.fields}
+                client_fields = {field.id for field in settings.clientFields}
+                for item in public.items or ():
+                    item.fields = {key: value for key, value in item.fields.items() if key in fields}
+                    item.clients = [{key: value for key, value in client.items() if key in client_fields}
+                                    for client in item.clients]
+            else:
+                public.items = None
+            return public.model_dump()
 
     async def diagnose(self, package_id: str) -> dict | None:
         async with self._submission:

@@ -17,6 +17,8 @@ OpenDesign 从唯一官方市场安装经发行签名授权的 portable 包。RF
 
 插件设置沿用详情弹窗。签名包可通过 `setup.diagnostics` 声明保存后执行的 `diagnose` 步骤，通过 `setup.credentialSlots` 为普通权限的 `prepare` 或 `diagnose` 绑定一个已声明槽位。Agent Server 用一次性匿名管道交付该凭据。组件准备脚本可取消，从同一安装操作继续时先核对已执行的步骤。首次启用失败后的重试直接保存偏好。
 
+签名包可以通过 `setup.settings` 声明连接页的状态字段和原生命令页的动作、参数类型及默认值。Desktop 复用设置弹窗，以授权后的 Plugin Management HTTP 合同请求状态和执行动作。Agent Server 核对当前安装的签名包声明，通过已有普通权限 setup 入口运行 `settings-action` 并投影回执。状态刷新限于弹窗的连接页。执行命令与保存普通配置各自独立。Rhino 包负责 Windows 实例发现、窗口定位、已加载 Bridge 的原生命令和输出。工程工具调用仍沿 MCP、工具启停和审批路径执行。
+
 Windows 上已派发的调用可以继续使用原文件。卸载清除安装记录和偏好，并为重装分配新的缓存及私有数据路径。Agent Server 持久记录待清理路径，文件释放后自动清理，应用重启后继续。
 
 Agent Server 在同一次偏好写入中保存连接器审批策略并清除其单项工具审批覆盖。后续发现的工具也按该策略解析。

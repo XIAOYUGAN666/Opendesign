@@ -256,9 +256,7 @@ export interface paths {
             readonly [name: string]: unknown;
           };
           content: {
-            readonly "application/json": {
-              readonly [key: string]: unknown;
-            };
+            readonly "application/json": components["schemas"]["PluginConfigurationView"];
           };
         };
       };
@@ -511,6 +509,47 @@ export interface paths {
             readonly "application/json": {
               readonly [key: string]: unknown;
             };
+          };
+        };
+      };
+    };
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/plugin-runtime/packages/{pluginId}/settings-actions": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    readonly post: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly pluginId: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody: {
+        readonly content: {
+          readonly "application/json": components["schemas"]["SettingsActionRequest"];
+        };
+      };
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["SettingsActionResult"];
           };
         };
       };
@@ -890,6 +929,37 @@ export interface components {
         readonly [key: string]: string | number | boolean | null;
       };
     };
+    /** PluginConfigurationView */
+    readonly PluginConfigurationView: {
+      /** Diagnosticsavailable */
+      readonly diagnosticsAvailable: boolean;
+      /** Ordinaryschema */
+      readonly ordinarySchema: {
+        readonly [key: string]: unknown;
+      };
+      /** Preferences */
+      readonly preferences: readonly {
+        readonly [key: string]: unknown;
+      }[];
+      /** Schema */
+      readonly schema: {
+        readonly [key: string]: unknown;
+      };
+      /** Secretslots */
+      readonly secretSlots: readonly {
+        readonly [key: string]: unknown;
+      }[];
+      /** @default null */
+      readonly settingsActions: components["schemas"]["SettingsActions"] | null;
+      /** Settingsrevision */
+      readonly settingsRevision: number;
+      /** Values */
+      readonly values: {
+        readonly [key: string]: unknown;
+      };
+      /** Version */
+      readonly version: number;
+    };
     /** PluginDiagnostic */
     readonly PluginDiagnostic: {
       /**
@@ -1033,6 +1103,164 @@ export interface components {
       readonly value: boolean | ("auto" | "prompt" | "writes") | null;
       /** Version */
       readonly version: number;
+    };
+    /** SettingsActionRequest */
+    readonly SettingsActionRequest: {
+      /** Action */
+      readonly action: string;
+      /**
+       * Arguments
+       * @default {}
+       */
+      readonly arguments: {
+        readonly [key: string]: boolean | number;
+      };
+      /**
+       * Instanceid
+       * @default null
+       */
+      readonly instanceId: string | null;
+    };
+    /** SettingsActionResult */
+    readonly SettingsActionResult: {
+      /**
+       * Items
+       * @default null
+       */
+      readonly items:
+        readonly components["schemas"]["SettingsInstance"][] | null;
+      /**
+       * Message
+       * @default null
+       */
+      readonly message: string | null;
+      /**
+       * Output
+       * @default null
+       */
+      readonly output: string | null;
+      /**
+       * Reason
+       * @default null
+       */
+      readonly reason: string | null;
+      /**
+       * Type
+       * @enum {string}
+       */
+      readonly type: "completed" | "failed";
+    };
+    /** SettingsActions */
+    readonly SettingsActions: {
+      /**
+       * Clientfields
+       * @default []
+       */
+      readonly clientFields: readonly components["schemas"]["SettingsField"][];
+      /** Commands */
+      readonly commands: readonly components["schemas"]["SettingsCommand"][];
+      /** Commandslabel */
+      readonly commandsLabel: string;
+      /** Connectionlabel */
+      readonly connectionLabel: string;
+      /** Fields */
+      readonly fields: readonly components["schemas"]["SettingsField"][];
+      /** @default null */
+      readonly locateAction: components["schemas"]["SettingsField"] | null;
+      /** Statusaction */
+      readonly statusAction: string;
+      /**
+       * Toolsettings
+       * @default []
+       */
+      readonly toolSettings: readonly string[];
+    };
+    /** SettingsBoolean */
+    readonly SettingsBoolean: {
+      /** Default */
+      readonly default: boolean;
+      /** Id */
+      readonly id: string;
+      /** Label */
+      readonly label: string;
+      /**
+       * Type
+       * @constant
+       */
+      readonly type: "boolean";
+    };
+    /** SettingsCommand */
+    readonly SettingsCommand: {
+      /**
+       * Arguments
+       * @default []
+       */
+      readonly arguments: readonly (
+        | components["schemas"]["SettingsBoolean"]
+        | components["schemas"]["SettingsInteger"]
+      )[];
+      /** Id */
+      readonly id: string;
+      /** Label */
+      readonly label: string;
+      /**
+       * Timeoutseconds
+       * @default 30
+       */
+      readonly timeoutSeconds: number;
+    };
+    /** SettingsField */
+    readonly SettingsField: {
+      /** Id */
+      readonly id: string;
+      /** Label */
+      readonly label: string;
+    };
+    /** SettingsInstance */
+    readonly SettingsInstance: {
+      /**
+       * Actionsavailable
+       * @default true
+       */
+      readonly actionsAvailable: boolean;
+      /**
+       * Clients
+       * @default []
+       */
+      readonly clients: readonly {
+        readonly [key: string]: string | boolean | number | null;
+      }[];
+      /** Fields */
+      readonly fields: {
+        readonly [key: string]: string | boolean | number | null;
+      };
+      /** Id */
+      readonly id: string;
+      /** Label */
+      readonly label: string;
+      /**
+       * Primary
+       * @default false
+       */
+      readonly primary: boolean;
+    };
+    /** SettingsInteger */
+    readonly SettingsInteger: {
+      /** Default */
+      readonly default: number;
+      /** Id */
+      readonly id: string;
+      /** Label */
+      readonly label: string;
+      /** Maximum */
+      readonly maximum: number;
+      /** Minimum */
+      readonly minimum: number;
+      /**
+       * Type
+       * @constant
+       */
+      readonly type: "integer";
     };
     /** ThreadMcpServer */
     readonly ThreadMcpServer: {

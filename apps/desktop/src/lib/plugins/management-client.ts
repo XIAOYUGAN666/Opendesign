@@ -4,6 +4,8 @@ import { createTauriAgentServerLifecycleClient } from "@/lib/agent-server/agent-
 import {
   createPluginRequest,
   parsePluginDiagnostic,
+  parsePluginSettingsActions,
+  parsePluginSettingsActionResult,
   parsePluginServers,
 } from "./agent-client";
 import type { components } from "./generated/agent-contract";
@@ -89,6 +91,7 @@ export function createPluginManagementClient() {
     path: string,
     method = "GET",
     body?: unknown,
+    signal?: AbortSignal,
   ): Promise<T> {
     const state = await lifecycle.getStatus();
     if (state.phase !== "ready") throw { category: "agentUnavailable" };
@@ -107,6 +110,7 @@ export function createPluginManagementClient() {
       `/plugin-runtime${path}`,
       {
         method,
+        signal,
         body:
           body === undefined
             ? undefined
@@ -286,8 +290,7 @@ export function createPluginManagementClient() {
                 pluginRestoreFailed: "未能恢复操作前的插件状态，请重试退出。",
                 "pluginOperationFailed.download":
                   "无法下载插件包，请检查网络后重试。",
-                "pluginOperationFailed.commit":
-                  "无法校验插件包，请重试。",
+                "pluginOperationFailed.commit": "无法校验插件包，请重试。",
                 "pluginOperationFailed.install": "无法安装插件包，请重试。",
                 "pluginOperationFailed.prepare": "插件组件准备失败，请重试。",
                 pluginCacheCleanupFailed:
@@ -460,6 +463,7 @@ export function createPluginManagementClient() {
         schema: unknown;
         ordinarySchema: unknown;
         diagnosticsAvailable?: boolean;
+        settingsActions?: unknown;
         settingsRevision: number;
         values: unknown;
         secretSlots: PluginViewV3["secretSlots"];
@@ -473,9 +477,22 @@ export function createPluginManagementClient() {
         configurationSchema: result.schema,
         ordinarySchema: result.ordinarySchema,
         diagnosticsAvailable: result.diagnosticsAvailable === true,
+        settingsActions: result.settingsActions
+          ? parsePluginSettingsActions(result.settingsActions)
+          : undefined,
         values: result.values,
         secretSlots: result.secretSlots,
       };
+    },
+    async runSettingsAction(packageId, action, signal) {
+      return parsePluginSettingsActionResult(
+        await request(
+          `/packages/${encodeURIComponent(packageId)}/settings-actions`,
+          "POST",
+          action,
+          signal,
+        ),
+      );
     },
     async setConfiguration({ packageId, values, expectedRevision }) {
       await request(

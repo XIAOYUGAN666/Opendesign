@@ -114,6 +114,20 @@ export function parsePluginDiagnostic(value: unknown) {
   );
 }
 
+export function parsePluginSettingsActions(value: unknown) {
+  return parse<components["schemas"]["SettingsActions"]>(
+    "SettingsActions",
+    value,
+  );
+}
+
+export function parsePluginSettingsActionResult(value: unknown) {
+  return parse<components["schemas"]["SettingsActionResult"]>(
+    "SettingsActionResult",
+    value,
+  );
+}
+
 export function createPluginSessionClient(connection: AgentServerConnection) {
   const request = createPluginRequest(connection);
   return {

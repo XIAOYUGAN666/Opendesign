@@ -53,6 +53,8 @@ class SetupRequestWire(BaseModel):
     reconcile: bool = False
     selectionRequestId: str | None = None
     optionId: str | None = None
+    settingsAction: str | None = None
+    arguments: dict[str, str | bool | int] | None = None
 
 
 def run_setup_step(
@@ -202,6 +204,8 @@ class SetupRequest:
     reconcile: bool = False
     selection_request_id: str | None = None
     option_id: str | None = None
+    settings_action: str | None = None
+    arguments: dict[str, str | bool | int] | None = None
 
     def payload(self) -> dict:
         return SetupRequestWire(
@@ -209,6 +213,7 @@ class SetupRequest:
             packageVersion=self.package_version, stepId=self.step_id,
             reconcile=self.reconcile, selectionRequestId=self.selection_request_id,
             optionId=self.option_id,
+            settingsAction=self.settings_action, arguments=self.arguments,
         ).model_dump(exclude_none=True)
 
 

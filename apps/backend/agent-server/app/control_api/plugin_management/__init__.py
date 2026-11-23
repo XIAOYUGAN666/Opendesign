@@ -4,7 +4,7 @@ from starlette.routing import Route
 
 from .catalog import asset, catalog, package, refresh
 from .common import _authorized
-from .configuration import ConfigurationPatch, PreferenceSaved, configuration, server_preferences
+from .configuration import ConfigurationPatch, PreferenceSaved, configuration, server_preferences, settings_action
 from .credential_slots import credential_slot
 from .mcp_status import ThreadMcpServer, ThreadMcpState, mcp_status, subscription
 from .oauth import authorize_server
@@ -21,6 +21,7 @@ routes = [
     Route("/plugin-runtime/packages/{pluginId}/uninstall-preview", _authorized(preview), methods=["GET"]),
     Route("/plugin-runtime/packages/{pluginId}/diagnostics", _authorized(diagnose), methods=["POST"]),
     Route("/plugin-runtime/packages/{pluginId}/configuration", _authorized(configuration), methods=["GET", "PATCH"]),
+    Route("/plugin-runtime/packages/{pluginId}/settings-actions", _authorized(settings_action), methods=["POST"]),
     Route("/plugin-runtime/operations/{operationId}", _authorized(operation), methods=["GET"]),
     Route("/plugin-runtime/operations/{operationId}/actions", _authorized(action), methods=["POST"]),
     Route("/plugin-runtime/skills", _authorized(skills), methods=["GET"]),

@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PluginConfigurationPanel } from "@/components/plugins/plugins/plugin-configuration-panel";
 import type { PluginClient } from "@/lib/plugins/client";
+import { parsePluginSettingsActions } from "@/lib/plugins/agent-client";
 import type {
   PluginConfigurationV1,
   PluginViewV3,
@@ -61,6 +62,104 @@ const configuration: PluginConfigurationV1 = {
   values: {},
   secretSlots: [slot],
 };
+
+it("renders declared instances and sends native command arguments without saving preferences", async () => {
+  const user = userEvent.setup();
+  const declaration = parsePluginSettingsActions({
+    connectionLabel: "连接",
+    commandsLabel: "原生命令",
+    statusAction: "status",
+    locateAction: { id: "locate", label: "定位窗口" },
+    fields: [{ id: "port", label: "监听端口" }],
+    clientFields: [],
+    toolSettings: [],
+    commands: [
+      {
+        id: "mcpstart",
+        label: "mcpstart",
+        timeoutSeconds: 30,
+        arguments: [
+          {
+            id: "port",
+            type: "integer",
+            label: "Port",
+            default: 0,
+            minimum: 0,
+            maximum: 65535,
+          },
+        ],
+      },
+    ],
+  });
+  const { client } = host();
+  client.getConfiguration.mockResolvedValue({
+    ...configuration,
+    settingsActions: declaration,
+  });
+  const result = {
+    type: "completed" as const,
+    message: null,
+    reason: null,
+    output: null,
+    items: null,
+  };
+  const runSettingsAction = jest.fn(
+    async (_: string, request: { action: string }) => ({
+      ...result,
+      ...(request.action === "status"
+        ? {
+            items: [
+              {
+                id: "instance-1",
+                label: "测试模型.3dm",
+                primary: true,
+                clients: [],
+                actionsAvailable: true,
+                fields: { port: 1999 },
+              },
+            ],
+          }
+        : { output: "RhinoMCP server started.\nReady." }),
+    }),
+  );
+  const setConfiguration = jest.fn();
+  render(
+    <PluginConfigurationPanel
+      plugin={plugin}
+      client={
+        {
+          ...client,
+          runSettingsAction,
+          setConfiguration,
+        } as unknown as PluginClient
+      }
+      initialIntent={null}
+      onInitialIntentConsumed={() => {}}
+      open
+      hideTrigger
+    />,
+  );
+  expect(await screen.findByText("测试模型.3dm")).toBeVisible();
+  expect(screen.getByText("1999")).toBeVisible();
+  await user.click(screen.getByRole("tab", { name: "原生命令" }));
+  await user.click(screen.getByRole("button", { name: "mcpstart" }));
+  const port = screen.getByRole("spinbutton", { name: "Port" });
+  await user.clear(port);
+  await user.type(port, "2000");
+  await user.click(screen.getByRole("button", { name: "运行" }));
+  expect(runSettingsAction).toHaveBeenLastCalledWith(plugin.packageId, {
+    action: "mcpstart",
+    instanceId: "instance-1",
+    arguments: { port: 2000 },
+  });
+  expect(screen.getByLabelText("命令输出").textContent).toBe(
+    "RhinoMCP server started.\nReady.",
+  );
+  expect(setConfiguration).not.toHaveBeenCalled();
+  expect(
+    screen.queryByRole("button", { name: "保存" }),
+  ).not.toBeInTheDocument();
+});
 
 function host() {
   let view = plugin;

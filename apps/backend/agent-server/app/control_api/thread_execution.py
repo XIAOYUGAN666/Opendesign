@@ -6,7 +6,6 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from app.agent.plugin_runtime.errors import PluginRuntimeError
 from app.security.thread_execution_contract import EndTaskRequestV1, EndTaskResultV1, EndTaskStateV1
 from app.control_api.plugin_management.common import _body, authorize
 
@@ -15,6 +14,7 @@ async def end_task(request: Request) -> JSONResponse:
     if (denied := authorize(request, "ui")) is not None:
         return denied
     from app.agent.approval_state import ApprovalStateError
+    from app.agent.plugin_runtime.errors import PluginRuntimeError
     from app.security.approval_resume import (
         ApprovalResumeError,
         _status_for,
@@ -49,6 +49,7 @@ async def end_task(request: Request) -> JSONResponse:
 async def end_task_state(request: Request) -> JSONResponse:
     if (denied := authorize(request, "ui")) is not None:
         return denied
+    from app.agent.plugin_runtime.errors import PluginRuntimeError
     from app.agent.approval_state import ApprovalStateError
     from app.security.approval_resume import (
         ApprovalResumeError,

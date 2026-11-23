@@ -2,11 +2,12 @@
 
 import asyncio
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent.plugin_runtime.configuration.model import ApprovalMode
 from app.agent.plugin_runtime.marketplace import OFFICIAL_REPOSITORY_IDENTITY
 from app.agent.plugin_runtime.mcp.credentials import slot_present
+from app.agent.plugin_runtime.install.settings_actions import SettingsActionRequest, SettingsActions
 from app.agent.plugin_runtime.package.installed import installed_metadata
 from app.agent.plugin_runtime.package.trust import read_json
 
@@ -29,6 +30,23 @@ class OrdinaryConfigurationPatch(BaseModel):
 class PreferenceSaved(BaseModel):
     version: int
     value: bool | ApprovalMode | None
+
+
+class PluginConfigurationView(BaseModel):
+    version: int
+    configuration_schema: dict = Field(alias="schema")
+    ordinarySchema: dict
+    diagnosticsAvailable: bool
+    settingsActions: SettingsActions | None = None
+    settingsRevision: int
+    values: dict
+    secretSlots: list[dict]
+    preferences: list[dict]
+
+
+async def settings_action(request):
+    body = await _body(request, SettingsActionRequest)
+    return await _runtime(request).operations.run_settings_action(request.path_params["pluginId"], body)
 
 
 class PluginServerTool(BaseModel):
@@ -118,6 +136,8 @@ async def configuration(request):
     setup = metadata.manifest.get("extensions", {}).get("ai.opendesign.desktop", {}).get("setup", {})
     return {"version": snapshot.version, "schema": schema, "ordinarySchema": ordinary,
             "diagnosticsAvailable": setup.get("diagnostics") is True,
+            "settingsActions": SettingsActions.model_validate(setup["settings"]).model_dump()
+            if "settings" in setup else None,
             "settingsRevision": settings_revision, "values": values, "secretSlots": secret_slots, "preferences": [
         {"target": target, "value": value} for target, value in snapshot.values.items()
         if target == enabled or target[1] == identity

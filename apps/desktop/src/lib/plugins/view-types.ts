@@ -1,4 +1,5 @@
 // Desktop views composed from the Agent management API.
+import type { components } from "./generated/agent-contract";
 
 export type PluginError =
   | "revisionConflict"
@@ -218,6 +219,7 @@ export interface PluginAssetDataV1 {
 
 export interface PluginConfigurationV1 {
   diagnosticsAvailable?: boolean;
+  settingsActions?: components["schemas"]["SettingsActions"];
   configurationSchema: unknown;
   effectiveResourceRevision: number;
   ordinarySchema: unknown;

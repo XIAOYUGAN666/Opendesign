@@ -14,6 +14,7 @@ from ..mcp.declaration import validate_servers
 from ..package.manifest import MarketRelease, package_path, validate_portable_manifest
 from ..package.trust import canonical_bytes, digest, read_json
 from ..store.layout import PluginLayout
+from .settings_actions import SettingsActions
 
 
 def _file_digest(path: Path) -> str:
@@ -111,7 +112,7 @@ def stage_archive(
             setup = extension.get("setup")
             if setup is not None:
                 if not isinstance(setup, dict) or set(setup) - {
-                    "command", "args", "administratorSteps", "credentialSlots", "diagnostics",
+                    "command", "args", "administratorSteps", "credentialSlots", "diagnostics", "settings",
                 }:
                     raise ValueError("invalidSetupEntrypoint")
                 command = setup.get("command", "")
@@ -132,6 +133,10 @@ def stage_archive(
                            for step, field in slots.items())
                 ):
                     raise ValueError("invalidSetupEntrypoint")
+                if "settings" in setup:
+                    SettingsActions.model_validate(setup["settings"])
+                    if "settings-action" in steps:
+                        raise ValueError("invalidSetupEntrypoint")
         return staging
     except BaseException:
         shutil.rmtree(staging)

@@ -34,6 +34,54 @@ def test_package_settings_exclude_secrets_and_reject_stale_revisions(tmp_path):
     assert PackageSettings().read(tmp_path, schema) == (1, {"instance": "test"})
 
 
+@pytest.mark.asyncio
+async def test_settings_actions_accept_only_signed_commands_and_project_public_status(tmp_path, monkeypatch):
+    from app.agent.plugin_runtime.install import operations
+
+    runtime = PluginRuntime(tmp_path)
+    manager = runtime.operations
+    release = MarketRelease("official", "example", "1.0.0", 1, digest(b"fixture"), "https://example.com/fixture.zip")
+    runtime.installed.record(release, 0)
+    declaration = {
+        "connectionLabel": "连接", "commandsLabel": "原生命令", "statusAction": "status",
+        "fields": [{"id": "port", "label": "端口"}],
+        "commands": [{"id": "start", "label": "启动", "arguments": [
+            {"id": "port", "label": "Port", "type": "integer", "default": 0, "minimum": 0, "maximum": 65535},
+        ]}],
+    }
+    metadata = SimpleNamespace(manifest={"extensions": {"ai.opendesign.desktop": {"setup": {"settings": declaration}}}})
+    monkeypatch.setattr(operations, "installed_metadata", lambda *_: metadata)
+    invocations = []
+
+    def invoke(_, request, **kwargs):
+        invocations.append(request.payload())
+        if request.settings_action == "status":
+            return {"type": "completed", "items": [{"id": "opaque", "label": "Test", "fields": {"port": 1999, "private": "hidden"}}]}
+        return {"type": "completed", "output": "Started.", "private": "hidden"}
+
+    monkeypatch.setattr(manager, "_invoke", invoke)
+    monkeypatch.setenv("AGENT_SERVER_URL", "http://localhost:9000")
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "test-ui")
+    app = Starlette(routes=routes)
+    app.state.local_plugin_runtime = runtime
+    path = "/plugin-runtime/packages/example/settings-actions"
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:9000",
+                                     headers={"authorization": "Bearer test-ui"}) as client:
+            status = await client.post(path, json={"action": "status"})
+            assert status.json()["items"][0]["fields"] == {"port": 1999}
+            assert (await client.post(path, json={"action": "uninstall", "instanceId": "opaque"})).status_code == 409
+            assert (await client.post(path, json={"action": "start", "instanceId": "opaque", "arguments": {"port": True}})).status_code == 409
+            command = await client.post(path, json={"action": "start", "instanceId": "opaque"})
+            assert command.json()["output"] == "Started."
+            assert "private" not in command.json()
+            assert len(invocations) == 2
+            assert invocations[-1]["stepId"] == "settings-action"
+            assert invocations[-1]["arguments"] == {"instanceId": "opaque", "port": 0}
+    finally:
+        await runtime.close()
+
+
 def test_reject_invalid_market_release_before_commit(tmp_path):
     with pytest.raises(ValueError, match="invalidSignature"):
         verify_signature(bytes(32).hex(), {"sequence": 1}, bytes(64).hex())

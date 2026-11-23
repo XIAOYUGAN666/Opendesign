@@ -101,12 +101,14 @@ export function PluginServerSettings({
   packageEnabled,
   revision,
   onRefresh,
+  toolIds,
 }: {
   client: import("@/lib/plugins/client").PluginClient;
   packageId: string;
   packageEnabled: boolean;
   revision: number;
   onRefresh: () => Promise<void>;
+  toolIds?: readonly string[];
 }) {
   const [snapshot, setSnapshot] = useState<{
     packageId: string;
@@ -190,11 +192,22 @@ export function PluginServerSettings({
         setSaving(new Set(pending.current));
       });
   };
-  const servers = snapshot?.packageId === packageId ? snapshot.servers : [];
+  const found = snapshot?.packageId === packageId ? snapshot.servers : [];
+  const servers = toolIds
+    ? found
+        .map((server) => ({
+          ...server,
+          tools: server.tools.filter((item) => toolIds.includes(item.id)),
+        }))
+        .filter((server) => server.tools.length > 0)
+    : found;
   if (!servers.length && !failed) return null;
   return (
-    <section aria-label="连接器" className="space-y-3">
-      <h3 className="font-medium">连接器</h3>
+    <section
+      aria-label={toolIds ? "工具与审批" : "连接器"}
+      className="space-y-3"
+    >
+      <h3 className="font-medium">{toolIds ? "工具与审批" : "连接器"}</h3>
       {failed ? (
         <p role="alert" className="text-sm text-muted-foreground">
           配置暂不可用，请重试。

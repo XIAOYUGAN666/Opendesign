@@ -12,8 +12,9 @@ sys.path.insert(0, str(ROOT))
 
 from app.control_api.plugin_management import routes
 from app.control_api.plugin_management.configuration import (
-    ConfigurationPatch, OrdinaryConfigurationPatch, PluginServersView, PreferenceSaved,
+    ConfigurationPatch, OrdinaryConfigurationPatch, PluginConfigurationView, PluginServersView, PreferenceSaved,
 )
+from app.agent.plugin_runtime.install.settings_actions import SettingsActionRequest, SettingsActionResult
 from app.control_api.plugin_management.mcp_status import ThreadMcpState
 from app.control_api.plugin_management.packages import OperationAction, OperationRequest, PluginDiagnostic, PluginOperationView
 from app.control_api.thread_execution import routes as execution_routes
@@ -30,6 +31,8 @@ TYPED = {
     ("GET", OPERATION): (None, PluginOperationView),
     ("POST", OPERATION + "/actions"): (OperationAction, PluginOperationView),
     ("PATCH", PACKAGE + "/configuration"): (ConfigurationPatch | OrdinaryConfigurationPatch, PreferenceSaved | dict[str, int]),
+    ("GET", PACKAGE + "/configuration"): (None, PluginConfigurationView),
+    ("POST", PACKAGE + "/settings-actions"): (SettingsActionRequest, SettingsActionResult),
     ("GET", PACKAGE + "/servers"): (None, PluginServersView),
     ("GET", THREAD_MCP): (None, ThreadMcpState),
     ("POST", THREAD_EXECUTION): (EndTaskRequestV1, EndTaskResultV1),

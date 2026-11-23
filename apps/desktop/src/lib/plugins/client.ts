@@ -1,4 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
+import type { components } from "./generated/agent-contract";
 export { createPluginManagementClient as createPluginClient } from "./management-client";
 type UnlistenFn = () => void;
 import type {
@@ -30,6 +31,11 @@ export type PluginPackageId = string;
 export type PluginClientError = { readonly category: string };
 export type PluginLifecycleHint = PluginLifecycleHintV2;
 export interface PluginClient {
+  runSettingsAction?(
+    packageId: string,
+    action: components["schemas"]["SettingsActionRequest"],
+    signal?: AbortSignal,
+  ): Promise<components["schemas"]["SettingsActionResult"]>;
   diagnose?(
     id: string,
   ): Promise<ReturnType<typeof import("./agent-client").parsePluginDiagnostic>>;

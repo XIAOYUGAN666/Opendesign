@@ -278,6 +278,76 @@
         "title": "OrdinaryConfigurationPatch",
         "type": "object"
       },
+      "PluginConfigurationView": {
+        "properties": {
+          "diagnosticsAvailable": {
+            "title": "Diagnosticsavailable",
+            "type": "boolean"
+          },
+          "ordinarySchema": {
+            "additionalProperties": true,
+            "title": "Ordinaryschema",
+            "type": "object"
+          },
+          "preferences": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Preferences",
+            "type": "array"
+          },
+          "schema": {
+            "additionalProperties": true,
+            "title": "Schema",
+            "type": "object"
+          },
+          "secretSlots": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Secretslots",
+            "type": "array"
+          },
+          "settingsActions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingsActions"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "settingsRevision": {
+            "title": "Settingsrevision",
+            "type": "integer"
+          },
+          "values": {
+            "additionalProperties": true,
+            "title": "Values",
+            "type": "object"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "schema",
+          "ordinarySchema",
+          "diagnosticsAvailable",
+          "settingsRevision",
+          "values",
+          "secretSlots",
+          "preferences"
+        ],
+        "title": "PluginConfigurationView",
+        "type": "object"
+      },
       "PluginDiagnostic": {
         "properties": {
           "message": {
@@ -621,6 +691,463 @@
         "title": "PreferenceSaved",
         "type": "object"
       },
+      "SettingsActionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
+            "title": "Action",
+            "type": "string"
+          },
+          "arguments": {
+            "default": {},
+            "patternProperties": {
+              "^[A-Za-z][A-Za-z0-9_-]*$": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ]
+              }
+            },
+            "propertyNames": {
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "title": "Arguments",
+            "type": "object"
+          },
+          "instanceId": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9:_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Instanceid"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "SettingsActionRequest",
+        "type": "object"
+      },
+      "SettingsActionResult": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SettingsInstance"
+                },
+                "maxItems": 64,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Items"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "maxLength": 400,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Message"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "maxLength": 48000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Output"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reason"
+          },
+          "type": {
+            "enum": [
+              "completed",
+              "failed"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "SettingsActionResult",
+        "type": "object"
+      },
+      "SettingsActions": {
+        "additionalProperties": false,
+        "properties": {
+          "clientFields": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SettingsField"
+            },
+            "maxItems": 24,
+            "title": "Clientfields",
+            "type": "array"
+          },
+          "commands": {
+            "items": {
+              "$ref": "#/components/schemas/SettingsCommand"
+            },
+            "maxItems": 16,
+            "title": "Commands",
+            "type": "array"
+          },
+          "commandsLabel": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Commandslabel",
+            "type": "string"
+          },
+          "connectionLabel": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Connectionlabel",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/SettingsField"
+            },
+            "maxItems": 24,
+            "title": "Fields",
+            "type": "array"
+          },
+          "locateAction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingsField"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "statusAction": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
+            "title": "Statusaction",
+            "type": "string"
+          },
+          "toolSettings": {
+            "default": [],
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "Toolsettings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "connectionLabel",
+          "commandsLabel",
+          "statusAction",
+          "fields",
+          "commands"
+        ],
+        "title": "SettingsActions",
+        "type": "object"
+      },
+      "SettingsBoolean": {
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "title": "Default",
+            "type": "boolean"
+          },
+          "id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "type": {
+            "const": "boolean",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "type",
+          "default"
+        ],
+        "title": "SettingsBoolean",
+        "type": "object"
+      },
+      "SettingsCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {
+            "default": [],
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SettingsBoolean"
+                },
+                {
+                  "$ref": "#/components/schemas/SettingsInteger"
+                }
+              ]
+            },
+            "maxItems": 8,
+            "title": "Arguments",
+            "type": "array"
+          },
+          "id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "timeoutSeconds": {
+            "default": 30,
+            "maximum": 600,
+            "minimum": 1,
+            "title": "Timeoutseconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "SettingsCommand",
+        "type": "object"
+      },
+      "SettingsField": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "SettingsField",
+        "type": "object"
+      },
+      "SettingsInstance": {
+        "additionalProperties": false,
+        "properties": {
+          "actionsAvailable": {
+            "default": true,
+            "title": "Actionsavailable",
+            "type": "boolean"
+          },
+          "clients": {
+            "default": [],
+            "items": {
+              "patternProperties": {
+                "^[A-Za-z][A-Za-z0-9_-]*$": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "propertyNames": {
+                "maxLength": 64,
+                "minLength": 1
+              },
+              "type": "object"
+            },
+            "maxItems": 32,
+            "title": "Clients",
+            "type": "array"
+          },
+          "fields": {
+            "patternProperties": {
+              "^[A-Za-z][A-Za-z0-9_-]*$": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "propertyNames": {
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "primary": {
+            "default": false,
+            "title": "Primary",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "fields"
+        ],
+        "title": "SettingsInstance",
+        "type": "object"
+      },
+      "SettingsInteger": {
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "title": "Default",
+            "type": "integer"
+          },
+          "id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "maximum": {
+            "title": "Maximum",
+            "type": "integer"
+          },
+          "minimum": {
+            "title": "Minimum",
+            "type": "integer"
+          },
+          "type": {
+            "const": "integer",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "type",
+          "default",
+          "minimum",
+          "maximum"
+        ],
+        "title": "SettingsInteger",
+        "type": "object"
+      },
       "ThreadMcpServer": {
         "properties": {
           "id": {
@@ -903,8 +1430,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/PluginConfigurationView"
                 }
               }
             },
@@ -1182,6 +1708,47 @@
                 "schema": {
                   "additionalProperties": true,
                   "type": "object"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "uiBearer": []
+          }
+        ]
+      }
+    },
+    "/plugin-runtime/packages/{pluginId}/settings-actions": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pluginId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsActionResult"
                 }
               }
             },
