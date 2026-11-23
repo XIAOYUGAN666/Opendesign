@@ -733,7 +733,7 @@ export function PluginDetail({
           </div>
         ) : null}
         <PluginSkillsPanel
-          key={`${plugin.packageId}:${plugin.pluginVersion ?? ""}`}
+          key={`skills:${plugin.packageId}:${plugin.pluginVersion ?? ""}`}
           plugin={plugin}
           client={client}
           nativeRuntime={nativeRuntime}
@@ -741,7 +741,7 @@ export function PluginDetail({
         />
         {installed && management.listSubagents && management.readSubagent ? (
           <PluginSubagentsPanel
-            key={`${plugin.packageId}:${plugin.pluginVersion ?? ""}`}
+            key={`subagents:${plugin.packageId}:${plugin.pluginVersion ?? ""}`}
             client={management}
             packageId={plugin.packageId}
             packageEnabled={plugin.enabled}

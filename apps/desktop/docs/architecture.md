@@ -293,6 +293,8 @@ Frontend 复用唯一插件 runtime、官方引用 adapter 和 `iconMap`，不�
 
 ### 子智能体历史恢复
 
+异步角色的任务列表和子会话通过 Agent Server 的类型化控制 API 读取。主会话、标题栏和右侧栏共用已确认的任务 ID。角色名来自定义，任务名来自本次委派。`@` 选择器使用角色定义的名称与描述；点击小眼睛或标题栏任务行打开同一只读 `ChatTranscript`。角色审批在主会话复用现有卡片并携带对应子 Run 和 interrupt；右栏复用主聊天的只读工具状态。
+
 子智能体的真实起止时间、终态与完整只读会话由 Agent Server 写入官方 Store 的 `task-sessions/<thread UUID>` 展示投影，按 logical run 与 tool-call ID 隔离。前端经官方 SDK 只读搜索摘要、按需读取所选会话，响应使用 Python 导出的 schema 校验，并核对 connection、Thread、当前分支 source/run 和调用身份。SDK discovery 只负责发现调用和实时 namespace，不用其重新生成的时间计算历史耗时。
 
 主标题栏列表和委派工具记录共用持久化时间。没有可靠时间时留空，不显示伪造的 `<1s`；缺少终态时显示未确认。完整会话继续使用同一只读 `ChatTranscript`；运行时使用官方 scoped messages，结束后使用 Store 中保存的 native messages。运行状态仍复用 `ThreadItemLoader`，不会向子智能体提交消息或恢复执行。

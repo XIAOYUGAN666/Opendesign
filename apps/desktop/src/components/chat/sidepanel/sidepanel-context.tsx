@@ -23,13 +23,16 @@ export type TaskSelection = {
   ownerMessageId: string;
   parentTaskIds: readonly string[];
   toolCallId: string;
+  taskId?: string;
 };
 export type SidePanelViewPreferences = {
   scrollTop: number;
   disclosure: ReadonlyMap<string, boolean>;
 };
 export const taskSelectionKey = (s: TaskSelection) =>
-  JSON.stringify([
+  s.taskId
+    ? JSON.stringify([s.connectionKey, s.threadId, s.taskId])
+    : JSON.stringify([
     s.connectionKey,
     s.threadId,
     s.ownerMessageId,

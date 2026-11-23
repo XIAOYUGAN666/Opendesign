@@ -8,6 +8,8 @@ import {
 import { PluginReferenceIcon } from "@/components/plugins/plugins/plugin-icon";
 import { ComposerPackageMenus } from "@/components/plugins/composer-package-menus";
 import { ThreadMcpStatus } from "@/components/chat/thread-mcp-status";
+import { useTaskIndex, isDelegatedActive } from "@/components/chat/task-presentation";
+import { createSubagentClient } from "@/lib/plugins/agent-client";
 import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
 import {
   LexicalComposerInput,
@@ -98,6 +100,7 @@ import {
 } from "@assistant-ui/react";
 import {
   Boxes,
+  Bot,
   ArrowDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -106,6 +109,7 @@ import {
   PaperclipIcon,
   PencilIcon,
   PlusIcon,
+  Play,
   SquareIcon,
 } from "lucide-react";
 import {
@@ -640,6 +644,8 @@ function ReferenceChip({
         <PluginReferenceIcon id={directiveId} className="size-3.5" />
       ) : directiveType === "skill" ? (
         <Boxes aria-hidden="true" className="size-3.5 shrink-0" />
+      ) : directiveType === "subagent" ? (
+        <Bot aria-hidden="true" className="size-3.5 shrink-0" />
       ) : null}
       <span className="aui-directive-chip-label">{label}</span>
     </span>
@@ -647,7 +653,7 @@ function ReferenceChip({
 }
 const UserDirectiveText = createDirectiveText(
   unstable_defaultDirectiveFormatter,
-  { iconMap: { skill: Boxes, plugin: PluginReferenceIcon } },
+  { iconMap: { skill: Boxes, plugin: PluginReferenceIcon, subagent: Bot } },
 );
 
 function ReferenceTriggers({
@@ -665,19 +671,16 @@ function ReferenceTriggers({
     items: skillItems,
     includeModelContextTools: false,
   });
-  const plugins = unstable_useMentionAdapter({
-    items: pluginItems,
-    includeModelContextTools: false,
-  });
+  const [roles, setRoles] = useState<readonly Unstable_Mention[]>(EMPTY_MENTIONS);
   const pluginIcons = useMemo(
     () =>
       Object.fromEntries(
-        pluginItems.map((item) => [
+        [["subagent", Bot], ...pluginItems.map((item) => [
           item.id,
           function ReferenceIcon({ className }: { className?: string }) {
             return <PluginReferenceIcon id={item.id} className={className} />;
           },
-        ]),
+        ])],
       ),
     [pluginItems],
   );
@@ -688,6 +691,30 @@ function ReferenceTriggers({
     () => null,
   );
   const popoverId = active?.popoverId;
+  useEffect(() => {
+    if (!mcpConnection || !popoverId) return;
+    const controller = new AbortController();
+    void createSubagentClient(mcpConnection).roles(controller.signal).then(
+      ({ roles }) => {
+        if (!controller.signal.aborted) setRoles(roles.map((role) => ({
+          id: role.id, type: "subagent", label: role.name, description: role.description,
+          icon: "subagent", metadata: { section: "子智能体", source: role.sourceName ?? "内置" },
+        })));
+      },
+      () => { if (!controller.signal.aborted) setRoles(EMPTY_MENTIONS); },
+    );
+    return () => controller.abort();
+  }, [mcpConnection, popoverId]);
+  const mentions = useMemo(
+    () => [...pluginItems.map((item) => ({
+      ...item, metadata: { ...item.metadata, section: "插件" },
+    })), ...roles],
+    [pluginItems, roles],
+  );
+  const plugins = unstable_useMentionAdapter({
+    items: mentions,
+    includeModelContextTools: false,
+  });
   const [mcpPopover, setMcpPopover] = useState<{ popoverId: string; threadId: string }>();
   const showMcp = mcpPopover?.popoverId === popoverId && mcpPopover?.threadId === mcpThreadId;
   const refresh = useEffectEvent(() => {
@@ -725,7 +752,7 @@ function ReferenceTriggers({
       />
       <ComposerTriggerPopover
         char="@"
-        aria-label="插件"
+        aria-label="插件与子智能体"
         {...plugins}
         iconMap={pluginIcons}
         isLoading={pluginsLoading}
@@ -841,6 +868,10 @@ const ComposerAction: FC<{
   contextUsage: ContextUsage,
 }) => {
   const canSend = useAuiState((s) => s.composer.canSend);
+  const taskIndex = useTaskIndex();
+  const activeChild = taskIndex.entries.some(({ delegated }) =>
+    delegated && isDelegatedActive(delegated.status),
+  );
   const { ComposerCancel = ComposerCancelButton } = useContext(ThreadComponentsContext);
   return (
     <div className="aui-composer-action-wrapper relative flex min-w-0 items-center gap-2">
@@ -879,7 +910,8 @@ const ComposerAction: FC<{
             </ComposerPrimitive.StopDictation>
           </AuiIf>
         </AuiIf>
-        <AuiIf condition={(s) => !s.thread.isRunning}>
+        {taskIndex.paused && <ResumeSubagentSession />}
+        {!taskIndex.paused && !activeChild && <AuiIf condition={(s) => !s.thread.isRunning}>
           <ComposerPrimitive.Send
             aria-label="发送消息"
             aria-describedby={
@@ -893,10 +925,10 @@ const ComposerAction: FC<{
               />
             }
           />
-        </AuiIf>
-        <AuiIf condition={(s) => s.thread.isRunning}>
+        </AuiIf>}
+        {!taskIndex.paused && <AuiIf condition={(s) => s.thread.isRunning || activeChild}>
           <ComposerCancel />
-        </AuiIf>
+        </AuiIf>}
       </div>
       {sendDisabledReason ? (
         <span id="composer-send-disabled-reason" className="sr-only">
@@ -906,6 +938,37 @@ const ComposerAction: FC<{
     </div>
   );
 };
+
+function ResumeSubagentSession() {
+  const { client, refresh } = useTaskIndex();
+  const threadId = useAuiState((state) => state.threadListItem.remoteId);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <Button
+      type="button"
+      className={cn(inkButton, "grid size-8 place-items-center rounded-full")}
+      aria-label="继续会话"
+      title={failed ? "继续请求未确认，请重试" : "继续会话"}
+      disabled={!threadId || !client || pending}
+      onClick={async () => {
+        if (!threadId || !client || pending) return;
+        setPending(true);
+        setFailed(false);
+        try {
+          await client.control(threadId, "continue");
+          refresh?.();
+        } catch {
+          setFailed(true);
+        } finally {
+          setPending(false);
+        }
+      }}
+    >
+      <Play aria-hidden="true" className="size-3 fill-current" />
+    </Button>
+  );
+}
 
 export const ComposerCancelButton: FC<
   ComponentProps<typeof ComposerPrimitive.Cancel>

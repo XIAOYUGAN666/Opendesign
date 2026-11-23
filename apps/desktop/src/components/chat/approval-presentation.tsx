@@ -19,6 +19,8 @@ import {
 } from "@assistant-ui/react-langchain";
 import { ApprovalCard } from "@/components/assistant-ui/elements/approval-card";
 import { Button } from "@/components/ui/button";
+import { useTaskIndex } from "./task-presentation";
+import { subagentApprovalInterrupts } from "@/lib/plugins/agent-client";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useThreadLoading } from "@/components/chat/thread-loading-context";
 import { useEndTaskRecovery } from "@/hooks/use-end-task-recovery";
@@ -433,12 +435,77 @@ export function ApprovalPresentation({
   );
 }
 
+export function DelegatedApprovals({ children }: PropsWithChildren) {
+  const { entries, client, refresh } = useTaskIndex();
+  const stream = useLangChainStream();
+  const rootPending = useLangChainInterrupts().length > 0;
+  const parent = stream?.threadId;
+  const waiting = entries.flatMap(({ delegated }) =>
+    delegated?.status === "waiting" && delegated.runId
+      ? [{ id: delegated.id, run: delegated.runId, label: `${delegated.roleName} · ${delegated.taskName}` }]
+      : [],
+  );
+  const key = JSON.stringify(waiting);
+  const [recovered, setRecovered] = useState<{ key: string; parent: string; details: readonly { id: string; run: string; label: string; interrupts: ApprovalInterrupt[] }[] }>();
+  useEffect(() => {
+    if (!parent || !client) return;
+    const targets = JSON.parse(key) as typeof waiting;
+    if (!targets.length) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const read = async () => {
+      const details = await Promise.all(targets.map(async (target) => {
+        const detail = await client.detail(parent, target.id, controller.signal);
+        const interrupts = detail.task.runId === target.run
+          ? parseCurrentInterrupts(subagentApprovalInterrupts(detail))
+          : null;
+        return interrupts?.length ? { ...target, interrupts } : null;
+      })).catch(() => null);
+      if (controller.signal.aborted) return;
+      if (details && details.every((detail) => detail !== null)) {
+        setRecovered({ key, parent, details });
+      } else {
+        refresh?.();
+        timer = setTimeout(read, 1200);
+      }
+    };
+    void read();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [client, key, parent, refresh]);
+  if (rootPending || !waiting.length || !parent || !client) return children;
+  if (recovered?.key !== key || recovered.parent !== parent) return <ApprovalLoading />;
+  return (
+    <div className="flex max-h-[60vh] flex-col gap-3 overflow-auto">
+      {recovered.details.map((task) => (
+        <ApprovalChoices
+          key={`${task.id}:${task.run}`}
+          sourceLabel={task.label}
+          interrupts={task.interrupts}
+          submitResponses={async (responses) => {
+            await client.approve(parent, task.id, {
+              runId: task.run,
+              responses: Object.fromEntries(Object.entries(responses).map(([id, response]) => [
+                id, { ...response, grant_requests: response.grant_requests ?? [] },
+              ])),
+            });
+            refresh?.();
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 function ApprovalChoices({
   visible = true,
   interrupts,
+  sourceLabel,
+  submitResponses,
 }: {
   visible?: boolean;
   interrupts: readonly ApprovalInterrupt[];
+  sourceLabel?: string;
+  submitResponses?: (responses: Record<string, ReturnType<typeof buildApprovalResponse>>) => Promise<void>;
 }) {
   const panelRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -485,7 +552,9 @@ function ApprovalChoices({
           ),
         ]),
       );
-      if (interrupts.length === 1) {
+      if (submitResponses) {
+        await submitResponses(responses);
+      } else if (interrupts.length === 1) {
         await respond(responses[interrupts[0]!.interruptId], {
           // Keep the public target explicit across SDK transport retries.
           interruptId: interrupts[0]!.interruptId,
@@ -502,6 +571,7 @@ function ApprovalChoices({
       if (!mounted.current) return;
       submitted.current = false;
       setPending(false);
+      if (submitResponses) setSelections(new Map());
       toast.add({
         type: "error",
         title: "审批提交失败",
@@ -531,6 +601,7 @@ function ApprovalChoices({
           const selected = selections.get(
             selectionKey(item.interruptId, action.tool_call_id),
           );
+          if (submitResponses && selected) return null;
           return (
             <fieldset
               key={selectionKey(item.interruptId, action.tool_call_id)}
@@ -542,7 +613,7 @@ function ApprovalChoices({
                 className="approval-composer-card max-w-none"
                 state="request"
                 title={action.display.title}
-                subtitle={action.display.summary}
+                subtitle={sourceLabel ? `${sourceLabel} — ${action.display.summary}` : action.display.summary}
                 command={action.display.detail ?? undefined}
                 description={[
                   action.reason,

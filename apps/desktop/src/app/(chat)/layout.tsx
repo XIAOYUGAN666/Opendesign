@@ -108,7 +108,7 @@ function ReadyChatPanels({
   const connectionKey = `${connection?.agentServerUrl ?? "default"}|${connection?.assistantId ?? "agent"}`;
   return (
     <SidePanelProvider owner={{ connectionKey, threadId, remoteId }}>
-      <TaskPresentationProvider>
+      <TaskPresentationProvider connection={connection}>
         <OwnedPanels sidepanel={sidepanel} isEmpty={isEmpty}>
           {children}
         </OwnedPanels>

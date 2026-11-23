@@ -2,6 +2,7 @@
 
 import {
   memo,
+  Fragment,
   useRef,
   useCallback,
   useEffect,
@@ -169,9 +170,14 @@ const Items: FC<ItemsProps> = ({
                   ? item.metadata.icon
                   : undefined;
               const Icon = resolveIcon(iconKey, iconMap, fallbackIcon);
+              const section = item.metadata?.section;
+              const source = item.metadata?.source;
               return (
+                <Fragment key={item.id}>
+                  {typeof section === "string" && section !== items[index - 1]?.metadata?.section && (
+                    <div className="px-2 pb-1 pt-2 text-xs text-muted-foreground">{section}</div>
+                  )}
                 <ComposerPrimitive.Unstable_TriggerPopoverItem
-                  key={item.id}
                   item={item}
                   index={index}
                   className="hover:bg-accent focus:bg-accent data-[highlighted]:bg-accent flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-start transition-colors outline-none"
@@ -180,12 +186,14 @@ const Items: FC<ItemsProps> = ({
                   <span className="max-w-[45%] shrink-0 truncate text-sm">
                     {item.label}
                   </span>
+                  {typeof source === "string" && <span className="shrink-0 rounded-full border px-1.5 text-[10px] text-muted-foreground">{source}</span>}
                   {item.description && (
                     <span className="text-muted-foreground min-w-0 truncate text-xs leading-tight">
                       {item.description}
                     </span>
                   )}
                 </ComposerPrimitive.Unstable_TriggerPopoverItem>
+                </Fragment>
               );
             })}
             {items.length === 0 && (
@@ -211,7 +219,7 @@ function matchReferenceTrigger(text: string, trigger: string, cursor: number) {
       const last = unstable_defaultDirectiveFormatter.parse(prefix).at(-1);
       if (
         last?.kind !== "mention" ||
-        (last.type !== "skill" && last.type !== "plugin") ||
+        (last.type !== "skill" && last.type !== "plugin" && last.type !== "subagent") ||
         !prefix.endsWith(unstable_defaultDirectiveFormatter.serialize(last))
       )
         continue;

@@ -1,7 +1,7 @@
 "use client";
 import { createToolUIToolkit } from "@/components/assistant-ui/elements/tool-ui/toolkit";
 import { TodoToolUI } from "@/components/assistant-ui/elements/tool-ui/plan-tool-ui";
-import { TaskToolUI } from "@/components/chat/task-presentation";
+import { TaskToolUI, useTaskIndex } from "@/components/chat/task-presentation";
 
 import {
   AssistantRuntimeProvider,
@@ -47,6 +47,7 @@ import { AttachmentsClient } from "@/lib/api-server/attachments-client";
 import { AttachmentControlClient } from "@/lib/agent-server/attachments-client";
 import {
   ApprovalPresentation,
+  DelegatedApprovals,
   getOwnedApprovalToolCallIds,
   type ApprovalTaskRuntime,
 } from "@/components/chat/approval-presentation";
@@ -239,9 +240,11 @@ function PermissionProfileComposerAction() {
 function ActivityFooter(props: PropsWithChildren) {
   const taskRuntime = useContext(ApprovalTaskRuntimeContext);
   return (
-    <ApprovalPresentation taskRuntime={taskRuntime}>
-      {props.children}
-    </ApprovalPresentation>
+    <DelegatedApprovals>
+      <ApprovalPresentation taskRuntime={taskRuntime}>
+        {props.children}
+      </ApprovalPresentation>
+    </DelegatedApprovals>
   );
 }
 const WORKSPACE_CONTENT_COMPONENTS = {};
@@ -1139,6 +1142,7 @@ export async function cancelActiveAgentRun(
 }
 
 function AgentRunCancel() {
+  const taskIndex = useTaskIndex();
   const { state } = useAgentServerRuntime();
   const connection = state.phase === "ready" ? state.connection : undefined;
   const stream = useLangChainStream();
@@ -1167,6 +1171,7 @@ function AgentRunCancel() {
   useEffect(() => () => pending.current?.abort(), [connection, threadId]);
   return (
     <ComposerCancelButton
+      aria-label="暂停会话"
       disabled={stopping || !client || !threadId}
       aria-busy={stopping}
       onClick={(event) => {
@@ -1187,7 +1192,12 @@ function AgentRunCancel() {
             // The installed v2 SDK does not retain the physical Run ID after
             // input.respond. Read the authoritative active Run before stopping
             // the official runtime; never infer cancellation from local idle.
-            await cancelActiveAgentRun(client.runs, threadId, abort.signal);
+            if (taskIndex.client) {
+              await taskIndex.client.control(threadId, "pause");
+              taskIndex.refresh?.();
+            } else {
+              await cancelActiveAgentRun(client.runs, threadId, abort.signal);
+            }
             if (
               !abort.signal.aborted &&
               controller.rootStore.getSnapshot().threadId === threadId
