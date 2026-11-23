@@ -17,6 +17,7 @@ export type RunActivityStatus =
   | "answering"
   | "requires-action"
   | "complete"
+  | "paused"
   | "cancelled"
   | "incomplete"
   | "error";

@@ -64,6 +64,7 @@ import { useTaskElapsed } from "@/components/assistant-ui/utils/task";
 import {
   isDelegationTool,
   TaskGroupContent,
+  useTaskIndex,
   type PartComponents,
 } from "./task-presentation";
 import {
@@ -197,8 +198,10 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
     [input, interrupts],
   );
   const rootError = useLangChainError();
+  const taskIndex = useTaskIndex();
+  const paused = !input && taskIndex.paused === true;
   const pending = input ? input.pending : rootPending;
-  const error = input ? input.error : rootError;
+  const error = input ? input.error : paused ? undefined : rootError;
   const records = useMemo(() => {
     const runs = new Map<string, RunSummaryRecord>();
     const sources = new Map<string, SourceActivityRecord>();
@@ -433,6 +436,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
   const candidate =
     latestRun &&
     !latestRun.terminal &&
+    !paused &&
     !pending &&
     !error &&
     !presentation.cancelledRuns.has(latestRun.logicalRunId) &&
@@ -457,6 +461,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
       answeringSourceId: candidate?.sourceId,
       isRunning,
       pending,
+      paused,
       error,
       isLoading,
       messages,
@@ -472,6 +477,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
     candidate?.sourceId,
     isRunning,
     pending,
+    paused,
     error,
     isLoading,
     messages,
@@ -705,6 +711,12 @@ function runIdentity(run: RunSummaryRecord) {
   ]);
 }
 function statusOf(run: RunSummaryRecord, facts: Facts): RunActivityStatus {
+  if (
+    facts.paused &&
+    run.logicalRunId === facts.latestRun?.logicalRunId &&
+    (!run.terminal || run.terminal === "cancelled" || run.terminal === "error")
+  )
+    return "paused";
   if (run.terminal) return run.terminal;
   if (
     run.logicalRunId === facts.latestRun?.logicalRunId &&
@@ -725,6 +737,7 @@ const labels: Record<RunActivityStatus, string> = {
   answering: "已处理",
   "requires-action": "等待审批",
   complete: "用时",
+  paused: "已暂停",
   cancelled: "已停止",
   incomplete: "用时",
   error: "运行失败",

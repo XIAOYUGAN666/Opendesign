@@ -62,8 +62,13 @@ const source = (sourceMessageId: string, classification = "commentary") => ({
 let mockUI: unknown[] = [];
 let mockError: unknown;
 let mockPending = false;
+let mockPaused = false;
 let mockStreamLoading = false;
 const MockUIContext = createContext<unknown[]>([]);
+jest.mock("@/components/chat/task-presentation", () => ({
+  ...jest.requireActual("@/components/chat/task-presentation"),
+  useTaskIndex: () => ({ paused: mockPaused }),
+}));
 jest.mock("@assistant-ui/react-langchain", () => ({
   ...jest.requireActual("@assistant-ui/react-langchain"),
   useLangChainState: () => useContext(MockUIContext),
@@ -958,6 +963,18 @@ describe("authoritative root activity composition", () => {
       document.querySelector('[data-slot="run-activity"]'),
     ).toHaveAttribute("data-status", "error");
     expect(screen.getAllByText("运行失败")[0]).toBeVisible();
+  });
+  it("shows confirmed pause instead of an interrupted stream error", () => {
+    records(summary);
+    mockError = new Error("stream interrupted");
+    mockPaused = true;
+    try {
+      render(<Scope />);
+      expect(screen.getByRole("status")).toHaveTextContent("已暂停");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    } finally {
+      mockPaused = false;
+    }
   });
   it("places an unowned transport error on its actual run, preserving unknown-result guidance without raw details", () => {
     records({ ...summary, userMessageId: "failed-user" });
