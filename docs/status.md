@@ -1,6 +1,6 @@
 # 当前状态
 
-2026-11-24，插件异步子智能体为**已接通、部分验证**。Windows 原生验证覆盖签名插件角色列表、聊天点名、独立子线程、主聊天审批、空闲父线程和暂停恢复。Agent Server 重启后保留原子任务和待审批状态，点击「继续会话」后才回到原审批。真实知识库已验证父 Agent 等待子线程后引用资料，以及追发后复用同一子线程。Rhino 0.1.24 签名候选已在 Windows Tauri 取得全部 75 项工具的 GPT-6 Luna 成功回执。正式市场仍提供 0.1.21。实机工作流、工具逐项证据和市场更新状态见[执行记录](superpowers/plans/2026-11-23-rhino-mcp-upstream-parity.md#已验证的执行记录)。
+2026-11-24，插件异步子智能体为**已接通、部分验证**。Windows 原生验证覆盖签名插件角色列表、聊天点名、独立子线程、主聊天审批、空闲父线程和暂停恢复。Agent Server 重启后保留原子任务和待审批状态，点击「继续会话」后才回到原审批。真实知识库已验证父 Agent 等待子线程后引用资料，以及追发后复用同一子线程。Rhino 0.1.24 签名候选在 Windows Tauri 取得全部 75 项工具的 GPT-6 Luna 成功回执，随后的 Grasshopper 工程评估发现四项返回契约差异，因此停止提升。0.1.25 已在 Windows Rhino 的独立 Grasshopper 定义通过修复后的圆心、半径、面积、拓扑和求解验收。正式市场仍提供 0.1.21。实机工作流、工具逐项证据和市场更新状态见[执行记录](superpowers/plans/2026-11-23-rhino-mcp-upstream-parity.md#已验证的执行记录)。
 
 Desktop ADS 基础及现有页面采用为**已实现并接通**：实际 [Foundations](../apps/desktop/docs/design-system-foundations.md)、[Components](../apps/desktop/docs/design-system-components.md)与[项目采用](../apps/desktop/docs/design-system.md)关联同源生成资产和逐文件审计。现有前端消费共享基础，暂未进入业务的适用控件明确登记“已实现但未接通”；续验已恢复本机数据库依赖，原生 IME／剪贴板与一条真实文本聊天通过；隔离原生实例完成官方签名安装、静态技能信任导入、刷新后的精确审批恢复及三种决定。官方 ApprovalCard 保持 registry 源码，通过共享样式接入 ADS。审批运行使用受控模型／E2B 边界，不代表真实工程软件事务；整进程重启缺失冻结 scope 时仍拒绝恢复。最新验收层级见[原生清单](../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md#ads-设计系统接入的原生复核2026-11-04)。
 
