@@ -81,3 +81,49 @@ async def test_restart_requires_continue_before_reviewing_the_original_interrupt
     assert resumed and (resumed.status, resumed.run_id) == ("waiting", task.run_id)
     assert resumed.server_lifetime == SERVER_LIFETIME
     runs.create.assert_not_awaited()
+
+
+async def test_continue_parent_uses_one_context_envelope_for_checkpoint_replay(monkeypatch):
+    from app.security import auth
+
+    parent = uuid4()
+    checkpoint = str(uuid4())
+    repository = TaskRepository(InMemoryStore())
+    context = {"model": "openai:gpt-6-luna", "reasoning_effort": "high"}
+    await repository.set_pause_state(parent, {
+        "paused": True, "checkpoint": checkpoint, "run_id": str(uuid4()), "context": context,
+    })
+
+    async def admit(thread, envelope, admission):
+        assert thread == parent
+        assert envelope["context"] == context
+        envelope["config"].setdefault("configurable", {})["plugin_scope_ref"] = "owned-scope"
+        admission["metadata"]["plugin_scope_ref"] = "owned-scope"
+
+    monkeypatch.setattr(auth, "_admit_plugin_scope", admit)
+    runs = SimpleNamespace(create=AsyncMock())
+    threads = SimpleNamespace(get_state=AsyncMock(return_value={
+        "checkpoint": {"checkpoint_id": checkpoint}, "next": ["model"], "tasks": [],
+    }))
+    service = SubagentService(repository, SimpleNamespace(runs=runs, threads=threads))
+
+    await service._continue_parent(parent)
+
+    runs.create.assert_awaited_once_with(
+        str(parent), "agent", input=None, checkpoint_id=checkpoint,
+        multitask_strategy="reject", durability="sync",
+        config={"max_concurrency": 3, "configurable": {**context, "plugin_scope_ref": "owned-scope"}},
+        metadata={"plugin_scope_ref": "owned-scope"},
+    )
+
+
+async def test_pause_again_after_continuing_an_idle_parent():
+    parent = uuid4()
+    repository = TaskRepository(InMemoryStore())
+    await repository.set_pause_state(parent, {"paused": False})
+    runs = SimpleNamespace(list=AsyncMock(return_value=[]))
+    service = SubagentService(repository, SimpleNamespace(runs=runs))
+
+    await service.pause_all(parent)
+
+    assert await repository.pause_state(parent) == {"paused": True}

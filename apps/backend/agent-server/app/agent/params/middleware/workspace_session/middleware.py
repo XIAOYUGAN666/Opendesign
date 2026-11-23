@@ -99,8 +99,16 @@ class WorkspaceSessionMiddleware(AgentMiddleware):
         return await handler(request)
 
     async def aafter_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:
-        del state, runtime
+        del runtime
         self._mark_timing("last_model_output")
+        # Checkpoint continuation can enter at the model, bypassing abefore_agent.
+        context = getattr(self._session, "effective_run_context", None)
+        storage_value = getattr(context, "storage_value", None)
+        if callable(storage_value):
+            current = storage_value()
+            if state.get("effective_run_context") != current:
+                return {"effective_run_context": current}
+        return None
         return None
 
     async def aafter_agent(self, state: Any, runtime: Any) -> dict[str, Any] | None:

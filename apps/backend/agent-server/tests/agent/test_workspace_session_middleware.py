@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -23,6 +24,17 @@ class FakeSessionWithParams:
 
     async def finish(self, *, has_mutations: bool = True, keep_alive: bool = False) -> None:
         self.finish_calls.append({"has_mutations": has_mutations, "keep_alive": keep_alive})
+
+
+async def test_model_checkpoint_replaces_stale_workspace_authority() -> None:
+    current = {"logicalRunId": "current-run"}
+    session = SimpleNamespace(effective_run_context=SimpleNamespace(storage_value=lambda: current))
+    middleware = WorkspaceSessionMiddleware(session)
+
+    assert await middleware.aafter_model(
+        {"effective_run_context": {"logicalRunId": "previous-run"}}, object(),
+    ) == {"effective_run_context": current}
+    assert await middleware.aafter_model({"effective_run_context": current}, object()) is None
 
 
 @pytest.mark.asyncio

@@ -280,7 +280,9 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             raise ActionNormalizationError("not_configured")
 
     def _effective(self, state: Mapping[str, object]) -> EffectiveRunContext | None:
-        value = state.get("effective_run_context")
+        value = getattr(self.workspace_scope, "effective_run_context", None)
+        if value is None:
+            value = state.get("effective_run_context")
         if value is None:
             return None
         try:

@@ -201,7 +201,11 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
   const taskIndex = useTaskIndex();
   const paused = !input && taskIndex.paused === true;
   const pending = input ? input.pending : rootPending;
-  const error = input ? input.error : paused ? undefined : rootError;
+  const error = input
+    ? input.error
+    : paused || isRunning
+      ? undefined
+      : rootError;
   const records = useMemo(() => {
     const runs = new Map<string, RunSummaryRecord>();
     const sources = new Map<string, SourceActivityRecord>();

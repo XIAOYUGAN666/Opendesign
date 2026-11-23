@@ -148,7 +148,7 @@ class SubagentService:
 
     async def pause_all(self, parent: UUID) -> None:
         async with self.repository.lock(parent):
-            if await self.repository.pause_state(parent) is None:
+            if not (await self.repository.pause_state(parent) or {}).get("paused"):
                 await self.repository.set_pause_state(parent, {"paused": True})
             for phase in ("pending", "running"):
                 runs = await self.client.runs.list(str(parent), status=phase, limit=1)
@@ -233,9 +233,13 @@ class SubagentService:
         admission = {"metadata": {}}
         envelope = {"context": paused["context"], "config": normalize_run_config(None)}
         await _admit_plugin_scope(parent, envelope, admission)
+        # Runs.create rejects simultaneous context and configurable fields.
+        # Its configurable compatibility path copies the saved context into the run.
+        config = envelope["config"]
+        config["configurable"] = {**envelope["context"], **config["configurable"]}
         await self.client.runs.create(
             str(parent), "agent", checkpoint_id=checkpoint, multitask_strategy="reject",
-            durability="sync", context=envelope["context"], config=envelope["config"],
+            input=None, durability="sync", config=config,
             metadata=admission["metadata"],
         )
         await self.repository.set_pause_state(parent, {"paused": True})
