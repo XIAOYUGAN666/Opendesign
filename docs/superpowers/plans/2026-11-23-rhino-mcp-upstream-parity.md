@@ -1,0 +1,168 @@
+# Rhino MCP 上游对齐实施计划
+
+> 在当前会话使用 `superpowers:executing-plans` 串行执行。由当前 Agent 直接编辑、验证、提交和推送。全程使用两个仓库当前的本地分支与工作目录，禁止创建分支、worktree 或把开发、审阅和验收委派给执行子智能体。产品中的子智能体按 Spec 实现和实测。
+
+**目标**　完整接入上游 Rhino 和 Grasshopper 工程能力及三个角色，迁移内置知识库研究员，并从自家市场真实更新后逐项验收全部 75 项工具。
+
+**架构**　Agent Server 负责签名声明、任务编排、授权和状态。Desktop 复用现有插件详情、设置和会话组件。独立插件包负责 Rhino／Grasshopper 源码、工具、角色、技能、连接诊断和原生命令。
+
+**技术栈**　Windows、Rhino 8／Grasshopper、RhinoCommon、C#、Python／uv、MCP、Deep Agents／LangGraph、React／assistant-ui、Tauri MCP 和 agent-desktop。
+
+**设计依据**　[已确认的 Rhino Spec](../specs/2026-11-23-rhino-mcp-upstream-parity-design.md)。
+
+## 执行与推送约定
+
+| 仓库 | 当前分支与目标 | 制订计划时的 HEAD |
+| --- | --- | --- |
+| OpenDesign | `005-desktop-agent-product` → `origin/005-desktop-agent-product` | `9996586a9c68f1047f845d257e27ed6a5d02af3b` |
+| opendesign-plugins | `main` → `origin/main` | `64da002a58f275954de5f775d98bbf71071163f0` |
+
+- 开工复核实际分支、upstream、远端 SHA、已暂存和未提交差异。基准表用于追踪起点。既有无关改动归用户所有。OpenDesign 已存在多处技能文件改动，插件仓已有旧 `rhino-workflow` 删除。前者排除在暂存和清理范围外，后者随三个替代入口一起交付。
+- 每项先跑相关基线，记录既有失败和跳过。使用现有回归用例，缺失具体覆盖时补一条可重复用例，先复现失败，再验证修复。对两边存在依赖的任务先提交和推送兼容的提供方，再推送消费方。
+- **以下所有「提交并推送」均为完成当前任务的必要步骤。** 运行 `git status --short --branch` 和 `git diff --check`。按任务准确暂存路径或 diff 区块，用 `git diff --cached --check` 和 `git diff --cached --stat` 审查，再提交。OpenDesign 运行 `git push origin HEAD:refs/heads/005-desktop-agent-product`，插件仓运行 `git push origin HEAD:refs/heads/main`。用 `git ls-remote origin refs/heads/<对应分支>` 核对远端与本项最后提交一致，记录任务号、SHA、测试结果后进入下一项。禁止强推。远端有新提交时在同一分支安全同步并重验，保全本地改动，推送失败时本项保持未完成。
+- 本计划中的回归证据使用可复核的公开或合成数据。测试模型、录屏、候选制品、运行日志等按仓库规则放入测试目录以外的忽略目录或外部临时目录。记录本轮产物的归属及路径，供最后按清单清理。
+- 任务推送是源码交付。正式发布、签名市场更新、不可变制品提升走现有发布者授权和保护流程。源码推送、离线成功或候选通过均不能替代实机验收。
+
+## 全局约束与验收重点
+
+- 固定上游 `3c192bd8c800360f9fbce70d921d9d94bc7dc77f`。工具合同和实现直接对照上游，保留适用署名、许可及制品清单。范围限 Windows OpenDesign、自家市场及 Windows Rhino／Grasshopper。
+- 角色原名、描述、原始提示、工具范围和模型继承按 Spec。Agent Server 为状态与授权所有者。Desktop 的通用清单与组件消费权威合同，Rhino 专用字段及动作归包内。线程与运行使用现有 SDK／HTTP，工程调用走现有 MCP 与受管 Bridge。
+- 实机模型使用 GPT-6 Luna（`openai:gpt-6-luna`）。75 项各自有成功结果及独立后条件，适用时加错误或权限病例。技能、角色、原生自测、工程场景和故障回归分别验收。所有实机操作用自有测试文档。
+- 重点回归五条链路。任务 3 验证已派发写操作结果不明时保留原状态且没有重复执行。任务 6 验证端口和文档切换后并发请求仍绑定原实例。任务 9 验证第五个并发启动的原子性和已完成历史可读。任务 10 验证审批与追发相撞时只恢复目标子 Run。任务 10 和 12 验证父 Run 已结束或 Server 重启后，统一按钮按原线程恢复且没有自动重跑。
+
+## 目录和接口归属
+
+| 归属 | 实现落点 | 供下游使用的接口 |
+| --- | --- | --- |
+| 工程包 | `plugins/rhino/connector/src/rhino_mcp/`、`native/`、`contracts/` | 上游 75 项 MCP 工具、70 项 Native 命令合同、4 项资源或模板、2 项提示，受管 Bridge 控制动作和状态 |
+| 签名声明 | Agent Server `app/agent/plugin_runtime/package/installed.py`、`configuration/`、`run_scope.py` 和 `scripts/export_plugin_*.py`，独立包 `plugin.json`、`agents/`、`skills/` | 同源版本化包合同、角色定义、启用状态、设置字段与签名动作，独立仓消费所有者导出 |
+| 异步运行 | Agent Server `langgraph.json`、`app/agent/params/{assembly.py,subagents/}`、`app/agent/plugin_runtime/subagents/`、`app/security/auth.py` | 角色与工具快照、父项目及 Thread／Run 和 child Thread／Run 的关联、状态／动作／审批及授权的会话读取 |
+| Desktop | `apps/desktop/src/components/plugins/plugins/`、`components/chat/`、`components/assistant-ui/elements/`、`lib/{plugins,agent-server}/` | 通用插件详情、设置与命令输出、结构化 `@` 选择、任务活动组、审批和右侧只读会话组件 |
+| 验收与发布 | `plugins/rhino/experiments/`、`connector/tests/live/`、`apps/desktop/tests/e2e/`、两仓现有 Rhino 构建和发布工作流 | 逐项证据、签名资产、兼容矩阵和 Stable 市场快照 |
+
+## 一、工程包与插件设置
+
+### 任务 01　锁定源码基线及 Windows 构建目标
+
+- [ ] 对照 Spec、[当前架构](../../architecture/overview.md)、[目标架构](../../architecture/target-architecture.md)、[交付规则](../../architecture/plugin-delivery.md)及适用 AGENTS.md。登记上游、两个本地和远端 SHA，记录实际 Rhino／GH 与 .NET 模式。首次提交同时纳入本 Plan 和对应已确认 Spec。
+- [ ] 用上游 Python 注册、C# 注册和合同目录对账。预期当前 70 项 MCP，目标 75 项，名称差集恰为 `get_context`、`set_camera`、`zoom_to`、`begin_undo_group`、`end_undo_group`。由现有 catalog 和 source census 检查导出逐项覆盖，别名、输入默认值、错误、写入和后条件直接以 Spec 覆盖表及源定义为据。
+- [ ] 用现有项目验证 net48、net8.0 与真实 Rhino／GH API 起点。逐个标出需要运行时兼容适配的上游调用，检查 Rhino 进程加载的是测试构建。持续回归以宣布支持的真实目标为准。
+- [ ] 主仓运行文档检查，插件仓运行现有 census 测试。提交并推送计划、Spec 和本项持久证据的必要更新。
+
+### 任务 02　迁移插件目录并保持包入口正常
+
+- [ ] 将 `connector/rhino_mcp/` 移到 `connector/src/rhino_mcp/`。同步 `connector/pyproject.toml`、构建与发布脚本、wheel 包数据、pytest 和 source census。将原生命令放进 `native/Commands/`，工程操作与序列化各归原目录。
+- [ ] 保护 `rhino_mcp` 导入名、签名制品 site-packages 路径、Host 控制通道、包 ID 及原有版本权威。验证本机开发和解包后的启动都从新源构建，并确认六份 Markdown、静态文档和注册模块在 wheel 中可读取。
+- [ ] 跑 Connector 下 `tests/connector/test_installed_layout.py` 和 `tests/acceptance/test_release_layout.py`，再执行插件整体构建和校验。插件仓提交并推送。
+
+### 任务 03　移植 Rhino 同名能力、场景和视图
+
+- [ ] 修改 `connector/src/rhino_mcp/tools/`、`server.py`、`native/Functions/` 和对应 `contracts/`。按 Spec 覆盖表同步已有 Rhino 工具，从对象、图层、曲线曲面、测量和布尔到脚本及原生命令。将 `get_context`、`set_camera` 和 `zoom_to` 从上游成对接到 Connector、Native 和合同。
+- [ ] 核对批量重名对象按位置保留、路径图层计数、全删逐个撤销及锁定跳过、Python stdout 一次、脚本部分写入与后续读回。验证 PNG／JPEG、相机或构图选项、图像元数据、非法参数和成功／失败后的视口恢复。
+- [ ] 回归截图和摘要的 Bridge 问题，验证派发归属、上游错误字段、已知成功读回及未知写入无重放。对照权限走正常 MCP 工具／审批入口。
+- [ ] 跑相关 Connector 和 Native tests、现有 live contract 工具路径。插件仓提交并推送。
+
+### 任务 04　移植 Grasshopper 工具及工程回执
+
+- [ ] 按上游同步 GH 的目录发现、组件端口、值类型、求解、预览、批量构图及回滚。落在 `tools/grasshopper_*.py`、`native/Functions/Grasshopper*.cs` 和对应合同。验收同名新旧组件排序、抽象参数占位符无模态挂起、路径数据树、别名／连线、警告错误与失败后的图状态。
+- [ ] 在 Bridge 及上游命令回执保持 `_delta`、`_health` 原字段和默认关闭。用批量新增、删除、原地变换、截断和无效几何夹具核对实际对象表，再检查关闭后的返回和大文档开销。
+- [ ] 跑 `test_grasshopper_port_selectors.py`、Native Grasshopper 单测和现有 live contract GH 夹具。插件仓提交并推送。
+
+### 任务 05　移植撤销组与多会话请求
+
+- [ ] 移植 `begin_undo_group`、`end_undo_group`、修正的多步 Undo／Redo 和组事件处理。对齐上游会话标识、每客户端连接处理和同连接串行发送。沿现有认证租约传递真实逻辑调用方。编辑组由 Agent 显式开收，保持 120 秒默认空闲、3600 秒上限、单组、重连和收尾语义。
+- [ ] 用既有 Native 生命周期夹具覆盖多个 owner、空闲／文档变动、强制收组、组中拒绝 Undo／Redo、异常断开、回执与再次开组。以两个实际聊天验证读写、多步一次 Undo／Redo、其他调用方常规收组拒绝和授权 `force=true`。
+- [ ] 从 Connector 重新生成或核对 75 项工具清单与 70 项原生合同，跑 Connector 全量和 Native Release 测试。插件仓提交并推送。
+
+### 任务 06　接入 Windows 实例端口、诊断和原生命令
+
+- [ ] 复用上游控制器和 `native/WindowTitleTag.cs`。端口顺序为显式值、环境变量、1999–2008 首个空闲端口。按 Spec 后续已确认的稳定实例端口执行，保留认证与实例身份检查。验证双实例、冲突、连接代际、活动文档变化和窗口焦点切换。切换文档及最大化视口时核对标题标记，停止后移除。
+- [ ] 移植 `mcpstatus`、`mcpwindow` 对应的采集和定位。回传真实端口来源、监听时间、客户端连接时间、命令计数和末次命令时间、Bridge／GH 状态。验证 GH 未加载时查询无副作用，验证失效实例经过过滤。
+- [ ] 从 `native/Commands/` 经现有独立受管控制通道接 `mcpstart`、`mcpstop`、`mcpversion`、`mcptest`。保留上游参数、默认值、命令输出及两套自测的 PASS／FAIL 和汇总。验证停止后仍能在已加载 Native 上启动和查版本。
+- [ ] Plugin 管理面复用现有权威导出和消费者。在插件包声明字段和动作，在 Desktop `plugin-configuration-panel.tsx` 接通连接和原生命令标签。连接页显示时约一秒刷新，离开时停止。包内动作提供目标、命令清单、参数和原始输出。运行无需保存设置。接入上游回执、校验、超时和日志偏好，三类脚本开关复用现有授权与审批。
+- [ ] 跑 Native 生命周期与 Connector 诊断回归、Host 合同校验、Desktop 的 `plugin-configuration.test.tsx`。从 Tauri 设置弹窗验证双实例、另一会话命令计数、最小化定位、启停、版本和原始自测输出。按合同所有者和消费者顺序提交并推送。
+
+### 任务 07　同步建模指南、提示与三个技能
+
+- [ ] 在 `guidance.py`、`guides/`、`prompts/`、`server.py` 同步第 3 版六份指南、两条 MCP 提示、说明、默认主题、错误和资源模板。保留 Spec 已确认的 URI 适配。
+- [ ] 新建 `skills/rhino-modeling-guide/SKILL.md` 引用打包指南，按上游命令正文移植 `rhino-scene` 和 `rhino-snapshot`。包清单只列新三个入口。随替代内容提交已存在的旧占位 Skill 删除。
+- [ ] 运行现有 guidance 与 resource/prompt 测试。从 `/` 正常入口验证指南资源、场景一次调用／六行／错误结束、快照一次截图／图片加元数据／错误不改视图。插件仓提交并推送。
+
+## 二、插件子智能体与通用会话
+
+### 任务 08　定义签名角色合同、开关和详情
+
+- [ ] 在 Agent Server `plugin_runtime/package/installed.py`、`configuration/`、`run_scope.py` 中实现 Spec 的角色定义及启用配置。定义读取以签名包为准。工具引用解析同包服务和原名称，结果与本轮工具目录、授权及连接代际取交集。详情和执行装配使用同一经过验证的定义。
+- [ ] 通过 `scripts/export_plugin_package_schema.py`、`scripts/export_plugin_runtime_openapi.py` 更新权威合同。由插件仓的 `scripts/import_contracts.py` 消费导出物，Desktop 使用现有合同生成器。验收旧包、签名或文件被改、同名不同包、跨包工具、禁用、更新和卸载。
+- [ ] 在 `control_api/plugin_management/` 与 Desktop `plugin-subagents-panel.tsx`、`plugin-detail.tsx` 接通技能下方角色列表、详情和开关。验证详情可在角色关闭时阅读，列表和弹窗双向同步，父插件关闭时两处开关均不可操作，持久状态与下一轮聊天资格一致。
+- [ ] 跑 `tests/integration/test_plugin_package_json.py`、新增的角色合同回归和 Desktop 插件详情 Jest。先推送主仓合同与兼容消费端，再推送独立仓导入，记录两边 SHA。
+
+### 任务 09　接通同部署异步子线程和原生点名
+
+- [ ] 在 `pyproject.toml` 与 `uv.lock` 一起升级 Deep Agents 及兼容依赖，从当前 0.7.18 升到支持 `notify_parent` 的版本，Spec 要求至少 0.7.30。用本仓实际 Agent Server 验证同部署图注册、权限传播、检查点、原生异步工具和空闲父会话不被唤醒。依赖抓取、锁与运行环境均归 Agent Server workspace。 [Deep Agents 官方异步子智能体](https://docs.langchain.com/oss/python/deepagents/async-subagents#configure-async-subagents)
+- [ ] 在 `langgraph.json` 注册插件通用子图，在 `plugin_runtime/subagents/graph.py`、`params/subagents/factory.py`、`params/assembly.py` 接入官方 `AsyncSubAgent`、`start_async_task` 与状态查询。持久关联父项目／Thread／逻辑 Run、子 Thread／Run、角色和包版本、有效模型和授权快照。服务端校验结构化 `@` 选项。每个选中角色只委派一次，普通提名由主 Agent 决定。角色解析按 Spec 优先级，默认共享获准父历史并支持显式空白启动。
+- [ ] 仅主 Agent 可发起。按每个主 Thread 原子控制四个开放名额，第五个返回上限。任务结束且无待处理工作时可释放名额，历史和结果继续可读。两父会话独立。验证四并发及竞争、层级伪造、父子跨项目、禁用和过期授权。子图首步和真实派发验证相同工具快照。
+- [ ] 运行 Agent 的图配置、现有 `test_subagent_concurrency.py` 及新增的异步启动与结构化点名测试。主仓提交并推送。
+
+### 任务 10　实现等待、追发、审批与统一启停
+
+- [ ] 在 `plugin_runtime/subagents/` 按 LangGraph Thread／Run 接上等待、追加、取消、关闭和恢复。等待有界，超时保持运行。主聊天用唯一任务名或明确目标解析原任务 ID，追发进入原 Thread，待审批期间保留意图，避免队列清除 interrupt。分别测试完成、失败、超时、关闭后历史及重新接原线程。
+- [ ] 接现有 Execution Gate、HITL 和 `app/security/auth.py`。批准绑定 child Thread／当前 Run／interrupt，隔离不同任务决策，按已有合同保留批次顺序。验证多个工具审批、追发和审批撞车、更新或失效包、重复提交，以及取消时已派发 Rhino 操作的回执。
+- [ ] 按父 Thread 持久化暂停与继续，覆盖主 Run 和所有在途子 Run。已派发的操作保留原回执边界。Agent Server 真实重启后先读回历史和最后确认状态，等待用户明确继续。测试主 Run 提前结束、独立其他会话、已完成或取消任务保持终态、待审批保留及未知写入无重放。
+- [ ] 以 `notify_parent=False` 核对父会话空闲时无新 Run，事件按 Thread／Run 关联去重。父下一轮读取未处理的结果、图片和证据。等待工具可在当前轮显式取回已完成结果。
+- [ ] 跑 `tests/integration/test_subagent_process_restart.py`、`tests/integration/test_approval_execution_flow.py`、受影响的 approval tests 和真实 Server 重启测试。主仓提交并推送。
+
+### 任务 11　迁移知识库研究员并接入三个 Rhino 角色
+
+- [ ] 在 `params/subagents/knowledge_researcher/` 保留现有检索、引用与证据输出，在 `langgraph.json` 注册同部署研究图并切换至共用异步装配。主 Agent 的依赖性回答须等待指定任务，取得真实证据后再引用。验证失败和超时留状态、证据形状保持。移除旧同步接线，不迁移旧测试历史。通用任务展示接口通过不同执行适配层消费历史，本版交付异步适配。
+- [ ] 从固定上游逐份移植 `rhino-inspector.md`、`rhino-modeler.md`、`grasshopper-builder.md` 到 `plugins/rhino/agents/`，保留原名、描述、正文和 `model: inherit`。校验 13／38／33 个工具各自逐名映射，角色范围交集和已启用偏好。检查员无几何或属性写能力，按上游白名单覆盖视图工具。
+- [ ] Agent 跑现有知识库检索／引用、任务并发、真实依赖等待回归，插件包跑签名库存、角色契约和全部白名单对账。先提交并推送主仓，随后提交并推送独立仓角色。
+
+### 任务 12　接入主会话通用展示和审批操作
+
+- [ ] 接 `composer-trigger-popover.aui.tsx` 的「插件」和「子智能体」两区。点名选项用原生名称、描述和来源胶囊。验证键盘、重复选择、多个角色、失效角色和纯文字提名。
+- [ ] 在 `task-presentation.tsx`、`run-activity-presentation.tsx`、`task-card.aui.tsx`、`chat-header.tsx` 应用已确认的工具组同级、独立折叠、统一图标和状态。名称下左对齐任务副标题。子行独立展开主子交互，时间按运行开始／完成显示，右上角与小眼睛均按同一任务 ID 打开正确详情。
+- [ ] 在 `sidepanel/` 和现有 `@sidepanel` 复用主对话 transcript、工具组和只读审批行。可切换及关闭的通用胶囊标签只展示选中子会话。头部显示模型和强度，切换时核对对应线程、历史与流更新。
+- [ ] 在 `thread.aui.tsx` 和现有审批卡接入同位发送、方块暂停、三角继续。审批占主输入区，显示角色和任务，按现有授权合同提供拒绝、允许一次、在本对话中允许。选择后移除待审批卡，保留未决项，失败按服务端恢复。测试批次／独立任务路由、重连和只读侧栏，以及所有普通会话工具组回归。
+- [ ] 跑 `subagent-sidebar.spec.ts`、`knowledge-subagent.spec.ts`、`approval-presentation.spec.ts` 和相关 Jest。用已确认预览对照真实组件，再运行 Desktop 全量检查。主仓提交并推送。
+
+## 三、实机验证、发布与收尾
+
+### 任务 13　移植独立工程评估和候选修复
+
+- [ ] 在插件包 `experiments/` 保留上游已确认任务、参考夹具、测量器及候选修复相对目录与许可。验证范围以 Spec 的建模、编辑、截面、3D 几何、视口和 GH 为准。接 `connector/tests/live/` 到正常 Windows 会话并对照正例、反例和原生工程读数。
+- [ ] 适配上游有界候选修复。由当前会话在本任务工作目录外准备指定输入和补丁文件，当前分支保持正常编辑，使用可丢弃的测试制品完成基线、候选、基线复核。禁止开临时 Git 分支或 worktree，禁止委派实现／审阅。复核候选范围、原通过项与补丁复现。上游新增能力构建流程已暂缓。
+- [ ] 对照相同夹具、阈值和版本记录可审阅证据。提交并推送插件仓的长期可执行评估器、夹具和回归入口。
+
+### 任务 14　构建不可变候选并跑全量预验收
+
+- [ ] 核实市场及候选版本后，在 `plugins/rhino/plugin.json` 推进版本，构建并验证派生版本、双目标、portable ZIP／Yak、签名 receipt、SBOM、合同和资产摘要。主仓 `.github/workflows/build-rhino-plugin.yml` 与插件仓 `.github/workflows/release-plugin.yml` 继续使用现有入口。提交并推送候选源码，工作流和候选 tag 指向核对后的精确 SHA。
+- [ ] 跑三套全量命令和打包／Host 消费检查。按获准候选流程使用同一份制品，实际从旧版经开发侧认证候选路径更新。记录实际 wrapper、Bridge、模型、合同与包摘要。
+- [ ] 用 Tauri MCP 聊天、GPT-6 Luna 对 75 个工具逐项调用，agent-desktop 在 Rhino／GH 独立核验。记录每项工具名、输入、调用 ID、参数与错误、成功后条件和证据。另验收三个角色、三 Skill、知识库证据、审批、连接诊断和重启，按 Spec 记录为独立工作流。
+- [ ] 缺项或失败回到所属任务修复，提交并推送后重建候选并复跑受影响链路，再核定全量结果。待发布 SHA 以实际候选制品为准。主仓记录预验收结果并推送。
+
+### 任务 15　发布同一候选并通过真实市场更新验收
+
+- [ ] 按独立仓 `docs/releasing.md` 冻结待提升资产、上一市场快照摘要与预期下一序号。走现有正式发布者授权。用 `sign-draft` 和 `sign-market-update` 生成签名 receipt 及 Stable 更新审阅产物。发布经确认的精确资产，匿名重取验证字节和签名，由市场生成器生成、原子提交并推送市场树。保持其他包的原有资产和签名。
+- [ ] 用 Tauri MCP 在旧签名 Rhino 安装上走「插件 → 发现 → Rhino → 更新到最新版本」。测取消／恢复、重启及安装失败恢复边界，核对市场、包和 Rhino 实际 Bridge 身份。
+- [ ] 正式市场版再次用 GPT-6 Luna 逐项调用 75 项工具并通过 agent-desktop 独立核对。另核对多实例、多会话、四条原生命令、三角色、三技能和知识库异步。不得把候选结果带作 Stable 通过。失败时沿递增签名快照恢复，经必要修复重新验证。
+- [ ] 复查插件仓远端市场提交、正式快照和客户端更新结果一致。主仓将可分享的验收记录和版本核对结果提交并推送，分别标记候选与 Stable 证据。
+
+### 任务 16　清理开发产物，复跑并推送最终状态
+
+- [ ] 对照任务 01 的基线、各项暂存记录和本轮产物清单。清掉本轮失效测试脚本、临时调试代码、重复夹具、临时试验目录、旧本地候选包与可丢弃的测试数据。仅清理明确归属的文件，清理前核验绝对路径。保留最新正常开发内容、仍管用的精简回归测试、验收证据、签名发布历史和已约定保留的预览链接及资源。
+- [ ] 更新 Agent Server 与 Desktop 长期架构、插件交付和测试说明，登记真实状态和证据。重新运行受影响测试和两个仓库的最终作用域检查，核对无旧 Skill 引用、无旧同步知识库入口、无开发残留被暂存。
+- [ ] 分别提交并推送两个仓库最后一次清理，核对对应远端 SHA。最终报告市场版本、正式 75 项通过／失败／未测数量、角色与技能结果、保留的验证入口及既有未提交改动。
+
+## 共用验证命令
+
+| 执行位置 | 命令与通过条件 |
+| --- | --- |
+| OpenDesign 根 | `pwsh -NoProfile -File scripts/check-docs.ps1`，以及受影响路径的 `git diff --check`。文档检查退出 0 |
+| `apps/backend/agent-server` | `uv lock --check`、`uv run python -m pytest -q tests/agent tests/test_langgraph_config.py tests/settings`、`uv run python -m pytest -q`。新增或受影响的断言均通过，外部 skip 单列 |
+| `apps/desktop` | `pnpm run typecheck`、`pnpm run check:plugin-contracts`、`pnpm test`、`pnpm run lint`、`pnpm run format:check`、`pnpm run build`、`pnpm run test:e2e`。SDK/HTTP 合同变化另跑 `pnpm run check:agent-http-contracts` |
+| 插件仓根 | `python -B -m unittest discover -s tests -v`。合同、签名及市场生成器检查通过 |
+| `plugins/rhino/connector` | `uv sync --frozen --extra test`、`uv run --frozen --extra test python -m pytest -q`。现有包、Connector、合同及集成断言通过 |
+| `plugins/rhino` | `dotnet build native/RhinoMcpBridge.csproj -c Release -p:RestoreLockedMode=true`、`dotnet test native/tests/RhinoMcpBridge.Tests.csproj -c Release -p:RestoreLockedMode=true`。固定管道原生测试与真实 Rhino 操作错开 |
+
+代码变更后按各适用 AGENTS.md 更新已有 graphify 图。用 [仓库测试手册](../../development/testing.md) 和 [Rhino Tauri 验收入口](../../../apps/desktop/tests/e2e/rhino-plugin-tauri-checklist.md) 复核受影响行为。报告每项实际命令、结果、基线失败与未完成的实机前提。
