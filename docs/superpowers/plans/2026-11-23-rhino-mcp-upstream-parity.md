@@ -237,6 +237,14 @@ Rhino 8.26.25349.19001 在三个独立实例中分别调用上游扫掠基线、
 
 正式市场更新的起点已准备。独立的 Windows Tauri 测试状态通过正式市场公开签名验证安装了 0.1.21，插件详情显示 0.1.21，发现页刷新后显示 Rhino。该步骤验证旧版起点，正式提升后才从该状态走市场更新。
 
+0.1.28 候选构建 `45285359096`、四项插件仓验证 `45285342202`、候选签名 `45285618402` 和市场审阅 `45285896439` 成功。用正式公开信任锚独立验证了签名 ZIP、发现清单、三个发布视图及其中全部文件。0.1.28 签名回执 SHA-256 为 `da1be51216d46365c81e2a3695f6c644e49c6f376d00b316a7f3b0ed2c89cad6`，序号 13 的市场审阅快照为 `4be6fc0293efe1a362c5776b75761a52af4f46dca34160ab85ac2623a9d66dba`，Agent 市场审阅快照为 `c7f1521e8e860fd957d76c89acadf0d9a3942ab88ca97a7d5e7a9e723c6d4e32`。正式发布须确认上述精确制品。
+
+0.1.28 精确签名包装入开发验收状态后，Tauri 插件详情显示三个上游角色和三个随包技能。通过 `@` 选择三个角色，三条异步任务各执行一次。`rhino-inspector` 用 `call_4315cdcde79d479898719442430667cb` 读回毫米和 10 个对象，`rhino-modeler` 用 `call_bcc73282dce54bd1ad4fae0d39ebc5fd` 独立读回 10 个对象，`grasshopper-builder` 用 `call_e9ef9ace60084460b33ff4dd5d42baef` 读回活动空定义。
+
+从 `/` 选择「Rhino 场景速览」只调用一次 `get_context`（`call_9125e031a10e452bbdedce9d478cdd1b`），最终六行。从同一入口选择「Rhino 视口快照」只调用一次 `capture_viewport`（`call_2d576d00f99c4602bca80b4245cffa3d`），回执同时包含图片和 Shaded、800×600 的元数据。独立读取原视口仍为 Wireframe，镜头及相机位置、目标保持。无效显示模式仅产生一次失败回执（`call_0a2208ba69cb4fa3a18d5afe321eea8f`），未重试。从 `/` 选择建模指南，`get_modeling_guidance`（`call_2e84eb346b194a94a6e573e625b63e8a`）读到第 3 版 overview 和六主题目录。
+
+新建专用知识库，通过 Tauri 上传测试 HTML 后，GPT-6 Luna 在主聊天点名 `knowledge-researcher` 并调用 `wait_async_task`，引用 MAT-PARITY-2147 的 2.75 mm 原文。以原任务名追加 MAT-PARITY-2189 的核对，`update_async_task`（`call_b8e935e8ff5e40509dda0ae975f7cae6`）进入同一子线程 `2c46a564`。父任务显式等待后引用 3.50 mm 及对应原文。检索提供文档级出处。
+
 多实例预验收复现 OpenDesign 保存普通插件配置时会立即回收已有 Connector，导致活动 Run 的后续工具跳到新的端口。修复后，已建连的活动 Run 保留原 Connector 到结束，后续 Run 获取新配置。Windows Tauri 用端口 2000 的对象触发审批，在等待时将配置目标改为 1999。获批后，`update_object_attributes`（`call_c66be6c88aa34a0a970fbf0fc3b572ce`）和 `get_object_attributes`（`call_1362bfdad70446249192c751c2df132e`）均成功，并读回原对象的 `qa=port-pinned-2000`。原连接失效后的变更处理仍受现有错误和授权约束。
 
 0.1.24 候选的 27 项 Grasshopper 工具各有至少一个 GPT-6 Luna 成功回执。两滑块从 0.3、0.4 调到 0.5、0.4，断连并接回同一端口后 Addition 输出为 0.9。独立测试图创建圆并成功截到 PNG（`call_1cf54310073c440d83dde8cabd14e1ad`），清理该图后原有三组件、两条连线仍在。清画布首次在派发前未找到监听实例。核对监听恢复且测试图仍有三个对象后重新发起，`gh_clear_canvas`（`call_e4c174a658574ae89577b53baae8d105`）成功，后续画布读回 0 个对象。
