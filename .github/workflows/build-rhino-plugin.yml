@@ -67,7 +67,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test the Rhino native Bridge
         working-directory: official-plugins/plugins/rhino
-        run: dotnet test native/tests/RhinoMcpBridge.Tests.csproj -c Release -p:RestoreLockedMode=true
+        run: |
+          dotnet build native/RhinoMcpBridge.csproj -c Release -p:RestoreLockedMode=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test native/tests/RhinoMcpBridge.Tests.csproj -c Release -p:RestoreLockedMode=true
       - name: Build and independently verify the common archive and receipt
         working-directory: official-plugins
         run: |
