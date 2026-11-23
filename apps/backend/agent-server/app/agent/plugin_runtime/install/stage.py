@@ -14,6 +14,7 @@ from ..mcp.declaration import validate_servers
 from ..package.manifest import MarketRelease, package_path, validate_portable_manifest
 from ..package.trust import canonical_bytes, digest, read_json
 from ..store.layout import PluginLayout
+from ..subagents.definition import MAX_ROLE_BYTES, load_roles
 from .settings_actions import SettingsActions
 
 
@@ -105,6 +106,12 @@ def stage_archive(
             validate_portable_manifest(manifest)
             mcp = read_json((staging / "mcp.json").read_bytes()) if "mcp.json" in members else {}
             servers = validate_servers(manifest, mcp)
+            def read_role(name: str) -> bytes:
+                if name not in signed_inventory or members[name][0].file_size > MAX_ROLE_BYTES:
+                    raise ValueError("invalidPluginRole")
+                return (staging / name).read_bytes()
+
+            load_roles(manifest, servers, read_role)
             if any(server["type"] == "stdio" and server["command"][2:] not in members
                    for server in servers.values()):
                 raise ValueError("invalidMcpCommand")

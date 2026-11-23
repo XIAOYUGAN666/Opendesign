@@ -106,6 +106,7 @@ async def configuration(request):
         valid = target == enabled or (
             len(target) >= 3 and target[1] == identity and (
                 target[0] == "skill" and target[2] in {skill.id for skill in metadata.skills}
+                or target[0] == "subagent" and target[2] in {role.name for role in metadata.roles}
                 or target[0] == "server" and target[2] in metadata.servers
                 or target[0] == "tool" and target[2] in metadata.servers and len(target) >= 4
                 and (

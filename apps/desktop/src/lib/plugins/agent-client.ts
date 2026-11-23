@@ -107,6 +107,18 @@ export function parsePluginServers(value: unknown) {
   );
 }
 
+export const parsePluginSubagents = (value: unknown) =>
+  parse<components["schemas"]["PluginSubagentsView"]>(
+    "PluginSubagentsView",
+    value,
+  );
+
+export const parsePluginSubagent = (value: unknown) =>
+  parse<components["schemas"]["PluginSubagentDetail"]>(
+    "PluginSubagentDetail",
+    value,
+  );
+
 export function parsePluginDiagnostic(value: unknown) {
   return parse<components["schemas"]["PluginDiagnostic"]>(
     "PluginDiagnostic",

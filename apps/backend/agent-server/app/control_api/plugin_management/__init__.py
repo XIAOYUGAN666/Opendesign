@@ -10,6 +10,7 @@ from .mcp_status import ThreadMcpServer, ThreadMcpState, mcp_status, subscriptio
 from .oauth import authorize_server
 from .packages import OperationAction, OperationRequest, PluginOperationView, action, diagnose, operation, operations, preview
 from .skills import skills
+from .subagents import subagents
 
 
 routes = [
@@ -26,6 +27,8 @@ routes = [
     Route("/plugin-runtime/operations/{operationId}/actions", _authorized(action), methods=["POST"]),
     Route("/plugin-runtime/skills", _authorized(skills), methods=["GET"]),
     Route("/plugin-runtime/skills/{skillId}", _authorized(skills), methods=["GET"]),
+    Route("/plugin-runtime/packages/{pluginId}/subagents", _authorized(subagents), methods=["GET"]),
+    Route("/plugin-runtime/packages/{pluginId}/subagents/{roleName}", _authorized(subagents), methods=["GET"]),
     Route("/plugin-runtime/threads/{threadId}/mcp", _authorized(mcp_status), methods=["GET"]),
     Route("/plugin-runtime/threads/{threadId}/mcp/subscriptions/{subscriptionId}", _authorized(subscription), methods=["PUT", "DELETE"]),
     Route("/plugin-runtime/packages/{pluginId}/credential-slots/{slotId}/validate", _authorized(credential_slot, "control"), methods=["POST", "PUT"]),

@@ -31,6 +31,20 @@ export type PluginPackageId = string;
 export type PluginClientError = { readonly category: string };
 export type PluginLifecycleHint = PluginLifecycleHintV2;
 export interface PluginClient {
+  listSubagents?(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<components["schemas"]["PluginSubagentsView"]>;
+  readSubagent?(
+    id: string,
+    name: string,
+    signal?: AbortSignal,
+  ): Promise<components["schemas"]["PluginSubagentDetail"]>;
+  setSubagentEnabled?(
+    id: string,
+    name: string,
+    enabled: boolean,
+  ): Promise<PluginToggleReceiptV1>;
   runSettingsAction?(
     packageId: string,
     action: components["schemas"]["SettingsActionRequest"],

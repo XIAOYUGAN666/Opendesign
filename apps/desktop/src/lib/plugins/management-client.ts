@@ -7,6 +7,8 @@ import {
   parsePluginSettingsActions,
   parsePluginSettingsActionResult,
   parsePluginServers,
+  parsePluginSubagent,
+  parsePluginSubagents,
 } from "./agent-client";
 import type { components } from "./generated/agent-contract";
 import type { PluginClient } from "./client";
@@ -616,6 +618,31 @@ export function createPluginManagementClient() {
   };
   return {
     ...base,
+    async listSubagents(id: string, signal?: AbortSignal) {
+      const result = parsePluginSubagents(
+        await request(
+          `/packages/${encodeURIComponent(id)}/subagents`,
+          "GET",
+          undefined,
+          signal,
+        ),
+      );
+      knownVersion = Math.max(knownVersion, result.configurationVersion);
+      return result;
+    },
+    async readSubagent(id: string, name: string, signal?: AbortSignal) {
+      return parsePluginSubagent(
+        await request(
+          `/packages/${encodeURIComponent(id)}/subagents/${encodeURIComponent(name)}`,
+          "GET",
+          undefined,
+          signal,
+        ),
+      );
+    },
+    setSubagentEnabled(id: string, name: string, enabled: boolean) {
+      return setPreference(id, ["subagent", `${id}@official`, name], enabled);
+    },
     async diagnose(id: string) {
       return parsePluginDiagnostic(
         await request(

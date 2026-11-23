@@ -560,6 +560,81 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/plugin-runtime/packages/{pluginId}/subagents": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly pluginId: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody?: never;
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["PluginSubagentsView"];
+          };
+        };
+      };
+    };
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/plugin-runtime/packages/{pluginId}/subagents/{roleName}": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly pluginId: string;
+          readonly roleName: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody?: never;
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["PluginSubagentDetail"];
+          };
+        };
+      };
+    };
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/plugin-runtime/packages/{pluginId}/uninstall-preview": {
     readonly parameters: {
       readonly query?: never;
@@ -1097,6 +1172,45 @@ export interface components {
       /** Readonly */
       readonly readOnly: boolean;
     };
+    /** PluginSubagentDetail */
+    readonly PluginSubagentDetail: {
+      /** Configurationversion */
+      readonly configurationVersion: number;
+      /** Description */
+      readonly description: string;
+      /** Enabled */
+      readonly enabled: boolean;
+      /** Instructions */
+      readonly instructions: string;
+      /** Model */
+      readonly model: string;
+      /** Name */
+      readonly name: string;
+      /** Packageenabled */
+      readonly packageEnabled: boolean;
+      /** Reasoningeffort */
+      readonly reasoningEffort: string | null;
+      /** Tools */
+      readonly tools: readonly components["schemas"]["ToolReference"][];
+    };
+    /** PluginSubagentSummary */
+    readonly PluginSubagentSummary: {
+      /** Description */
+      readonly description: string;
+      /** Enabled */
+      readonly enabled: boolean;
+      /** Name */
+      readonly name: string;
+    };
+    /** PluginSubagentsView */
+    readonly PluginSubagentsView: {
+      /** Configurationversion */
+      readonly configurationVersion: number;
+      /** Packageenabled */
+      readonly packageEnabled: boolean;
+      /** Roles */
+      readonly roles: readonly components["schemas"]["PluginSubagentSummary"][];
+    };
     /** PreferenceSaved */
     readonly PreferenceSaved: {
       /** Value */
@@ -1279,6 +1393,13 @@ export interface components {
     readonly ThreadMcpState: {
       /** Servers */
       readonly servers: readonly components["schemas"]["ThreadMcpServer"][];
+    };
+    /** ToolReference */
+    readonly ToolReference: {
+      /** Name */
+      readonly name: string;
+      /** Server */
+      readonly server: string;
     };
   };
   responses: never;

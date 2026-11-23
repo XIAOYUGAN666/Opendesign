@@ -49,6 +49,8 @@ Frontend 通过现有 LangGraph SDK 原消息正文发送默认 directive，例�
 
 随包技能可在签名 `SKILL.md` 的 `metadata.display-name` 声明显示名，插件详情和 `/` 菜单复用该名称。稳定技能 ID 与挂载路径仍取签名文件夹名。没有显示名的包使用原技能名。
 
+随包角色由 `extensions.ai.opendesign.desktop.agents` 声明版本和签名 Markdown 清单。安装与运行均校验包内路径、摘要、角色字段和同包连接器引用。插件详情通过管理 HTTP 读取简介、模型策略、指令与工具声明，角色启停沿用插件偏好的版本控制。角色定义和资格随主 Run 装配，实际工具按安装身份、连接器和工具名与本轮目录取交集。
+
 追加提示保留已有 SystemMessage content blocks，只覆盖当次模型请求；原消息、checkpoint schema、Runtime Context 均不增加选择字段。工具循环及官方 interrupt/resume 在源 HumanMessage 仍在有效上下文时继续解析；源消息经裁剪／compaction 移除后，不臆造旧选择。默认格式不是完整 Markdown 解析器，也不能隔离失去来源信息的文本附件。确定性 graph 测试证明读取、请求提示与恢复定位，不证明真实模型必然执行所选技能／插件。
 
 ## 责任与组装

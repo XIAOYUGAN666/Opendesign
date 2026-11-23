@@ -398,6 +398,69 @@
       "title": "PluginServersView",
       "type": "object"
     },
+    "PluginSubagentDetail": {
+      "properties": {
+        "configurationVersion": {
+          "title": "Configurationversion",
+          "type": "integer"
+        },
+        "description": { "title": "Description", "type": "string" },
+        "enabled": { "title": "Enabled", "type": "boolean" },
+        "instructions": { "title": "Instructions", "type": "string" },
+        "model": { "title": "Model", "type": "string" },
+        "name": { "title": "Name", "type": "string" },
+        "packageEnabled": { "title": "Packageenabled", "type": "boolean" },
+        "reasoningEffort": {
+          "anyOf": [{ "type": "string" }, { "type": "null" }],
+          "title": "Reasoningeffort"
+        },
+        "tools": {
+          "items": { "$ref": "#/$defs/ToolReference" },
+          "title": "Tools",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "enabled",
+        "instructions",
+        "model",
+        "reasoningEffort",
+        "tools",
+        "packageEnabled",
+        "configurationVersion"
+      ],
+      "title": "PluginSubagentDetail",
+      "type": "object"
+    },
+    "PluginSubagentSummary": {
+      "properties": {
+        "description": { "title": "Description", "type": "string" },
+        "enabled": { "title": "Enabled", "type": "boolean" },
+        "name": { "title": "Name", "type": "string" }
+      },
+      "required": ["name", "description", "enabled"],
+      "title": "PluginSubagentSummary",
+      "type": "object"
+    },
+    "PluginSubagentsView": {
+      "properties": {
+        "configurationVersion": {
+          "title": "Configurationversion",
+          "type": "integer"
+        },
+        "packageEnabled": { "title": "Packageenabled", "type": "boolean" },
+        "roles": {
+          "items": { "$ref": "#/$defs/PluginSubagentSummary" },
+          "title": "Roles",
+          "type": "array"
+        }
+      },
+      "required": ["configurationVersion", "packageEnabled", "roles"],
+      "title": "PluginSubagentsView",
+      "type": "object"
+    },
     "PreferenceSaved": {
       "properties": {
         "value": {
@@ -773,6 +836,15 @@
       },
       "required": ["servers"],
       "title": "ThreadMcpState",
+      "type": "object"
+    },
+    "ToolReference": {
+      "properties": {
+        "name": { "title": "Name", "type": "string" },
+        "server": { "title": "Server", "type": "string" }
+      },
+      "required": ["server", "name"],
+      "title": "ToolReference",
       "type": "object"
     }
   },

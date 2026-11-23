@@ -13,6 +13,7 @@ from .admission.catalog import RunPluginCatalog
 from .composition import get_plugin_runtime_composition
 from .errors import PluginRuntimeError
 from .skills.snapshot import build_skill_snapshot
+from .subagents.snapshot import AdmittedRole, capture_plugin_roles
 
 PLUGIN_SCOPE_KEY = "plugin_scope_ref"
 PLUGIN_ADMISSION_KEY = "plugin_admission_ref"
@@ -29,10 +30,13 @@ class LogicalPluginScope:
     permission_profile: object | None = field(default=None, repr=False)
     web_access_enabled: bool = False
     runtime_context: AgentRuntimeContext | None = field(default=None, repr=False)
+    roles: tuple[AdmittedRole, ...] = ()
     _cleanup_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False, compare=False)
 
 
-async def capture_logical_scope(thread_id, logical_run_id, *, web_access_enabled=False, plugin_references=()):
+async def capture_logical_scope(
+    thread_id, logical_run_id, *, web_access_enabled=False, plugin_references=(), tool_limit=None,
+):
     if type(web_access_enabled) is not bool:
         raise ValueError("INVALID_RUNTIME_CONTEXT")
     composition = get_plugin_runtime_composition()
@@ -55,7 +59,8 @@ async def capture_logical_scope(thread_id, logical_run_id, *, web_access_enabled
     published = False
     try:
         admitted = await runtime.admit(thread, plugin_references)
-        catalog = RunPluginCatalog(runtime, admitted)
+        catalog = RunPluginCatalog(runtime, admitted, tool_limit=tool_limit)
+        roles = await asyncio.to_thread(capture_plugin_roles, runtime, admitted) if tool_limit is None else ()
         task = asyncio.create_task(asyncio.to_thread(build_skill_snapshot, runtime, admitted))
         try:
             skills = await asyncio.shield(task)
@@ -67,7 +72,7 @@ async def capture_logical_scope(thread_id, logical_run_id, *, web_access_enabled
             composition.admissions.require_open(existing.reference)
             return existing
         scope = LogicalPluginScope(reference, thread_id, logical_run_id, catalog, skills, runtime,
-                                   web_access_enabled=web_access_enabled)
+                                   web_access_enabled=web_access_enabled, roles=roles)
         composition.admissions.open(reference, thread_id)
         composition.logical_scopes[reference] = scope
         published = True

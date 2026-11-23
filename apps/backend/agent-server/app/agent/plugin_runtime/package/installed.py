@@ -6,6 +6,7 @@ from pathlib import Path
 
 from ..mcp.declaration import validate_servers
 from ..skills.inventory import Skill, inventory
+from ..subagents.definition import MAX_ROLE_BYTES, PluginRole, load_roles
 from ..store.installed import InstalledPackage
 from ..store.layout import PluginLayout
 from .manifest import MarketRelease, package_path, validate_portable_manifest
@@ -19,6 +20,7 @@ class InstalledMetadata:
     files: dict[str, str]
     servers: dict[str, dict]
     skills: tuple[Skill, ...]
+    roles: tuple[PluginRole, ...] = ()
 
     def read(self, name: str, *, maximum: int = 8 * 1024 * 1024) -> bytes:
         path = self.root.joinpath(*package_path(name)).resolve(strict=True)
@@ -65,7 +67,8 @@ def _load(root: Path, release: MarketRelease) -> InstalledMetadata:
         if server["type"] == "stdio" and server["command"][2:] not in files:
             raise ValueError("invalidMcpCommand")
     plugin_id = f"{release.package_id}@{release.marketplace}"
-    return InstalledMetadata(root, manifest, files, servers, inventory(root, plugin_id, files))
+    roles = load_roles(manifest, servers, lambda name: data.read(name, maximum=MAX_ROLE_BYTES))
+    return InstalledMetadata(root, manifest, files, servers, inventory(root, plugin_id, files), roles)
 
 
 def installed_metadata(layout: PluginLayout, package: InstalledPackage) -> InstalledMetadata:

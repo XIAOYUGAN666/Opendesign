@@ -67,10 +67,11 @@ class RunPluginCatalog:
 
     tools_by_adapter_name = PluginToolCatalog().tools_by_adapter_name
 
-    def __init__(self, runtime, scope, *, startup_grace: float = _STARTUP_GRACE_SECONDS):
+    def __init__(self, runtime, scope, *, startup_grace: float = _STARTUP_GRACE_SECONDS, tool_limit=None):
         self.runtime = runtime
         self.scope = scope
         self.startup_grace = startup_grace
+        self._tool_limit = tool_limit
         self._initial_model = asyncio.Lock()
         self._initial_wait_done = False
         self._discovery_deadline: float | None = None
@@ -141,6 +142,7 @@ class RunPluginCatalog:
                 name: tool for name, tool in tools.items()
                 if preferences.get(("tool", binding.plugin_id, binding.server, name), True)
                 and (self.scope.preferences or {}).get(("tool", binding.plugin_id, binding.server, name), True)
+                and self._allows(binding, name, tool.fingerprint)
             }
             if visible:
                 present[binding] = visible
@@ -176,6 +178,8 @@ class RunPluginCatalog:
 
     @property
     def discovery_tool(self):
+        if self._tool_limit is not None:
+            return None
         _, pending, _ = self._snapshot()
         if not pending:
             return None
@@ -219,7 +223,7 @@ class RunPluginCatalog:
         current = state.get("tools", {}).get(tool.native_tool_name) if state.get("ready") else None
         if not binding_is_current(self.runtime, binding, preferences) or not preferences.get(
             ("tool", binding.plugin_id, binding.server, tool.native_tool_name), True,
-        ):
+        ) or not self._allows(binding, tool.native_tool_name, tool.schema_digest):
             raise PluginAdmissionError("toolBindingUnavailable")
         if current is None:
             category = state.get("error")
@@ -229,6 +233,11 @@ class RunPluginCatalog:
         if current.fingerprint != tool.schema_digest:
             raise PluginAdmissionError("toolBindingUnavailable")
         return current, state
+
+    def _allows(self, binding, native_name, schema_digest):
+        return self._tool_limit is None or self._tool_limit.get(
+            (f"{binding.installation_id}.{binding.server}", native_name)
+        ) == schema_digest
 
     async def prepare_call(self, tool_call, advertised_catalog: PluginToolCatalog) -> PluginToolCatalog:
         call_id, alias, arguments = _call_identity(tool_call)

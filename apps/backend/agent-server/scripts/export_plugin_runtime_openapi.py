@@ -17,6 +17,7 @@ from app.control_api.plugin_management.configuration import (
 from app.agent.plugin_runtime.install.settings_actions import SettingsActionRequest, SettingsActionResult
 from app.control_api.plugin_management.mcp_status import ThreadMcpState
 from app.control_api.plugin_management.packages import OperationAction, OperationRequest, PluginDiagnostic, PluginOperationView
+from app.control_api.plugin_management.subagents import PluginSubagentDetail, PluginSubagentsView
 from app.control_api.thread_execution import routes as execution_routes
 from app.security.thread_execution_contract import EndTaskRequestV1, EndTaskResultV1, EndTaskStateV1
 
@@ -34,6 +35,8 @@ TYPED = {
     ("GET", PACKAGE + "/configuration"): (None, PluginConfigurationView),
     ("POST", PACKAGE + "/settings-actions"): (SettingsActionRequest, SettingsActionResult),
     ("GET", PACKAGE + "/servers"): (None, PluginServersView),
+    ("GET", PACKAGE + "/subagents"): (None, PluginSubagentsView),
+    ("GET", PACKAGE + "/subagents/{roleName}"): (None, PluginSubagentDetail),
     ("GET", THREAD_MCP): (None, ThreadMcpState),
     ("POST", THREAD_EXECUTION): (EndTaskRequestV1, EndTaskResultV1),
     ("GET", THREAD_EXECUTION): (None, EndTaskStateV1),

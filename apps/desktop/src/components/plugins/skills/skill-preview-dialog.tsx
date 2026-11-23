@@ -39,6 +39,9 @@ export function SkillPreviewDialog({
   error,
   controlError,
   control,
+  icon,
+  additionalDetails,
+  resourceName = "技能",
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -49,7 +52,11 @@ export function SkillPreviewDialog({
   readonly error?: boolean;
   readonly controlError?: boolean;
   readonly control?: ReactNode;
+  readonly icon?: typeof FileText;
+  readonly additionalDetails?: ReactNode;
+  readonly resourceName?: string;
 }) {
+  const Icon = icon ?? FileText;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -57,7 +64,7 @@ export function SkillPreviewDialog({
         className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[674px]"
       >
         <header className="flex shrink-0 items-center gap-3 px-5 py-4 pr-12">
-          <FileText
+          <Icon
             aria-hidden="true"
             className="size-10 shrink-0 rounded-[var(--ds-radius-medium)] border bg-muted p-2.5"
           />
@@ -78,19 +85,20 @@ export function SkillPreviewDialog({
                 </dd>
               </>
             ) : null}
+            {additionalDetails}
           </dl>
           {controlError ? (
             <p role="alert" className="mt-3 text-body text-destructive">
-              技能操作未完成，请重试。
+              {resourceName}操作未完成，请重试。
             </p>
           ) : null}
           <div className="pt-5">
             {error ? (
-              <p role="alert">无法读取技能内容。</p>
+              <p role="alert">无法读取{resourceName}内容。</p>
             ) : markdown === undefined ? (
               <div
                 role="status"
-                aria-label="正在加载技能内容"
+                aria-label={`正在加载${resourceName}内容`}
                 className="space-y-3"
               >
                 <Skeleton className="h-5 w-2/3" />

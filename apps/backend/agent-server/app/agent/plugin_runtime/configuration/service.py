@@ -47,6 +47,10 @@ class PreferenceService:
             current = self._snapshot
             if expected_version != current.version:
                 raise ValueError("configurationConflict")
+            if target[0] == "subagent":
+                package_id, marketplace = target[1].split("@", 1)
+                if not current.values.get(("plugin", marketplace, package_id), False):
+                    raise ValueError("invalidPreference")
             values = dict(current.values)
             if len(target) == 4 and target[0] == "server" and target[-1] == "approval" and patch is not None:
                 tool_prefix = ("tool", target[1], target[2])

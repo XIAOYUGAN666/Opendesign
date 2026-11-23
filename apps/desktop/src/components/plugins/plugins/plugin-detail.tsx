@@ -55,6 +55,7 @@ import type { PluginViewV3, PluginOperationV3 } from "@/lib/plugins/view-types";
 import type { InitialConfigurationIntent } from "./plugin-detail-types";
 import { PluginConfigurationPanel } from "./plugin-configuration-panel";
 import { PluginSkillsPanel } from "./plugin-skills-panel";
+import { PluginSubagentsPanel } from "./plugin-subagents-panel";
 import { PluginServerSettings } from "./plugin-server-settings";
 
 export function PluginDetail({
@@ -468,7 +469,9 @@ export function PluginDetail({
               <>
                 <Button
                   disabled={!nativeRuntime || menuBusy || removalFailed}
-                  onClick={() => void run(() => startNewOperation(startInstall))}
+                  onClick={() =>
+                    void run(() => startNewOperation(startInstall))
+                  }
                 >
                   <Plus data-icon="inline-start" />
                   安装
@@ -736,6 +739,16 @@ export function PluginDetail({
           nativeRuntime={nativeRuntime}
           onRefresh={onRefresh}
         />
+        {installed && management.listSubagents && management.readSubagent ? (
+          <PluginSubagentsPanel
+            key={`${plugin.packageId}:${plugin.pluginVersion ?? ""}`}
+            client={management}
+            packageId={plugin.packageId}
+            packageEnabled={plugin.enabled}
+            revision={plugin.revision}
+            nativeRuntime={nativeRuntime}
+          />
+        ) : null}
         <PluginInformation plugin={plugin} client={client} />
       </aside>
     </article>
