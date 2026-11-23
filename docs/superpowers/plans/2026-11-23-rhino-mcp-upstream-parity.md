@@ -191,7 +191,7 @@ Windows Tauri 主会话暂停并继续的实机验证发现，Agent Server 同�
 
 0.1.24 的后续 Grasshopper 预验收通过 `gh_list_components`、`gh_get_component_info`、`gh_get_component_type_info` 与 `gh_batch_get_component_type_info`。GPT-6 Luna 分别取得审批后，布局三个现有组件（`call_a7d613c76711446aa1e13af66ee61110`）、过期 Addition（`call_bb8fb5df02fa44829510488712f9c77c`）并重新求解（`call_32227bcb67c64ec286b8e2b23a162adf`）。读回 Addition 的输出 0.7（`call_4f8bb96568ea4432af1cc7f6e1eb1cc4`），无警告或错误。`agent-desktop` 独立截获布局后的两个滑块、Addition 及两条连线。
 
-同机启动两个 Rhino 8 实例后，端口 1999 和 2000 各由自己的 Rhino 进程监听，均显示 Bridge 0.1.24。OpenDesign 设置看到两个实例和各自的 Grasshopper 状态。用设置将目标改为 2000 后，新会话中的文档摘要报告 0 个对象，设置页显示第二个实例命令计数更新。与此同时，「定位窗口」对第二个实例返回「无法确认 Rhino 命令结果」，独立窗口核对未观察到该实例获得焦点。这项功能仍待修复和复验。
+同机启动两个 Rhino 8 实例后，端口 1999 和 2000 各由自己的 Rhino 进程监听，均显示 Bridge 0.1.24。OpenDesign 设置看到两个实例和各自的 Grasshopper 状态。用设置将目标改为 2000 后，新会话中的文档摘要报告 0 个对象，设置页显示第二个实例命令计数更新。首次从后台触发「定位窗口」时没有获得焦点。复测先由 Tauri MCP 将 OpenDesign 设为前台，再点击第二个实例的「定位窗口」。`agent-desktop` 确认端口 2000 的窗口获得焦点，最小化后也能恢复并聚焦。保持端口 2000 的窗口在前台，配置目标 1999 的新会话仍读回原文档的 11 个对象与相机参数。
 
 配到端口 2000 的两个主会话中，真实 GPT-6 Luna Run `01a20a02-bbf3` 与 `01a20a02-bf08` 时间重叠，最后均为成功。首个会话在未找到指定对象的工具错误后继续成功读取选择（`call_e6b5461c37504700961a2e35df28b3c6`），第二个会话成功读回空对象列表（`call_61b10261d40a451abe261145e74e2d00`）。这项记录覆盖同端口并发读取和单会话报错后的继续读取，跨会话写入及断线边界需要另外验证。
 
@@ -199,7 +199,15 @@ Windows Tauri 主会话暂停并继续的实机验证发现，Agent Server 同�
 
 端口 2000 的测试文档中，`begin_undo_group`（`call_a4c520cdce474d7f9f6b2a42de43e451`）和 `end_undo_group`（`call_bc3fb7f013b54a91813e007d20bb9853`）在正常审批下包住一次 `create_objects`，批量创建两个点。随后一次 `undo`、一次 `redo`，三次真实 `get_document_summary` 读回对象数为 2、0、2。`describe_capabilities` 返回 70 个 Native Bridge 命令。签名 MCP 目录列出 75 项，其中另外五项由 Connector 直接实现，包含建模指南和四项 RhinoScript 文档工具。
 
-0.1.24 对应插件源码的全仓构建、签名、市场与交付测试 120 通过。Desktop 最新全量 Jest 904 通过，浏览器 Playwright 134 通过、8 失败、5 跳过。八项出现于审批传输错误反馈、相邻插件及技能引用、技能目录和分类工具详情，仍需查清触发原因并复验。
+0.1.24 对应插件源码的全仓构建、签名、市场与交付测试 120 通过。Desktop 最新全量 Jest 904 通过，浏览器 Playwright 134 通过、8 失败、5 跳过。以实施前主仓提交 `33268a5f` 的只读源归档定向重跑这八项。同样的七项审批传输、相邻引用和技能目录用例失败。分类工具的流式回答用例在基线通过，在当前代码定向连续复跑三次也通过。全量运行的 8 项失败原数保留。
+
+插件仓首次远端验证 `45248984628` 中，两项测试在 Windows CP1252 下读取包含中文配置的文件时解码失败。插件仓 `edb6e3d` 为这两处测试显式指定 UTF-8。以关闭 Python UTF-8 模式的环境重跑定向测试，两项均通过。重新计算的发行输入标识和已签名 ZIP 的摘要均与原候选一致。
+
+下一次远端验证 `45265543384` 的 Rhino、RFEM 和独立 Windows 夹具均通过，根目录 120 项测试全部通过。该步骤随后引用了已随退役技能删除的测试文件，导致整次运行失败。插件仓 `5c47dc5` 去掉失效入口，并将 Rhino 独立工程评估加入 Windows CI。复跑使用 `45267296020`。
+
+0.1.24 的三个插件角色均在 Tauri 中由 GPT-6 Luna 点名执行到完成。检查员读回场景（子线程 `2eed4e44`，`call_6f392e906d604453ab9f39f360dccc7d`），Grasshopper 构建员读回定义与画布（子线程 `be736070`，`call_c8b7e7cd088b478cab1e3bcbfa819b66` 和 `call_2c603948550f46478317b1c72b965530`）。建模员从自身子线程 `9199ccd7` 请求创建指定点，用户在主会话允许一次，子线程完成创建（`call_f3d6503d7ee840548229214a8b9c088e`）并读回该对象（`call_1d3c690739e34b048faa9662764694b5`）。
+
+插件仓 `af2fe47` 补齐工程评估所需的上游 Grasshopper 文档身份模块和场景夹具保存入口。评估接入已选定的 Windows 测试 Bridge，读取 Grasshopper 求解和参数前后核验文档身份。工程评估离线用例 58 项通过，已签名 0.1.24 的发行输入标识未变。隔离的 2002 实例实测保存专用 Rhino 场景并记录摘要，认领一个空 Grasshopper 定义，拒绝错误定义 ID，再清理至 0 个定义。
 
 多实例预验收复现 OpenDesign 保存普通插件配置时会立即回收已有 Connector，导致活动 Run 的后续工具跳到新的端口。修复后，已建连的活动 Run 保留原 Connector 到结束，后续 Run 获取新配置。Windows Tauri 用端口 2000 的对象触发审批，在等待时将配置目标改为 1999。获批后，`update_object_attributes`（`call_c66be6c88aa34a0a970fbf0fc3b572ce`）和 `get_object_attributes`（`call_1362bfdad70446249192c751c2df132e`）均成功，并读回原对象的 `qa=port-pinned-2000`。原连接失效后的变更处理仍受现有错误和授权约束。
 
