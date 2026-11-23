@@ -32,7 +32,9 @@ test("readonly shared child transcript, unique entry and history reload", async 
       name: /发送|停止生成|重新生成|批准|拒绝|模型/u,
     }),
   ).toHaveCount(0);
-  await expect(sidebar.getByRole("tab")).toHaveCount(0);
+  await expect(
+    sidebar.getByRole("tab", { name: "子智能体", selected: true }),
+  ).toBeVisible();
   await expect(
     sidebar.getByRole("button", { name: /个子智能体/u }),
   ).toHaveCount(0);
