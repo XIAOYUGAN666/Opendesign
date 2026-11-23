@@ -33,12 +33,12 @@ export const taskSelectionKey = (s: TaskSelection) =>
   s.taskId
     ? JSON.stringify([s.connectionKey, s.threadId, s.taskId])
     : JSON.stringify([
-    s.connectionKey,
-    s.threadId,
-    s.ownerMessageId,
-    s.parentTaskIds,
-    s.toolCallId,
-  ]);
+        s.connectionKey,
+        s.threadId,
+        s.ownerMessageId,
+        s.parentTaskIds,
+        s.toolCallId,
+      ]);
 type Panel = {
   owner: PanelOwner;
   open: boolean;

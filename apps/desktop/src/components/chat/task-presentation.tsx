@@ -38,7 +38,10 @@ import {
 } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Bot, ChevronDown, Eye } from "lucide-react";
-import { createSubagentClient, subagentApprovalInterrupts } from "@/lib/plugins/agent-client";
+import {
+  createSubagentClient,
+  subagentApprovalInterrupts,
+} from "@/lib/plugins/agent-client";
 import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
 import type { components } from "@/lib/plugins/generated/agent-contract";
 import { ToolFallbackRouter } from "@/components/assistant-ui/elements/tool-ui/tool-fallback-router";
@@ -237,8 +240,16 @@ export function TaskPresentationProvider({
   );
   const messageCount = stream?.messages.length;
   const connectionKey = panel.owner.connectionKey;
-  const client = useMemo(() => connection && createSubagentClient(connection), [connection]);
-  const [delegated, setDelegated] = useState<{ threadId: string; client: SubagentClient; tasks: readonly components["schemas"]["SubagentView"][]; paused: boolean }>();
+  const client = useMemo(
+    () => connection && createSubagentClient(connection),
+    [connection],
+  );
+  const [delegated, setDelegated] = useState<{
+    threadId: string;
+    client: SubagentClient;
+    tasks: readonly components["schemas"]["SubagentView"][];
+    paused: boolean;
+  }>();
   const [asyncRevision, refreshAsync] = useState(0);
   const refresh = useMemo(() => () => refreshAsync((value) => value + 1), []);
   useEffect(() => {
@@ -250,7 +261,12 @@ export function TaskPresentationProvider({
       try {
         const result = await client.list(threadId, controller.signal);
         if (controller.signal.aborted) return;
-        setDelegated({ threadId, client, tasks: result.tasks, paused: result.paused });
+        setDelegated({
+          threadId,
+          client,
+          tasks: result.tasks,
+          paused: result.paused,
+        });
         again ||= result.tasks.some((task) => isDelegatedActive(task.status));
       } catch {
         again = true;
@@ -262,7 +278,14 @@ export function TaskPresentationProvider({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [client, threadId, threadLoading, parentRunning, messageCount, asyncRevision]);
+  }, [
+    client,
+    threadId,
+    threadLoading,
+    parentRunning,
+    messageCount,
+    asyncRevision,
+  ]);
   useEffect(() => {
     if (!storeClient || !threadId || threadLoading) return;
     // Ignore stale finite reads instead of aborting SDK requests during React
@@ -333,16 +356,22 @@ export function TaskPresentationProvider({
           )
         : [];
     const projected = projectTaskIndex(agents, stream, panel.owner, records);
-    const tasks = delegated?.threadId === stream?.threadId && delegated?.client === client
-      ? delegated?.tasks ?? [] : [];
+    const tasks =
+      delegated?.threadId === stream?.threadId && delegated?.client === client
+        ? (delegated?.tasks ?? [])
+        : [];
     const entries = tasks.map((task, index) => {
-      const parent = stream?.messages.find((message) =>
-        "tool_calls" in message &&
-        Array.isArray(message.tool_calls) &&
-        message.tool_calls.some((call) => call.id === task.toolCallId),
+      const parent = stream?.messages.find(
+        (message) =>
+          "tool_calls" in message &&
+          Array.isArray(message.tool_calls) &&
+          message.tool_calls.some((call) => call.id === task.toolCallId),
       );
       return {
-        delegated: task, name: task.roleName, description: task.taskName, ordinal: index + 1,
+        delegated: task,
+        name: task.roleName,
+        description: task.taskName,
+        ordinal: index + 1,
         selection: {
           connectionKey: panel.owner.connectionKey,
           threadId: delegated!.threadId,
@@ -354,11 +383,27 @@ export function TaskPresentationProvider({
       };
     });
     return {
-      ...projected, phase: entries.length ? "ready" as const : projected.phase,
-      entries: [...entries, ...projected.entries], running: parentRunning, client, refresh,
-      paused: delegated?.threadId === stream?.threadId && delegated?.client === client && delegated?.paused,
+      ...projected,
+      phase: entries.length ? ("ready" as const) : projected.phase,
+      entries: [...entries, ...projected.entries],
+      running: parentRunning,
+      client,
+      refresh,
+      paused:
+        delegated?.threadId === stream?.threadId &&
+        delegated?.client === client &&
+        delegated?.paused,
     };
-  }, [agents, stream, panel.owner, stored, delegated, client, parentRunning, refresh]);
+  }, [
+    agents,
+    stream,
+    panel.owner,
+    stored,
+    delegated,
+    client,
+    parentRunning,
+    refresh,
+  ]);
   useEffect(() => {
     if (
       index.phase === "ready" &&
@@ -376,12 +421,24 @@ export function TaskPresentationProvider({
 }
 export const useTaskIndex = () => useContext(IndexContext);
 
-export function isDelegatedActive(status: components["schemas"]["SubagentView"]["status"]) {
+export function isDelegatedActive(
+  status: components["schemas"]["SubagentView"]["status"],
+) {
   return status === "starting" || status === "running";
 }
 
-function delegatedStatus(status: components["schemas"]["SubagentView"]["status"]) {
-  return { starting: "运行中", running: "运行中", waiting: "等待审批", paused: "已暂停", completed: "已完成", failed: "运行失败", cancelled: "已取消" }[status];
+function delegatedStatus(
+  status: components["schemas"]["SubagentView"]["status"],
+) {
+  return {
+    starting: "运行中",
+    running: "运行中",
+    waiting: "等待审批",
+    paused: "已暂停",
+    completed: "已完成",
+    failed: "运行失败",
+    cancelled: "已取消",
+  }[status];
 }
 
 function RoleTitle({ entry }: { entry: Entry }) {
@@ -405,7 +462,9 @@ function TaskRow({ entry, onSelect }: { entry: Entry; onSelect: () => void }) {
     panel.selection &&
     taskSelectionKey(panel.selection) === taskSelectionKey(entry.selection);
   const terminal = taskTerminal(entry);
-  const running = entry.delegated ? isDelegatedActive(entry.delegated.status) : !terminal && !!index.running;
+  const running = entry.delegated
+    ? isDelegatedActive(entry.delegated.status)
+    : !terminal && !!index.running;
   const timing = summary
     ? {
         startedAt: Date.parse(summary.startedAt),
@@ -426,20 +485,38 @@ function TaskRow({ entry, onSelect }: { entry: Entry; onSelect: () => void }) {
         {running && !entry.delegated ? (
           <ThreadItemLoader aria-label="子智能体运行中" />
         ) : (
-          <Bot aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          <Bot
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground"
+          />
         )}
         <span className="min-w-0 flex-1">
-          {entry.delegated ? <RoleTitle entry={entry} /> : (
-            <span className="block truncate">{entry.name} · 调用 {ordinal}</span>
+          {entry.delegated ? (
+            <RoleTitle entry={entry} />
+          ) : (
+            <span className="block truncate">
+              {entry.name} · 调用 {ordinal}
+            </span>
           )}
           <span className="line-clamp-2 whitespace-normal text-xs text-muted-foreground">
             {entry.description}
           </span>
         </span>
         <span className="shrink-0 text-right text-xs">
-          <span className="block">{entry.delegated ? delegatedStatus(entry.delegated.status) : taskLabel(terminal, running)}</span>
-          {entry.delegated ? <time>{new Date(entry.delegated.finishedAt ?? entry.delegated.startedAt).toLocaleTimeString("zh-CN", { hour12: false })}</time>
-            : elapsed !== undefined && <span>{formatElapsed(elapsed)}</span>}
+          <span className="block">
+            {entry.delegated
+              ? delegatedStatus(entry.delegated.status)
+              : taskLabel(terminal, running)}
+          </span>
+          {entry.delegated ? (
+            <time>
+              {new Date(
+                entry.delegated.finishedAt ?? entry.delegated.startedAt,
+              ).toLocaleTimeString("zh-CN", { hour12: false })}
+            </time>
+          ) : (
+            elapsed !== undefined && <span>{formatElapsed(elapsed)}</span>
+          )}
         </span>
       </Button>
     </li>
@@ -451,17 +528,33 @@ export function SubagentSelector() {
   const [open, setOpen] = useState(false);
   const parentRunning = !!index.running;
   const running = index.entries.some((entry) =>
-    entry.delegated ? isDelegatedActive(entry.delegated.status) : parentRunning && !taskTerminal(entry),
+    entry.delegated
+      ? isDelegatedActive(entry.delegated.status)
+      : parentRunning && !taskTerminal(entry),
   );
-  const currentTasks = index.entries.flatMap(({ delegated }) => delegated ? [delegated] : []);
+  const currentTasks = index.entries.flatMap(({ delegated }) =>
+    delegated ? [delegated] : [],
+  );
   const counts = [
-    [currentTasks.filter(({ status }) => isDelegatedActive(status)).length, "运行中"],
-    [currentTasks.filter(({ status }) => status === "waiting").length, "待审批"],
+    [
+      currentTasks.filter(({ status }) => isDelegatedActive(status)).length,
+      "运行中",
+    ],
+    [
+      currentTasks.filter(({ status }) => status === "waiting").length,
+      "待审批",
+    ],
     [currentTasks.filter(({ status }) => status === "paused").length, "已暂停"],
-    [currentTasks.filter(({ status }) => status === "completed").length, "已完成"],
+    [
+      currentTasks.filter(({ status }) => status === "completed").length,
+      "已完成",
+    ],
     [currentTasks.filter(({ status }) => status === "failed").length, "失败"],
-    [currentTasks.filter(({ status }) => status === "cancelled").length, "已取消"],
-  ].flatMap(([count, label]) => count ? [`${count} ${label}`] : []);
+    [
+      currentTasks.filter(({ status }) => status === "cancelled").length,
+      "已取消",
+    ],
+  ].flatMap(([count, label]) => (count ? [`${count} ${label}`] : []));
   if (
     index.phase === "loading" ||
     (index.phase === "ready" && !index.entries.length)
@@ -639,19 +732,31 @@ function DelegatedTaskRow({ entry }: { entry: Entry }) {
     <div className="flex items-start gap-1 rounded-md px-1">
       <details className="group min-w-0 flex-1">
         <summary className="flex min-h-8 cursor-pointer list-none items-center gap-2 px-1 py-1 text-sm [&::-webkit-details-marker]:hidden">
-          <Bot aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          <Bot
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground"
+          />
           <span className="min-w-0 flex-1">
             <RoleTitle entry={entry} />
-            <span className="block truncate text-xs text-muted-foreground">{task.taskName}</span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {task.taskName}
+            </span>
           </span>
-          <span className="shrink-0 text-xs text-muted-foreground">{delegatedStatus(task.status)}</span>
-          <ChevronDown aria-hidden="true" className="size-3 shrink-0 transition-transform group-open:rotate-180" />
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {delegatedStatus(task.status)}
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className="size-3 shrink-0 transition-transform group-open:rotate-180"
+          />
         </summary>
         <ul className="ml-3 space-y-1 border-l py-1 pl-4 text-xs text-muted-foreground">
           {task.events.map((event, i) => (
             <li key={`${event.time}:${i}`}>
               {actionLabels[event.action]}
-              {event.text && <p className="mt-0.5 whitespace-pre-wrap">{event.text}</p>}
+              {event.text && (
+                <p className="mt-0.5 whitespace-pre-wrap">{event.text}</p>
+              )}
             </li>
           ))}
         </ul>
@@ -691,17 +796,25 @@ export function TaskGroupContent({
   );
   const delegated = group.indices.flatMap((index) => {
     const part = message.content[index];
-    return part?.type === "tool-call" && part.toolName === "start_async_task" ? [part] : [];
+    return part?.type === "tool-call" && part.toolName === "start_async_task"
+      ? [part]
+      : [];
   });
   if (!delegated.length) return content;
-  const tasks = delegated.map((part) =>
-    entries.find((entry) => entry.selection.toolCallId === part.toolCallId)?.delegated,
+  const tasks = delegated.map(
+    (part) =>
+      entries.find((entry) => entry.selection.toolCallId === part.toolCallId)
+        ?.delegated,
   );
   const active = delegated.some((part, index) =>
-    tasks[index] ? isDelegatedActive(tasks[index]!.status) : running && part.result === undefined,
+    tasks[index]
+      ? isDelegatedActive(tasks[index]!.status)
+      : running && part.result === undefined,
   );
   const pending = tasks.some((task) => task?.status === "waiting");
-  const errors = delegated.filter((part, index) => part.isError || tasks[index]?.status === "failed").length;
+  const errors = delegated.filter(
+    (part, index) => part.isError || tasks[index]?.status === "failed",
+  ).length;
   return (
     <ToolGroupRoot variant="ghost" defaultOpen>
       <ToolGroupTrigger
@@ -710,7 +823,15 @@ export function TaskGroupContent({
         label={`子智能体 · ${delegated.length} 个任务`}
         active={active}
         showActivitySpinner
-        stateLabel={pending ? "待审批" : errors ? `${errors} 项失败` : active ? "运行中" : undefined}
+        stateLabel={
+          pending
+            ? "待审批"
+            : errors
+              ? `${errors} 项失败`
+              : active
+                ? "运行中"
+                : undefined
+        }
         stateError={errors > 0}
       />
       <ToolGroupContent>{content}</ToolGroupContent>
@@ -810,7 +931,8 @@ function DelegatedTaskTranscript({
 }) {
   const task = entry.delegated!;
   const { id, status, runId } = task;
-  const [detail, setDetail] = useState<components["schemas"]["SubagentDetail"]>();
+  const [detail, setDetail] =
+    useState<components["schemas"]["SubagentDetail"]>();
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
   const running = isDelegatedActive(status);

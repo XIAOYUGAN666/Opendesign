@@ -13,6 +13,7 @@ import {
   type AssistantRuntime,
 } from "@assistant-ui/react";
 import { Client } from "@langchain/langgraph-sdk";
+import { isTauri } from "@tauri-apps/api/core";
 import {
   getAgentServerFetch,
   disposeAgentServerFetch,
@@ -33,7 +34,10 @@ import {
 import { STREAM_CONTROLLER } from "@langchain/react";
 import { usePackageSkillReferences } from "@/hooks/use-package-skill-references";
 import { usePluginRuntime } from "@/components/plugins/plugins/plugin-runtime-provider";
-import { createPluginAgentClient, createPluginSessionClient } from "@/lib/plugins/agent-client";
+import {
+  createPluginAgentClient,
+  createPluginSessionClient,
+} from "@/lib/plugins/agent-client";
 import {
   useStreamRuntime,
   useLangChainInterrupts,
@@ -1168,10 +1172,11 @@ function AgentRunCancel() {
   );
   const pending = useRef<AbortController | null>(null);
   const [stopping, setStopping] = useState(false);
+  const sessionControl = isTauri() ? taskIndex.client : undefined;
   useEffect(() => () => pending.current?.abort(), [connection, threadId]);
   return (
     <ComposerCancelButton
-      aria-label="暂停会话"
+      aria-label={sessionControl ? "暂停会话" : "停止生成"}
       disabled={stopping || !client || !threadId}
       aria-busy={stopping}
       onClick={(event) => {
@@ -1192,8 +1197,8 @@ function AgentRunCancel() {
             // The installed v2 SDK does not retain the physical Run ID after
             // input.respond. Read the authoritative active Run before stopping
             // the official runtime; never infer cancellation from local idle.
-            if (taskIndex.client) {
-              await taskIndex.client.control(threadId, "pause");
+            if (sessionControl) {
+              await sessionControl.control(threadId, "pause");
               taskIndex.refresh?.();
             } else {
               await cancelActiveAgentRun(client.runs, threadId, abort.signal);
@@ -1254,9 +1259,13 @@ export function MyAssistant() {
   const { api, catalog, client } = useWorkspaceRuntime();
   const { state: apiState, retry: retryApi } = api;
   const { state: agentState, retry: retryAgent } = useAgentServerRuntime();
-  const agentConnection = agentState.phase === "ready" ? agentState.connection : undefined;
-  const activeRemoteThread = useAuiState((state) =>
-    state.threads.threadItems.find((item) => item.id === state.threads.mainThreadId)?.remoteId,
+  const agentConnection =
+    agentState.phase === "ready" ? agentState.connection : undefined;
+  const activeRemoteThread = useAuiState(
+    (state) =>
+      state.threads.threadItems.find(
+        (item) => item.id === state.threads.mainThreadId,
+      )?.remoteId,
   );
   useEffect(() => {
     if (!agentConnection || !activeRemoteThread) return;
@@ -1265,21 +1274,29 @@ export function MyAssistant() {
     let disposed = false;
     const subscribe = () => {
       if (disposed) return;
-      void client.subscribeMcp(activeRemoteThread, subscriptionId, true).then(() => {
-        if (disposed) return client.subscribeMcp(activeRemoteThread, subscriptionId, false);
-      }).catch(() => undefined);
+      void client
+        .subscribeMcp(activeRemoteThread, subscriptionId, true)
+        .then(() => {
+          if (disposed)
+            return client.subscribeMcp(
+              activeRemoteThread,
+              subscriptionId,
+              false,
+            );
+        })
+        .catch(() => undefined);
     };
     subscribe();
     const interval = setInterval(subscribe, 15_000);
     return () => {
       disposed = true;
       clearInterval(interval);
-      void client.subscribeMcp(activeRemoteThread, subscriptionId, false).catch(() => undefined);
+      void client
+        .subscribeMcp(activeRemoteThread, subscriptionId, false)
+        .catch(() => undefined);
     };
   }, [agentConnection, activeRemoteThread]);
-  const references = useComposerReferenceItems(
-    agentConnection,
-  );
+  const references = useComposerReferenceItems(agentConnection);
   const { selection, selectWorkspace, reset } = useWorkspaceSelection();
   const browserWorkspacePicker = useMemo(
     () =>
@@ -1538,12 +1555,18 @@ export function useComposerReferenceItems(
   const pluginItems = useMemo((): Unstable_Mention[] => {
     if (!connection || plugins.phase !== "ready") return [];
     return plugins.plugins
-      .filter((plugin) => plugin.enabled && plugin.installationState !== "notInstalled")
+      .filter(
+        (plugin) =>
+          plugin.enabled && plugin.installationState !== "notInstalled",
+      )
       .map((plugin) => ({
         id: plugin.packageId,
         type: "plugin",
-        label: /[\]\r\n]/u.test(plugin.displayName) ? plugin.packageId : plugin.displayName,
-        description: plugin.description ?? plugin.presentation.description ?? undefined,
+        label: /[\]\r\n]/u.test(plugin.displayName)
+          ? plugin.packageId
+          : plugin.displayName,
+        description:
+          plugin.description ?? plugin.presentation.description ?? undefined,
         icon: plugin.packageId,
       }));
   }, [connection, plugins]);

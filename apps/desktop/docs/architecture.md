@@ -102,9 +102,7 @@ Trusted local MCP client (npx -y @hypothesi/tauri-mcp-server) ── localhost W
 
 Tauri application setup 在每个 Desktop process lifetime 中启动一次 `apps/backend/api-server` 的固定 Uvicorn child，`/ok` 返回必需的 `ok=true`、`service=api-server`、`schemaVersion=1` 后把 loopback API URL 与受限 agent principal 注入随后启动的 Agent Server；API Server 启动失败时仍会启动 Agent child，依赖 API Server 的状态同步失败时 Desktop 保持未就绪。API data directory、database URL、Tauri internal principal 和原始路径不会进入 Agent Server 或 WebView。Agent Server 直接运行仓库 `.venv` 的 `python -m langgraph_cli dev`（仓库环境内的官方 `langgraph dev` 入口），由 Tauri 持有 CLI 进程树并传入官方 `--no-reload`，避免插件包解压时写入的 Python 文件触发 Agent 重启。Windows MCP SDK 启动子进程时会同步解析可执行文件，桌面开发启动使用官方 `--allow-blocking` 允许该 SDK 路径；目录写入、归档下载写盘和签名验证在工作线程执行。修改 Agent 源码后重启桌面端，已保存数据仍由原持久层读取。优先 loopback port `2024`，被占用时回退到 OS 分配的 loopback ephemeral port，并按 LangGraph `/ok` 返回必需的 `ok=true`。Agent ready 后，Tauri 用独立 runtime principal 调用固定 reconcile route；只有 readiness 与 reconcile 都成功才发布 ready。退出时先给 Agent 最多三十秒完成优雅 persistence shutdown，失败时报告并回收进程树，最后清理 API。React mount/refresh 只订阅状态，不触发正常启动；只有用户明确点击重试时才调用 retry。对话页遇到 Agent 状态同步失败且 API Server 失败时，经两个现有 lifecycle client 依次重试 API Server 和 Agent Server，API 重试成功后才提交 Agent 重试。
 
-
 ## App Router 组合
-
 
 - `src/app/layout.tsx` 是唯一 Root Layout，声明 `html`、`body`、metadata、global CSS、`ThemeProvider` 和全局 Desktop shell。
 - `src/app/(chat)/layout.tsx` 接收 `children` 与 `@sidepanel`，组合唯一 UI provider 和官方 shadcn 双栏／Sheet。空 Thread 隐藏右栏；非空 Thread 按开闭偏好展示。宽度与只读边界见本节下文。
@@ -219,8 +217,6 @@ Agent Server 持有官方市场、安装、配置、Skills 和 Thread MCP。Taur
 
 签名插件和技能包的技能列表与 Markdown 预览通过窄 IPC 读取；技能选择由包记录持有，更新保留仍存在的技能选择，新技能默认开启。关闭包保留单项选择。新快照只包含已选择且包已开启的技能；本机候选需整包信任。实现与定向测试不能替代实际 Tauri WebView 和正式签名市场的验收。
 
-
-
 Release 下载读取操作系统代理；origin 固定且只允许一跳 credential-free CDN 跳转，请求不带凭据，解压前校验签名长度与 SHA-256。固定 loopback Agent/API/control client 显式绕过系统代理，避免本机 bearer-auth control 请求经过外部代理。`downloadFailed`、`downloadRejected` 与 `artifactMismatch` 保持为独立安全错误类别。Frontend command 不接受 URL、路径、命令、环境或任意 tool input；connector tool schema 来自标准 MCP discovery，而不是 Tauri 维护的私有 tool contract。
 
 开发态还注册 `tauri-plugin-mcp-bridge` 作为本机调试通道：仅在 debug build 启用，WebSocket 绑定 `127.0.0.1`，从 9223 开始寻找可用端口；`tauri.conf.json` 的 `withGlobalTauri` 与 `mcp-bridge:default` capability 是该通道与 WebView 通信所需的配置。它只提供 UI/IPC/window/backend inspection 与 automation，不接管 Agent Server 的 MCP discovery、connector process 或 tool schema；不应在 release build 中启用，也不替代真实业务边界。
@@ -300,7 +296,6 @@ Frontend 复用唯一插件 runtime、官方引用 adapter 和 `iconMap`，不�
 主标题栏列表和委派工具记录共用持久化时间。没有可靠时间时留空，不显示伪造的 `<1s`；缺少终态时显示未确认。完整会话继续使用同一只读 `ChatTranscript`；运行时使用官方 scoped messages，结束后使用 Store 中保存的 native messages。运行状态仍复用 `ThreadItemLoader`，不会向子智能体提交消息或恢复执行。
 
 ### 目录查询与安装操作投影
-
 
 ## 联网 Composer 意图
 

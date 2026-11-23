@@ -61,7 +61,11 @@ import {
   ReasoningText,
 } from "@/components/assistant-ui/elements/reasoning.aui";
 import { useTaskElapsed } from "@/components/assistant-ui/utils/task";
-import { isDelegationTool, TaskGroupContent, type PartComponents } from "./task-presentation";
+import {
+  isDelegationTool,
+  TaskGroupContent,
+  type PartComponents,
+} from "./task-presentation";
 import {
   getSourceMessageIds,
   parseRunActivityRecord,
@@ -188,7 +192,8 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
   const interrupts = useLangChainInterrupts();
   const rootPending = interrupts.length > 0;
   const approvalPreviews = useMemo(
-    () => commandApprovalPreviews(input ? input.interrupts ?? [] : interrupts),
+    () =>
+      commandApprovalPreviews(input ? (input.interrupts ?? []) : interrupts),
     [input, interrupts],
   );
   const rootError = useLangChainError();
@@ -550,7 +555,11 @@ const Segment = memo(function Segment() {
   const groupBy: React.ComponentProps<
     typeof MessagePrimitive.GroupedParts
   >["groupBy"] = (part, context) => {
-    if (scope.outside && part.type === "tool-call" && isDelegationTool(part.toolName))
+    if (
+      scope.outside &&
+      part.type === "tool-call" &&
+      isDelegationTool(part.toolName)
+    )
       return ["group-omit"];
     if (selectedParts) {
       if (!selectedParts.has(part)) return ["group-omit"];
@@ -837,7 +846,8 @@ function ActivityFrame({
             ? source.sourceMessageId
             : pendingId;
         if (!sourceId || !owners.has(sourceId)) return;
-        const isTask = part.type === "tool-call" && isDelegationTool(part.toolName);
+        const isTask =
+          part.type === "tool-call" && isDelegationTool(part.toolName);
         const groupedTool =
           part.type === "tool-call" &&
           !isTask &&
@@ -1006,7 +1016,8 @@ export const RootAssistantMessage = memo(function RootAssistantMessage({
   const hasOutside = useMemo(
     () =>
       message.content.some((part) => {
-        if (part.type === "tool-call" && isDelegationTool(part.toolName)) return false;
+        if (part.type === "tool-call" && isDelegationTool(part.toolName))
+          return false;
         if (part.type === "data" && part.name === "run_activity") return false;
         const source = partSource(part, message, facts.sources);
         const ids = getSourceMessageIds(part);

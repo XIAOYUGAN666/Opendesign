@@ -22,7 +22,7 @@ test("readonly shared child transcript, unique entry and history reload", async 
   const prompt = "知识库成功 执行过程 侧栏";
   await ask(page, prompt);
   const sidebar = await choose(page);
-  await expect(sidebar.getByText("只读", { exact: true })).toBeVisible();
+  await expect(sidebar.getByText("只读", { exact: true })).toHaveCount(0);
   await expect(
     sidebar.locator('[data-slot="aui_thread-viewport"]'),
   ).toBeVisible({ timeout: 30000 });
@@ -66,7 +66,7 @@ test("readonly shared child transcript, unique entry and history reload", async 
   await expect(mainTask).toHaveAttribute("data-task-state", "complete");
   await expect(sidebar).toContainText("12 米", { timeout: 30000 });
   await expect(sidebar.locator('[data-slot="run-activity"]')).toBeVisible();
-  await page.getByRole("button", { name: "关闭右侧栏" }).click();
+  await page.getByRole("button", { name: "关闭子智能体标签" }).click();
   await expect(sidebar).toHaveCount(0);
   await choose(page);
   await expect(sidebar).toContainText("12 米");
@@ -97,7 +97,7 @@ test("readonly shared child transcript, unique entry and history reload", async 
     fullPage: true,
     animations: "disabled",
   });
-  await page.getByRole("button", { name: "关闭右侧栏" }).click();
+  await page.getByRole("button", { name: "关闭子智能体标签" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
@@ -113,7 +113,7 @@ test("readonly shared child transcript, unique entry and history reload", async 
     fullPage: true,
     animations: "disabled",
   });
-  await page.getByRole("button", { name: "关闭右侧栏" }).click();
+  await page.getByRole("button", { name: "关闭子智能体标签" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 test("three concurrent calls and later turns stay separate", async ({
@@ -137,7 +137,7 @@ test("three concurrent calls and later turns stay separate", async ({
         .getByRole("button", { name: "停止生成" }),
     ).toHaveCount(0, { timeout: 30000 });
     await expect(sidebar).toContainText("12 米", { timeout: 30000 });
-    await page.getByRole("button", { name: "关闭右侧栏" }).click();
+    await page.getByRole("button", { name: "关闭子智能体标签" }).click();
   }
   await page.getByRole("textbox", { name: "消息输入框" }).fill("通用检查任务");
   await page.getByRole("button", { name: "发送消息" }).click();
@@ -147,7 +147,7 @@ test("three concurrent calls and later turns stay separate", async ({
   const sidebar = await choose(page, 3);
   await expect(sidebar).toContainText("通用检查已完成", { timeout: 30000 });
   await expect(sidebar).not.toContainText("12 米");
-  await page.getByRole("button", { name: "关闭右侧栏" }).click();
+  await page.getByRole("button", { name: "关闭子智能体标签" }).click();
   await choose(page, 0);
   await expect(sidebar).toContainText("12 米", { timeout: 30000 });
   await expect(sidebar).not.toContainText("通用检查已完成");
@@ -181,7 +181,7 @@ test("parent cancellation stops presentation clocks without a child write contro
     .getByRole("button", { name: "停止生成" })
     .click();
   await expect(page.getByRole("button", { name: "停止生成" })).toHaveCount(0);
-  await page.getByRole("button", { name: "关闭右侧栏" }).click();
+  await page.getByRole("button", { name: "关闭子智能体标签" }).click();
   await page.getByRole("button", { name: "1 个子智能体" }).click();
   await expect(
     page.getByRole("list", { name: "子智能体调用" }),

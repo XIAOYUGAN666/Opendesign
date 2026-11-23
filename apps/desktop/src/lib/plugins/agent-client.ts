@@ -9,7 +9,9 @@ export type EndTaskState = components["schemas"]["EndTaskStateV1"];
 const ajv = new Ajv2020({ strict: true });
 ajv.addFormat("password", true);
 ajv.addFormat("uuid", /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu);
-ajv.addFormat("date-time", (value: string) => Number.isFinite(Date.parse(value)));
+ajv.addFormat("date-time", (value: string) =>
+  Number.isFinite(Date.parse(value)),
+);
 ajv.addKeyword("x-body-limit");
 ajv.addSchema(schema, "agent");
 const validators = new Map<string, ReturnType<typeof ajv.compile>>();
@@ -121,7 +123,9 @@ export const parsePluginSubagent = (value: unknown) =>
     value,
   );
 
-export function subagentApprovalInterrupts(detail: components["schemas"]["SubagentDetail"]) {
+export function subagentApprovalInterrupts(
+  detail: components["schemas"]["SubagentDetail"],
+) {
   return detail.interrupts.map(({ id, payload }) => ({
     id,
     value: {
@@ -136,32 +140,49 @@ export function subagentApprovalInterrupts(detail: components["schemas"]["Subage
 
 export function createSubagentClient(connection: AgentServerConnection) {
   const request = createPluginRequest(connection);
-  const tasks = (threadId: string) => `/threads/${encodeURIComponent(threadId)}/subagents`;
-  const details = (threadId: string, taskId: string) => `${tasks(threadId)}/${encodeURIComponent(taskId)}`;
+  const tasks = (threadId: string) =>
+    `/threads/${encodeURIComponent(threadId)}/subagents`;
+  const details = (threadId: string, taskId: string) =>
+    `${tasks(threadId)}/${encodeURIComponent(taskId)}`;
   return {
     async roles(signal?: AbortSignal) {
       return parse<components["schemas"]["RoleOptions"]>(
-        "RoleOptions", await request("/subagent-roles", { signal }),
+        "RoleOptions",
+        await request("/subagent-roles", { signal }),
       );
     },
     async list(threadId: string, signal?: AbortSignal) {
       return parse<components["schemas"]["SubagentList"]>(
-        "SubagentList", await request(tasks(threadId), { signal }),
+        "SubagentList",
+        await request(tasks(threadId), { signal }),
       );
     },
     async detail(threadId: string, taskId: string, signal?: AbortSignal) {
       return parse<components["schemas"]["SubagentDetail"]>(
-        "SubagentDetail", await request(details(threadId, taskId), { signal }),
+        "SubagentDetail",
+        await request(details(threadId, taskId), { signal }),
       );
     },
     async control(threadId: string, action: "pause" | "continue") {
-      return parse<components["schemas"]["PauseSubagents"]>("PauseSubagents",
-        await request(`${tasks(threadId)}/control`, { method: "POST", body: JSON.stringify({ action }) }),
+      return parse<components["schemas"]["PauseSubagents"]>(
+        "PauseSubagents",
+        await request(`${tasks(threadId)}/control`, {
+          method: "POST",
+          body: JSON.stringify({ action }),
+        }),
       );
     },
-    async approve(threadId: string, taskId: string, body: components["schemas"]["ResumeSubagentApproval"]) {
-      return parse<components["schemas"]["SubagentView"]>("SubagentView",
-        await request(`${details(threadId, taskId)}/approval`, { method: "POST", body: JSON.stringify(body) }),
+    async approve(
+      threadId: string,
+      taskId: string,
+      body: components["schemas"]["ResumeSubagentApproval"],
+    ) {
+      return parse<components["schemas"]["SubagentView"]>(
+        "SubagentView",
+        await request(`${details(threadId, taskId)}/approval`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
       );
     },
   };
