@@ -161,6 +161,8 @@ Desktop 通过现有 LangChain Runtime 的 `useLangChainState("todos")` 读取�
 
 Agent Server 在生成审批前从实时连接确认模型选中的工具、参数合同和风险。每次调用单独固定安装身份、连接代次、目录版本、原始参数和审批身份。恢复与派发继续使用原调用；发现合同、连接或有效启停状态已变化时返回工具错误。主 Agent 与通用子 Agent 使用同一目录与审批机制。会话关闭后按订阅和 Run 生命周期回收连接；`/mcp` 查询当前 Thread 的实际状态。
 
+保存普通插件配置后，Thread Session Pool 保留已建连的活动 Run 及审批所用连接。该 Run 结束后，后续运行才使用新配置创建连接。旧连接已经断开时不会切换到新配置继续原 Run。撤销凭据、禁用连接器或替换安装仍分别沿现有授权和安装检查即时生效。
+
 MCP 失败的文本块和已声明的错误字段经脱敏后写入同一次调用的 `ToolMessage.artifact`。网络工具保留 HTTP 状态和可公开的响应说明，命令工具保留退出码和沙箱输出。模型侧 `content` 使用分类码，UI 从版本化 artifact 读取原文。已确认的工具错误可结算为失败，派发后断连或回执写入失败保留执行结果未知及已获诊断。
 
 审批继续使用官方 interrupt/resume、执行 journal 和 checkpoint。进程内保持原 Run scope，重启后原审批失效。结束任务通过 `/threads/{threadId}/execution/end` 查询或提交现有协调意图。
