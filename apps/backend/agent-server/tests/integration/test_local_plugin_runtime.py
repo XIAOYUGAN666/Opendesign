@@ -517,3 +517,29 @@ async def test_exit_after_setup_restores_previous_package_before_removing_target
     assert not runtime.layout.package_cache(target).exists()
     assert runtime.operations.read(identity)["state"] == "discarded"
     await runtime.close()
+
+
+def test_installed_skill_display_names_preserve_directory_identity(tmp_path):
+    from app.agent.plugin_runtime.skills.inventory import inventory
+    from app.agent.plugin_runtime.package.trust import digest
+
+    sources = {
+        "skills/rhino-scene/SKILL.md": (
+            "---\r\nname: rhino-scene\r\ndescription: Scene\r\nmetadata:\r\n"
+            "  display-name: Rhino 场景速览\r\n---\r\nCall get_context.\r\n"
+        ),
+        "skills/plain/SKILL.md": "---\nname: plain\ndescription: Plain\n---\nText.",
+    }
+    hashes = {}
+    for name, source in sources.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True)
+        content = source.encode()
+        path.write_bytes(content)
+        hashes[name] = digest(content)
+
+    plain, scene = inventory(tmp_path, "rhino@market", hashes)
+    assert plain.display_name == "plain"
+    assert scene.display_name == "Rhino 场景速览"
+    assert scene.title == "rhino-scene"
+    assert scene.id.endswith("--rhino-scene")

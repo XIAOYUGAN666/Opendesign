@@ -22,7 +22,7 @@ def _skills(runtime, requested):
         for skill in metadata.skills:
             if requested is not None and requested != skill.id:
                 continue
-            entry = {"id": skill.id, "title": skill.title, "pluginId": skill.plugin_id,
+            entry = {"id": skill.id, "title": skill.display_name, "pluginId": skill.plugin_id,
                      "description": skill.description,
                      "enabled": preferences.values.get(("skill", skill.plugin_id, skill.id), True),
                      "packageEnabled": package_enabled}
