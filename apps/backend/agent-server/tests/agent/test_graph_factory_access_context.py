@@ -70,7 +70,7 @@ async def test_inspection_and_execution_factories_have_identical_production_topo
         workspace_binding_version=1, permission_profile="ask_user", permission_profile_revision=1,
         reviewer_route="human", plugin_scope_ref="ps_" + "a" * 32)
     scope = SimpleNamespace(reference=context.plugin_scope_ref, thread_id=context.thread_id,
-        logical_run_id=context.logical_run_id, configurations=(), _plugins=(),
+        logical_run_id=context.logical_run_id, configurations=(), _plugins=(), roles=(),
         skills=SimpleNamespace(root=tmp_path, discovery_sources=("/skills/",)), catalog=PluginToolCatalog())
     await acquire_fixture_scope(monkeypatch, scope)
     monkeypatch.setattr(agent_module, "resolve_logical_scope", lambda *_: scope)
@@ -133,7 +133,7 @@ async def test_execution_factory_uses_one_opened_session_and_its_task_scoped_bac
         discovery_sources=("/skills/", "/skills/.plugin-sources/plugin-0123456789abcdef/"))
     scope = SimpleNamespace(reference=effective_run_context.plugin_scope_ref, thread_id=effective_run_context.thread_id,
         logical_run_id=effective_run_context.logical_run_id,
-        catalog=PluginToolCatalog(), skills=snapshot, _plugins=(), configurations=())
+        catalog=PluginToolCatalog(), skills=snapshot, _plugins=(), configurations=(), roles=())
     await acquire_fixture_scope(monkeypatch, scope)
     monkeypatch.setattr(agent_module, "resolve_logical_scope", lambda ref, thread: scope)
     monkeypatch.setattr(
@@ -164,6 +164,7 @@ async def test_execution_factory_uses_one_opened_session_and_its_task_scoped_bac
             "workspace_session": session,
             "effective_run_context": effective_run_context,
             "plugin_catalog": PluginToolCatalog(),
+            "plugin_roles": (),
         }
     ]
 

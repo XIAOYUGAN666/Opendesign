@@ -156,6 +156,7 @@ def test_params_include_official_deep_agent_kwargs(
         "ModelCallLimitMiddleware",
         "current_user_time",
         "composer_references",
+        "RoleMentionMiddleware",
         "limit_tool_output",
         "KnowledgeSafeSummarization",
         "ContextUsageMiddleware",
@@ -309,16 +310,10 @@ def test_params_register_context_and_knowledge_researchers(monkeypatch) -> None:
     monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-test")
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
     params = _assemble_params(monkeypatch)
-    assert [subagent["name"] for subagent in params["subagents"]] == [
-        "general-purpose",
-        "knowledge-researcher",
-    ]
+    assert params["subagents"] == []
     workspace_params = assemble_agent_params(
         model_environment=MODEL_ENV,
         logger=logging.getLogger("test"),
         workspace_execution=True,
     )
-    assert [subagent["name"] for subagent in workspace_params["subagents"]] == [
-        "general-purpose",
-        "knowledge-researcher",
-    ]
+    assert workspace_params["subagents"] == []

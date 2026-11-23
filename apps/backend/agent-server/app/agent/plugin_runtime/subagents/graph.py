@@ -21,7 +21,6 @@ from app.workspace_runtime.sandbox.lifecycle import network_mode_for_profile
 
 from app.agent.plugin_runtime.composition import get_plugin_runtime_composition
 from app.agent.plugin_runtime.package.installed import installed_metadata
-from app.agent.plugin_runtime.run_scope import borrow_logical_catalog, capture_logical_scope
 from app.agent.plugin_runtime.subagents.tasks import SERVER_LIFETIME, TaskRepository
 
 logger = logging.getLogger(__name__)
@@ -82,6 +81,8 @@ def _role_for_task(task):
 
 @asynccontextmanager
 async def plugin_subagent(config: RunnableConfig, runtime: ServerRuntime):
+    from app.agent.plugin_runtime.run_scope import borrow_logical_catalog, capture_logical_scope
+
     environment = load_model_environment()
     if runtime.execution_runtime is None:
         yield _graph(environment)

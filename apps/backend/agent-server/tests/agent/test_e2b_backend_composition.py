@@ -56,7 +56,7 @@ async def test_backend_factory_does_not_resolve_local_routes_on_the_event_loop()
     assert isinstance(composite.routes["/conversation_history/"], StateBackend)
 
 
-def test_offline_workspace_graph_keeps_only_sandbox_compatible_subagents(
+def test_offline_workspace_graph_does_not_embed_sync_subagents(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-test")
@@ -76,10 +76,6 @@ def test_offline_workspace_graph_keeps_only_sandbox_compatible_subagents(
         "web_search",
         "web_fetch",
     }
-    assert [child["name"] for child in params["subagents"]] == [
-        "general-purpose", "knowledge-researcher"
-    ]
-    # The official general-purpose agent inherits the parent's sandbox backend.
-    assert "backend" not in params["subagents"][0]
+    assert params["subagents"] == []
     assert isinstance(params["backend"].default, AsyncE2BSandbox)
     assert create_deep_agent(**params) is not None

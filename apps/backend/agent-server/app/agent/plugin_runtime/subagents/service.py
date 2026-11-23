@@ -53,10 +53,10 @@ class SubagentService:
             return task
         state = await self.client.threads.get_state(str(task.id))
         interrupted = any(item.get("interrupts") for item in state.get("tasks", ()))
-        if interrupted:
-            status = "waiting"
-        elif task.server_lifetime != SERVER_LIFETIME and phase in {"pending", "running", "interrupted", "error"}:
+        if task.server_lifetime != SERVER_LIFETIME and (interrupted or phase in {"pending", "running", "interrupted", "error"}):
             status = "paused"
+        elif interrupted:
+            status = "waiting"
         else:
             status = {"success": "completed", "interrupted": "cancelled"}.get(phase, "failed")
         if task.status == status:
@@ -183,7 +183,7 @@ class SubagentService:
                     continue
                 state = await self.client.threads.get_state(str(current.id))
                 if any(item.get("interrupts") for item in state.get("tasks", ())):
-                    await self.repository.save(current.record("waiting", status="waiting"))
+                    await self.repository.save(current.record("waiting", status="waiting", server_lifetime=SERVER_LIFETIME))
                     continue
                 if "tools" in state.get("next", ()):
                     # An interrupted write may already have reached Rhino. Only
@@ -216,6 +216,7 @@ class SubagentService:
             })
 
     async def _continue_parent(self, parent):
+        from app.agent.run_config import normalize_run_config
         from app.security.auth import _admit_plugin_scope
 
         paused = await self.repository.pause_state(parent)
@@ -230,7 +231,7 @@ class SubagentService:
         if "tools" in state.get("next", ()):
             raise ValueError("parentCheckpointUnconfirmed")
         admission = {"metadata": {}}
-        envelope = {"context": paused["context"], "config": {"configurable": {}}}
+        envelope = {"context": paused["context"], "config": normalize_run_config(None)}
         await _admit_plugin_scope(parent, envelope, admission)
         await self.client.runs.create(
             str(parent), "agent", checkpoint_id=checkpoint, multitask_strategy="reject",
@@ -260,6 +261,7 @@ class SubagentService:
                 await coordinator.release_rejected(claim)
                 raise ValueError("APPROVAL_RESPONSE_INVALID")
             try:
+                await self._restore_approval_scope(task, claim.snapshot.effective_run_context)
                 running = await self._create_followup(
                     task, checkpoint_id=claim.snapshot.checkpoint_id,
                     command={
@@ -267,11 +269,34 @@ class SubagentService:
                         "update": {"thread_approval_grants": list(claim.grants)},
                     },
                 )
-            except httpx.HTTPStatusError:
+            except (httpx.HTTPStatusError, ValueError, PermissionError):
                 await coordinator.release_rejected(claim)
                 raise
             await coordinator.bind_accepted_resume(claim, f"/threads/{task.id}/runs/{running.run_id}")
             return running
+
+    @staticmethod
+    async def _restore_approval_scope(task, effective):
+        from app.agent.plugin_runtime.run_scope import capture_logical_scope
+        from app.agent.plugin_runtime.subagents.graph import _role_for_task
+        from app.agent.plugin_runtime.errors import PluginRuntimeError
+
+        if (
+            effective.thread_id != task.id
+            or effective.logical_run_id != task.id
+            or effective.permission_profile_revision != task.permission_profile_revision
+            or effective.workspace_binding_version != task.workspace_binding_version
+            or effective.plugin_scope_ref is None
+        ):
+            raise ValueError("APPROVAL_RESPONSE_INVALID")
+        try:
+            _role_for_task(task)
+            limits = {(tool.connector, tool.name): tool.schema_digest for tool in task.allowed_tools}
+            await capture_logical_scope(
+                task.id, task.id, tool_limit=limits, restored_reference=effective.plugin_scope_ref,
+            )
+        except (PermissionError, PluginRuntimeError):
+            raise ValueError("APPROVAL_STATE_UNAVAILABLE") from None
 
     async def start(self, task: TaskRecord, history, description: str, *, mode: Literal["fork", "isolated"]):
         async with self.repository.lock(task.parent_thread_id):

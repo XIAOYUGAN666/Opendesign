@@ -4,15 +4,15 @@ import tomllib
 
 
 EXPECTED_AGENT_STACK = {
-    "deepagents": "deepagents==0.7.18",
-    "langchain": "langchain[mcp]==1.4.2",
-    "langchain-core": "langchain-core==1.7.0",
-    "langgraph": "langgraph==1.2.11",
+    "deepagents": "deepagents==0.7.41",
+    "langchain": "langchain[mcp]==1.5.2",
+    "langchain-core": "langchain-core==1.8.3",
+    "langgraph": "langgraph==1.2.24",
     "langgraph-cli": "langgraph-cli[inmem]==0.4.31",
-    "langgraph-sdk": "langgraph-sdk==0.4.4",
+    "langgraph-sdk": "langgraph-sdk==0.4.6",
     "langchain-e2b": "langchain-e2b==0.0.6",
     "e2b": "e2b==2.46.4",
-    "fastmcp": "fastmcp==4.0.3",
+    "fastmcp": "fastmcp==4.0.11",
     "mcp": "mcp==2.2.0",
 }
 

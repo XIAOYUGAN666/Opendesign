@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import re
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from uuid import UUID, uuid4
@@ -35,7 +36,8 @@ class LogicalPluginScope:
 
 
 async def capture_logical_scope(
-    thread_id, logical_run_id, *, web_access_enabled=False, plugin_references=(), tool_limit=None,
+    thread_id, logical_run_id, *, web_access_enabled=False, plugin_references=(),
+    tool_limit=None, restored_reference=None,
 ):
     if type(web_access_enabled) is not bool:
         raise ValueError("INVALID_RUNTIME_CONTEXT")
@@ -50,9 +52,17 @@ async def capture_logical_scope(
 
     existing = existing_scope()
     if existing is not None:
+        if restored_reference is not None and existing.reference != restored_reference:
+            raise PluginRuntimeError("scopeUnavailable")
         composition.admissions.require_open(existing.reference)
         return existing
-    reference = "ps_" + uuid4().hex
+    if restored_reference is not None and (
+        tool_limit is None or thread_id != logical_run_id
+        or not re.fullmatch(r"ps_[0-9a-f]{32}", restored_reference)
+        or restored_reference in composition.logical_scopes
+    ):
+        raise PluginRuntimeError("scopeUnavailable")
+    reference = restored_reference or "ps_" + uuid4().hex
     thread = str(thread_id)
     runtime.sessions.retain(thread)
     skills = None

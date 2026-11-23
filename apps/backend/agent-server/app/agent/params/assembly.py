@@ -99,7 +99,7 @@ def assemble_agent_params(
                 backend=backend_param,
                 tool_token_limit_before_evict=None,
                 tools=_APPROVED_FILESYSTEM_TOOLS,
-                _permissions=create_permissions_param(
+                permissions=create_permissions_param(
                     attachments=attachment_backend is not None
                 ),
             ),

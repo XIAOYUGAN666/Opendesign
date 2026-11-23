@@ -47,13 +47,13 @@ def test_locked_phase5_runtime_versions_and_public_e2b_surface() -> None:
         "langgraph-sdk": version("langgraph-sdk"),
         "e2b": version("e2b"),
     } == {
-        "deepagents": "0.7.18",
-        "langchain": "1.4.2",
-        "langchain-core": "1.7.0",
+        "deepagents": "0.7.41",
+        "langchain": "1.5.2",
+        "langchain-core": "1.8.3",
         "langchain-e2b": "0.0.6",
-        "langgraph": "1.2.11",
+        "langgraph": "1.2.24",
         "langgraph-cli": "0.4.31",
-        "langgraph-sdk": "0.4.4",
+        "langgraph-sdk": "0.4.6",
         "e2b": "2.46.4",
     }
 

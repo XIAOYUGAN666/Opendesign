@@ -19,7 +19,7 @@ class ResearchResult(BaseModel):
 
 
 def test_pinned_child_construction_contract() -> None:
-    assert deepagents.__version__ == "0.7.18"
+    assert deepagents.__version__ == "0.7.41"
     assert {"name", "description", "system_prompt", "model", "tools", "middleware",
             "response_format", "interrupt_on"} <= SubAgent.__annotations__.keys()
     assert "response_format" in inspect.signature(create_agent).parameters

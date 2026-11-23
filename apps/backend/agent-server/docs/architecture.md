@@ -123,7 +123,7 @@ Python 是根注释及 `sources` 来源展示的唯一 typed source，`scripts/e
 
 新 Thread 的 `graph_schema_version` 由 Auth 创建 hook 写入并由官方 metadata 保存；客户端不能提交或修改它。run/resume/retry 和 checkpoint 写入在既有绑定权限读取中拒绝缺失、旧值和未知值，返回 `GRAPH_SCHEMA_VERSION_UNSUPPORTED`；历史读取及 title/archive metadata 操作仍允许，不回填旧 checkpoint。当前锁定 `langgraph-api 0.14.0` 的 `api/event_streaming.py` 提供原生 `/commands` 和 `/stream/events`，由默认启用的 `FF_V2_EVENT_STREAMING` 控制；完整来源/UI 迁移尚在进行，中间提交不能独立部署。
 
-知识子智能体的调查、调用次数和 token 预算由子图管理，配置见[知识检索](#知识检索与原文证据)。Desktop 的重连加入已有 Run，任务展示和历史消息从服务端恢复。真实标准 task 并发、pending writes 恢复和 Server worker 配置见 `tests/agent/test_subagent_concurrency.py`。
+主 Agent 可通过通用异步委派工具启动插件角色或内置知识研究员。子图独立持有 Thread 和 Run，当前实现按父 Thread 限制四个同时打开的任务，子图本身没有委派工具。Tauri 的开发 Agent Server 使用八个官方 worker，让父图等待时子图可以独立执行。知识研究预算仍由研究子图管理，配置见[知识检索](#知识检索与原文证据)。
 
 thread、message、run、checkpoint 的权威 state 由 LangGraph Agent Server runtime 管理，Frontend 只经 `@langchain/langgraph-sdk`/HTTP 和 assistant-ui runtime 访问。集成测试实际启动标准 LangGraph CLI，在进程停止后用相同工作目录重新启动，并验证原 thread、user message 和 deterministic answer 仍存在；持久化目录是 server-owned `.langgraph_api`。Frontend 不复制该 state，也不将 message store 写进浏览器 storage。
 
@@ -215,6 +215,10 @@ Remove-Item Env:RUN_E2B_LIVE_TESTS
 集成 persistence test 位于 `tests/integration/test_agent_server_persistence.py`。Phase 3 deterministic integration 另覆盖不同 Workspace 并发、同 Workspace race、冲突、取消/partial failure、Agent/API crash recovery、relink invalidation 与 credential/provider failure；Phase 5 deterministic/live tests 另覆盖 online creation、generation rotation、correlation discovery、版本化默认策略与 eager kill-confirm。Workspace binding、Auth、Desktop/Tauri、online E2B 与人工 native picker 边界见仓库 [测试](../../../../docs/development/testing.md)。Approval Card/user resume 已由 Phase 6 接通；MCP/RFEM production execution 仍保留各自范围与证据边界。
 
 ### 子智能体会话的持久展示投影
+
+独立子线程由 `app/agent/plugin_runtime/subagents/` 负责。签名包角色入口冻结名称、安装版本及获准 Connector 工具身份，子图重新核对项目绑定、角色安装和工具版本。进程内 SDK 调用使用独立上下文，受限公开请求仍经过原有 Auth。父 Thread 的关联、任务状态及事件保存在官方 Store，详细对话由子 Thread 的 checkpoint 提供。审批提交按父项目与子 Thread、Run、interrupt 逐一绑定。子线程完成不会启动新的父 Run。主 Agent 可在当前轮等待，也可以在下一轮读取完成的结果。
+
+Agent Server 恢复时保留现有 checkpoint 和任务记录，子图运行身份按进程世代校验。继续操作使用确认过的检查点，可能已派发的写操作保留原回执边界。公开关联、详情、审批和暂停/继续由 `app/control_api/subagents.py` 导出 typed contract。历史兼容展示投影仍复用下方的只读组件。
 
 `params/middleware/task_sessions.py` 通过官方 `BaseStore` 保存按 Thread／logical run／tool-call ID 隔离的摘要和 native LangChain `AnyMessage` 会话。`RunActivityMiddleware` 的原生 task wrapper 记录实际开始与 complete/error/cancelled 确认时间；子图 hooks 保存任务输入、模型消息、工具调用和工具返回。GraphInterrupt 保持未确认，异常与取消原样传播。恢复时保留首次调用时间和已写消息。确认终态和历史引用共用原任务标识，部分交付计为完成。每个调用的展示写入串行，不改变原生调度、审批、checkpointer 或返回结果；展示写入失败只记录安全类别，不触发工具重放。
 
