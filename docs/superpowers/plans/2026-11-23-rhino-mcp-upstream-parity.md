@@ -189,6 +189,14 @@ Desktop 标准浏览器全量首次为 126 通过、16 失败、5 跳过。其�
 
 Windows Tauri 主会话暂停并继续的实机验证发现，Agent Server 同时收到 `context` 和 `config.configurable` 会拒绝创建续跑。恢复请求现在使用一个 SDK 配置入口，并从已确认的模型检查点接回同一会话。实机原 Run `01a209f6-e106` 结束为中断，点击「继续会话」后同一线程以 GPT-6 Luna 运行 `01a209f6-fb2e`，成功调用 `gh_get_document_info`（`call_c6a8f4f8029a43df9fcdf43078988f01`）。测试发现传空图 ID 会得到工具错误，随后使用已命名的 `od_qa_topology` 读回成功（`call_a36156504a7345a883018d8e45c503dd`）。这项验证单列于审批检查点的子线程恢复。
 
+0.1.24 的后续 Grasshopper 预验收通过 `gh_list_components`、`gh_get_component_info`、`gh_get_component_type_info` 与 `gh_batch_get_component_type_info`。GPT-6 Luna 分别取得审批后，布局三个现有组件（`call_a7d613c76711446aa1e13af66ee61110`）、过期 Addition（`call_bb8fb5df02fa44829510488712f9c77c`）并重新求解（`call_32227bcb67c64ec286b8e2b23a162adf`）。读回 Addition 的输出 0.7（`call_4f8bb96568ea4432af1cc7f6e1eb1cc4`），无警告或错误。`agent-desktop` 独立截获布局后的两个滑块、Addition 及两条连线。
+
+同机启动两个 Rhino 8 实例后，端口 1999 和 2000 各由自己的 Rhino 进程监听，均显示 Bridge 0.1.24。OpenDesign 设置看到两个实例和各自的 Grasshopper 状态。用设置将目标改为 2000 后，新会话中的文档摘要报告 0 个对象，设置页显示第二个实例命令计数更新。与此同时，「定位窗口」对第二个实例返回「无法确认 Rhino 命令结果」，独立窗口核对未观察到该实例获得焦点。这项功能仍待修复和复验。
+
+配到端口 2000 的两个主会话中，真实 GPT-6 Luna Run `01a20a02-bbf3` 与 `01a20a02-bf08` 时间重叠，最后均为成功。首个会话在未找到指定对象的工具错误后继续成功读取选择（`call_e6b5461c37504700961a2e35df28b3c6`），第二个会话成功读回空对象列表（`call_61b10261d40a451abe261145e74e2d00`）。这项记录覆盖同端口并发读取和单会话报错后的继续读取，跨会话写入及断线边界需要另外验证。
+
+主仓 `60d8ebb8` 包含主会话继续的修复。Agent Server 后续全量 1265 通过、67 跳过。续跑、Workspace 授权与活动回执的定向回归 45 通过。Desktop 聊天活动定向回归 38 通过，类型检查通过。
+
 ## 共用验证命令
 
 | 执行位置 | 命令与通过条件 |
