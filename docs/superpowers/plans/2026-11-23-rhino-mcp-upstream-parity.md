@@ -82,6 +82,19 @@
 - [ ] Plugin 管理面复用现有权威导出和消费者。在插件包声明字段和动作，在 Desktop `plugin-configuration-panel.tsx` 接通连接和原生命令标签。连接页显示时约一秒刷新，离开时停止。包内动作提供目标、命令清单、参数和原始输出。运行无需保存设置。接入上游回执、校验、超时和日志偏好，三类脚本开关复用现有授权与审批。
 - [ ] 跑 Native 生命周期与 Connector 诊断回归、Host 合同校验、Desktop 的 `plugin-configuration.test.tsx`。从 Tauri 设置弹窗验证双实例、另一会话命令计数、最小化定位、启停、版本和原始自测输出。按合同所有者和消费者顺序提交并推送。
 
+#### 前六项执行记录（2026-11-24）
+
+| 任务 | 远端提交 | 验证 |
+| --- | --- | --- |
+| 01 源码基线 | OpenDesign `e95a6394` | 锁定上游提交，核对 75 项 MCP 工具目标及 5 项名称差集，验证 Windows net48、net8.0 构建。 |
+| 02 插件目录 | 插件仓 `7405809` | 核对新源码布局、模块导入与 Windows portable 包入口。 |
+| 03 Rhino 工具 | 插件仓 `5b2b73e8` | 补齐三个 Rhino 工具。实机核对场景、相机与截图，复现脚本部分写入后保留未知状态，未重放写入。 |
+| 04 Grasshopper 和回执 | 插件仓 `0793e52` | 核对组件、数据结构及工程回执。实机覆盖新增、删除、原地移动、截断和关闭回执。 |
+| 05 撤销组 | 插件仓 `54fcffd` | 两个 GPT-6 Luna 聊天验证跨会话读回、外部会话普通收组被拒、授权强制收组和单步 Undo／Redo。 |
+| 06 实例与诊断 | OpenDesign `106930df`、插件仓 `a0ca8a2` | Windows Rhino 8.26／Grasshopper 双实例各发现 75 项工具。Tauri 设置弹窗实测端口与命令计数、定位窗口，以及 `mcpstart`、`mcpstop`、`mcpversion`、`mcptest`。原生自测 67 项全通过。 |
+
+最终插件 Connector 回归 480 通过、4 跳过，Native 回归 127 通过。Agent Server 设置与安装集成 34 通过，Desktop 设置测试 8 通过。Windows portable 包已重建。实机测试使用本地候选，正式签名市场更新和 75 项逐项实机验收安排在任务 14–15。
+
 ### 任务 07　同步建模指南、提示与三个技能
 
 - [ ] 在 `guidance.py`、`guides/`、`prompts/`、`server.py` 同步第 3 版六份指南、两条 MCP 提示、说明、默认主题、错误和资源模板。保留 Spec 已确认的 URI 适配。
