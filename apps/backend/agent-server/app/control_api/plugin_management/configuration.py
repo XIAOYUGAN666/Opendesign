@@ -99,7 +99,7 @@ async def configuration(request):
                                                ordinary, body.values, body.expectedRevision)
             if revision != body.expectedRevision:
                 for name in metadata.servers:
-                    runtime.sessions.invalidate(installed.installation_id, name)
+                    runtime.sessions.configuration_changed(installed.installation_id, name)
                 runtime.refresh_loaded_threads()
             return {"revision": revision}
         target = tuple(body.target)

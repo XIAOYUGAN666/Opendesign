@@ -45,6 +45,7 @@ class _Session:
     attempts: int = 0
     retry_at: float = 0
     cache_publishable: bool = True
+    configuration_changed: bool = False
 
     @property
     def disconnected(self) -> bool:
@@ -90,7 +91,8 @@ class ThreadSessionPool:
             self._retire(thread.sessions.pop(binding))
         for binding in servers:
             existing = thread.sessions.get(binding)
-            if (existing is not None and existing.error in {"mcpConnectionFailed", "mcpStartupTimeout"}
+            if (existing is not None and not existing.configuration_changed
+                    and existing.error in {"mcpConnectionFailed", "mcpStartupTimeout"}
                     and existing.task is not None and existing.task.done() and self.clock() >= existing.retry_at):
                 thread.sessions.pop(binding)
                 session = _Session(binding, next(self._generations), attempts=existing.attempts)
@@ -103,13 +105,23 @@ class ThreadSessionPool:
                 session.task = asyncio.create_task(self._run(binding, session))
 
     def invalidate(self, installation_id: str, server: str) -> None:
+        self._invalidate(installation_id, server, preserve_retained=False)
+
+    def configuration_changed(self, installation_id: str, server: str) -> None:
+        self._invalidate(installation_id, server, preserve_retained=True)
+
+    def _invalidate(self, installation_id: str, server: str, *, preserve_retained: bool) -> None:
         for binding in tuple(self._catalogs):
             if binding.installation_id == installation_id and binding.server == server:
                 del self._catalogs[binding]
         for thread in self.threads.values():
-            for binding in tuple(thread.sessions):
+            for binding, session in tuple(thread.sessions.items()):
                 if binding.installation_id == installation_id and binding.server == server:
-                    self._retire(thread.sessions.pop(binding))
+                    if preserve_retained and thread.active and session.tools is not None:
+                        session.configuration_changed = True
+                        session.cache_publishable = False
+                    else:
+                        self._retire(thread.sessions.pop(binding))
 
     def cached_tools(self, binding: ServerBinding) -> dict[str, CatalogTool]:
         catalog = self._catalogs.get(binding)
@@ -125,7 +137,7 @@ class ThreadSessionPool:
         }
 
     def _invalidate_catalog(self, session: _Session) -> None:
-        if session.retired or not session.binding.catalog_cacheable:
+        if session.retired or session.configuration_changed or not session.binding.catalog_cacheable:
             return
         self._catalogs.pop(session.binding, None)
         # A session-specific relist can't establish a reusable startup catalog.
@@ -260,6 +272,10 @@ class ThreadSessionPool:
         if thread.active == 0:
             raise ValueError("threadNotRetained")
         thread.active -= 1
+        if not thread.active:
+            for binding, session in tuple(thread.sessions.items()):
+                if session.configuration_changed:
+                    self._retire(thread.sessions.pop(binding))
         self._mark_idle(thread, self.clock())
 
     def _mark_idle(self, thread, now):

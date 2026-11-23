@@ -197,6 +197,12 @@ Windows Tauri 主会话暂停并继续的实机验证发现，Agent Server 同�
 
 主仓 `60d8ebb8` 包含主会话继续的修复。Agent Server 后续全量 1265 通过、67 跳过。续跑、Workspace 授权与活动回执的定向回归 45 通过。Desktop 聊天活动定向回归 38 通过，类型检查通过。
 
+端口 2000 的测试文档中，`begin_undo_group`（`call_a4c520cdce474d7f9f6b2a42de43e451`）和 `end_undo_group`（`call_bc3fb7f013b54a91813e007d20bb9853`）在正常审批下包住一次 `create_objects`，批量创建两个点。随后一次 `undo`、一次 `redo`，三次真实 `get_document_summary` 读回对象数为 2、0、2。`describe_capabilities` 返回 70 个 Native Bridge 命令。签名 MCP 目录列出 75 项，其中另外五项由 Connector 直接实现，包含建模指南和四项 RhinoScript 文档工具。
+
+0.1.24 对应插件源码的全仓构建、签名、市场与交付测试 120 通过。Desktop 最新全量 Jest 904 通过，浏览器 Playwright 134 通过、8 失败、5 跳过。八项出现于审批传输错误反馈、相邻插件及技能引用、技能目录和分类工具详情，仍需查清触发原因并复验。
+
+多实例预验收复现 OpenDesign 保存普通插件配置时会立即回收已有 Connector，导致活动 Run 的后续工具跳到新的端口。修复后，已建连的活动 Run 保留原 Connector 到结束，后续 Run 获取新配置。Windows Tauri 用端口 2000 的对象触发审批，在等待时将配置目标改为 1999。获批后，`update_object_attributes`（`call_c66be6c88aa34a0a970fbf0fc3b572ce`）和 `get_object_attributes`（`call_1362bfdad70446249192c751c2df132e`）均成功，并读回原对象的 `qa=port-pinned-2000`。原连接失效后的变更处理仍受现有错误和授权约束。
+
 ## 共用验证命令
 
 | 执行位置 | 命令与通过条件 |

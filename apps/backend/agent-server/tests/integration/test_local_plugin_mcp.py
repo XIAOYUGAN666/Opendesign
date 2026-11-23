@@ -61,6 +61,38 @@ async def test_admission_keeps_binding_set_from_captured_preferences():
     await pool.close()
 
 
+async def test_ordinary_configuration_keeps_the_existing_logical_run_on_its_connection():
+    port = 2000
+
+    @asynccontextmanager
+    async def connect(_binding):
+        yield {"port": port}
+
+    server = ServerBinding("install", "1.0.0", "rhino", "anonymous")
+    pool = ThreadSessionPool(connect)
+    pool.retain("existing")
+    try:
+        await pool.prepare("existing", (server,))
+        current = (await pool.wait_for("existing", {server}))[server]
+        assert current["tools"]["port"] == 2000
+
+        port = 1999
+        pool.configuration_changed(server.installation_id, server.server)
+        await pool.prepare("existing", (server,))
+        assert pool.read_thread_status("existing")[server] == current
+
+        await pool.prepare("another", (server,))
+        assert (await pool.wait_for("another", {server}))[server]["tools"]["port"] == 1999
+
+        pool.release("existing")
+        await pool.prepare("existing", (server,))
+        reopened = (await pool.wait_for("existing", {server}))[server]
+        assert reopened["tools"]["port"] == 1999
+        assert reopened["generation"] != current["generation"]
+    finally:
+        await pool.close()
+
+
 def test_oauth_callback_rejects_prior_installation():
     flow = AuthorizationFlow.create("old", "docs", "https://example.org/mcp", "https://example.org")
     with pytest.raises(ValueError, match="staleAuthorization"):
