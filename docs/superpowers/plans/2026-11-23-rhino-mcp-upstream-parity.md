@@ -231,6 +231,12 @@ Rhino 8.26.25349.19001 在三个独立实例中分别调用上游扫掠基线、
 
 插件仓 0.1.27 的四项远端验证 `45279675726`、候选构建 `45279686565` 和主仓消费者打包 `45279920028` 均通过。专用端口 2007 核对 `_delta` 与 `_health`，批量新建 51 点时计数正确、创建 ID 列表截断，51 点几何检查均有效。原地移动的新增和删除均为零，删除回执保留真实对象 ID，切换关闭后无两种回执。在 5050 个对象的同一模型中，交替各采 8 次单点创建，开启时中位 23.69 ms、关闭时 18.59 ms。数据为单机单场景测量。
 
+0.1.27 的 75 项聊天工具均取得正向回执，设置弹窗的 `mcptest` 含 Grasshopper 初次执行为 64 通过、3 失败。原生测试仍按旧字段 `count` 和 `target_instance_id` 验证目录和连线，第一条线被误判后，原生自测未接第二条线，Addition 读回 3.5。插件仓 `dddc5501711b2a0653ae4afb8f3a409fc8009574` 将四处匹配改为上游 `category_count` 和 `target_id`。0.1.28 的工具目录摘要仍为 `1fb8cf329da0ab81c5cba0fcd119295a335b7e34ef3f974e4c4b7ba5beb0f84c`。实机加载 0.1.28 的 Bridge，从 Tauri 设置原入口复跑 `mcptest` 含 Grasshopper，67 通过、0 失败，目录、连线和求解读回均通过。Connector 全量 464 通过、22 跳过，两个 .NET 目标成功构建，Native Release 138 通过。0.1.28 ZIP SHA-256 为 `202f79a5cb5d3e067d1177e9942ed374293b57997589490458f747df3ea78293`，发行序号 27。0.1.27 保留为历史草稿，前一份发布请求取消。
+
+同一 0.1.28 Bridge 从设置弹窗返回 `RhinoMCPPlugin version 0.1.28.0`。`mcpstop` 后 Windows 确认端口 2003 已关闭且 Rhino 进程仍在。对同一实例用 `mcpstart` 指定 2003 后，监听及标题标记恢复，Windows 确认该端口仍由原进程持有。用 0.1.28 便携 Connector 直连校验，Bridge 报告 70 项原生命令，场景快照和摘要的对象数一致。两个候选的工具目录、工具预览、三个角色和三个技能逐文件摘要一致。
+
+正式市场更新的起点已准备。独立的 Windows Tauri 测试状态通过正式市场公开签名验证安装了 0.1.21，插件详情显示 0.1.21，发现页刷新后显示 Rhino。该步骤验证旧版起点，正式提升后才从该状态走市场更新。
+
 多实例预验收复现 OpenDesign 保存普通插件配置时会立即回收已有 Connector，导致活动 Run 的后续工具跳到新的端口。修复后，已建连的活动 Run 保留原 Connector 到结束，后续 Run 获取新配置。Windows Tauri 用端口 2000 的对象触发审批，在等待时将配置目标改为 1999。获批后，`update_object_attributes`（`call_c66be6c88aa34a0a970fbf0fc3b572ce`）和 `get_object_attributes`（`call_1362bfdad70446249192c751c2df132e`）均成功，并读回原对象的 `qa=port-pinned-2000`。原连接失效后的变更处理仍受现有错误和授权约束。
 
 0.1.24 候选的 27 项 Grasshopper 工具各有至少一个 GPT-6 Luna 成功回执。两滑块从 0.3、0.4 调到 0.5、0.4，断连并接回同一端口后 Addition 输出为 0.9。独立测试图创建圆并成功截到 PNG（`call_1cf54310073c440d83dde8cabd14e1ad`），清理该图后原有三组件、两条连线仍在。清画布首次在派发前未找到监听实例。核对监听恢复且测试图仍有三个对象后重新发起，`gh_clear_canvas`（`call_e4c174a658574ae89577b53baae8d105`）成功，后续画布读回 0 个对象。
@@ -247,87 +253,91 @@ Rhino 8.26.25349.19001 在三个独立实例中分别调用上游扫掠基线、
 
 同一父会话启动两个 `rhino-modeler` 任务，各自实际调用创建测试图层并停在审批。主 Agent 等待两项后，只对「待审批取消甲」调用 `cancel_async_task`。子线程 `ff050fbd` 为取消，子线程 `a9d2c4d3` 仍待审批。主输入区只显示乙的审批卡，拒绝该卡时没有提交甲的决定。
 
-### 0.1.24 候选的逐项工具成功回执
+### 0.1.27 签名候选的逐项工具成功回执
 
-下表与签名包的 75 项 MCP 工具目录逐名对账。每行取一次 Windows Tauri 中 GPT-6 Luna 的实际成功回执及提交参数。27 项为 Grasshopper 工具，48 项为 Rhino 和 Connector 工具。用例均使用可丢弃的未保存模型或定义。这里记录候选成功调用，失败变体及独立工程核对见上文，正式市场第二轮尚待执行。
+与签名包目录比对，75 项工具均有 Windows Tauri、GPT-6 Luna 正向调用。以下记录同一精确候选的 48 项 Rhino／Connector 和 27 项 Grasshopper 探测及实际操作。端口 2004 为 Rhino 场景，2006 为 Grasshopper 和原生命令测试，2007／2008 分别用于 Python 与 C#。正式市场版的复验单列。
+
+端口 2004 的 `describe_capabilities` 同时报告 Connector 和 Bridge 为 0.1.27。空父层字符串正确失败，改用现有父层后两枝同名子层都创建成功。撤销后按 GUID 查询不到测试点，重做恢复。独立 RhinoCommon 读数确认两个源盒子各 6000 mm³，并集 7800、交集 4200、差集 1800 mm³，平面区域一面两环、面积约 47.12389 mm²。Windows Rhino 视图独立显示实体和分层结果。
+
+端口 2006 的 Grasshopper 画布独立可见两个滑块、Addition、连线及预览 Circle。求解结果从 0.7 更新到 0.9。清理指定图保留 Addition 图，清画布后的组件与连线归零。原生命令 `_SelAll` 成功后，独立 Rhino 窗口显示选中点；后续新租约读回遇到不明结果保护。Python 和 C# 在不同测试实例中经界面批准，分别返回点 GUID `154ecc9d-6e9c-454d-9ad8-4ee8b9826521` 和输出 `OD27_LUNA_CS_42`。
 
 | 工具 | 会话 ID 前缀 | 成功调用 ID | 提交参数 |
 | --- | --- | --- | --- |
-| `analyze_objects` | `b0376bb5` | `call_876124db13734791a02adec8476e1cf9` | `{"id":null,"name":null,"object_ids":["9b56cd08-bb00-4327-ab1b-2b1d0e69925e","7c604459-9ccb-4fa4-8372-783703f3589e","7782ad3c-8af3-48a6-9e4d-31a1205a0686","f8383f6a-36f3-4d57-aca8-28606263a979","cfccaa26-6017-4292-9b8b-8246b1d6c3fc","608b8221-2065-4537-8160-e3c5cea4d01c","cf2fe175-037e-4a1e-b55e-bfe9221fdf24"],"selected":false}` |
-| `begin_undo_group` | `b0376bb5` | `call_a4c520cdce474d7f9f6b2a42de43e451` | `{"idle_timeout_seconds":600,"name":"OD-QA group"}` |
-| `boolean_difference` | `b0376bb5` | `call_aeec2c538cab4071a0362c5ab4c93a50` | `{"base_id":"d9856364-af3e-4c2c-9fd6-655b9fcf413f","delete_sources":false,"dry_run":false,"name":"OD_QA_Difference","subtract_ids":["f24082f2-788f-4eb3-896b-a38c7d8e3c19"]}` |
-| `boolean_intersection` | `b0376bb5` | `call_cf5519f7a81943fdb690ad17b5b0f91b` | `{"delete_sources":false,"dry_run":false,"name":"OD_QA_Intersection","object_ids":["d9856364-af3e-4c2c-9fd6-655b9fcf413f","f24082f2-788f-4eb3-896b-a38c7d8e3c19"]}` |
-| `boolean_union` | `b0376bb5` | `call_b081c761901e45c798c91cb154002418` | `{"delete_sources":false,"dry_run":false,"name":"OD_QA_Union","object_ids":["d9856364-af3e-4c2c-9fd6-655b9fcf413f","f24082f2-788f-4eb3-896b-a38c7d8e3c19"]}` |
-| `capture_viewport` | `b0376bb5` | `call_1c98088cb0f9409486037340a436ce31` | `{"frame_object_ids":["d9856364-af3e-4c2c-9fd6-655b9fcf413f"],"height":600,"viewport":"perspective","width":800}` |
-| `create_layer` | `66bf95d2` | `call_33e812d226604fa78f70e950dc004b47` | `{"color":[25,90,165],"name":"OD_QA_TransientLayer","parent":"默认值"}` |
-| `create_object` | `b0376bb5` | `call_35d9f00fc0f64f21b605b4ff5d581f72` | `{"name":"OD_QA_Overlap","params":{"height":30,"length":20,"width":10},"translation":[3,0,0],"type":"BOX"}` |
-| `create_objects` | `66bf95d2` | `call_9e98ae97c9b5464d82d181e5da14db28` | `{"objects":[{"name":"OD_QA_EditA","params":{"x":10,"y":0,"z":0},"type":"POINT"},{"name":"OD_QA_EditB","params":{"x":20,"y":0,"z":0},"type":"POINT"}]}` |
-| `create_planar_region` | `b0376bb5` | `call_41b707f20415442fa74320df9a43f617` | `{"inner_curve_ids":["c1d703c4-0ce0-475a-b939-e681ef423ebc"],"name":"OD_QA_Planar","outer_curve_id":"1bf040d6-2c2a-47e9-b29f-800b58f00881"}` |
-| `delete_layer` | `66bf95d2` | `call_28fb5f14f0e24058894388e6719bc7e0` | `{"guid":"60b14a58-c307-46ec-be71-15b03e31129d","name":""}` |
-| `delete_object` | `66bf95d2` | `call_0073e907f76044c98e976c5dbc3a6a21` | `{"all":false,"id":"563ba94d-8d18-4f9c-b0a4-f45274f93cd2","name":""}` |
-| `describe_capabilities` | `b0376bb5` | `call_15ab40bcaabd4ecab5bb2194953edfac` | `{}` |
-| `end_undo_group` | `b0376bb5` | `call_bc3fb7f013b54a91813e007d20bb9853` | `{"force":false}` |
-| `execute_rhinocommon_csharp_code` | `ea86177c` | `call_4bee45186b4d49e292e1aa6dcbba2c2f` | `{"code":"output.AppendLine(\"OD_QA_CS_42\");"}` |
-| `execute_rhinoscript_python_code` | `ea86177c` | `call_b1dcf9c9370741379b822a438fa0576f` | `{"code":"import rhinoscriptsyntax as rs; print(rs.AddPoint((8, 9, 10)))"}` |
-| `extrude_curve` | `b0376bb5` | `call_79ac66b5659d4f6dae4908b0697639b7` | `{"cap":true,"curve_id":"1bf040d6-2c2a-47e9-b29f-800b58f00881","direction":[0,0,6],"name":"OD_QA_Extrude"}` |
-| `get_commands` | `b0376bb5` | `call_6ecee631fddf4871a82248ac251e0e08` | `{"filter":"","loaded_only":true}` |
-| `get_context` | `66bf95d2` | `call_858afe0f99e74f13a1d43b56775cf0c6` | `{}` |
-| `get_document_summary` | `b0376bb5` | `call_720adbf92471448ba8cddb21d0429fb1` | `{}` |
-| `get_modeling_guidance` | `b0376bb5` | `call_0416182996ef4f33bd14fcc632a5fcff` | `{"topic":"overview"}` |
-| `get_module_functions` | `66bf95d2` | `call_32669928f448405fb911900c29076f19` | `{"module_name":"geometry"}` |
-| `get_object_attributes` | `b0376bb5` | `call_1362bfdad70446249192c751c2df132e` | `{"id":"d9856364-af3e-4c2c-9fd6-655b9fcf413f","name":null}` |
-| `get_object_info` | `b0376bb5` | `call_e375e8689fc04c23820e8c6ba27900e7` | `{"id":"d9856364-af3e-4c2c-9fd6-655b9fcf413f","name":""}` |
-| `get_objects` | `b0376bb5` | `call_448969ba6bea4912b25a7f5002a79737` | `{"ids":["9b56cd08-bb00-4327-ab1b-2b1d0e69925e","7c604459-9ccb-4fa4-8372-783703f3589e","7782ad3c-8af3-48a6-9e4d-31a1205a0686","f8383f6a-36f3-4d57-aca8-28606263a979","cfccaa26-6017-4292-9b8b-8246b1d6c3fc","608b8221-2065-4537-8160-e3c5cea4d01c","cf2fe175-037e-4a1e-b55e-bfe9221fdf24","e7890a51-022b-4b46-9005-a38b7797279a","8633b802-6822-4db7-ab2f-820184782ba8","20073fd9-5860-4690-9f55-7ef0baa4554e","61b8b629-3ca2-4342-aedf-1285dbf3b0cd","1bf040d6-2c2a-47e9-b29f-800b58f00881","d9856364-af3e-4c2c-9fd6-655b9fcf413f"],"include_geometry":true,"limit":50}` |
-| `get_or_set_current_layer` | `66bf95d2` | `call_7ae8472f9465400ba7c566953fdc25c5` | `{"guid":"96966b2e-08ce-486a-867b-cfd99eb638af","name":"默认值"}` |
-| `get_rhinoscript_docs` | `b0376bb5` | `call_3bd6eb48705d4e10a07594d5462b5c68` | `{"include_examples":false,"max_functions":5,"topic":"AddPoint"}` |
-| `get_selected_objects_info` | `66bf95d2` | `call_e03f0cd10aab4a2ebf543784dd85f0a4` | `{"include_attributes":false}` |
-| `gh_add_component` | `ea86177c` | `call_eabe92f6167b4d0a9588f624d37b2ab6` | `{"component_guid":null,"component_name":"Panel","content":null,"decimals":null,"max":null,"min":null,"nickname":"OD_QA_Panel","position":[620,180],"text":"parity","value":null}` |
-| `gh_batch_get_component_type_info` | `24c47844` | `call_8c924e8be12643159b72ba32f81d9b7e` | `{"components":[{"name":"Number Slider"},{"name":"Addition"}]}` |
-| `gh_batch_search_components` | `ea86177c` | `call_b154693c25da4162b4cba69b0ce61819` | `{"max_matches":4,"queries":["Number Slider","Addition"]}` |
-| `gh_build_graph` | `7477de6c` | `call_cd41d279bd234240a8fd36489b067b1c` | `{"components":[{"alias":"a","component_name":"Number Slider","decimals":2,"max":1,"min":0,"value":0.3},{"alias":"b","component_name":"Number Slider","decimals":2,"max":1,"min":0,"value":0.4},{"alias":"add","component_name":"Addition"}],"connections":[{"source":"a","target":"add","target_input_index":0},{"source":"b","target":"add","target_input_index":1}],"graph_id":"od_qa_topology","open_canvas":true,"recompute":true,"rollback_on_error":true}` |
-| `gh_capture_preview` | `ea86177c` | `call_1cf54310073c440d83dde8cabd14e1ad` | `{"graph_id":"od_qa_preview","height":600,"include_hidden":false,"open_canvas":true,"padding_factor":1.15,"recompute":true,"show_axes":true,"show_cplane_axes":false,"show_grid":true,"targets":null,"viewport":"perspective","width":800}` |
-| `gh_clear_canvas` | `ea86177c` | `call_e4c174a658574ae89577b53baae8d105` | `{"include_groups":true,"recompute":false}` |
-| `gh_clear_graph` | `ea86177c` | `call_dfbf1915ad6a42cb84f8e957457b9ace` | `{"graph_id":"od_qa_preview","include_groups":true,"recompute":false}` |
-| `gh_connect_components` | `ea86177c` | `call_ee2a69be68ea4b8a88c5e277838778b7` | `{"source_instance_id":"5bd11b77-dfad-47c7-8523-be5333fc9720","source_nickname":null,"source_output_index":0,"source_output_name":null,"target_input_index":0,"target_input_name":null,"target_instance_id":"0208e2a2-6012-4ed4-81dd-7299a1900fd0","target_nickname":null}` |
-| `gh_create_document` | `7477de6c` | `call_c9d178f365f244d1a290e1da7b409339` | `{"make_active":true,"new_if_missing":true,"open_canvas":true}` |
-| `gh_delete_component` | `ea86177c` | `call_a34ae73b39884c0b9411371bf3eaca76` | `{"instance_id":"90d86711-a6e2-46e2-8e4b-4733ba223fc3","nickname":null}` |
-| `gh_disconnect_components` | `ea86177c` | `call_369980fed22745269355035a1b8bcca5` | `{"disconnect_all":false,"source_instance_id":"5bd11b77-dfad-47c7-8523-be5333fc9720","source_nickname":null,"source_output_index":0,"source_output_name":null,"target_input_index":0,"target_input_name":null,"target_instance_id":"0208e2a2-6012-4ed4-81dd-7299a1900fd0","target_nickname":null}` |
-| `gh_expire_solution` | `ea86177c` | `call_bb8fb5df02fa44829510488712f9c77c` | `{"component_ids":null,"expire_downstream":true,"instance_id":"0208e2a2-6012-4ed4-81dd-7299a1900fd0","nickname":null,"recompute":false}` |
-| `gh_get_available_components` | `ea86177c` | `call_cddfaeda920c46f2a5f88196fd737a87` | `{"category":"Maths","include_description":false,"limit":8}` |
-| `gh_get_canvas_state` | `ea86177c` | `call_bb1b9b08fcb74a988aa01f6bced09e57` | `{"include_connections":true,"include_values":true,"max_items":30}` |
-| `gh_get_component_info` | `24c47844` | `call_123b512a39e540e7b0dda5018f21a2a4` | `{"instance_id":"0208e2a2-6012-4ed4-81dd-7299a1900fd0","nickname":null}` |
-| `gh_get_component_type_info` | `24c47844` | `call_6b7cf598ee754c4581d96f276a57caaf` | `{"guid":null,"name":"Number Slider"}` |
-| `gh_get_document_info` | `ea86177c` | `call_b4883faf77fb4becb046e124b3599b51` | `{}` |
-| `gh_get_graph` | `66bf95d2` | `call_cadef17eaeac44f5af16ba3b80cf5798` | `{"graph_id":"od_qa_topology","include_values":true,"max_items":15}` |
-| `gh_get_parameter_value` | `ea86177c` | `call_0d96a3ed1da346638ea7f63c75a7669d` | `{"instance_id":"0208e2a2-6012-4ed4-81dd-7299a1900fd0","max_items":100,"nickname":null,"output_index":0,"output_name":null}` |
-| `gh_layout_components` | `ea86177c` | `call_a7d613c76711446aa1e13af66ee61110` | `{"component_ids":["5bd11b77-dfad-47c7-8523-be5333fc9720","585118a9-b59a-4528-9af1-2ecba371f74c","0208e2a2-6012-4ed4-81dd-7299a1900fd0"],"include_groups":false,"recompute":false,"start_position":[180,140],"x_spacing":200,"y_spacing":95}` |
-| `gh_list_component_categories` | `ea86177c` | `call_e7b57aae3b3043d9bdc0f297571d8e74` | `{}` |
-| `gh_list_components` | `24c47844` | `call_0839aeeadb7647bbb74f610468dd9a31` | `{"category":null,"limit":10,"name":null}` |
-| `gh_mutate_graph` | `ea86177c` | `call_6a19ba34bb0d495099ac76d47d6292bc` | `{"graph_id":"od_qa_preview","operations":[{"alias":"circle","component_name":"Circle","op":"create","position":[650,370]},{"op":"recompute"}],"rollback_on_error":true}` |
-| `gh_run_solution` | `ea86177c` | `call_32227bcb67c64ec286b8e2b23a162adf` | `{"expire_all":true}` |
-| `gh_search_components` | `ea86177c` | `call_b0b54260ba03403e9c1ae3df8b7188ed` | `{"category":null,"limit":4,"query":"Number Slider"}` |
-| `gh_set_parameter_value` | `ea86177c` | `call_7ca9d49dd5da4bb497ad1403b0858e7b` | `{"instance_id":"5bd11b77-dfad-47c7-8523-be5333fc9720","value":0.5}` |
-| `gh_update_component` | `ea86177c` | `call_8559512cd3314335a89e0c0549f88fc3` | `{"enabled":null,"instance_id":"90d86711-a6e2-46e2-8e4b-4733ba223fc3","new_nickname":"OD_QA_Panel_Edit","nickname":null,"position":null,"preview":null}` |
-| `intersect_curves` | `b0376bb5` | `call_881dd6a3061842f8a47a334df64f1cd4` | `{"curve_id_a":"e7890a51-022b-4b46-9005-a38b7797279a","curve_id_b":"8633b802-6822-4db7-ab2f-820184782ba8","name":"OD_QA_CrossResult","tolerance":null}` |
-| `list_rhinoscript_modules` | `b0376bb5` | `call_111c843ac26a47a09adc0bc19d61e569` | `{}` |
-| `loft` | `b0376bb5` | `call_ce966d5093924a2fa27d4a73876c5fd0` | `{"closed":false,"curve_ids":["1bf040d6-2c2a-47e9-b29f-800b58f00881","f38c3b8b-3e38-40d0-9ebd-2a10ab940c88"],"loft_type":0,"name":"OD_QA_Loft"}` |
-| `measure_objects` | `b0376bb5` | `call_d14be4f34dac4d14a18998a1ee83bed4` | `{"object_ids":["629e672b-00d0-4940-af77-8fb578e4c4f9","44d2efe6-e6a5-4e22-9d35-a686bd310b30"]}` |
-| `modify_object` | `66bf95d2` | `call_3a096921ff6d4dbd9c67a96f29548803` | `{"id":"a7bebf7a-8b3d-451a-b551-815b562fb78f","name":null,"new_color":null,"new_name":"OD_QA_EditA_Moved","rotation":null,"scale":null,"translation":[0,5,0],"visible":null}` |
-| `modify_objects` | `66bf95d2` | `call_c92e780cf99d435cb5eaa1fc8e704f93` | `{"objects":[{"id":"a7bebf7a-8b3d-451a-b551-815b562fb78f","translation":[0,0,2]},{"id":"563ba94d-8d18-4f9c-b0a4-f45274f93cd2","translation":[0,0,2]}]}` |
-| `offset_curve` | `b0376bb5` | `call_7f6c88072eaa4ee881e454e3c2b71067` | `{"corner_style":1,"curve_id":"1bf040d6-2c2a-47e9-b29f-800b58f00881","distance":2,"name":"OD_QA_Offset","plane":[0,0,1]}` |
-| `pipe` | `b0376bb5` | `call_d89be3e006664dd08f932c59796ffbaa` | `{"cap":true,"curve_id":"8633b802-6822-4db7-ab2f-820184782ba8","fit_rail":false,"name":"OD_QA_Pipe","radius":1}` |
-| `project_curve` | `b0376bb5` | `call_3917834091e74fc9996085ddc37250c5` | `{"curve_id":"61b8b629-3ca2-4342-aedf-1285dbf3b0cd","direction":[0,0,-1],"name":"OD_QA_Projected","target_ids":["d9856364-af3e-4c2c-9fd6-655b9fcf413f"]}` |
-| `redo` | `b0376bb5` | `call_55d7a5f3d45f443480f2c9f2d8a5185b` | `{"steps":1}` |
-| `run_command` | `b0376bb5` | `call_1ffd331e58934b6bbd0bfc3257e02908` | `{"command":"_SelAll","echo":true}` |
-| `search_rhinoscript_functions` | `b0376bb5` | `call_4695d2893ab84f5188f0c01fe63fb206` | `{"limit":10,"query":"AddPoint"}` |
-| `section_profile` | `b0376bb5` | `call_4bab8d5d644540f8a9d15b4aaed7d8fe` | `{"id":"d9856364-af3e-4c2c-9fd6-655b9fcf413f","plane":{"axis":"Z","value":0}}` |
-| `select_objects` | `66bf95d2` | `call_5ceee61261a84bb18138c9da64837f1b` | `{"filters":{"ids":["a7bebf7a-8b3d-451a-b551-815b562fb78f","563ba94d-8d18-4f9c-b0a4-f45274f93cd2"]},"filters_type":"and"}` |
-| `set_camera` | `66bf95d2` | `call_63414f2c201444aca3f48ea155a8cfb3` | `{"lens_length":50,"location":[55,-70,45],"projection":"perspective","target":[10,5,2],"up":null,"viewport":"Perspective"}` |
-| `split_curve` | `b0376bb5` | `call_1bcf1eb519224acc91b27ce969b63517` | `{"curve_id":"e7890a51-022b-4b46-9005-a38b7797279a","delete_source":false,"name":"OD_QA_SplitResult","parameters":null,"point_ids":["20073fd9-5860-4690-9f55-7ef0baa4554e"]}` |
-| `sweep1` | `b0376bb5` | `call_c2a1252622284f26889cc88a771e82ab` | `{"cap_planar_ends":true,"closed":false,"name":"OD_QA_Sweep","profile_ids":["36ae2986-d3d2-4f45-b3fc-521afb57b724"],"rail_id":"91bd245e-18b0-4f60-b354-3ca5b8804529"}` |
-| `undo` | `b0376bb5` | `call_f5c9b8c1276b4eaca675c5d8e952e858` | `{"steps":1}` |
-| `update_object_attributes` | `b0376bb5` | `call_c66be6c88aa34a0a970fbf0fc3b572ce` | `{"id":"d9856364-af3e-4c2c-9fd6-655b9fcf413f","user_strings":{"qa":"port-pinned-2000"}}` |
-| `zoom_to` | `b0376bb5` | `call_c98a60d7278f4fac95a27a4fd1208d0c` | `{"layer":null,"object_ids":["d9856364-af3e-4c2c-9fd6-655b9fcf413f"],"target":"object_ids","viewport":"Perspective"}` |
+| `analyze_objects` | `b307d2a8` | `call_77f64b1e89d344dcba59f6cc8527e6b2` | `{"id":null,"name":null,"object_ids":["3121a461-47e7-4ed4-a1d1-a1bf3e9d6a64","d065a261-09bc-451f-b1b1-b64756581b41","81862067-73f6-4858-8492-4a766510a2a9","276f49d2-8bad-4bfd-b302-faeca64d7a81","272aa631-6442-4b3e-b4d6-3c97cf587abe","27413700-7d4c-4ced-b313-21970be166e3","ab0b3823-3e0c-47f4-9392-7b531f608959","a56eda45-91d3-42ae-bd6d-f9c31cc0f74b","6d6065f5-dd24-4d5a-acaf-f12d05acb3ad","81ab5989-73d9-4db9-a7fa-102ec16b795e"],"selected":false}` |
+| `begin_undo_group` | `b307d2a8` | `call_84120cf4853a46f9ad4a0169591bb0b2` | `{"idle_timeout_seconds":120,"name":"OD27_Luna_Editing"}` |
+| `boolean_difference` | `b307d2a8` | `call_0319d5f725474850a7c6db4ed7cfec52` | `{"base_id":"3121a461-47e7-4ed4-a1d1-a1bf3e9d6a64","delete_sources":false,"dry_run":false,"name":"OD27_Difference","subtract_ids":["d065a261-09bc-451f-b1b1-b64756581b41"]}` |
+| `boolean_intersection` | `b307d2a8` | `call_50119893bb17460daf5cfb3f05709bc3` | `{"delete_sources":false,"dry_run":false,"name":"OD27_Intersection","object_ids":["3121a461-47e7-4ed4-a1d1-a1bf3e9d6a64","d065a261-09bc-451f-b1b1-b64756581b41"]}` |
+| `boolean_union` | `b307d2a8` | `call_fccb7ee4aa2449a2be0bf256e42c64ba` | `{"delete_sources":false,"dry_run":false,"name":"OD27_Union","object_ids":["3121a461-47e7-4ed4-a1d1-a1bf3e9d6a64","d065a261-09bc-451f-b1b1-b64756581b41"]}` |
+| `capture_viewport` | `b307d2a8` | `call_0003836a8cfa465e8941555c1c333ab1` | `{"camera_location":null,"camera_target":null,"display_mode":null,"format":"png","frame_bbox":null,"frame_object_ids":["3121a461-47e7-4ed4-a1d1-a1bf3e9d6a64"],"height":600,"lens_length":null,"show_axes":true,"show_cplane_axes":false,"show_grid":true,"viewport":"Perspective","width":800,"zoom_to_fit":false}` |
+| `create_layer` | `b307d2a8` | `call_ee103de3417b4970b5b1d41bf2ccc801` | `{"color":[128,128,128],"name":"OD27_Luna_Remove","parent":"默认值"}` |
+| `create_object` | `b307d2a8` | `call_48445c9c5952463283df9d5a3983991e` | `{"name":"OD27_BoxA","params":{"height":30,"length":20,"width":10},"type":"BOX"}` |
+| `create_objects` | `b307d2a8` | `call_2df0e9bf3f9a4422a4fa36df3a7cdf7e` | `{"objects":[{"name":"OD27_Luna_Point","params":{"x":25,"y":8,"z":0},"type":"POINT"},{"name":"OD27_Luna_Point","params":{"x":32,"y":8,"z":0},"type":"POINT"}]}` |
+| `create_planar_region` | `b307d2a8` | `call_1e94e22d9d4648cfadf4c0c0ae9b49c9` | `{"inner_curve_ids":["bd538a33-76fd-4885-8910-5cca91e753b3"],"name":"OD27_Region","outer_curve_id":"fefd361d-0586-4ab6-a395-b7a21a0d518e"}` |
+| `delete_layer` | `b307d2a8` | `call_0b66c14cf1b04092be2a84af3dd9f59b` | `{"guid":"c5f02397-90ac-4ecb-a0a5-de603700dd48","name":""}` |
+| `delete_object` | `b307d2a8` | `call_cd95c5b62dc04b69aba2079c2b66e9ed` | `{"all":false,"id":"20afbddd-60e6-41d3-9d51-a5159b298127","name":""}` |
+| `describe_capabilities` | `b307d2a8` | `call_90f7e01b7f234b6db29e841b748fc761` | `{}` |
+| `end_undo_group` | `b307d2a8` | `call_4872f312842a49ab9386ef88176f08d0` | `{"force":false}` |
+| `execute_rhinocommon_csharp_code` | `4fb197e9` | `call_46aa96c06bca493cbb89a1c32bea3a63` | `{"code":"output.AppendLine(\"OD27_LUNA_CS_42\");"}` |
+| `execute_rhinoscript_python_code` | `6c591409` | `call_2e8ea0eefac1412e8362cff25757f4d1` | `{"code":"import rhinoscriptsyntax as rs; print(rs.AddPoint((8, 9, 10)))"}` |
+| `extrude_curve` | `b307d2a8` | `call_22cc3ef558fb462a9e508956f981e662` | `{"cap":true,"curve_id":"fefd361d-0586-4ab6-a395-b7a21a0d518e","direction":[0,0,6],"name":"OD27_Extrusion"}` |
+| `get_commands` | `b307d2a8` | `call_48ad4c19aff040eeac0388adc07c3531` | `{"filter":"","loaded_only":true}` |
+| `get_context` | `b307d2a8` | `call_7a09aba9b616478ba82aadb00f1cffe6` | `{}` |
+| `get_document_summary` | `b307d2a8` | `call_d34a755e9ed84b92bb046dfc464a95b3` | `{}` |
+| `get_modeling_guidance` | `b307d2a8` | `call_e897dcc6add2462191f5657cc2359112` | `{"topic":"overview"}` |
+| `get_module_functions` | `b307d2a8` | `call_be023e6719404ab491bad5119e9991fb` | `{"module_name":"geometry"}` |
+| `get_object_attributes` | `b307d2a8` | `call_a322cc267e6947538d1194b91faf1aed` | `{"id":"a7790615-243b-4e0c-9ec2-e02728dc31b6","name":null}` |
+| `get_object_info` | `b307d2a8` | `call_61723d29f3a241fb953d9c97b17ba14b` | `{"id":"a7790615-243b-4e0c-9ec2-e02728dc31b6","name":""}` |
+| `get_objects` | `b307d2a8` | `call_1969b100ae314975931105c10acbcb7c` | `{"include_geometry":false,"limit":50,"offset":0}` |
+| `get_or_set_current_layer` | `b307d2a8` | `call_f625d694926449b4bbb5b720ccd56b2c` | `{"guid":"93fa3039-39c8-4ef4-b41d-2e46dda13c3a","name":""}` |
+| `get_rhinoscript_docs` | `b307d2a8` | `call_31429f01406e43988f27ca3561e3edbb` | `{"include_examples":true,"max_functions":5,"topic":"AddPoint"}` |
+| `get_selected_objects_info` | `b307d2a8` | `call_4f10315dbfdd44c8a584bea8acdf564d` | `{"include_attributes":true}` |
+| `gh_add_component` | `98fc69af` | `call_47b28c6f7f1b43bb850836e43720504c` | `{"component_guid":null,"component_name":"Panel","content":null,"decimals":null,"max":null,"min":null,"nickname":"od27_panel","position":[620,180],"text":null,"value":null}` |
+| `gh_batch_get_component_type_info` | `98fc69af` | `call_de376a2a61fa46baa8543d3cf29a8690` | `{"components":[{"name":"Number Slider"},{"name":"Addition"},{"name":"Panel"}]}` |
+| `gh_batch_search_components` | `98fc69af` | `call_b847b9cfef3940339ea42e6c24005944` | `{"max_matches":4,"queries":["Number Slider","Addition","Panel"]}` |
+| `gh_build_graph` | `98fc69af` | `call_eddc4ca2253b4813b60c44ad2b068f4a` | `{"components":[{"alias":"a","component_name":"Number Slider","decimals":2,"position":[180,140],"value":0.3},{"alias":"b","component_name":"Number Slider","decimals":2,"position":[180,235],"value":0.4},{"alias":"add","component_name":"Addition","position":[390,140]}],"connections":[{"source":"a","target":"add","target_input_index":0},{"source":"b","target":"add","target_input_index":1}],"graph_id":"od27_qa_addition","recompute":true}` |
+| `gh_capture_preview` | `98fc69af` | `call_8bc8c9f7f86a4af485371f2c442d3e01` | `{"graph_id":"od27_qa_preview","height":600,"include_hidden":false,"open_canvas":true,"padding_factor":1.15,"recompute":true,"show_axes":true,"show_cplane_axes":false,"show_grid":true,"targets":null,"viewport":"perspective","width":800}` |
+| `gh_clear_canvas` | `98fc69af` | `call_03c570d63ff74d63bc5c2ed6fd17a891` | `{"include_groups":true,"recompute":false}` |
+| `gh_clear_graph` | `98fc69af` | `call_c062fa2eb2b44990a62b54bc538b76dd` | `{"graph_id":"od27_qa_preview","include_groups":true,"recompute":false}` |
+| `gh_connect_components` | `98fc69af` | `call_0030b25d1e9f47af9f03fb15732e4982` | `{"source_instance_id":"f4ef3266-7bcf-44a9-93bb-ed93a987c45b","source_nickname":null,"source_output_index":0,"source_output_name":null,"target_input_index":0,"target_input_name":null,"target_instance_id":"3020d06b-f96a-4f64-aa59-44347df0d007","target_nickname":null}` |
+| `gh_create_document` | `98fc69af` | `call_67f14ca2f5b942c9abbb6bc6d43c6305` | `{"make_active":true,"new_if_missing":true,"open_canvas":true}` |
+| `gh_delete_component` | `98fc69af` | `call_bbf4afad28f9462f86834ab356929db0` | `{"instance_id":"3020d06b-f96a-4f64-aa59-44347df0d007","nickname":null}` |
+| `gh_disconnect_components` | `98fc69af` | `call_203e925fde694672bca6ed38fdfa5c6c` | `{"disconnect_all":false,"source_instance_id":"f4ef3266-7bcf-44a9-93bb-ed93a987c45b","source_nickname":null,"source_output_index":0,"source_output_name":null,"target_input_index":0,"target_input_name":null,"target_instance_id":"3020d06b-f96a-4f64-aa59-44347df0d007","target_nickname":null}` |
+| `gh_expire_solution` | `98fc69af` | `call_6ea7b132bd254a07babacc82bb96a978` | `{"component_ids":null,"expire_downstream":true,"instance_id":"f4ef3266-7bcf-44a9-93bb-ed93a987c45b","nickname":null,"recompute":false}` |
+| `gh_get_available_components` | `98fc69af` | `call_1fac000ccc00462195d484f36f37b016` | `{"category":"Maths","include_description":false,"limit":8}` |
+| `gh_get_canvas_state` | `98fc69af` | `call_897fb0db9fd346d6a5c9618913fefbf2` | `{"include_connections":true,"include_values":true,"max_items":20}` |
+| `gh_get_component_info` | `98fc69af` | `call_a3240581f9b5464993fa889a6057cbb6` | `{"instance_id":"f4ef3266-7bcf-44a9-93bb-ed93a987c45b","nickname":null}` |
+| `gh_get_component_type_info` | `98fc69af` | `call_c801e86a5768482bae025d4d29b87c49` | `{"guid":null,"name":"Addition"}` |
+| `gh_get_document_info` | `98fc69af` | `call_be4f2bb48a2e452d9b6386670ba6ccd3` | `{}` |
+| `gh_get_graph` | `98fc69af` | `call_78633beaba3247b6a8f01aa379555a0e` | `{"graph_id":"od27_qa_addition","include_values":true,"max_items":20}` |
+| `gh_get_parameter_value` | `98fc69af` | `call_ce6bb641c4d24d439f30a973d6c66783` | `{"instance_id":"f4ef3266-7bcf-44a9-93bb-ed93a987c45b","max_items":100,"nickname":null,"output_index":0,"output_name":null}` |
+| `gh_layout_components` | `98fc69af` | `call_54139b49bc3c4b5ca3276da0554ec68a` | `{"component_ids":["55c58a35-7138-455b-8abf-7be2d6ac11cc","b9c12915-ef40-4b25-aa1d-3b8c6f5ff2ed","f4ef3266-7bcf-44a9-93bb-ed93a987c45b"],"include_groups":false,"recompute":false,"start_position":[180,140],"x_spacing":200,"y_spacing":95}` |
+| `gh_list_component_categories` | `98fc69af` | `call_1dade6b62220425e852cef3255282ec7` | `{}` |
+| `gh_list_components` | `98fc69af` | `call_6f97a871d3ea4474a9c2cd21463f04cf` | `{"category":null,"limit":100,"name":null}` |
+| `gh_mutate_graph` | `98fc69af` | `call_2393e77576c64f0496a20ad5162843cc` | `{"graph_id":"od27_qa_preview","open_canvas":true,"operations":[{"alias":"od27_circle","component_name":"Circle","op":"create","position":[650,370]},{"op":"recompute"}],"recompute":true,"rollback_on_error":true}` |
+| `gh_run_solution` | `98fc69af` | `call_fb2ec638443f4ec0a94a9d45e556d3ce` | `{"expire_all":false}` |
+| `gh_search_components` | `98fc69af` | `call_b9090883e58b436a8734f892f7afcdc7` | `{"category":null,"limit":4,"query":"Addition"}` |
+| `gh_set_parameter_value` | `98fc69af` | `call_32e525f3eb334578b534d0a6b5ab0045` | `{"input_index":0,"input_name":null,"instance_id":"55c58a35-7138-455b-8abf-7be2d6ac11cc","nickname":null,"value":0.5}` |
+| `gh_update_component` | `98fc69af` | `call_da0e561396324be38a10b2339e087323` | `{"enabled":null,"instance_id":"3020d06b-f96a-4f64-aa59-44347df0d007","new_nickname":"od27_panel_edited","nickname":null,"position":null,"preview":null}` |
+| `intersect_curves` | `b307d2a8` | `call_0a7280edd9b0472da84b640212915a06` | `{"curve_id_a":"1bbb8b22-e307-4eb0-a39e-83ff82b289b6","curve_id_b":"65e7d54f-4423-4fd7-88c9-c652824c7287","name":"OD27_CurveIntersection","tolerance":null}` |
+| `list_rhinoscript_modules` | `b307d2a8` | `call_a3e50919dff54c34b46973170b71ec2e` | `{}` |
+| `loft` | `b307d2a8` | `call_bb29b1022f4043d581da855eb66922ff` | `{"closed":false,"curve_ids":["fefd361d-0586-4ab6-a395-b7a21a0d518e","3af60fff-36b6-4830-b051-369a88ae0dd5"],"loft_type":0,"name":"OD27_Loft"}` |
+| `measure_objects` | `b307d2a8` | `call_ce9a4b98e6a8468694e61cb6534b1615` | `{"object_ids":["3121a461-47e7-4ed4-a1d1-a1bf3e9d6a64","d065a261-09bc-451f-b1b1-b64756581b41"]}` |
+| `modify_object` | `b307d2a8` | `call_f43185e389e9454f97fd2ff624d20241` | `{"id":"3da81759-127f-48cd-9499-c79603a02d69","name":null,"new_color":null,"new_name":null,"rotation":null,"scale":null,"translation":[0,5,0],"visible":null}` |
+| `modify_objects` | `b307d2a8` | `call_ce6a79bfd2b94950872ac95f80f2eeba` | `{"objects":[{"id":"3da81759-127f-48cd-9499-c79603a02d69","translation":[0,0,2]},{"id":"20afbddd-60e6-41d3-9d51-a5159b298127","translation":[0,0,2]}]}` |
+| `offset_curve` | `b307d2a8` | `call_67507c1064cf467d9bf609962a35f9f0` | `{"corner_style":1,"curve_id":"fefd361d-0586-4ab6-a395-b7a21a0d518e","distance":2,"name":"OD27_Offset","plane":[0,0,1]}` |
+| `pipe` | `b307d2a8` | `call_7f221f32fc0a424b8c2dfe2bbeece9ca` | `{"cap":true,"curve_id":"65e7d54f-4423-4fd7-88c9-c652824c7287","fit_rail":false,"name":"OD27_Pipe","radius":1}` |
+| `project_curve` | `b307d2a8` | `call_6570838a4d7949229d0e88b9d295fe9a` | `{"curve_id":"b1199d13-41a6-447c-9c9e-03ed87b2633b","direction":[0,0,-1],"name":"OD27_Projected","target_ids":["3121a461-47e7-4ed4-a1d1-a1bf3e9d6a64"]}` |
+| `redo` | `b307d2a8` | `call_dcaccaa0d5904855b0e9ce6a8d57f482` | `{"steps":1}` |
+| `run_command` | `98fc69af` | `call_47a0326b4d214eba9c8ba03a91c76cc0` | `{"command":"_SelAll","echo":true}` |
+| `search_rhinoscript_functions` | `b307d2a8` | `call_6716b61572834bf7a96188cfd6fb5cad` | `{"limit":10,"query":"AddPoint"}` |
+| `section_profile` | `b307d2a8` | `call_031764e3c0c84cc2a8b595747fa7ffa5` | `{"id":"3121a461-47e7-4ed4-a1d1-a1bf3e9d6a64","plane":{"axis":"Z","value":0}}` |
+| `select_objects` | `b307d2a8` | `call_c8662a2982e644349ddd8aa9f7a361fa` | `{"filters":{"ids":["a7790615-243b-4e0c-9ec2-e02728dc31b6"]},"filters_type":"and"}` |
+| `set_camera` | `b307d2a8` | `call_e3a82c89fc4042b09587973fd7aea550` | `{"lens_length":50,"location":[140,-100,60],"projection":"perspective","target":[40,0,5],"up":null,"viewport":"Perspective"}` |
+| `split_curve` | `b307d2a8` | `call_ff72efb9e60d448d873d85322bb7f408` | `{"curve_id":"1bbb8b22-e307-4eb0-a39e-83ff82b289b6","delete_source":false,"name":"OD27_Split","parameters":null,"point_ids":["856f6ceb-eac0-4834-a2de-723c4230ac4c"]}` |
+| `sweep1` | `b307d2a8` | `call_8c85d271293848c4a6035568d70d2e00` | `{"cap_planar_ends":true,"closed":false,"name":"OD27_Sweep","profile_ids":["709045f2-f771-44c8-9820-1c5ae19a86a3"],"rail_id":"dab5a000-e8f8-4104-9ae9-23a6c7e60805"}` |
+| `undo` | `b307d2a8` | `call_6a0be41bdd5d44c9acc88c987a9160ad` | `{"steps":1}` |
+| `update_object_attributes` | `b307d2a8` | `call_883d79cef946403a8766c327ccf1f80f` | `{"id":"3da81759-127f-48cd-9499-c79603a02d69","user_strings":{"qa":"OD27_Luna"}}` |
+| `zoom_to` | `b307d2a8` | `call_864463392e6c480b89ed6972b2b34fdd` | `{"layer":null,"object_ids":["3121a461-47e7-4ed4-a1d1-a1bf3e9d6a64"],"target":"object_ids","viewport":"Perspective"}` |
 
 ## 共用验证命令
 
