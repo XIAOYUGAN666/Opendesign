@@ -81,7 +81,7 @@
 - [x] 用现有安装发现和可执行文件版本读取逻辑替代固定构建表。用官方 PyPI 的兼容证据解析目标构建对应的 wheel，校验版本、文件摘要及运行依赖，缓存轮包并按签名 setup 原有操作边界准备唯一环境。轮包与临时 staging 分开，已有可用环境保留至候选依赖完整验证并提交，操作失败复用现有取消及恢复路径。签名包内的固定启动入口验证准备结果及受控环境后启动 stdio；下载失败显示规范安装错误。更新原构建器中固定 SDK 和构建白名单的假设，来源和安装后的实际版本分别记录。
 - [x] 由插件的现有配置 schema 声明三个字段。地址在 Connector 与配置边界均校验为本机回环，端口范围 `1..65535`，默认 `9000`；Key 复用 `dlubal-api-key` 槽位。相同的值用于 `diagnose` 和 stdio，经官方配置键传给一次性导入的 RFEM 模块，改变地址和端口只改变诊断目标。保存设置、RFEM 升级、工具和诊断失败均沿用现有错误流程；需要换当前安装绑定时由用户卸载并重装。
 - [x] 重跑 Connector focused、完整 pytest、Ruff、mypy 及 `uv lock --check`。验证独立测试环境保留官方 SDK 测试所需固定版本，发行环境按准备结果获得 SDK。版本化派生清单由真实 owner 生成，并证明签名包内声明、可执行入口、实际 SDK 版本和依赖清单一致。若涉及公开安装契约，按负责端先完成兼容改动和验证，再导入插件副本。
-- [ ] 运行插件仓库根完整 unittest，检查暂存 diff，提交并推送到 `origin/main`，核对远端 SHA。
+- [x] 运行插件仓库根完整 unittest，检查暂存 diff，提交并推送到 `origin/main`，核对远端 SHA。
 
 ## 任务 5：候选版本、签名包与统一页面验收前置
 
@@ -91,7 +91,7 @@
 - [x] 对照当前发行身份，`plugin.json` 以 Spec 候选 `0.2.0` 为版本源，更新并核对 Python distribution 和现有派生清单。发布序号由已有发行工具和当前授权记录决定。用 `python -B scripts/build_artifact.py plugins/dlubal-rfem --generate-release-input --release-sequence <发行序号>` 重建声明。
 - [x] 用 `python -B scripts/build_artifact.py plugins/dlubal-rfem --release-sequence <发行序号> --output <临时制品目录> --cache <临时缓存目录>` 构建。用仓库现有 `scripts/verify_artifact.py` 按 README 验证候选及其 receipt/schema bundle。按现有候选签名流程取得可用于测试的隔离签名包，并校验签名、清单和 stdio 入口。确认包内 RFEM 模块和其运行依赖齐全，安装后入口实际加载本包 Connector；包不依赖开发 checkout、临时路径和本机用户文件。
 - [ ] 使用现有统一插件页，验证三字段 schema 自动呈现、Key 掩码、RFEM 包无随包 Skill、脚本只在工具区出现、用户手动版本选择以及操作区的安装准备状态。检查新包安装取消和旧包恢复路径。针对实际涉及文件运行适用的前端门禁，保留浏览器 fixture 和 Windows 原生证据的区别。
-- [ ] 运行插件仓库根 unittest 和受影响 Connector 完整测试。检查暂存 diff，只提交最终源码、生成发行输入与必要测试，并推送到 `origin/main`。候选二进制留在任务临时区，Stable 发布按原发行审批执行。
+- [x] 运行插件仓库根 unittest 和受影响 Connector 完整测试。检查暂存 diff，只提交最终源码、生成发行输入与必要测试，并推送到 `origin/main`。候选二进制留在任务临时区，Stable 发布按原发行审批执行。
 
 ## 任务 6：真实 Tauri 与 RFEM 全链路验收
 
@@ -100,16 +100,17 @@
 - [ ] 在任务拥有的临时数据目录和一次性工程模型中安装签名候选。复用已授权的测试凭据或现有凭据输入流程。从 Tauri MCP 观察真实 Windows WebView 的签名安装、三字段设置、已保存状态、启用、连接、`/mcp` 与审批。由 Desktop Agent 核对 RFEM 的版本、实际 API 端口、活动模型及工程状态。
 - [ ] 通过普通聊天逐一调用 `health_check`、`get_rfem_application_info`、`inspect_rfem_api`、`write_rfem_model`、`calculate_rfem_model`、`read_rfem_results`、`run_rfem_script`、`get_rfem_execution`。在 RFEM 内用一次性模型核对对象、Z 轴、计算状态、工况、结果和单位。对每个工具记实际目标、调用结果和工程后条件。限定写入一次性模型。
 - [ ] 复验审批拒绝与允许、120 秒边界的原 ID 查询、断线后结果查询、Active/unknown 时的更新或停止、安装失败恢复、RFEM 软件版本不匹配时保持现有环境、手动重装后的最新版本配对。可恢复的失败先定位并按对应任务修复和复验。缺少许可、测试凭据或真实可执行条件时记录具体限制和已取得的其他证据。
-- [ ] 将验收结果更新到现有清单、状态与测试文档，执行文档门禁。检查暂存 diff，提交并推送到 `origin/005-desktop-agent-product`，核对远端 SHA。真机测试结果未取得的场景保持待验证。
+- [x] 将验收结果更新到现有清单、状态与测试文档，执行文档门禁。检查暂存 diff，提交并推送到 `origin/005-desktop-agent-product`，核对远端 SHA。真机测试结果未取得的场景保持待验证。
 
 ## 候选执行记录
 
 - 主仓库提交 `10c2d69d`、`b39c007a`、`cf2ce45d` 已推送。插件仓库提交 `d697b88`、`dd58f15`、`a0449f2` 已推送。
 - 30 个官方文件和八项实际目录一致。相同 120 秒预算在真 stdio 测得客户端可能先超时。使用调用方原 ID 查询，计数仍为一次。Windows 已实测本机 6.16.0005.287 的 SDK 2.16.5 下载和准备，包括 RFEM 退出后重试。
+- 插件仓库根测试在移除测试进程的注入式 Git 配置计数后 120 项通过。Connector 全量 215 通过、1 跳过。Agent Server 全量 1277 通过、67 跳过。
 - 0.2.0 候选的本机测试签名、Agent 文件校验和 setup、Tauri 插件详情及会话发现通过。普通聊天运行失败，现有 RFEM Key 槽位为空。保留真实工程操作、正式市场签名安装、原生更新取消及回退的待验收状态。见 [验收清单](../../../apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md)。
 
 ## 收尾
 
-- [ ] 自审每项任务的通过证据、两仓库已推送的 SHA、公开制品审批状态和原生测试限制。凡改代码的任务按 OpenDesign 仓库规则运行 `graphify update .` 并保留已有忽略策略，独立插件仓库按其实际规则执行。
-- [ ] 关闭本次启动且能确认归属的预览、测试服务和辅助进程。在 Windows 上先解析绝对路径并确认归属，再清理任务临时包、目录、一次性测试数据、临时脚本与无用构建缓存。主仓库和插件仓库保留最终源码版本及必要证据，保留执行 journal 中仍有生命周期用途的数据。
-- [ ] 对照开始时的工作区快照核对两仓库 `git status --short --branch`。确认没有本次新增的临时文件或未提交代码，已有其他工作保持原状态。
+- [x] 自审每项任务的通过证据、两仓库已推送的 SHA、公开制品审批状态和原生测试限制。凡改代码的任务按 OpenDesign 仓库规则运行 `graphify update .` 并保留已有忽略策略，独立插件仓库按其实际规则执行。
+- [x] 关闭本次启动且能确认归属的预览、测试服务和辅助进程。在 Windows 上先解析绝对路径并确认归属，再清理任务临时包、目录、一次性测试数据、临时脚本与无用构建缓存。主仓库和插件仓库保留最终源码版本及必要证据，保留执行 journal 中仍有生命周期用途的数据。
+- [x] 对照开始时的工作区快照核对两仓库 `git status --short --branch`。确认没有本次新增的临时文件或未提交代码，已有其他工作保持原状态。
