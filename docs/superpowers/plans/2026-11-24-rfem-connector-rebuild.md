@@ -57,7 +57,7 @@
 - [x] 运行 `uv run --frozen python -m pytest -q tests/integration/test_local_plugin_runtime.py`，确认缺少普通设置传递时失败。
 - [x] 用 `PackageSettings.schema()/ordinary_schema()/read()` 读取 Agent 拥有的配置。复用现有经过校验的签名子进程入口，把同一份普通配置快照交给 `diagnose` 和 stdio。采用受控的内部 `PLUGIN_CONFIGURATION` JSON 投影时，将其列为宿主保留变量，与 `PLUGIN_DATA` 采用同样的归属校验。密钥保留现有签名槽位和 setup 凭据管道。避免由 Connector 读取 Agent 私有配置文件。桌面继续使用现有字段渲染和连接器工具控件。
 - [x] 重跑 focused 和 Agent 完整套件。若确需变更导出的 owner contract，从权威类型重新生成并核对漂移，并在相关插件侧重新导入字节。更新现有插件交付文档并运行主仓库文档检查。
-- [ ] 检查暂存 diff，提交并推送到 `origin/005-desktop-agent-product`，核对远端 SHA。
+- [x] 检查暂存 diff，提交并推送到 `origin/005-desktop-agent-product`，核对远端 SHA。
 
 ## 任务 3：一次性导入官方 RFEM 工具及完整调用链
 
@@ -82,6 +82,8 @@
 - [x] 由插件的现有配置 schema 声明三个字段。地址在 Connector 与配置边界均校验为本机回环，端口范围 `1..65535`，默认 `9000`；Key 复用 `dlubal-api-key` 槽位。相同的值用于 `diagnose` 和 stdio，经官方配置键传给一次性导入的 RFEM 模块，改变地址和端口只改变诊断目标。保存设置、RFEM 升级、工具和诊断失败均沿用现有错误流程；需要换当前安装绑定时由用户卸载并重装。
 - [x] 重跑 Connector focused、完整 pytest、Ruff、mypy 及 `uv lock --check`。验证独立测试环境保留官方 SDK 测试所需固定版本，发行环境按准备结果获得 SDK。版本化派生清单由真实 owner 生成，并证明签名包内声明、可执行入口、实际 SDK 版本和依赖清单一致。若涉及公开安装契约，按负责端先完成兼容改动和验证，再导入插件副本。
 - [x] 运行插件仓库根完整 unittest，检查暂存 diff，提交并推送到 `origin/main`，核对远端 SHA。
+
+补验：使用受控 PyPI 响应验证 404、503 和联网失败均未创建 SDK 环境，且检测到新版 RFEM 时已准备的环境未被替换。Connector 全量 219 通过、1 跳过。Agent 安装取消、替换和恢复 focused 测试 4 项通过。原生更新和回退仍待验收。源码仓库测试提交为 `5488c64`。
 
 ## 任务 5：候选版本、签名包与统一页面验收前置
 
