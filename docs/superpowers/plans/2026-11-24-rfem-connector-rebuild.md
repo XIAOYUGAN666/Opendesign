@@ -43,9 +43,9 @@
 
 **仓库**：OpenDesign。**限界**：MCP 客户端和原有调用错误映射。
 
-- [ ] 在 `tests/integration/test_plugin_runtime_discovery.py` 增加已验证 RFEM stdio 连接的回归。断言 RFEM 调用得到 120 秒预算，普通 stdio 与远程 HTTPS 保持现有默认，初始化仍使用原 15 秒预算。复用已有真实 stdio fixture，另加有界延迟和 `running`、`unknown`、`busy` 的结构化结果，用可控计时跑快速回归。断言 RFEM 原有 `execution_id` 和 `active_execution_id` 可用于状态查询，超时后的工具派发计数仍为 1。
+- [x] 在 `tests/integration/test_plugin_runtime_discovery.py` 增加已验证 RFEM stdio 连接的回归。断言 RFEM 调用得到 120 秒预算，普通 stdio 与远程 HTTPS 保持现有默认，初始化仍使用原 15 秒预算。复用已有真实 stdio fixture，另加有界延迟和 `running`、`unknown`、`busy` 的结构化结果，用可控计时跑快速回归。断言 RFEM 原有 `execution_id` 和 `active_execution_id` 可用于状态查询，超时后的工具派发计数仍为 1。
 - [x] 运行 `uv run --frozen python -m pytest -q tests/integration/test_plugin_runtime_discovery.py`，确认基线在 RFEM 预算或回执断言上失败。
-- [ ] 检查锁定版本的官方 MCP SDK `ClientSession` 和 `call_tool` 超时入口。在已安装签名包的绑定解析中选择 RFEM 预算，经当前 transport/discovery 路径传入 SDK。保持用户确认的 Agent 120 秒等待值、官方执行器 120 秒默认和官方其他 RPC deadline。以真 stdio 测试边界回执。若实测客户端在官方回执前先超时，记录实际时序与影响供用户确认，避免调整官方常量或擅自加入不同的客户端等待值。在现有 Agent 结果投影保留原生 `isError`、状态及可核验的 UUID，覆盖 `get_rfem_execution` 返回未终结状态以及 `busy` 的 `active_execution_id`。未取得执行 ID 时保持现有未知结果处理。保留原生 `execution_id` 可选输入及审批参数绑定。
+- [x] 检查锁定版本的官方 MCP SDK `ClientSession` 和 `call_tool` 超时入口。在已安装签名包的绑定解析中选择 RFEM 预算，经当前 transport/discovery 路径传入 SDK。保持用户确认的 Agent 120 秒等待值、官方执行器 120 秒默认和官方其他 RPC deadline。以真 stdio 测试边界回执。若实测客户端在官方回执前先超时，记录实际时序与影响供用户确认，避免调整官方常量或擅自加入不同的客户端等待值。在现有 Agent 结果投影保留原生 `isError`、状态及可核验的 UUID，覆盖 `get_rfem_execution` 返回未终结状态以及 `busy` 的 `active_execution_id`。未取得执行 ID 时保持现有未知结果处理。保留原生 `execution_id` 可选输入及审批参数绑定。
 - [x] 重跑 focused 测试、适用 Agent 作用域门禁及完整套件 `uv run --frozen python -m pytest -q`。更新 Agent 现有架构文档的超时与状态说明，运行主仓库文档检查与 `git diff --check`。
 - [x] 检查暂存 diff，提交并推送到 `origin/005-desktop-agent-product`，核对远端 SHA。
 
@@ -53,7 +53,7 @@
 
 **仓库**：OpenDesign。**接口**：现有普通配置 schema、配置 PATCH、签名 setup、stdio 子进程。
 
-- [ ] 在 `tests/integration/test_local_plugin_runtime.py` 增加配置贯通回归。构造已签名的普通地址与端口字段和一个凭据槽位，保存端口 `9100`，核对 `diagnose` 与后续 stdio 连接取得同一普通配置。断言未声明字段和凭据排除在普通配置投影之外；保存普通配置沿用现有会话失效逻辑，旧连接停止接受新的写入。
+- [x] 在 `tests/integration/test_local_plugin_runtime.py` 增加配置贯通回归。构造已签名的普通地址与端口字段和一个凭据槽位，保存端口 `9100`，核对 `diagnose` 与后续 stdio 连接取得同一普通配置。断言未声明字段和凭据排除在普通配置投影之外；保存普通配置沿用现有会话失效逻辑，旧连接停止接受新的写入。
 - [x] 运行 `uv run --frozen python -m pytest -q tests/integration/test_local_plugin_runtime.py`，确认缺少普通设置传递时失败。
 - [x] 用 `PackageSettings.schema()/ordinary_schema()/read()` 读取 Agent 拥有的配置。复用现有经过校验的签名子进程入口，把同一份普通配置快照交给 `diagnose` 和 stdio。采用受控的内部 `PLUGIN_CONFIGURATION` JSON 投影时，将其列为宿主保留变量，与 `PLUGIN_DATA` 采用同样的归属校验。密钥保留现有签名槽位和 setup 凭据管道。避免由 Connector 读取 Agent 私有配置文件。桌面继续使用现有字段渲染和连接器工具控件。
 - [x] 重跑 focused 和 Agent 完整套件。若确需变更导出的 owner contract，从权威类型重新生成并核对漂移，并在相关插件侧重新导入字节。更新现有插件交付文档并运行主仓库文档检查。
@@ -66,11 +66,11 @@
 - [ ] 准备已核对的官方 1.0.28 源码包作本次导入材料。在 `ORIGIN.md` 记录版本、来源和拟导入模块，依 Spec 的模块清单覆盖工具入口、RFEM 及共享依赖。
 - [ ] 先以原始发布包的 stdio 和同一个匹配 SDK 获取真实目录和调用对照。验明现有 stdio 的 7 个注册与官方 8 个注册差异。覆盖 `health_check`、`get_rfem_application_info`、`inspect_rfem_api`、`write_rfem_model`、`calculate_rfem_model`、`read_rfem_results`、`run_rfem_script`、`get_rfem_execution` 的描述、参数、默认值、输入输出 schema、注解和原生 `isError`/结构化结果。
 - [ ] 在 `test_rfem_tool_contract.py`、`test_model_operations.py`、`test_rfem_results.py`、`test_introspection.py` 和 `test_rfem_execution.py` 锁定官方行为。保留官方执行等待 120 秒、应用信息 RPC 20 秒、结果读取 RPC 120 秒，以及 SDK 重试、端口探测、执行记录恢复和输出限制的原值。具体断言由相应官方模块常量和调用样本校对。覆盖显式模型 GUID、分页、5 类结果、截面回读、同 UUID 同输入一次派发、同 UUID 改输入拒绝、后台状态、部分写入和跨进程竞争。
-- [ ] 将上游工具、注册和共享模块的实际实现一次性导入本地 `dlubal_mcp/`，复用完整函数体和原调用链。本步骤使用既有官方实现，避免按描述、Schema 或测试另外重写一套 RFEM 逻辑。单次审阅导入后的源码差异，只保留与 OpenDesign 接入直接相关且有记录的改动。
-- [ ] 在同包新增的 `dlubal_mcp/plugin_stdio.py` 中调用官方 `core.server.build_stdio_mcp` 路径，选择 RFEM 产品，保留官方共用注册、冷启动预热和 stderr 日志入口。用官方发布依赖范围锁住独立运行环境，特别是 `fastmcp>=2.13.0.2,<3`。现有 Agent MCP 客户端通过标准协议对接；源码落在包内，无需额外安装 `dlubal-mcp`。更新签名 `plugin.json`、`mcp.json` 和源码测试的模块引用，分别使用 `dlubal_mcp.setup` 和 `dlubal_mcp.plugin_stdio`。验证候选的打包配置只包含统一包；核对旧入口无调用方后移除新版源码里的旧 `dlubal_rfem_mcp/` 目录。已发布旧版仍使用自身归档。
-- [ ] 通过自有适配传入官方凭据和执行库设置。RFEMSession 官方路径会把 Key 名和值传给 SDK，验收应证明使用官方值形式路径时不写 `config.ini`，缺 Key 时不绕过 OpenDesign 凭据槽位。保留原生结果与官方工具注册，审批、签名和敏感诊断映射放在 OpenDesign 自有边界。对旧库执行兼容与恢复验收，只在自有安装步骤处理必要迁移。
-- [ ] 对照 Spec 的模块清单确认 RFEM 调用链完整，重新抓取实际 stdio 工具目录和实测结果，用同一注册生成签名预览。运行 Connector 完整 pytest、Ruff、mypy 和插件仓库根 `python -B -m unittest discover -s tests -v`，核对实际发布候选的合同与一次性参考基线一致。按已验证的上游行为更新来源文档。
-- [ ] 核对暂存文件和验证输出后，提交并推送到 `origin/main`，核对远端 SHA。
+- [x] 将上游工具、注册和共享模块的实际实现一次性导入本地 `dlubal_mcp/`，复用完整函数体和原调用链。本步骤使用既有官方实现，避免按描述、Schema 或测试另外重写一套 RFEM 逻辑。单次审阅导入后的源码差异，只保留与 OpenDesign 接入直接相关且有记录的改动。
+- [x] 在同包新增的 `dlubal_mcp/plugin_stdio.py` 中调用官方 `core.server.build_stdio_mcp` 路径，选择 RFEM 产品，保留官方共用注册、冷启动预热和 stderr 日志入口。用官方发布依赖范围锁住独立运行环境，特别是 `fastmcp>=2.13.0.2,<3`。现有 Agent MCP 客户端通过标准协议对接；源码落在包内，无需额外安装 `dlubal-mcp`。更新签名 `plugin.json`、`mcp.json` 和源码测试的模块引用，分别使用 `dlubal_mcp.setup` 和 `dlubal_mcp.plugin_stdio`。验证候选的打包配置只包含统一包；核对旧入口无调用方后移除新版源码里的旧 `dlubal_rfem_mcp/` 目录。已发布旧版仍使用自身归档。
+- [x] 通过自有适配传入官方凭据和执行库设置。RFEMSession 官方路径会把 Key 名和值传给 SDK，验收应证明使用官方值形式路径时不写 `config.ini`，缺 Key 时不绕过 OpenDesign 凭据槽位。保留原生结果与官方工具注册，审批、签名和敏感诊断映射放在 OpenDesign 自有边界。对旧库执行兼容与恢复验收，只在自有安装步骤处理必要迁移。
+- [x] 对照 Spec 的模块清单确认 RFEM 调用链完整，重新抓取实际 stdio 工具目录和实测结果，用同一注册生成签名预览。运行 Connector 完整 pytest、Ruff、mypy 和插件仓库根 `python -B -m unittest discover -s tests -v`，核对实际发布候选的合同与一次性参考基线一致。按已验证的上游行为更新来源文档。
+- [x] 核对暂存文件和验证输出后，提交并推送到 `origin/main`，核对远端 SHA。
 
 ## 任务 4：RFEM 插件准备、单环境与本机连接
 
@@ -78,18 +78,18 @@
 
 - [ ] 扩展 `test_setup.py`、`test_rfem_version_boundary.py`、`test_sdk_credential_boundary.py`、`test_metadata_startup.py` 和 `test_packaging_contract.py`。断言未安装 RFEM 提示先安装；只安装但未运行仍可准备 SDK；6.14 和 6.16 并存时按数字版本选最高；本机示例 6.16.0005.287 匹配 SDK 2.16.5。锁定缓存命中、校验不符、PyPI 缺失、联网失败、旧包更新取消／恢复、回环端口改变不重选 SDK、缺 Key 可发现工具、值形式凭据无额外落盘。
 - [ ] 运行以上 focused 模块，确认现有构建白名单、固定 SDK 和固定端口在新增用例中失败。
-- [ ] 用现有安装发现和可执行文件版本读取逻辑替代固定构建表。用官方 PyPI 的兼容证据解析目标构建对应的 wheel，校验版本、文件摘要及运行依赖，缓存轮包并按签名 setup 原有操作边界准备唯一环境。轮包与临时 staging 分开，已有可用环境保留至候选依赖完整验证并提交，操作失败复用现有取消及恢复路径。签名包内的固定启动入口验证准备结果及受控环境后启动 stdio；下载失败显示规范安装错误。更新原构建器中固定 SDK 和构建白名单的假设，来源和安装后的实际版本分别记录。
-- [ ] 由插件的现有配置 schema 声明三个字段。地址在 Connector 与配置边界均校验为本机回环，端口范围 `1..65535`，默认 `9000`；Key 复用 `dlubal-api-key` 槽位。相同的值用于 `diagnose` 和 stdio，经官方配置键传给一次性导入的 RFEM 模块，改变地址和端口只改变诊断目标。保存设置、RFEM 升级、工具和诊断失败均沿用现有错误流程；需要换当前安装绑定时由用户卸载并重装。
-- [ ] 重跑 Connector focused、完整 pytest、Ruff、mypy 及 `uv lock --check`。验证独立测试环境保留官方 SDK 测试所需固定版本，发行环境按准备结果获得 SDK。版本化派生清单由真实 owner 生成，并证明签名包内声明、可执行入口、实际 SDK 版本和依赖清单一致。若涉及公开安装契约，按负责端先完成兼容改动和验证，再导入插件副本。
+- [x] 用现有安装发现和可执行文件版本读取逻辑替代固定构建表。用官方 PyPI 的兼容证据解析目标构建对应的 wheel，校验版本、文件摘要及运行依赖，缓存轮包并按签名 setup 原有操作边界准备唯一环境。轮包与临时 staging 分开，已有可用环境保留至候选依赖完整验证并提交，操作失败复用现有取消及恢复路径。签名包内的固定启动入口验证准备结果及受控环境后启动 stdio；下载失败显示规范安装错误。更新原构建器中固定 SDK 和构建白名单的假设，来源和安装后的实际版本分别记录。
+- [x] 由插件的现有配置 schema 声明三个字段。地址在 Connector 与配置边界均校验为本机回环，端口范围 `1..65535`，默认 `9000`；Key 复用 `dlubal-api-key` 槽位。相同的值用于 `diagnose` 和 stdio，经官方配置键传给一次性导入的 RFEM 模块，改变地址和端口只改变诊断目标。保存设置、RFEM 升级、工具和诊断失败均沿用现有错误流程；需要换当前安装绑定时由用户卸载并重装。
+- [x] 重跑 Connector focused、完整 pytest、Ruff、mypy 及 `uv lock --check`。验证独立测试环境保留官方 SDK 测试所需固定版本，发行环境按准备结果获得 SDK。版本化派生清单由真实 owner 生成，并证明签名包内声明、可执行入口、实际 SDK 版本和依赖清单一致。若涉及公开安装契约，按负责端先完成兼容改动和验证，再导入插件副本。
 - [ ] 运行插件仓库根完整 unittest，检查暂存 diff，提交并推送到 `origin/main`，核对远端 SHA。
 
 ## 任务 5：候选版本、签名包与统一页面验收前置
 
 **仓库**：独立插件仓库。**范围**：源码版本与签名候选。候选构建目录用本次唯一临时路径。
 
-- [ ] 移除 RFEM 插件自身的 `skills/rfem-workflow/`，同步更新 `plugin.json`、README 和 Connector 打包输入，调整只针对 RFEM 随包 Skill 的断言。沿用通用插件构建器与其他插件的 Skill 能力。检查生成的归档清单无 RFEM 随包 Skill。
-- [ ] 对照当前发行身份，`plugin.json` 以 Spec 候选 `0.2.0` 为版本源，更新并核对 Python distribution 和现有派生清单。发布序号由已有发行工具和当前授权记录决定。用 `python -B scripts/build_artifact.py plugins/dlubal-rfem --generate-release-input --release-sequence <发行序号>` 重建声明。
-- [ ] 用 `python -B scripts/build_artifact.py plugins/dlubal-rfem --release-sequence <发行序号> --output <临时制品目录> --cache <临时缓存目录>` 构建。用仓库现有 `scripts/verify_artifact.py` 按 README 验证候选及其 receipt/schema bundle。按现有候选签名流程取得可用于测试的隔离签名包，并校验签名、清单和 stdio 入口。确认包内 RFEM 模块和其运行依赖齐全，安装后入口实际加载本包 Connector；包不依赖开发 checkout、临时路径和本机用户文件。
+- [x] 移除 RFEM 插件自身的 `skills/rfem-workflow/`，同步更新 `plugin.json`、README 和 Connector 打包输入，调整只针对 RFEM 随包 Skill 的断言。沿用通用插件构建器与其他插件的 Skill 能力。检查生成的归档清单无 RFEM 随包 Skill。
+- [x] 对照当前发行身份，`plugin.json` 以 Spec 候选 `0.2.0` 为版本源，更新并核对 Python distribution 和现有派生清单。发布序号由已有发行工具和当前授权记录决定。用 `python -B scripts/build_artifact.py plugins/dlubal-rfem --generate-release-input --release-sequence <发行序号>` 重建声明。
+- [x] 用 `python -B scripts/build_artifact.py plugins/dlubal-rfem --release-sequence <发行序号> --output <临时制品目录> --cache <临时缓存目录>` 构建。用仓库现有 `scripts/verify_artifact.py` 按 README 验证候选及其 receipt/schema bundle。按现有候选签名流程取得可用于测试的隔离签名包，并校验签名、清单和 stdio 入口。确认包内 RFEM 模块和其运行依赖齐全，安装后入口实际加载本包 Connector；包不依赖开发 checkout、临时路径和本机用户文件。
 - [ ] 使用现有统一插件页，验证三字段 schema 自动呈现、Key 掩码、RFEM 包无随包 Skill、脚本只在工具区出现、用户手动版本选择以及操作区的安装准备状态。检查新包安装取消和旧包恢复路径。针对实际涉及文件运行适用的前端门禁，保留浏览器 fixture 和 Windows 原生证据的区别。
 - [ ] 运行插件仓库根 unittest 和受影响 Connector 完整测试。检查暂存 diff，只提交最终源码、生成发行输入与必要测试，并推送到 `origin/main`。候选二进制留在任务临时区，Stable 发布按原发行审批执行。
 
@@ -101,6 +101,12 @@
 - [ ] 通过普通聊天逐一调用 `health_check`、`get_rfem_application_info`、`inspect_rfem_api`、`write_rfem_model`、`calculate_rfem_model`、`read_rfem_results`、`run_rfem_script`、`get_rfem_execution`。在 RFEM 内用一次性模型核对对象、Z 轴、计算状态、工况、结果和单位。对每个工具记实际目标、调用结果和工程后条件。限定写入一次性模型。
 - [ ] 复验审批拒绝与允许、120 秒边界的原 ID 查询、断线后结果查询、Active/unknown 时的更新或停止、安装失败恢复、RFEM 软件版本不匹配时保持现有环境、手动重装后的最新版本配对。可恢复的失败先定位并按对应任务修复和复验。缺少许可、测试凭据或真实可执行条件时记录具体限制和已取得的其他证据。
 - [ ] 将验收结果更新到现有清单、状态与测试文档，执行文档门禁。检查暂存 diff，提交并推送到 `origin/005-desktop-agent-product`，核对远端 SHA。真机测试结果未取得的场景保持待验证。
+
+## 候选执行记录
+
+- 主仓库提交 `10c2d69d`、`b39c007a`、`cf2ce45d` 已推送。插件仓库提交 `d697b88`、`dd58f15`、`a0449f2` 已推送。
+- 30 个官方文件和八项实际目录一致。相同 120 秒预算在真 stdio 测得客户端可能先超时。使用调用方原 ID 查询，计数仍为一次。Windows 已实测本机 6.16.0005.287 的 SDK 2.16.5 下载和准备，包括 RFEM 退出后重试。
+- 0.2.0 候选的本机测试签名、Agent 文件校验和 setup、Tauri 插件详情及会话发现通过。普通聊天运行失败，现有 RFEM Key 槽位为空。保留真实工程操作、正式市场签名安装、原生更新取消及回退的待验收状态。见 [验收清单](../../../apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md)。
 
 ## 收尾
 

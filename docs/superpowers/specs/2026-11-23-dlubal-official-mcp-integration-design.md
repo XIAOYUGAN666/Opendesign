@@ -1,6 +1,6 @@
 # Dlubal 官方 MCP 接入 OpenDesign 插件包
 
-状态为 Spec 讨论稿，最近复核日期为 2026-11-24。已选 Dlubal 面向 Codex 等第三方 MCP 客户端的独立环境和 stdio 运行方式。采用自有 Connector 重构路线，以官方 `dlubal-mcp 1.0.28` 为功能基线，本次从官方发布包一次性导入 RFEM 工具及关联实现，融入 OpenDesign 自有 Connector，为自有工程工具预留扩展点。本轮交付为 Spec。后续候选验收只覆盖 RFEM。
+设计已确认，候选验收进度见原生清单。最近复核日期为 2026-11-24。已选 Dlubal 面向 Codex 等第三方 MCP 客户端的独立环境和 stdio 运行方式。采用自有 Connector 重构路线，以官方 `dlubal-mcp 1.0.28` 为功能基线，本次从官方发布包一次性导入 RFEM 工具及关联实现，融入 OpenDesign 自有 Connector，为自有工程工具预留扩展点。本次候选为 0.2.0。验收范围为 RFEM。
 
 ## 1. 已核对的官方发布
 
@@ -53,7 +53,7 @@ RFEM 单产品时源码有 8 个工具，脚本关闭时剩 7 个。按用途为
 ### 功能对齐与发版
 
 - **本次一次性导入官方 RFEM 实现**。直接使用官方 1.0.28 中 RFEM 的 8 个工具及关联实现作为初始代码，保留工具函数、业务分支、默认值与调用链。OpenDesign 专用接入放在同包的 `setup.py`、`plugin_stdio.py`。保留名称、描述、参数及默认值、输入与输出 schema、注解（包括缺省注解）、工具可见条件、结果内容、结构化字段、错误状态及工程行为。对照 SDK 自省、类型化建模、结果回读、脚本、执行日志、超时或中断后的状态查询、截面回读及跨进程竞争。由本包的实际注册生成实时 `tools/list`，以该目录生成签名预览，并用实际 `tools/call` 对账。OpenDesign 的签名、凭据、审批和调用呈现在原生 MCP 契约之外接入。
-- **目录组织**。沿用官方包名和 `core/`、`rfem/` 的目录布局。同一目录内新增 `setup.py` 和 `plugin_stdio.py`，承载 OpenDesign 的安装、配置、凭据注入与启动。入口、工具和共享模块纳入同一个 Python 构建包。按检测到的最新 RFEM 安装准备唯一 Connector 环境，原生工具名保持稳定。
+- **目录组织**。沿用官方包名和 `core/`、`rfem/` 的目录布局。同一目录内加入 `setup.py`、`sdk.py` 和 `plugin_stdio.py`，承载 OpenDesign 的安装、配置、凭据注入与启动。入口、工具和共享模块纳入同一个 Python 构建包。按检测到的最新 RFEM 安装准备唯一 Connector 环境，原生工具名保持稳定。
 - **脚本与传输**。使用官方 stdio 默认目录注册 8 个 RFEM 工具，`run_rfem_script` 的用户启停与审批只在现有「连接器 → 写入工具」中管理。关闭工具改变 Agent 的工具可用性，保留 MCP 原生目录与工具合同。插件正常入口为 stdio。
 - **自有扩展**。保留官方同名工具的行为，自有新能力作为同一 Connector 下的独立工具定义，使用同一风险标注、签名预览和执行边界。公共工具 schema 由对应工具的类型生成。以后升级对比上游工具、行为和执行恢复用例，再按需更新实现。
 - **版本交付**。建议下一个候选为 `0.2.0`，版本以 `plugin.json` 为唯一人工维护入口。构建新版 portable 包、生成签名预览和审查清单，用现有签名机制验证候选。正式 Stable 发布另经现有发行审批。市场发布新版后，由用户在插件详情使用「更新到最新版本」或「安装其他版本」主动发起安装。沿用统一版本选择、签名校验和操作进度。
@@ -102,10 +102,11 @@ RFEM 单产品时源码有 8 个工具，脚本关闭时剩 7 个。按用途为
 
 ## 7. 项目目录与官方源文件清单
 
-以已核验的 1.0.28 发布物为来源。静态复核显示，排除 RSTAB 与 RSECTION 目录后，官方入口、RFEM 和共享代码共 30 个 Python 文件。当前对应位置有 6 个文件缺失、20 个归一化 AST 有差异、4 个 AST 相同；这些差异用于定位本次需要补齐的模块。现有 stdio 入口只调用 RFEM 专属注册，漏掉官方共用 server 层的 `health_check`。候选通过同一包内新增的 `plugin_stdio.py` 调用官方 stdio 构建路径。 [官方源码发布](https://pypi.org/project/dlubal-mcp/1.0.28/#files)
+以已核验的 1.0.28 发布物为来源。静态复核显示，排除 RSTAB 与 RSECTION 目录后，官方入口、RFEM 和共享代码共 30 个 Python 文件。旧版本对应位置有 6 个文件缺失、20 个归一化 AST 有差异、4 个 AST 相同；这些差异用于定位本次需要补齐的模块。旧版 stdio 入口只调用 RFEM 专属注册，漏掉官方共用 server 层的 `health_check`。候选通过同一包内新增的 `plugin_stdio.py` 调用官方 stdio 构建路径。 [官方源码发布](https://pypi.org/project/dlubal-mcp/1.0.28/#files)
 
 ```text
 opendesign-plugins/
+├── scripts/verify_artifact.py               归档的真实 stdio 探针
 └── plugins/dlubal-rfem/
     ├── plugin.json · mcp.json
     ├── README.md · assets/
@@ -117,13 +118,14 @@ opendesign-plugins/
         ├── tests/                           官方行为对照、插件边界和 RFEM 原生测试
         └── dlubal_mcp/                       统一的 Connector Python 包
             ├── __init__.py · __main__.py      沿用上游目录布局的入口
-            ├── setup.py                     OpenDesign 安装准备与连接诊断
+            ├── setup.py · sdk.py            OpenDesign 安装准备、SDK 缓存与连接诊断
             ├── plugin_stdio.py              OpenDesign stdio 启动、配置与凭据注入
             ├── core/
             │   ├── __init__.py · server.py · config.py · products.py
             │   ├── auth.py · rate_limit.py · logging_config.py
             │   ├── client_application.py · off_loop.py · rpc_deadline.py
             │   ├── operation_control.py · product_execution.py · sandbox.py
+            │   ├── catalog.py · identity.py · release.py    OpenDesign 构建声明及校验
             │   └── introspection/
             │       └── __init__.py · index.py · resolve.py · render.py
             └── rfem/
