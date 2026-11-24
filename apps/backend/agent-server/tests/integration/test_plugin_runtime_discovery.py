@@ -66,7 +66,9 @@ async def test_stdio_tool_timeout_preserves_catalog_and_session_budget(tool_time
     ("name", "state", "error_type"),
     [
         ("get_rfem_execution", "running", McpToolOutcomeUnknown),
+        ("get_rfem_execution", "unknown", McpToolOutcomeUnknown),
         ("run_rfem_script", "busy", McpToolFailure),
+        ("run_rfem_script", "timeout", McpToolOutcomeUnknown),
     ],
 )
 async def test_rfem_error_projection_keeps_queryable_execution_ids(name, state, error_type):
@@ -77,6 +79,8 @@ async def test_rfem_error_projection_keeps_queryable_execution_ids(name, state, 
 
     async def call(*args, **kwargs):
         calls.append(args)
+        if state == "timeout":
+            raise TimeoutError
         details = {"state": state, "execution_id": execution_id}
         if state == "busy":
             details["active_execution_id"] = active_id
@@ -94,9 +98,12 @@ async def test_rfem_error_projection_keeps_queryable_execution_ids(name, state, 
         installed=SimpleNamespace(read_available=lambda _: package),
     )
     with pytest.raises(error_type) as caught:
-        await _guard(runtime, SimpleNamespace(thread_id="thread"), binding, name, "fp")()
+        await _guard(runtime, SimpleNamespace(thread_id="thread"), binding, name, "fp")(
+            execution_id=execution_id,
+        )
     assert len(calls) == 1
-    assert f"state: {state}" in caught.value.diagnostic.details
+    if state != "timeout":
+        assert f"state: {state}" in caught.value.diagnostic.details
     assert f"execution_id: {execution_id}" in caught.value.diagnostic.details
     if state == "busy":
         assert f"active_execution_id: {active_id}" in caught.value.diagnostic.details

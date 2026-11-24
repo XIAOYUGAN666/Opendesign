@@ -75,7 +75,23 @@ def _declared_result_fields(schema: dict) -> set[str]:
     return fields
 
 
+def _rfem_execution_ids(fields: dict) -> tuple[str, ...]:
+    identities = []
+    for field in ("execution_id", "active_execution_id"):
+        value = fields.get(field)
+        if isinstance(value, str):
+            try:
+                identities.append(f"{field}: {UUID(value)}")
+            except ValueError:
+                pass
+    return tuple(identities)
+
+
 def _guard(runtime, scope, binding, name, fingerprint, *, live_status=None):
+    rfem_execution = binding.plugin_id.startswith("dlubal-rfem@") and name in {
+        "run_rfem_script", "write_rfem_model", "calculate_rfem_model", "get_rfem_execution",
+    }
+
     async def call(**arguments):
         available = runtime.sessions.read_thread_status(scope.thread_id).get(binding, {})
         current = available.get("tools", {}).get(name) if available.get("ready") else None
@@ -88,6 +104,7 @@ def _guard(runtime, scope, binding, name, fingerprint, *, live_status=None):
             validate_tool_dispatch(binding, fingerprint, binding if enabled else None, current.fingerprint if current else None)
         except ValueError as error:
             raise PluginAdmissionError("toolBindingUnavailable") from error
+        execution_ids = _rfem_execution_ids({"execution_id": arguments.get("execution_id")}) if rfem_execution else ()
         try:
             live_identity = {} if live_status is None else {
                 "generation": live_status.get("generation"),
@@ -99,17 +116,17 @@ def _guard(runtime, scope, binding, name, fingerprint, *, live_status=None):
         except ValueError as error:
             if str(error) == "toolBindingUnavailable":
                 raise PluginAdmissionError("toolBindingUnavailable") from error
-            raise McpToolOutcomeUnknown(tool_error_artifact("mcp", "unknown", ())) from None
+            raise McpToolOutcomeUnknown(tool_error_artifact("mcp", "unknown", execution_ids)) from None
         except MCPError as error:
             raise McpToolOutcomeUnknown(tool_error_artifact(
-                "mcp", "unknown", (str(error.error.code), error.error.message),
+                "mcp", "unknown", (*execution_ids, str(error.error.code), error.error.message),
             )) from None
         except (TimeoutError, ConnectionError) as error:
             raise McpToolOutcomeUnknown(tool_error_artifact(
-                "mcp", "unknown", (type(error).__name__,),
+                "mcp", "unknown", (*execution_ids, type(error).__name__),
             )) from None
         except Exception:
-            raise McpToolOutcomeUnknown(tool_error_artifact("mcp", "unknown", ())) from None
+            raise McpToolOutcomeUnknown(tool_error_artifact("mcp", "unknown", execution_ids)) from None
         if result.is_error:
             detail = result.structured_content or {}
             category = detail.get("failureCategory")
@@ -120,21 +137,12 @@ def _guard(runtime, scope, binding, name, fingerprint, *, live_status=None):
                 category = "mcpToolFailed"
             schema = getattr(getattr(current, "descriptor", None), "output_schema", None) or {}
             declared = _declared_result_fields(schema)
-            rfem_execution = binding.plugin_id.startswith("dlubal-rfem@") and name in {
-                "run_rfem_script", "write_rfem_model", "calculate_rfem_model", "get_rfem_execution",
-            }
             texts = []
             if rfem_execution:
                 state = detail.get("state")
                 if state in ("running", "unknown", "busy", "failed", "rejected"):
                     texts.append(f"state: {state}")
-                for field in ("execution_id", "active_execution_id"):
-                    value = detail.get(field)
-                    if isinstance(value, str):
-                        try:
-                            texts.append(f"{field}: {UUID(value)}")
-                        except ValueError:
-                            pass
+                texts.extend(_rfem_execution_ids(detail))
             else:
                 for block in result.content:
                     if isinstance(block, TextContent):
