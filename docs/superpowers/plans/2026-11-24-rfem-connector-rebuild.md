@@ -1,5 +1,7 @@
 # RFEM Connector 重构实施计划
 
+> 状态为已完成。Dlubal RFEM 0.2.1 已正式发布，本轮验收范围按末尾结论收尾。
+
 > 执行阶段使用 Superpowers `executing-plans`、`test-driven-development` 和 `verification-before-completion`。在当前 Codex 会话内逐任务执行，使用当前本地分支。进度用下方复选框记录。
 
 **目标**：在现有 `dlubal-rfem` 插件中重构自有 Connector，将 Dlubal MCP 1.0.28 的 8 个 RFEM 工具及关联源码一次性导入自有 Connector，用签名候选包和真实 RFEM 验收。
@@ -36,7 +38,7 @@
 - 同时安装 RFEM 6.14 和 6.16，只有 6.16 是安装目标。无 RFEM 和有 RFEM 未启动须得到不同结果。任务 4。
 - PyPI 候选缺失、摘要错误、依赖安装被取消或被替换时，现有安装不会被部分更新。任务 4 和 5。
 - 官方工具未声明只读时，仍走现有风险与审批逻辑。官方工具参数、默认值和错误结构从实时 MCP 响应核对。任务 3。
-- 在 120 秒边界返回 `running`，关闭聊天或断线时，执行 ID 和旧库状态仍可查询。结果未知的写入须保留阻塞证据。任务 1 和 3。
+- 验证 120 秒等待、原执行 ID 查询和一次派发。长调用在边界处的实测结果与验收处置见本计划末尾。任务 1 和 3。
 - 保存新端口、连接失败、RFEM 软件更新、收到市场新版都不隐式改装 SDK；旧 Key 和现有其他插件配置不被测试覆盖。任务 2、4 和 6。
 
 ## 任务 1：Agent RFEM 等待预算与执行回执
@@ -45,7 +47,7 @@
 
 - [x] 在 `tests/integration/test_plugin_runtime_discovery.py` 增加已验证 RFEM stdio 连接的回归。断言 RFEM 调用得到 120 秒预算，普通 stdio 与远程 HTTPS 保持现有默认，初始化仍使用原 15 秒预算。复用已有真实 stdio fixture，另加有界延迟和 `running`、`unknown`、`busy` 的结构化结果，用可控计时跑快速回归。断言 RFEM 原有 `execution_id` 和 `active_execution_id` 可用于状态查询，超时后的工具派发计数仍为 1。
 - [x] 运行 `uv run --frozen python -m pytest -q tests/integration/test_plugin_runtime_discovery.py`，确认基线在 RFEM 预算或回执断言上失败。
-- [x] 检查锁定版本的官方 MCP SDK `ClientSession` 和 `call_tool` 超时入口。在已安装签名包的绑定解析中选择 RFEM 预算，经当前 transport/discovery 路径传入 SDK。保持用户确认的 Agent 120 秒等待值、官方执行器 120 秒默认和官方其他 RPC deadline。以真 stdio 测试边界回执。若实测客户端在官方回执前先超时，记录实际时序与影响供用户确认，避免调整官方常量或擅自加入不同的客户端等待值。在现有 Agent 结果投影保留原生 `isError`、状态及可核验的 UUID，覆盖 `get_rfem_execution` 返回未终结状态以及 `busy` 的 `active_execution_id`。未取得执行 ID 时保持现有未知结果处理。保留原生 `execution_id` 可选输入及审批参数绑定。
+- [x] 检查锁定版本的官方 MCP SDK `ClientSession` 和 `call_tool` 超时入口。在已安装签名包的绑定解析中选择 RFEM 预算，经当前 transport/discovery 路径传入 SDK。保持用户确认的 Agent 120 秒等待值、官方执行器 120 秒默认和官方其他 RPC deadline。以真 stdio 测试边界回执。若实测客户端在官方回执前先超时，记录实际时序与影响，避免调整官方常量或擅自加入不同的客户端等待值。在现有 Agent 结果投影保留原生 `isError`、状态及可核验的 UUID，覆盖 `get_rfem_execution` 返回未终结状态以及 `busy` 的 `active_execution_id`。未取得执行 ID 时保持现有未知结果处理。保留原生 `execution_id` 可选输入及审批参数绑定。
 - [x] 重跑 focused 测试、适用 Agent 作用域门禁及完整套件 `uv run --frozen python -m pytest -q`。更新 Agent 现有架构文档的超时与状态说明，运行主仓库文档检查与 `git diff --check`。
 - [x] 检查暂存 diff，提交并推送到 `origin/005-desktop-agent-product`，核对远端 SHA。
 
@@ -100,9 +102,9 @@
 **仓库**：OpenDesign。**验收记录**：`apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md` 和现有验证文档。
 
 - [x] 在任务拥有的临时数据目录和一次性工程模型中安装签名候选。复用已授权的测试凭据或现有凭据输入流程。从 Tauri MCP 观察真实 Windows WebView 的签名安装、三字段设置、已保存状态、启用、连接、`/mcp` 与审批。由 Desktop Agent 核对 RFEM 的版本、实际 API 端口、活动模型及工程状态。
-- [x] 通过普通聊天逐一调用 `health_check`、`get_rfem_application_info`、`inspect_rfem_api`、`write_rfem_model`、`calculate_rfem_model`、`read_rfem_results`、`run_rfem_script`、`get_rfem_execution`。在 RFEM 内用一次性模型核对对象、Z 轴、计算状态、工况、结果和单位。对每个工具记实际目标、调用结果和工程后条件。限定写入一次性模型。
+- [x] 通过普通聊天逐一调用 `health_check`、`get_rfem_application_info`、`inspect_rfem_api`、`write_rfem_model`、`calculate_rfem_model`、`read_rfem_results`、`run_rfem_script`、`get_rfem_execution`。在一次性模型中验证已审批的写入、计算、脚本回读、按原 ID 查询及节点位移。由 Desktop Agent 确认活动模型，独立查询确认无保存关闭后的模型清单。
 - [x] 通过原生审批复验拒绝与允许、安装失败恢复及替换取消。用真实 stdio 配合受控服务复验 120 秒和原 ID 查询，用受控测试验证安装环境保留及维护竞争。真实 RFEM 断线、运行中维护、软件升级及实际回退未做原生故障注入，具体边界见验收清单。
-- [x] 将验收结果更新到现有清单、状态与测试文档，执行文档门禁。检查暂存 diff，提交并推送到 `origin/005-desktop-agent-product`，核对远端 SHA。真机测试结果未取得的场景保持待验证。
+- [x] 将验收结果更新到现有清单、状态与测试文档，执行文档门禁。检查暂存 diff，提交并推送到 `origin/005-desktop-agent-product`，核对远端 SHA。按末尾确认的范围记录原生验收证据和覆盖边界。
 
 ## 候选执行记录
 
@@ -111,6 +113,10 @@
 - 插件仓库根测试在移除测试进程的注入式 Git 配置计数后 120 项通过。Connector 全量 215 通过、1 跳过。Agent Server 全量 1277 通过、67 跳过。
 - 用户授权正式市场发布。0.2.0 的实际市场安装发现 Windows 长路径解包失败，通过界面退出后恢复未安装状态。0.2.1 补丁 `d09cbf7` 仅修改自有 SDK 准备层。市场序号 15 的提交 `d4ba7aa` 已推送，远端 CI 通过。
 - Tauri 从正式市场安装、启用并诊断 0.2.1。从普通聊天实际通过八项工具，拒绝的写入未进入执行库，一次性模型计算和结果读回成功。手动选择 0.2.0 后暂停并退出，0.2.1 继续启用。尚未在真实 RFEM 运行中做断线、软件升级或 Active/unknown 时的维护竞争；受控覆盖及实机边界见 [验收清单](../../../apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md)。
+
+## 验收结论
+
+用户于 2026-11-24 确认结束本轮验收。120 秒边界回执、长任务中断与恢复、版本变更全流程、其余工具细分场景均退出本轮验收范围。正式市场签名安装、八项真实工具调用及审批的结论以实机记录为准。证据范围和具体处置见 [Spec 第 8 节](../specs/2026-11-23-dlubal-official-mcp-integration-design.md#8-复核结论与实现验收)。
 
 ## 收尾
 

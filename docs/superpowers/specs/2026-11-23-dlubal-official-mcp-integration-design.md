@@ -1,6 +1,6 @@
 # Dlubal 官方 MCP 接入 OpenDesign 插件包
 
-设计已确认，候选验收进度见原生清单。最近复核日期为 2026-11-24。已选 Dlubal 面向 Codex 等第三方 MCP 客户端的独立环境和 stdio 运行方式。采用自有 Connector 重构路线，以官方 `dlubal-mcp 1.0.28` 为功能基线，本次从官方发布包一次性导入 RFEM 工具及关联实现，融入 OpenDesign 自有 Connector，为自有工程工具预留扩展点。本次候选为 0.2.0。验收范围为 RFEM。
+最近复核日期为 2026-11-24。Dlubal RFEM 0.2.1 已发布到 OpenDesign 正式插件市场，并在 Windows Tauri 和本机 RFEM 6.16 上完成本次验收。自有 Connector 采用 Dlubal 面向第三方 MCP 客户端的独立环境和 stdio 方式，一次性导入官方 `dlubal-mcp 1.0.28` 的 RFEM 工具及关联实现，源码由 OpenDesign 独立维护。 [正式发布](https://github.com/XIAOYUGAN666/opendesign-plugins/releases/tag/plugin-dlubal-rfem-v0.2.1)
 
 ## 1. 已核对的官方发布
 
@@ -25,15 +25,15 @@ RFEM 单产品时源码有 8 个工具，脚本关闭时剩 7 个。按用途为
 
 ## 3. 现有插件和差距
 
-本轮复核 OpenDesign 主仓库 `b4a55737` 和独立插件仓库 `470d5a3`。现有 `dlubal-rfem` 的接入起点是官方 `1.0.14`，随后独立维护。开发源码 `0.1.6` 的标准 MCP 声明已使用 stdio，入口是自有 `dlubal_rfem_mcp --stdio`。该 Connector 使用 FastMCP 4.0.3 / MCP 2.2.0，setup 当前只认 RFEM `6.14.0013.249` / `dlubal.api==2.14.13`。保留现有已验收制品作为回退来源，候选要重新验证。 [Connector 来源](https://github.com/XIAOYUGAN666/opendesign-plugins/blob/7405809a13ae805ec0158ae1f550431ddbfa2d05/plugins/dlubal-rfem/connector/ORIGIN.md) · [插件 stdio 声明](https://github.com/XIAOYUGAN666/opendesign-plugins/blob/7405809a13ae805ec0158ae1f550431ddbfa2d05/plugins/dlubal-rfem/mcp.json)
+重构前复核 OpenDesign 主仓库 `b4a55737` 和独立插件仓库 `470d5a3`。现有 `dlubal-rfem` 的接入起点是官方 `1.0.14`，随后独立维护。开发源码 `0.1.6` 的标准 MCP 声明已使用 stdio，入口是自有 `dlubal_rfem_mcp --stdio`。该 Connector 使用 FastMCP 4.0.3 / MCP 2.2.0，当时 setup 只认 RFEM `6.14.0013.249` / `dlubal.api==2.14.13`。这是本次重构的历史对照。 [Connector 来源](https://github.com/XIAOYUGAN666/opendesign-plugins/blob/7405809a13ae805ec0158ae1f550431ddbfa2d05/plugins/dlubal-rfem/connector/ORIGIN.md) · [插件 stdio 声明](https://github.com/XIAOYUGAN666/opendesign-plugins/blob/7405809a13ae805ec0158ae1f550431ddbfa2d05/plugins/dlubal-rfem/mcp.json)
 
 | 差距 | 建议处理 |
 | --- | --- |
 | 官方基于 FastMCP 2.x，现有 Connector 基于 4.x | 新 RFEM 插件独立环境遵循官方 `fastmcp>=2.13.0.2,<3` 与发布包的依赖范围。选择并锁定已验证的依赖版本。Agent Server 通过标准 MCP 使用自己锁定的客户端。协议验收覆盖 initialize、tools/list、tools/call、structuredContent 和 isError。 |
 | Key、实例与状态目录输入不同 | 复用签名 `dlubal-api-key` 槽位、`PLUGIN_RFEM_API_KEY` 和 diagnose 匿名管道。签名启动层传入已准备的本机实例、凭据及 `PLUGIN_DATA` 内的执行库路径。缺 Key 或实例匹配失败时仍可发现目录，涉及工程连接的调用按当前门禁返回安全错误。验证无官方 INI 或其他环境值的意外回退，也验证不会写入额外凭据文件。 |
 | `health_check` 语义与只读分类 | 健康探测、MCP 就绪、Service 凭据验证各自展示其实际含义。官方工具注解原样保留，由同一运行目录生成签名预览。Agent 当前只有签名预览与实时目录的 input schema 一致且两端都声明只读时才授予只读分类。审批及其展示属于客户端行为，保持原生 MCP 描述和结果完整。 |
-| Agent MCP 当前读取超时为 30 秒，官方 RFEM 写入最多等待 120 秒 | **已定**。Agent 对 RFEM 插件的工具调用采用官方的 120 秒等待值，MCP 握手保持独立预算。官方 `ExecutionManager.submit` 的默认等待原样保留为 120 秒，结果读取的 RPC deadline 保持 120 秒，应用信息的 RPC deadline 保持 20 秒。端到端在真实边界检验官方 `running` 回执及执行标识，准确保留 `unknown`、`busy` 及随附标识。Agent 等待边界与服务器回执若实测存在竞态，记录结果供确认，保留两端已确认的数值和官方返回语义。断线或超时后按已知执行 ID 查询，禁止自动重放。保留上游 `execution_id` 可选参数；客户端派发关联须兼容现有审批参数绑定。等候预算和返回保真归 Agent。 |
-| Thread MCP 寿命与工程操作寿命不同 | 同一安装的所有 Thread MCP 进程共享一个执行库。更新时查明旧库 schema、执行 ID 和模型绑定兼容性，有活动或未知记录时须维持阻塞和查询能力。必要时显式迁移并验证回退。验证关闭聊天、idle 回收、取消、进程退出、升级及回滚后的行为。官方 CALC/CLI 默认库保持各自所有权，RFEM 验收使用隔离模型，避免与外部工具同时写入同一实例。 |
+| Agent MCP 当前读取超时为 30 秒，官方 RFEM 写入最多等待 120 秒 | **已定**。Agent 对 RFEM 插件的工具调用采用官方的 120 秒等待值，MCP 握手保持独立预算。官方 `ExecutionManager.submit` 的默认等待原样保留为 120 秒，结果读取的 RPC deadline 保持 120 秒，应用信息的 RPC deadline 保持 20 秒。保留官方 `running`、`unknown`、`busy` 及随附标识。真实 stdio 对照发现客户端可能先超时，已验证按调用方提供的原 ID 查询且只派发一次。两端继续采用已确认的 120 秒。断线或超时后按已知执行 ID 查询，禁止自动重放。保留上游 `execution_id` 可选参数；客户端派发关联须兼容现有审批参数绑定。等候预算和返回保真归 Agent。 |
+| Thread MCP 寿命与工程操作寿命不同 | 同一安装的所有 Thread MCP 进程共享一个执行库。更新时保留旧库 schema、执行 ID 和模型绑定兼容性，有活动或未知记录时须维持阻塞和查询能力。官方 CALC/CLI 默认库保持各自所有权，RFEM 验收使用隔离模型，避免与外部工具同时写入同一实例。 |
 | 现有审批偏好需要兼容实际工具 | 构建时与官方 `tools/list` 和调用样本对账。沿用现有 package ID、RFEM server ID 和官方原生工具名。旧 Run 的审批按现有目录指纹复核。 |
 
 当前证据入口为主仓库的 [插件交付](../../architecture/plugin-delivery.md)、[ADR 0019](../../architecture/adr/0019-use-agent-owned-plugin-runtime.md)、[客户端 transport](../../../apps/backend/agent-server/app/agent/plugin_runtime/mcp/transport.py)、[凭据和数据注入](../../../apps/backend/agent-server/app/agent/plugin_runtime/mcp/installed.py) 和 [审批与错误转换](../../../apps/backend/agent-server/app/agent/plugin_runtime/admission/tools.py)。
@@ -58,24 +58,11 @@ RFEM 单产品时源码有 8 个工具，脚本关闭时剩 7 个。按用途为
 - **自有扩展**。保留官方同名工具的行为，自有新能力作为同一 Connector 下的独立工具定义，使用同一风险标注、签名预览和执行边界。公共工具 schema 由对应工具的类型生成。以后升级对比上游工具、行为和执行恢复用例，再按需更新实现。
 - **版本交付**。建议下一个候选为 `0.2.0`，版本以 `plugin.json` 为唯一人工维护入口。构建新版 portable 包、生成签名预览和审查清单，用现有签名机制验证候选。正式 Stable 发布另经现有发行审批。市场发布新版后，由用户在插件详情使用「更新到最新版本」或「安装其他版本」主动发起安装。沿用统一版本选择、签名校验和操作进度。
 
-## 5. 后续验收只覆盖 RFEM
+## 5. RFEM 0.2.1 验收结果
 
-本机确认装有 RFEM `6.14.0013.249` 和 `6.16.0005.287`。现有 6.14 配对为 SDK `2.14.13`。本机 6.16 的精确配对是 SDK `2.16.5`，PyPI 说明关联构建 `X.16.0005.287.74ddbf6781f`。当前本机两代并存用于验证默认选择最新的 6.16、地址端口变化不改 SDK，以及将端口改到旧版 RFEM 的 API 端口后，现用 SDK 不会建立可用的工程连接或派发调用。6.14 配对仅记录现用旧版的基线。 [SDK 2.16.5](https://pypi.org/project/dlubal.api/2.16.5/)
+本机 RFEM `6.16.0005.287` 自动匹配 SDK `2.16.5`。实机通过正式市场签名安装、统一设置、连接诊断与 MCP 发现。八项工具均由普通 Agent 聊天实际调用，支持审批拒绝与允许一次。一次性模型完成写入、计算、脚本回读、原执行 ID 查询和节点位移读取。Desktop Agent 观察到 RFEM 原生窗口中的一次性模型。模型随后无保存关闭，独立查询确认模型列表为空。手动版本替换在下载时暂停并退出后，0.2.1 保持启用。 [RFEM 原生验收清单](../../../apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md#2026-11-24-rfem-021-正式市场与实机验收)
 
-| RFEM 工具 | 验收时必须观察到 |
-| --- | --- |
-| `health_check` | 插件运行时、安装探测和端口状态准确。 |
-| `get_rfem_application_info` | 真实 Service 连接成功，返回选定 RFEM 构建，错误凭据可诊断。 |
-| `inspect_rfem_api` | 返回当前 SDK 的字段、枚举、方法签名与分页。 |
-| `write_rfem_model` | 经审批创建一次性模型，用原生 UI 确认对象、Z 轴和模型身份。 |
-| `calculate_rfem_model` | 按显式 GUID 计算，核对真实 RFEM 状态、警告和目标模型。 |
-| `read_rfem_results` | 核对模型、工况、对象、单位和已知值。每种官方结果类型使用适用模型，并覆盖无结果。 |
-| `run_rfem_script` | 经审批在一次性模型执行受控脚本，核对输出和工程后条件。 |
-| `get_rfem_execution` | 用原 ID 查短操作、长操作及故障后的状态，核对重复请求只有一次工程效果。 |
-
-1. **Connector 和签名候选**。运行插件仓库的包级检查及 RFEM focused tests，核对工具合同、无 RFEM 时的安装提示、RFEM 未启动时的 SDK 准备、原版本升级、拒绝与批准、双 Thread 串行、异常断线恢复及回退。若变更 Agent 的调用契约，运行相关 MCP 集成测试。
-2. **Tauri MCP**。走真实 OpenDesign Windows WebView 的候选安装、连接、`/mcp` 发现、聊天发起工具、审批和结果展示，为上述八项逐项记录版本、调用和结果。
-3. **Desktop Agent**。使用 `agent-desktop` 观察 RFEM 原生程序，核对实际活动模型、建模对象、计算状态和结果页。产品后条件由 RFEM 原生状态取证，工具响应由 Tauri MCP 取证。验收模型与用户工程隔离。 [现有 RFEM 原生验收清单](../../../apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md)
+本次验收范围按第 8 节收尾。工具实现、单环境匹配、用户主动更新和本机连接仍按本 Spec 的设计约定执行。
 
 ## 6. 插件内安装和设置
 
@@ -156,10 +143,11 @@ opendesign-plugins/
 
 **首版连接范围已确认。** 仅连接同一台 Windows 机器上的 RFEM。保留现有 Connector 的本机连接边界，支持 RFEM 自定义本机 gRPC 端口。安装时按本机最新已安装的 RFEM 自动匹配 SDK。远程 RFEM、远端版本发现和 TLS 证书配置均在首版范围之外。 [现版 RFEM 配置](https://github.com/XIAOYUGAN666/opendesign-plugins/blob/5558d30/plugins/dlubal-rfem/connector/dlubal_rfem_mcp/rfem/config.py) · [官方 MCP 配置](https://apidocs.dlubal.com/installation_mcp.html#configuration)
 
-实现验收首先核对三个已知差距。它们服务于已定的官方工具复刻和签名安装目标：
+**发布与验收已收尾。** 0.2.1 保留官方工具实现和两个 120 秒等待值，安装时从 PyPI 下载并缓存匹配的 SDK。30 个导入文件与官方发布源逐字节核对，八项工具声明与官方 stdio 对照一致。正式市场签名制品已发布，实机验收记录见第 5 节。
 
-- **下载物与签名环境**。现版构建把固定 SDK 与 runtime 打包。用户已选安装期从 PyPI 获取，实施需验证版本解析依据、下载完整性、依赖清单、缓存重用和签名入口如何加载已准备环境。以官方发布元数据和验收证据确定补丁，按两者核对真实 RFEM。
-- **工具合同和长调用**。用官方 `tools/list` 和实际调用结果对照 FastMCP 2.x 上游与本包运行时。验证 RFEM 工具调用采用已确定的 120 秒等待值，并核对连接关闭和 Thread 会话回收与官方后台执行的衔接，确认后台工程仍可按原 ID 查询。验证取消、断线、回收与安装替换时不自动重放工程写入。
-- **一次性复刻验收**。按第 7 节核对 RFEM 工具及共享依赖是否纳入自有包，使用运行时目录与调用结果证明本次与 1.0.28 的合同、默认值和行为一致。后续版本由 OpenDesign 独立演进。
+2026-11-24 确认以下四项退出本轮验收范围，已有证据按原结果保留。
 
-本轮仅完善 Spec。当前证据涵盖官方发布、静态源码、现有插件契约和本机 RFEM 安装版本。新版实现、构建和原生验收均待后续执行。
+- **120 秒回执边界**。保留客户端可能先超时的观察、原 ID 查询及一次派发证据。此次验收接受该结果。
+- **长任务中断与恢复**。保留真实 stdio 与受控测试的记录。真实 RFEM 的断线、聊天关闭或回收、进程退出、双聊天竞争及未结操作期间维护免于追加原生验证。
+- **版本变更全流程**。保留正式市场安装、失败退出与替换取消的原生证据，以及 SDK 匹配的测试记录。实际升级、回退运行及 RFEM 升级后手动重装免于追加原生验证。
+- **工具细分场景**。全八项工具的实际调用与节点位移回读计入本轮验收。其余结果类型、无结果场景及额外原生界面取证免于追加实机验证。
