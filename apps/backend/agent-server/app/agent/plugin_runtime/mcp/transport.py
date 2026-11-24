@@ -83,7 +83,7 @@ class SessionTools(dict[str, DiscoveredTool]):
 
 
 @asynccontextmanager
-async def _session_tools(reader, writer):
+async def _session_tools(reader, writer, *, tool_timeout: float | None = None):
     tools = SessionTools()
     changed = asyncio.Event()
 
@@ -100,7 +100,7 @@ async def _session_tools(reader, writer):
             while True:
                 changed.clear()
                 revision = tools.catalog_revision
-                discovered = await discover_tools(session)
+                discovered = await discover_tools(session, call_timeout=tool_timeout)
                 if tools.publish_catalog(discovered, revision=revision):
                     return
 
@@ -135,13 +135,13 @@ def _verified_entry(root: Path, command: str, checksum: str) -> Path:
 
 
 @asynccontextmanager
-async def connect_stdio(root: Path, command: str, args: list[str], checksum: str, env=None):
+async def connect_stdio(root: Path, command: str, args: list[str], checksum: str, env=None, *, tool_timeout: float | None = None):
     entry = await asyncio.to_thread(_verified_entry, root, command, checksum)
     params = StdioServerParameters(
         command=_windows_child_path(entry), args=args, cwd=Path(_windows_child_path(root)), env=env,
     )
     async with stdio_client(params) as (reader, writer):
-        async with _session_tools(reader, writer) as tools:
+        async with _session_tools(reader, writer, tool_timeout=tool_timeout) as tools:
             yield tools
 
 

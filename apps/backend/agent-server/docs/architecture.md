@@ -165,6 +165,8 @@ Agent Server 在生成审批前从实时连接确认模型选中的工具、参�
 
 MCP 失败的文本块和已声明的错误字段经脱敏后写入同一次调用的 `ToolMessage.artifact`。网络工具保留 HTTP 状态和可公开的响应说明，命令工具保留退出码和沙箱输出。模型侧 `content` 使用分类码，UI 从版本化 artifact 读取原文。已确认的工具错误可结算为失败，派发后断连或回执写入失败保留执行结果未知及已获诊断。
 
+已安装的 RFEM 签名包使用 120 秒 MCP 工具调用预算，初始化仍使用独立的 15 秒预算。RFEM 执行错误保留已返回的状态和有效执行 UUID，供原执行查询。派发后超时沿用结果未知处理。
+
 主会话审批继续使用官方 interrupt/resume、执行 journal 和 checkpoint。进程内保持原 Run scope，重启后主会话原审批失效。结束任务通过 `/threads/{threadId}/execution/end` 查询或提交现有协调意图。
 ## 参数与扩展边界
 

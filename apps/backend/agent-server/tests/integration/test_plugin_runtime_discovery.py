@@ -21,13 +21,85 @@ from app.agent.params.middleware.approval.normalizer import ActionNormalizer
 from app.agent.plugin_runtime import run_scope
 from app.agent.plugin_runtime.admission.catalog import RunPluginCatalog
 from app.agent.plugin_runtime.admission.run_scope import capture_run_scope
-from app.agent.plugin_runtime.admission.tools import frozen_catalog
+from app.agent.plugin_runtime.admission.tools import _guard, frozen_catalog
 from app.agent.plugin_runtime.catalog import PluginIdentity, stable_tool_name
-from app.agent.plugin_runtime.errors import PluginAdmissionError
+from app.agent.plugin_runtime.errors import McpToolFailure, McpToolOutcomeUnknown, PluginAdmissionError
 from app.agent.plugin_runtime.mcp.session_pool import ServerBinding, ThreadSessionPool
 from app.agent.plugin_runtime.mcp.transport import connect_stdio
 from app.agent.plugin_runtime.package.trust import digest
 from app.agent.run_context import EffectiveRunContext
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tool_timeout", [None, 120])
+async def test_stdio_tool_timeout_preserves_catalog_and_session_budget(tool_timeout):
+    executable = Path(sys.executable).resolve()
+    script = (
+        "from mcp.server.mcpserver import MCPServer\n"
+        "server=MCPServer('timeout-fixture')\n"
+        "@server.tool()\n"
+        "def status() -> str:\n"
+        "    return 'ready'\n"
+        "server.run()\n"
+    )
+    async with connect_stdio(
+        executable.parent, "./" + executable.name, ["-c", script],
+        digest(executable.read_bytes()), tool_timeout=tool_timeout,
+    ) as tools:
+        tool = tools["status"]
+        assert tool.session._session_read_timeout_seconds == 30
+        assert tool.call_timeout == tool_timeout
+        observed = []
+        call_tool = tool.session.call_tool
+
+        async def record(*args, **kwargs):
+            observed.append(kwargs.get("read_timeout_seconds"))
+            return await call_tool(*args, **kwargs)
+
+        tool.session.call_tool = record
+        assert not (await tool.call({})).is_error
+        assert observed == [tool_timeout]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("name", "state", "error_type"),
+    [
+        ("get_rfem_execution", "running", McpToolOutcomeUnknown),
+        ("run_rfem_script", "busy", McpToolFailure),
+    ],
+)
+async def test_rfem_error_projection_keeps_queryable_execution_ids(name, state, error_type):
+    binding = ServerBinding("install", "1", "rfem", "", "dlubal-rfem@official")
+    package = SimpleNamespace(installation_id="install", release=SimpleNamespace(version="1"))
+    execution_id, active_id = str(uuid4()), str(uuid4())
+    calls = []
+
+    async def call(*args, **kwargs):
+        calls.append(args)
+        details = {"state": state, "execution_id": execution_id}
+        if state == "busy":
+            details["active_execution_id"] = active_id
+        return SimpleNamespace(is_error=True, structured_content=details, content=[])
+
+    runtime = SimpleNamespace(
+        sessions=SimpleNamespace(
+            read_thread_status=lambda _: {
+                binding: {"ready": True, "tools": {name: SimpleNamespace(fingerprint="fp")}},
+            },
+            call=call,
+        ),
+        preferences=SimpleNamespace(read=lambda: SimpleNamespace(values={("plugin", "official", "dlubal-rfem"): True})),
+        operations=SimpleNamespace(current=lambda _: package),
+        installed=SimpleNamespace(read_available=lambda _: package),
+    )
+    with pytest.raises(error_type) as caught:
+        await _guard(runtime, SimpleNamespace(thread_id="thread"), binding, name, "fp")()
+    assert len(calls) == 1
+    assert f"state: {state}" in caught.value.diagnostic.details
+    assert f"execution_id: {execution_id}" in caught.value.diagnostic.details
+    if state == "busy":
+        assert f"active_execution_id: {active_id}" in caught.value.diagnostic.details
 
 
 @pytest.fixture

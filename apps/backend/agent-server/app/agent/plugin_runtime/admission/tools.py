@@ -121,16 +121,20 @@ def _guard(runtime, scope, binding, name, fingerprint, *, live_status=None):
             schema = getattr(getattr(current, "descriptor", None), "output_schema", None) or {}
             declared = _declared_result_fields(schema)
             rfem_execution = binding.plugin_id.startswith("dlubal-rfem@") and name in {
-                "run_rfem_script", "write_rfem_model", "calculate_rfem_model",
+                "run_rfem_script", "write_rfem_model", "calculate_rfem_model", "get_rfem_execution",
             }
             texts = []
             if rfem_execution:
-                execution_id = detail.get("execution_id")
-                if isinstance(execution_id, str):
-                    try:
-                        texts.append(f"execution_id: {UUID(execution_id)}")
-                    except ValueError:
-                        pass
+                state = detail.get("state")
+                if state in ("running", "unknown", "busy", "failed", "rejected"):
+                    texts.append(f"state: {state}")
+                for field in ("execution_id", "active_execution_id"):
+                    value = detail.get(field)
+                    if isinstance(value, str):
+                        try:
+                            texts.append(f"{field}: {UUID(value)}")
+                        except ValueError:
+                            pass
             else:
                 for block in result.content:
                     if isinstance(block, TextContent):

@@ -48,7 +48,11 @@ async def connect_installed_server(layout, package, binding, oauth):
 
     env = await asyncio.to_thread(_stdio_environment, layout, package.release, metadata, binding.server)
     command = declaration["command"]
-    async with connect_stdio(metadata.root, command, declaration.get("args", []), metadata.files[command[2:]], env) as tools:
+    tool_timeout = 120 if package.release.package_id == "dlubal-rfem" else None
+    async with connect_stdio(
+        metadata.root, command, declaration.get("args", []),
+        metadata.files[command[2:]], env, tool_timeout=tool_timeout,
+    ) as tools:
         yield tools
 
 
