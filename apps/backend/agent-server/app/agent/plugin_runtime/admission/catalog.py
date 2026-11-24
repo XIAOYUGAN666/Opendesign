@@ -7,7 +7,8 @@ from dataclasses import dataclass, replace
 from jsonschema_rs import ReferencingError, validator_for
 from langchain_core.tools import StructuredTool
 
-from app.agent.params.middleware.approval.types import canonical_hash
+from app.agent.params.middleware.approval.normalizer import ActionNormalizer
+from app.agent.params.middleware.approval.types import ActionNormalizationError, canonical_hash
 
 from ..catalog import PluginIdentity, PluginToolCatalog, PluginToolEntry, stable_tool_name
 from ..discovery_contract import PLUGIN_DISCOVERY_TOOL_NAME, PluginDiscoveryInput
@@ -239,7 +240,9 @@ class RunPluginCatalog:
             (f"{binding.installation_id}.{binding.server}", native_name)
         ) == schema_digest
 
-    async def prepare_call(self, tool_call, advertised_catalog: PluginToolCatalog) -> PluginToolCatalog:
+    async def prepare_call(
+        self, tool_call, advertised_catalog: PluginToolCatalog, *, checkpointed_action=None,
+    ) -> PluginToolCatalog:
         call_id, alias, arguments = _call_identity(tool_call)
         tool = advertised_catalog.tools_by_adapter_name.get(alias)
         if tool is None:
@@ -257,6 +260,10 @@ class RunPluginCatalog:
             self.runtime, replace(self.scope, servers={binding: {tool.native_tool_name: current}}),
             aliases={(binding, tool.native_tool_name): alias}, live_status={binding: state},
         )
+        if checkpointed_action is not None:
+            normalized = ActionNormalizer().normalize(tool_call, mcp_registry=registry)
+            if normalized.storage_value() != checkpointed_action:
+                raise PluginAdmissionError("toolBindingUnavailable")
         prior = self._prepared.get(call_id)
         if prior is not None:
             if (prior.name, prior.arguments_hash) != (alias, arguments) or (
@@ -267,6 +274,28 @@ class RunPluginCatalog:
             return prior.catalog
         self._prepared[call_id] = _PreparedCall(alias, arguments, registry, binding, self._revision(state))
         return registry
+
+    async def restore_approval_calls(self, snapshot) -> None:
+        """Prepare only current checkpoint calls whose live authority still matches."""
+        calls = next((
+            message["tool_calls"] for message in reversed(snapshot.messages)
+            if message.get("type") == "ai" and message.get("tool_calls")
+        ), ())
+        advertised = await self.model_catalog()
+        for call in calls:
+            actions = [
+                item["action"] for item in (*snapshot.pending_actions, *snapshot.permission_evaluations)
+                if item.get("toolCallId") == call.get("id")
+                and isinstance(item.get("action"), dict) and item["action"].get("kind") == "mcp"
+            ]
+            if not actions or any(action != actions[0] for action in actions[1:]):
+                continue
+            try:
+                await self.prepare_call(call, advertised, checkpointed_action=actions[0])
+            except (PluginAdmissionError, ActionNormalizationError):
+                # Keep rejection usable. An approval cannot dispatch a call
+                # whose checkpoint authority cannot be prepared again.
+                continue
 
     def prepared_catalog(self, tool_call) -> PluginToolCatalog:
         call_id, alias, arguments = _call_identity(tool_call)

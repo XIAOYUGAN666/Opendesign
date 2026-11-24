@@ -1,6 +1,7 @@
 import asyncio
 import sys
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
@@ -16,6 +17,7 @@ from langgraph.types import Command
 from mcp.types import Tool, ToolAnnotations
 
 from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddleware
+from app.agent.params.middleware.approval.normalizer import ActionNormalizer
 from app.agent.plugin_runtime import run_scope
 from app.agent.plugin_runtime.admission.catalog import RunPluginCatalog
 from app.agent.plugin_runtime.admission.run_scope import capture_run_scope
@@ -101,6 +103,43 @@ async def test_cold_mcp_discovery_adds_a_real_stdio_tool_to_the_same_run(cold_st
     assert not (await catalog.model_catalog()).tools
     with pytest.raises(PluginAdmissionError):
         await prepared.tools[0].ainvoke(arguments)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("changed", [None, "arguments", "preferences"])
+async def test_restart_rebuilds_only_the_exact_checkpointed_tool_call(cold_stdio_catalog, changed):
+    fixture = cold_stdio_catalog
+    original = fixture.catalog
+    fixture.start.set()
+    await original.runtime.sessions.wait_for(original.scope.thread_id, {fixture.binding})
+    advertised = await original.model_catalog()
+    call = {
+        "id": "pending-call",
+        "name": next(iter(advertised.tools_by_adapter_name)),
+        "args": {"count": 1, "config": {"preview": True}, "run_manager": "mcp value"},
+    }
+    original_registry = await original.prepare_call(call, advertised)
+    action = ActionNormalizer().normalize(call, mcp_registry=original_registry)
+    scope = original.scope
+    if changed == "preferences":
+        scope = replace(scope, configuration_version=scope.configuration_version + 1)
+    snapshot = SimpleNamespace(
+        messages=({"type": "ai", "tool_calls": [
+            call if changed != "arguments" else {**call, "args": {**call["args"], "count": 2}},
+        ]},),
+        permission_evaluations=(),
+        pending_actions=({"toolCallId": call["id"], "action": action.storage_value()},),
+    )
+    restored = RunPluginCatalog(original.runtime, scope)
+    await restored.restore_approval_calls(snapshot)
+    if changed:
+        with pytest.raises(PluginAdmissionError, match="toolBindingUnavailable"):
+            restored.validate_prepared(call)
+    else:
+        registry = restored.validate_prepared(call)
+        assert registry is not original_registry
+        assert registry.action_bindings == original_registry.action_bindings
+        assert await registry.tools[0].ainvoke(call["args"]) == {"result": "fixture geometry 1 True mcp value"}
 
 
 @pytest.mark.asyncio

@@ -265,7 +265,7 @@ class SubagentService:
                 await coordinator.release_rejected(claim)
                 raise ValueError("APPROVAL_RESPONSE_INVALID")
             try:
-                await self._restore_approval_scope(task, claim.snapshot.effective_run_context)
+                await self._restore_approval_scope(task, claim.snapshot)
                 running = await self._create_followup(
                     task, checkpoint_id=claim.snapshot.checkpoint_id,
                     command={
@@ -280,11 +280,12 @@ class SubagentService:
             return running
 
     @staticmethod
-    async def _restore_approval_scope(task, effective):
+    async def _restore_approval_scope(task, snapshot):
         from app.agent.plugin_runtime.run_scope import capture_logical_scope
         from app.agent.plugin_runtime.subagents.graph import _role_for_task
         from app.agent.plugin_runtime.errors import PluginRuntimeError
 
+        effective = snapshot.effective_run_context
         if (
             effective.thread_id != task.id
             or effective.logical_run_id != task.id
@@ -298,6 +299,7 @@ class SubagentService:
             limits = {(tool.connector, tool.name): tool.schema_digest for tool in task.allowed_tools}
             await capture_logical_scope(
                 task.id, task.id, tool_limit=limits, restored_reference=effective.plugin_scope_ref,
+                plugin_references=(task.role_id.split(":", 1)[0],), approval_snapshot=snapshot,
             )
         except (PermissionError, PluginRuntimeError):
             raise ValueError("APPROVAL_STATE_UNAVAILABLE") from None

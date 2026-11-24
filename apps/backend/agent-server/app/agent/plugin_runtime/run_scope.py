@@ -37,7 +37,7 @@ class LogicalPluginScope:
 
 async def capture_logical_scope(
     thread_id, logical_run_id, *, web_access_enabled=False, plugin_references=(),
-    tool_limit=None, restored_reference=None,
+    tool_limit=None, restored_reference=None, approval_snapshot=None,
 ):
     if type(web_access_enabled) is not bool:
         raise ValueError("INVALID_RUNTIME_CONTEXT")
@@ -70,6 +70,8 @@ async def capture_logical_scope(
     try:
         admitted = await runtime.admit(thread, plugin_references)
         catalog = RunPluginCatalog(runtime, admitted, tool_limit=tool_limit)
+        if approval_snapshot is not None:
+            await catalog.restore_approval_calls(approval_snapshot)
         roles = await asyncio.to_thread(capture_plugin_roles, runtime, admitted) if tool_limit is None else ()
         task = asyncio.create_task(asyncio.to_thread(build_skill_snapshot, runtime, admitted))
         try:

@@ -165,7 +165,7 @@ Agent Server 在生成审批前从实时连接确认模型选中的工具、参�
 
 MCP 失败的文本块和已声明的错误字段经脱敏后写入同一次调用的 `ToolMessage.artifact`。网络工具保留 HTTP 状态和可公开的响应说明，命令工具保留退出码和沙箱输出。模型侧 `content` 使用分类码，UI 从版本化 artifact 读取原文。已确认的工具错误可结算为失败，派发后断连或回执写入失败保留执行结果未知及已获诊断。
 
-审批继续使用官方 interrupt/resume、执行 journal 和 checkpoint。进程内保持原 Run scope，重启后原审批失效。结束任务通过 `/threads/{threadId}/execution/end` 查询或提交现有协调意图。
+主会话审批继续使用官方 interrupt/resume、执行 journal 和 checkpoint。进程内保持原 Run scope，重启后主会话原审批失效。结束任务通过 `/threads/{threadId}/execution/end` 查询或提交现有协调意图。
 ## 参数与扩展边界
 
 Skills 作为官方签名插件包的一部分安装。Run 按准入时的启用偏好构造只读技能快照，关闭 Run 时释放。Agent Server 在启动时解析配置的绝对状态目录，进程锁与插件存储共享解析后的路径，避免启动器传入的父目录段占用 Windows 路径长度预算。
@@ -220,7 +220,7 @@ Remove-Item Env:RUN_E2B_LIVE_TESTS
 
 独立子线程由 `app/agent/plugin_runtime/subagents/` 负责。签名包角色入口冻结名称、安装版本及获准 Connector 工具身份，子图重新核对项目绑定、角色安装和工具版本。进程内 SDK 调用使用独立上下文，受限公开请求仍经过原有 Auth。父 Thread 的关联、任务状态及事件保存在官方 Store，详细对话由子 Thread 的 checkpoint 提供。审批提交按父项目与子 Thread、Run、interrupt 逐一绑定。子线程完成不会启动新的父 Run。主 Agent 可在当前轮等待，也可以在下一轮读取完成的结果。
 
-Agent Server 恢复时保留现有 checkpoint 和任务记录，子图运行身份按进程世代校验。继续操作使用确认过的检查点，可能已派发的写操作保留原回执边界。公开关联、详情、审批和暂停/继续由 `app/control_api/subagents.py` 导出 typed contract。历史兼容展示投影仍复用下方的只读组件。
+Agent Server 恢复时保留现有 checkpoint 和任务记录，子图运行身份按进程世代校验。用户点击继续后，待审批的子线程回到同一审批。收到决定时，Agent Server 用检查点中的精确调用、冻结角色的工具范围和当前签名安装重建工具绑定。原规范化操作和重建结果相同才允许既有执行门禁继续处理。可能已派发的写操作保留原回执边界。公开关联、详情、审批和暂停/继续由 `app/control_api/subagents.py` 导出 typed contract。历史兼容展示投影仍复用下方的只读组件。
 
 `params/middleware/task_sessions.py` 通过官方 `BaseStore` 保存按 Thread／logical run／tool-call ID 隔离的摘要和 native LangChain `AnyMessage` 会话。`RunActivityMiddleware` 的原生 task wrapper 记录实际开始与 complete/error/cancelled 确认时间；子图 hooks 保存任务输入、模型消息、工具调用和工具返回。GraphInterrupt 保持未确认，异常与取消原样传播。恢复时保留首次调用时间和已写消息。确认终态和历史引用共用原任务标识，部分交付计为完成。每个调用的展示写入串行，不改变原生调度、审批、checkpointer 或返回结果；展示写入失败只记录安全类别，不触发工具重放。
 

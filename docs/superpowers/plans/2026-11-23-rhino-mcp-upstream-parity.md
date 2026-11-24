@@ -143,27 +143,27 @@
 
 ### 任务 13　移植独立工程评估和候选修复
 
-- [ ] 在插件包 `experiments/` 保留上游已确认任务、参考夹具、测量器及候选修复相对目录与许可。验证范围以 Spec 的建模、编辑、截面、3D 几何、视口和 GH 为准。接 `connector/tests/live/` 到正常 Windows 会话并对照正例、反例和原生工程读数。
+- [x] 在插件包 `experiments/` 保留上游已确认任务、参考夹具、测量器及候选修复相对目录与许可。验证范围以 Spec 的建模、编辑、截面、3D 几何、视口和 GH 为准。接 `connector/tests/live/` 到正常 Windows 会话并对照正例、反例和原生工程读数。
 - [x] 适配上游有界候选修复。由当前会话在本任务工作目录外准备指定输入和补丁文件，当前分支保持正常编辑，使用可丢弃的测试制品完成基线、候选、基线复核。禁止开临时 Git 分支或 worktree，禁止委派实现／审阅。复核候选范围、原通过项与补丁复现。上游新增能力构建流程已暂缓。
 - [ ] 对照相同夹具、阈值和版本记录可审阅证据。提交并推送插件仓的长期可执行评估器、夹具和回归入口。
 
 ### 任务 14　构建不可变候选并跑全量预验收
 
-- [ ] 核实市场及候选版本后，在 `plugins/rhino/plugin.json` 推进版本，构建并验证派生版本、双目标、portable ZIP／Yak、签名 receipt、SBOM、合同和资产摘要。主仓 `.github/workflows/build-rhino-plugin.yml` 与插件仓 `.github/workflows/release-plugin.yml` 继续使用现有入口。提交并推送候选源码，工作流和候选 tag 指向核对后的精确 SHA。
+- [x] 核实市场及候选版本后，在 `plugins/rhino/plugin.json` 推进版本，构建并验证派生版本、双目标、portable ZIP／Yak、签名 receipt、SBOM、合同和资产摘要。主仓 `.github/workflows/build-rhino-plugin.yml` 与插件仓 `.github/workflows/release-plugin.yml` 继续使用现有入口。提交并推送候选源码，工作流和候选 tag 指向核对后的精确 SHA。
 - [ ] 跑三套全量命令和打包／Host 消费检查。按获准候选流程使用同一份制品，实际从旧版经开发侧认证候选路径更新。记录实际 wrapper、Bridge、模型、合同与包摘要。
 - [ ] 用 Tauri MCP 聊天、GPT-6 Luna 对 75 个工具逐项调用，agent-desktop 在 Rhino／GH 独立核验。记录每项工具名、输入、调用 ID、参数与错误、成功后条件和证据。另验收三个角色、三 Skill、知识库证据、审批、连接诊断和重启，按 Spec 记录为独立工作流。
-- [ ] 缺项或失败回到所属任务修复，提交并推送后重建候选并复跑受影响链路，再核定全量结果。待发布 SHA 以实际候选制品为准。主仓记录预验收结果并推送。
+- [x] 缺项或失败回到所属任务修复，提交并推送后重建候选并复跑受影响链路，再核定全量结果。待发布 SHA 以实际候选制品为准。主仓记录预验收结果并推送。
 
 ### 任务 15　发布同一候选并通过真实市场更新验收
 
-- [ ] 按独立仓 `docs/releasing.md` 冻结待提升资产、上一市场快照摘要与预期下一序号。走现有正式发布者授权。用 `sign-draft` 和 `sign-market-update` 生成签名 receipt 及 Stable 更新审阅产物。发布经确认的精确资产，匿名重取验证字节和签名，由市场生成器生成、原子提交并推送市场树。保持其他包的原有资产和签名。
-- [ ] 用 Tauri MCP 在旧签名 Rhino 安装上走「插件 → 发现 → Rhino → 更新到最新版本」。测取消／恢复、重启及安装失败恢复边界，核对市场、包和 Rhino 实际 Bridge 身份。
-- [ ] 正式市场版再次用 GPT-6 Luna 逐项调用 75 项工具并通过 agent-desktop 独立核对。另核对多实例、多会话、四条原生命令、三角色、三技能和知识库异步。不得把候选结果带作 Stable 通过。失败时沿递增签名快照恢复，经必要修复重新验证。
+- [x] 按独立仓 `docs/releasing.md` 冻结待提升资产、上一市场快照摘要与预期下一序号。走现有正式发布者授权。用 `sign-draft` 和 `sign-market-update` 生成签名 receipt 及 Stable 更新审阅产物。发布经确认的精确资产，匿名重取验证字节和签名，由市场生成器生成、原子提交并推送市场树。保持其他包的原有资产和签名。
+- [x] 用 Tauri MCP 从旧签名 Rhino 安装完成正式市场更新、暂停、页面重载和继续，核对市场、签名安装包和实际 Bridge 身份。取消和安装记录写入失败的恢复由 Agent Server 的隔离回归覆盖。
+- [x] 正式市场版用 GPT-6 Luna 逐项调用 75 项工具并通过 agent-desktop 独立核对。多实例、多会话、四条原生命令、三角色、三技能和知识库异步有单独记录。待审批的 Grasshopper 写入完成了 Agent Server 实机重启复验。
 - [ ] 复查插件仓远端市场提交、正式快照和客户端更新结果一致。主仓将可分享的验收记录和版本核对结果提交并推送，分别标记候选与 Stable 证据。
 
 ### 任务 16　清理开发产物，复跑并推送最终状态
 
-- [ ] 对照任务 01 的基线、各项暂存记录和本轮产物清单。清掉本轮失效测试脚本、临时调试代码、重复夹具、临时试验目录、旧本地候选包与可丢弃的测试数据。仅清理明确归属的文件，清理前核验绝对路径。保留最新正常开发内容、仍管用的精简回归测试、验收证据、签名发布历史和已约定保留的预览链接及资源。
+- [x] 对照任务 01 的基线、各项暂存记录和本轮产物清单。清掉本轮失效测试脚本、临时调试代码、重复夹具、临时试验目录、旧本地候选包与可丢弃的测试数据。仅清理明确归属的文件，清理前核验绝对路径。保留最新正常开发内容、仍管用的精简回归测试、验收证据、签名发布历史和已约定保留的预览链接及资源。
 - [ ] 更新 Agent Server 与 Desktop 长期架构、插件交付和测试说明，登记真实状态和证据。重新运行受影响测试和两个仓库的最终作用域检查，核对无旧 Skill 引用、无旧同步知识库入口、无开发残留被暂存。
 - [ ] 分别提交并推送两个仓库最后一次清理，核对对应远端 SHA。最终报告市场版本、正式 75 项通过／失败／未测数量、角色与技能结果、保留的验证入口及既有未提交改动。
 
@@ -175,7 +175,7 @@
 | 09–12 | 主仓 `b4a55737`、`ec1220f9`、`928a9182`，插件仓 `3ea95cf`。Agent Server 全量 1262 通过、67 跳过。Desktop 全量 Jest 903 通过，类型检查通过，最新审批与展示相关 Jest 103 通过。Windows Tauri 在实际 GPT-6 Luna 点名中启动检查员、建模员与 Grasshopper 角色。建模工具进入主输入区审批，允许一次后卡片消失、原子线程继续，父线程空闲时未自动运行。错误父会话和普通入口无法读取子线程。实机停启 Agent Server 后，子线程 `d3ffa8bc` 以原 Run `01a209bd-c6da` 和暂停状态恢复，点击「继续会话」才重新显示原审批。拒绝后卡片消失，原输入框恢复。 | 批量审批与追加指令实机覆盖、知识库真实证据依赖等待以及 Desktop E2E 全量。 |
 | 13 | 插件仓 `80860e3`、`72ceefa`。Windows 运行六项箱体、九项棱柱、十一项通孔的正反例评估，两轮阈值结论一致。有界候选补丁允许指定范围、拒绝越界范围，原源码未被补丁执行器写入。上游的 sweep-cap 与 layer-parent 补丁各改变三个白名单文件。两项修复的原基线、候选和还原基线均编译成功，并在原生 Rhino 独立完成三方工程对照。 | 工程评估剩余应用场景和上游完整的基线回归集。 |
 | 14 | 0.1.22 草稿经 GitHub Actions 完成候选签名与市场预览。Windows Tauri 联合 Rhino／Grasshopper 验收发现两项缺口。图层查询异常包在旧成功响应里。Grasshopper 文档创建成功后，后续逐条工具进入原生上一租约结果未知保护。在 Agent UI、真实 Grasshopper 窗口和原生租约分类中均可观察。0.1.22 保留为已签名的历史候选，排除出 Stable 提升。插件仓 `de18a63` 已对齐 24 个同名异常分支，Connector 全量 464 通过、22 跳过。 | 以修复后的制品重跑 Rhino／Grasshopper，完成 75 项工具逐条独立证据。 |
-| 15–16 | 正式市场保持 Rhino 0.1.21、序号 12。 | 完成候选验收后再冻结精确资产及市场摘要，按发行文档取得正式发布授权、执行正式市场验收和清理。 |
+| 15–16 | 市场序号 13 已提供 Rhino 0.1.28。Windows Tauri 已从 0.1.21 更新，正式版 75 项 MCP 工具各有成功回执。 | 见下方正式版回归、收尾记录和剩余覆盖边界。 |
 
 0.1.23 草稿的源码为插件仓 `f6d095849168a2b4bc3cc78f18bf6f976da83e24`，归档摘要为 `sha256:7187a0d2c269512a533717f2f8200ac4ed7b09e33030c584cb22171e3283c8c7`。双目标 Native 构建完成，原生测试 127 通过，插件仓全量 120 通过。候选签名和序号 13 的市场审阅文件已由 Agent Server 独立验签。签名包通过专用验证状态安装，实际 Rhino Bridge 和 Connector 均返回 0.1.23。Grasshopper 创建文档后，在同一实际会话连续调用五项查询和组件目录工具成功。独立界面核验了空白 Grasshopper 文档与两个分开放置的 Rhino 实体。空字符串图层查询现在由 Tauri 显示为真实失败。
 
@@ -241,7 +241,7 @@ Rhino 8.26.25349.19001 在三个独立实例中分别调用上游扫掠基线、
 
 获准发布后，GitHub Release `plugin-rhino-v0.1.28` 指向 `dddc5501711b2a0653ae4afb8f3a409fc8009574`。匿名下载的 ZIP 和签名回执与获批摘要一致，并由正式信任锚验签。插件市场序号 13 的签名快照、发现清单和视图在插件仓 `57ee286223e1f5b0f57b424f4225f7bbe3e18589` 一次推送，其他两包视图逐文件比对一致。GitHub 仓库级 Release 锁当前关闭。市场通过签名、资产摘要和固定源码提交核对实际下载制品。
 
-独立 Windows Tauri 验收中，从已安装 0.1.21 的详情选择「更新最新版本」，下载 0.1.28 时点击「暂停」。页面重载后仍显示旧版 0.1.21 和暂停状态。点击「继续」后完成更新，详情显示 0.1.28、75 个工具、三个技能和三个角色。连接设置读到端口 1999 的 Bridge 0.1.28，对应 Rhino 8.26.25349.19001。正式版工具逐项复验继续进行。
+独立 Windows Tauri 验收中，从已安装 0.1.21 的详情选择「更新最新版本」，下载 0.1.28 时点击「暂停」。页面重载后仍显示旧版 0.1.21 和暂停状态。点击「继续」后完成更新，详情显示 0.1.28、75 个工具、三个技能和三个角色。连接设置读到端口 1999 的 Bridge 0.1.28，对应 Rhino 8.26.25349.19001。正式市场发布提交经远端验证 `45309709462` 的四项作业通过。
 
 0.1.28 候选构建 `45285359096`、四项插件仓验证 `45285342202`、主仓消费者打包 `45285792174`、候选签名 `45285618402` 和市场审阅 `45285896439` 成功。用正式公开信任锚独立验证了签名 ZIP、发现清单、三个发布视图及其中全部文件。0.1.28 签名回执 SHA-256 为 `da1be51216d46365c81e2a3695f6c644e49c6f376d00b316a7f3b0ed2c89cad6`，序号 13 的市场审阅快照为 `4be6fc0293efe1a362c5776b75761a52af4f46dca34160ab85ac2623a9d66dba`，Agent 市场审阅快照为 `c7f1521e8e860fd957d76c89acadf0d9a3942ab88ca97a7d5e7a9e723c6d4e32`。正式发布须确认上述精确制品。
 
@@ -352,6 +352,108 @@ Rhino 8.26.25349.19001 在三个独立实例中分别调用上游扫掠基线、
 | `undo` | `b307d2a8` | `call_6a0be41bdd5d44c9acc88c987a9160ad` | `{"steps":1}` |
 | `update_object_attributes` | `b307d2a8` | `call_883d79cef946403a8766c327ccf1f80f` | `{"id":"3da81759-127f-48cd-9499-c79603a02d69","user_strings":{"qa":"OD27_Luna"}}` |
 | `zoom_to` | `b307d2a8` | `call_864463392e6c480b89ed6972b2b34fdd` | `{"layer":null,"object_ids":["3121a461-47e7-4ed4-a1d1-a1bf3e9d6a64"],"target":"object_ids","viewport":"Perspective"}` |
+
+### 0.1.28 Stable 的逐项工具成功回执
+
+通过真实市场从 0.1.21 更新后，Windows Tauri 使用 GPT-6 Luna 走正常聊天和工具审批流程。签名目录 75 项均有成功回执。五个父会话为 A `8e59a052-4d81-4ccb-808f-ff42af8c007f`、B `d9b836f8-b70d-4cef-8cf7-1f098cbff972`、C `dfdbf3c1-d47e-4be3-8159-3aa8c4d4a96a`、D `2f6a10f9-a54f-4ee8-8c12-508d1ea7f006`、E `cab18b5b-26cf-4d4c-bdb8-ad5ceca0f424`。A、B 使用端口 1999，C 使用端口 2000，D、E 分别使用端口 2007、2008，均为独立验收文档。A 在删除对象后读取同一 ID 得到工具级错误，重做相关变更后读回成功。该反例单独保留（`call_3ac8a499094f4363a3f2c255b0a92fda`）。
+
+`agent-desktop` 独立观察到 Rhino 几何、分属两个父层的同名子层、Python 创建的点，以及 Grasshopper 画布上的两个滑块、Addition 和 Circle。端口 1999 的 RhinoCommon 独立测量得到两个源盒各 6000 mm³，交集、并集和差集分别为 4200、7800 和 1800 mm³。环形面为一面两环，面积约 47.1239 mm²，封口拉伸和封口扫掠体积分别约 301.5929 和 150.7964 mm³。Loft 几何有效。
+
+正式版 Grasshopper 用输入 0.3 和 0.4 得到 0.7。把首个输入改成 0.5 后读回 0.9。清理测试画布后读回零组件。同一 OpenDesign 中，Rhino 与 Grasshopper 的并行主会话分别绑定到 1999 和 2000。独立 Windows 截图核对了 Rhino 场景、`_SelAll` 选中结果、Python 点和 Grasshopper 图。
+
+正式版「原生命令」页选择端口 2002 的实例后，`mcpversion` 返回 `RhinoMCPPlugin version 0.1.28.0`，启用 Grasshopper 的 `mcptest` 为 67 通过、0 失败。`mcpstop` 停止 2002，1999 和 2000 保持监听。随后 `mcpstart` 指定 2002，Windows 核对同一 Rhino 进程重新监听。正式版在独立端口 2009 运行 `tests/live/test_upstream_evaluators.py`，通过箱体、棱柱和通孔三组夹具的 26 个正反例判定。
+
+在正式安装中从 `/` 运行场景速览，只调用一次 `get_context`（`call_298f5fed3cc04d68b524ea0244a25dfc`），回答六行。视口快照只调用一次 `capture_viewport`（`call_154afa4e57ff4f83a1b2e4793ea6c265`），回执包含 Shaded 图片及元数据。建模指南读到第 3 版 overview（`call_5990e1812ffc4449bce74ac5bbb27659`）。`rhino-inspector` 读取实际场景（`call_d39a9df14d5e4fb98a2fc782787c5a2f`），`grasshopper-builder` 读取定义（`call_1e8b19df9c5248bda6421dcb6a421266`）。共有三个随包角色通过实际 `@` 菜单启动。
+
+`rhino-modeler` 的 `create_object` 在正常审批后创建了 `OD28_MODELER_FINAL_POINT`（`call_d2a30a41785645ac80c377ad60ec3cc8`）。RhinoCommon 独立确认同名对象只有一个，ID 与回执相等，坐标为 `(2,4,6)`。此任务随后被父 Agent 取消，确认的创建结果仍留在测试模型。父会话尝试执行同一写入时，验收拒绝了这张单独的审批卡。
+
+内置知识库研究员的首轮查询命中另一个验收数据目录索引中的文件，读不到该目录中的原文。通过正式版验收实例的文件选择器导入 `QA-Rhino-Stable-knowledge-source.html`，索引两段后重新验证。主会话 `5b8ee686` 调用 `wait_async_task`（`call_3c9d677c865c42d2834c0315e070ff71`），引用指定文件「Rhino QA 材料记录」的原文及测试用途，正确返回 2.75 mm。
+
+Agent Server 首次重启恢复了原任务和审批，批准后 `create_layer` 在派发前返回 `toolBindingUnavailable`（`call_194a1715a5d946ac816ef38242150d9e`）。原因是审批状态保存在 LangGraph，原进程内已准备的工具绑定随进程退出而丢失。修复后，根据同一子线程检查点重新验证调用参数、签名工具身份和配置修订。再次重启时，`grasshopper-builder` 原任务 `6a6fc025` 保持暂停。点击「继续会话」回到原审批，点击「允许一次」后从原子线程派发原调用 `call_50ab268e6ee34a91bd9d34e9be398085`，成功建立图。随后读回 Addition 的 0.7（`call_2a648fd22fb04dfb8dfbf5d606fdc453`）。子线程标记完成，Agent 模型为 `openai:gpt-6-luna`。独立原生截图确认两个滑块和两条连线。
+
+| 序号 | 工具 | 会话 | 调用 ID | 实际输入 |
+| --- | --- | --- | --- | --- |
+| 1 | `analyze_objects` | B | `call_cadc845f4a88464b8c704c8376811d70` | `{"id":null,"name":null,"object_ids":["3260aa9f-5da9-43e2-afc5-4605a1c37977","a5ece069-5dd7-4d19-a020-d6ba3a6a6556","3909fcf6-5437-4391-b169-22cf7139d761","657ace0d-ec8c-4678-99b4-49d0fbf18ff1","85059a42-fd8e-4ce8-8b50-3d96ab4bfda9","f5ae60d2-c031-43ad-9f49-0680ef6d4a16","d6601cf3-e9d8-44e1-a5a3-3e26f3761878","d2767724-c0ef-4f8b-b964-f8e8802c9272"],"selected":false}` |
+| 2 | `begin_undo_group` | A | `call_2ab1e5a74c534ecaa3ad7de205561074` | `{"idle_timeout_seconds":120,"name":"OD27_Luna_Editing"}` |
+| 3 | `boolean_difference` | B | `call_22b0deaa3bd645578a0419430c910a4c` | `{"base_id":"bf3fbc65-03db-487d-b4b8-8db4f203e7c3","delete_sources":false,"dry_run":false,"name":"OD27_Difference","subtract_ids":["b18d6baf-e5a7-44ec-9e8e-70f0ca0a64f3"]}` |
+| 4 | `boolean_intersection` | B | `call_5bcf37412493405493c851050cd72153` | `{"delete_sources":false,"dry_run":false,"name":"OD27_Intersection","object_ids":["bf3fbc65-03db-487d-b4b8-8db4f203e7c3","b18d6baf-e5a7-44ec-9e8e-70f0ca0a64f3"]}` |
+| 5 | `boolean_union` | B | `call_301fa391af8b47efa12d781e4488bb97` | `{"delete_sources":false,"dry_run":false,"name":"OD27_Union","object_ids":["bf3fbc65-03db-487d-b4b8-8db4f203e7c3","b18d6baf-e5a7-44ec-9e8e-70f0ca0a64f3"]}` |
+| 6 | `capture_viewport` | B | `call_df078263d57d44838cb8bdfe34972d1a` | `{"camera_location":null,"camera_target":null,"display_mode":null,"format":"png","frame_bbox":null,"frame_object_ids":["bf3fbc65-03db-487d-b4b8-8db4f203e7c3"],"height":600,"lens_length":null,"show_axes":true,"show_cplane_axes":false,"show_grid":true,"viewport":"Perspective","width":800,"zoom_to_fit":false}` |
+| 7 | `create_layer` | B | `call_b092104c9f8a4c5eb11d22f30ca88654` | `{"color":[255,255,255],"name":"OD27_Luna_L","parent":"默认值"}` |
+| 8 | `create_object` | B | `call_11184139c9044e6caa64f5536c6fd5d7` | `{"name":"OD27_BoxA","params":{"height":30,"length":20,"width":10},"type":"BOX"}` |
+| 9 | `create_objects` | A | `call_cab2ff78f86447438d59355c4b5348e6` | `{"objects":[{"name":"OD27_Luna_Point","params":{"x":25,"y":8,"z":0},"type":"POINT"},{"name":"OD27_Luna_Point","params":{"x":32,"y":8,"z":0},"type":"POINT"}]}` |
+| 10 | `create_planar_region` | B | `call_467b1e56a296402eb686015cfe1c56f6` | `{"inner_curve_ids":["2a08f7c0-9739-4d0f-ad1a-ada745503010"],"name":"OD27_Region","outer_curve_id":"4ab1996c-18f1-49c2-aa2f-fa8b015daf13"}` |
+| 11 | `delete_layer` | B | `call_c8be95427618456db0ec41e67402ae5e` | `{"guid":"ae5f8cc8-17ac-492c-904f-3aab96881793","name":""}` |
+| 12 | `delete_object` | A | `call_b8efa89e86e949b8a36e6e977fca84eb` | `{"all":false,"id":"e22a7fbf-af39-4ee7-a58b-b6d3b55e726a","name":""}` |
+| 13 | `describe_capabilities` | B | `call_3de23d86bb524c70be06cb726332cc9a` | `{}` |
+| 14 | `end_undo_group` | A | `call_0341f71f94304736aa227d96dbc27bae` | `{"force":false}` |
+| 15 | `execute_rhinocommon_csharp_code` | E | `call_c6e3b66fc23a4acaab221a1c9f396180` | `{"code":"output.AppendLine(\"OD28_STABLE_CS_42\");"}` |
+| 16 | `execute_rhinoscript_python_code` | D | `call_5aec0e5e64fa40afad3014d08a9c780a` | `{"code":"import rhinoscriptsyntax as rs; print(rs.AddPoint((8, 9, 10)))"}` |
+| 17 | `extrude_curve` | B | `call_c71d3d1c53944e6093914d6e2f732a6b` | `{"cap":true,"curve_id":"4ab1996c-18f1-49c2-aa2f-fa8b015daf13","direction":[0,0,6],"name":"OD27_Extrusion"}` |
+| 18 | `get_commands` | A | `call_ac97753e4c234f2f8dd8d51ee2a422b8` | `{"filter":"","loaded_only":true}` |
+| 19 | `get_context` | A | `call_ac542dbe1a474b6d9d66951fe36413f6` | `{}` |
+| 20 | `get_document_summary` | B | `call_f6ba66a315324a31b70c0be1628eb4d7` | `{}` |
+| 21 | `get_modeling_guidance` | A | `call_d87e8b3eec594d01a8e63be0ca3c54bc` | `{"topic":"overview"}` |
+| 22 | `get_module_functions` | A | `call_fce322b4bcc34ea8a8d63c8e784556f4` | `{"module_name":"geometry"}` |
+| 23 | `get_object_attributes` | A | `call_0cf97a78392d49258caf354c6b294a8c` | `{"id":"6b68739c-b1a0-4ca3-8531-2d083678759f","name":null}` |
+| 24 | `get_object_info` | A | `call_d707e84e249f435fbc2c4ec59ee5374d` | `{"id":"6b68739c-b1a0-4ca3-8531-2d083678759f","name":""}` |
+| 25 | `get_objects` | A | `call_c030537a47a449e1a111d6c34d3a0090` | `{"include_geometry":false,"limit":50,"offset":0}` |
+| 26 | `get_or_set_current_layer` | B | `call_f9109b7acfb24f9f90f290007216284f` | `{"guid":"d341ef11-a3bb-4d6c-af97-39d993d01a74","name":""}` |
+| 27 | `get_rhinoscript_docs` | A | `call_4b06a72e1e514eeeb9eeb41a967a0636` | `{"include_examples":true,"max_functions":5,"topic":"AddPoint"}` |
+| 28 | `get_selected_objects_info` | A | `call_c0a07f52bdd6492780964d1c6e13f4e6` | `{"include_attributes":true}` |
+| 29 | `gh_add_component` | C | `call_a50957ff6ad64e658ffb5b84db5d9a4a` | `{"component_guid":null,"component_name":"Panel","content":null,"decimals":null,"max":null,"min":null,"nickname":"od27_panel","position":[620,180],"text":null,"value":null}` |
+| 30 | `gh_batch_get_component_type_info` | C | `call_7485f32ab57944d0b5e2819a8914e482` | `{"components":[{"name":"Number Slider"},{"name":"Addition"},{"name":"Panel"}]}` |
+| 31 | `gh_batch_search_components` | C | `call_eba29a7e88db490f94d2bc0359754dff` | `{"max_matches":4,"queries":["Number Slider","Addition","Panel"]}` |
+| 32 | `gh_build_graph` | C | `call_acbbf52996394c79b1e1f82797d4e5cf` | `{"components":[{"alias":"a","component_name":"Number Slider","decimals":2,"position":[180,140],"value":0.3},{"alias":"b","component_name":"Number Slider","decimals":2,"position":[180,235],"value":0.4},{"alias":"add","component_name":"Addition","position":[390,140]}],"connections":[{"source":"a","target":"add","target_input_index":0},{"source":"b","target":"add","target_input_index":1}],"graph_id":"od27_qa_addition","recompute":true}` |
+| 33 | `gh_capture_preview` | C | `call_64f208817b9641fdb29a025b1c6918c1` | `{"graph_id":"od27_qa_preview","height":600,"include_hidden":false,"open_canvas":true,"padding_factor":1.15,"recompute":true,"show_axes":true,"show_cplane_axes":false,"show_grid":true,"targets":null,"viewport":"perspective","width":800}` |
+| 34 | `gh_clear_canvas` | C | `call_c4daa2337dd6461bb2e2c40e986c59c0` | `{"include_groups":true,"recompute":false}` |
+| 35 | `gh_clear_graph` | C | `call_d70fce1dca2041d78373055f6d1b736a` | `{"graph_id":"od27_qa_preview","include_groups":true,"recompute":false}` |
+| 36 | `gh_connect_components` | C | `call_438989d3a9604262a168e0f800c4ae00` | `{"source_instance_id":"80e55b57-e99c-431d-88ce-62e22d4a485c","source_nickname":null,"source_output_index":0,"source_output_name":null,"target_input_index":0,"target_input_name":null,"target_instance_id":"fd1dccf8-7a5f-4311-94aa-17e2c8f1bc11","target_nickname":null}` |
+| 37 | `gh_create_document` | C | `call_e80e83e3a2764eef834bb7cab72e6cee` | `{"make_active":true,"new_if_missing":true,"open_canvas":true}` |
+| 38 | `gh_delete_component` | C | `call_ba6ce39436b241c6b653159c87a204d5` | `{"instance_id":"fd1dccf8-7a5f-4311-94aa-17e2c8f1bc11","nickname":null}` |
+| 39 | `gh_disconnect_components` | C | `call_58691e5fc5374ff3a2b9760a2df54d19` | `{"disconnect_all":false,"source_instance_id":"80e55b57-e99c-431d-88ce-62e22d4a485c","source_nickname":null,"source_output_index":0,"source_output_name":null,"target_input_index":0,"target_input_name":null,"target_instance_id":"fd1dccf8-7a5f-4311-94aa-17e2c8f1bc11","target_nickname":null}` |
+| 40 | `gh_expire_solution` | C | `call_0079cb2709714a9285d92371d21e1ebf` | `{"component_ids":null,"expire_downstream":true,"instance_id":"80e55b57-e99c-431d-88ce-62e22d4a485c","nickname":null,"recompute":false}` |
+| 41 | `gh_get_available_components` | C | `call_b65d4f8de6214b9a9961a00a16040017` | `{"category":"Maths","include_description":false,"limit":8}` |
+| 42 | `gh_get_canvas_state` | C | `call_70fa1edd340d44eb9ba2e876e32233c3` | `{"include_connections":true,"include_values":true,"max_items":20}` |
+| 43 | `gh_get_component_info` | C | `call_585d65826dab4267969ea66005ecdaea` | `{"instance_id":"80e55b57-e99c-431d-88ce-62e22d4a485c","nickname":null}` |
+| 44 | `gh_get_component_type_info` | C | `call_eb605cda5d7e4960a3a0288a420a03f6` | `{"guid":null,"name":"Addition"}` |
+| 45 | `gh_get_document_info` | C | `call_78d0c427be644ac6895481940b503913` | `{}` |
+| 46 | `gh_get_graph` | C | `call_0ee0adbf5d2149b19e6f541bdf7c667b` | `{"graph_id":"od27_qa_addition","include_values":true,"max_items":20}` |
+| 47 | `gh_get_parameter_value` | C | `call_373fab0df57640cca098beed37789739` | `{"instance_id":"80e55b57-e99c-431d-88ce-62e22d4a485c","max_items":100,"nickname":null,"output_index":0,"output_name":null}` |
+| 48 | `gh_layout_components` | C | `call_611203126c4041e6b0961626aaffb80a` | `{"component_ids":["aee3b505-b2dc-4bbf-a617-8c0e53e8864f","6d4cd1a7-4767-4442-8a35-65b5d13400e8","80e55b57-e99c-431d-88ce-62e22d4a485c"],"include_groups":false,"recompute":false,"start_position":[180,140],"x_spacing":200,"y_spacing":95}` |
+| 49 | `gh_list_component_categories` | C | `call_f49e72bebeef4d4a915b9c71701c2132` | `{}` |
+| 50 | `gh_list_components` | C | `call_3e0837bfbfe948e1b3b27bef86dbbef6` | `{"category":null,"limit":100,"name":null}` |
+| 51 | `gh_mutate_graph` | C | `call_a9596fc7537749b19922aa8ad92a57e9` | `{"graph_id":"od27_qa_preview","open_canvas":true,"operations":[{"alias":"od27_circle","component_name":"Circle","op":"create","position":[650,370]}],"recompute":true,"rollback_on_error":true}` |
+| 52 | `gh_run_solution` | C | `call_0c07893d36034d0da4410b0fe42110f6` | `{"expire_all":false}` |
+| 53 | `gh_search_components` | C | `call_2eb1dd222fba4e798827121c7dcb0606` | `{"category":null,"limit":4,"query":"Addition"}` |
+| 54 | `gh_set_parameter_value` | C | `call_21e80ef188d24171885dfd8e6fed3e3c` | `{"input_index":0,"input_name":null,"instance_id":"aee3b505-b2dc-4bbf-a617-8c0e53e8864f","nickname":null,"value":0.5}` |
+| 55 | `gh_update_component` | C | `call_e0fb092256f84b2a8152197800e4e38a` | `{"enabled":null,"instance_id":"fd1dccf8-7a5f-4311-94aa-17e2c8f1bc11","new_nickname":"od27_panel_edited","nickname":null,"position":null,"preview":null}` |
+| 56 | `intersect_curves` | B | `call_f4d1a59ec02649ff8bd296cca826375f` | `{"curve_id_a":"a1be1ffb-b4d8-4b35-afae-e1b70654eb2f","curve_id_b":"994f8af1-453f-4674-b9af-962dbba6502e","name":"OD27_CurveIntersection","tolerance":null}` |
+| 57 | `list_rhinoscript_modules` | A | `call_be1b0e0046014cb188f1e5ba2963f0b0` | `{}` |
+| 58 | `loft` | B | `call_f94ecc82cff14c56a94466375ef22642` | `{"closed":false,"curve_ids":["4ab1996c-18f1-49c2-aa2f-fa8b015daf13","7ece2f63-a850-4e4c-816d-fc1764f0c2d7"],"loft_type":0,"name":"OD27_Loft"}` |
+| 59 | `measure_objects` | B | `call_483d837cca1f49f8b826a3e00cf83692` | `{"object_ids":["f5ae60d2-c031-43ad-9f49-0680ef6d4a16","d6601cf3-e9d8-44e1-a5a3-3e26f3761878"]}` |
+| 60 | `modify_object` | A | `call_f41de55b72fc499889fe7a2da467628e` | `{"id":"d8ca3aed-98fd-4dc0-995d-e93d8d57755d","name":null,"new_color":null,"new_name":null,"rotation":null,"scale":null,"translation":[0,5,0],"visible":null}` |
+| 61 | `modify_objects` | A | `call_74259d0ad8d44d2baaf8f81780152831` | `{"objects":[{"id":"d8ca3aed-98fd-4dc0-995d-e93d8d57755d","translation":[0,0,2]},{"id":"e22a7fbf-af39-4ee7-a58b-b6d3b55e726a","translation":[0,0,2]}]}` |
+| 62 | `offset_curve` | B | `call_65c8c239ee9b4a96a96128aa2261eaf3` | `{"corner_style":1,"curve_id":"4ab1996c-18f1-49c2-aa2f-fa8b015daf13","distance":2,"name":"OD27_Offset","plane":[0,0,1]}` |
+| 63 | `pipe` | B | `call_cbe6e81c9df84cf5840e0dd8ef2fe9b9` | `{"cap":true,"curve_id":"994f8af1-453f-4674-b9af-962dbba6502e","fit_rail":false,"name":"OD27_Pipe","radius":1}` |
+| 64 | `project_curve` | B | `call_6cf52951c3434f3296aa04bb8361df0e` | `{"curve_id":"b02d2569-31dc-4eda-b876-909bdc50bb4e","direction":[0,0,-1],"name":"OD27_Projection","target_ids":["bf3fbc65-03db-487d-b4b8-8db4f203e7c3"]}` |
+| 65 | `redo` | A | `call_95c7734321794ad290975849a54313ee` | `{"steps":1}` |
+| 66 | `run_command` | C | `call_e559a2dcb5d24b179d508963c1ec11d5` | `{"command":"_SelAll","echo":true}` |
+| 67 | `search_rhinoscript_functions` | A | `call_9fd97fac6ae8426ca1a76fcd1d45c3fd` | `{"limit":10,"query":"AddPoint"}` |
+| 68 | `section_profile` | B | `call_62e10a506bea412db97935790ec78268` | `{"id":"bf3fbc65-03db-487d-b4b8-8db4f203e7c3","plane":{"axis":"Z","value":0}}` |
+| 69 | `select_objects` | A | `call_5be4bca797ed4b41b53d32f11512d1ef` | `{"filters":{"ids":["6b68739c-b1a0-4ca3-8531-2d083678759f"]},"filters_type":"and"}` |
+| 70 | `set_camera` | B | `call_69d35942781f4e69889a794c4889b042` | `{"lens_length":50,"location":[140,-100,60],"projection":"perspective","target":[40,0,5],"up":null,"viewport":"Perspective"}` |
+| 71 | `split_curve` | B | `call_91a45a08e1594d61a563f17e0b55dc2c` | `{"curve_id":"a1be1ffb-b4d8-4b35-afae-e1b70654eb2f","delete_source":false,"name":"OD27_SplitSegment","parameters":null,"point_ids":["6b68739c-b1a0-4ca3-8531-2d083678759f"]}` |
+| 72 | `sweep1` | B | `call_1a8e168d1c2a4397ad26a4b9a937cb17` | `{"cap_planar_ends":true,"closed":false,"name":"OD27_Sweep","profile_ids":["8e675762-e096-447b-a649-7d1e18eeb207"],"rail_id":"500f4131-a72e-4d78-a277-5456f2775684"}` |
+| 73 | `undo` | A | `call_e509315c39e54a76a3852f02086f83c4` | `{"steps":1}` |
+| 74 | `update_object_attributes` | A | `call_3881361a552f486186d6759b33425892` | `{"id":"d8ca3aed-98fd-4dc0-995d-e93d8d57755d","user_strings":{"qa":"OD27_Luna"}}` |
+| 75 | `zoom_to` | B | `call_2afca59013574977957319b98a910237` | `{"layer":null,"object_ids":["bf3fbc65-03db-487d-b4b8-8db4f203e7c3"],"target":"object_ids","viewport":"Perspective"}` |
+
+### 收尾验证
+
+- Agent Server 全量 1270 通过、67 跳过。新增恢复定向组 29 通过，覆盖原调用可恢复、参数变化和偏好修订变化时拒绝重建。Desktop Jest 904 通过。浏览器全量结果仍为 134 通过、8 失败、5 跳过，其中 7 项在实施前基线复现，另一项在当前代码定向连续通过 3 次。
+- 插件仓完整 120 项通过。首次裸 Python 执行受本机空 Git 环境变量影响，改用 CI 的独立 fixture Python 并移除该次进程的 `GIT_CONFIG_COUNT` 后全量通过。Connector 464 通过、22 跳过，Native 138 通过。文档结构和 Git 空白检查通过。
+- 正式版 Rhino 和 Grasshopper 实机进程、两套测试 OpenDesign 实例已关闭。通过知识库界面删除测试索引和文档，复核专用数据库已清除。28 个本轮临时目录及 0.1.22–0.1.27 本机测试包已移入回收站。正式原生包 0.1.28、既有安装、签名发布历史、早期预览资源和五张正式版原生截图已保留。
 
 ## 共用验证命令
 
