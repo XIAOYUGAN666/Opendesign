@@ -462,7 +462,7 @@ Windows EFS acceptance 使用显式 ignored tests，需将 `PLUGIN_STORAGE_TEST_
 
 McNeel 当前文档推荐 Rhino 8 Windows multi-target `net48;net8.0`；Rhino 9 转向 `net10.0` 是另一个 target，不在当前 Rhino 8 integration 声明的支持范围内。官方 Yak 安装/卸载在 Rhino 下次启动时生效，因此 Tauri 不代为启动或关闭 Rhino。
 
-2026-11-24 的 RFEM 0.2.0 候选经隔离签名、真实 stdio 及 Tauri 会话目录验证。新包在 RFEM 退出后仍准备了与本机 RFEM 6.16.0005.287 匹配的 SDK 2.16.5。Agent Server 全量 1277 通过、67 跳过，Connector 215 通过、1 跳过，插件仓库根测试 120 通过，Desktop 插件页面 Jest 98 通过。真实 Service 认证和工程操作仍待验收。完整证据见 [RFEM 验收清单](../../apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md)。
+2026-11-24 的 RFEM 0.2.0 经签名、本机 stdio 和 Tauri 会话目录验证。RFEM 关闭时仍可为 6.16.0005.287 准备 SDK 2.16.5。随后在真实 RFEM 上验证了八项工具和一次性模型的写入、计算、结果读回及无保存关闭。实际市场安装复现了 Windows 长路径解包错误，0.2.1 修复后 Connector 220 项通过、1 项跳过。Agent Server 1277 项通过、67 项跳过，插件仓库根测试 120 项通过，Desktop 插件页面 Jest 98 项通过。0.2.1 通过正式签名安装，普通聊天验证八项工具及审批，并验证退出手动版本替换后保留当前安装。其余故障场景与验收证据见 [RFEM 验收清单](../../apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md)。
 
 2026-09-14 插件管理 fresh evidence：Dlubal RFEM Provider full 为 `133 passed, 2 skipped`；Agent Server full 为 `490 passed, 41 skipped`；Tauri 全量 Rust suite、Clippy、generated-contract drift、Desktop focused Jest/typecheck/lint/static build 通过。两个独立 frozen build 生成相同签名 ZIP SHA-256 `574da922bf1cde35fd719db492d375dbc6e3d141c0c6b29b4aef691b9d4691f2`，Provider build ID 为 `sha256:d0e33d8004242a10e8348fa3250ebaf5631470ed08a666be9e5b470aa882adae`，八工具 catalog digest 为 `sha256:083c48e74100c7508a34f64eb730953e4650a2f410bb8c13be6475468ef63a94`。公开 fixed HTTPS release 已由真实 Tauri WebView 安装，手动凭据经 Credential Manager 与匿名管道启动 Provider，Agent 显示八个 MCP tools；真实 RFEM `6.14.0013.249` 的八工具读写、计算、脚本、journal/result 与无保存清理均通过。审批卡、故障/重启/端口矩阵和 Windows 文件 trace 仍按 native checklist 单独记录；用户明确豁免干净 Windows 用户或 VM 重装启动，不计为通过。
 
