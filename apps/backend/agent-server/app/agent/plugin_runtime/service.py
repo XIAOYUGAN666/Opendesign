@@ -59,7 +59,7 @@ class PluginRuntime:
                         if item.installation_id == binding.installation_id and item.release.version == binding.version), None)
         if package is None or package.release.package_id in self.operations.uninstalling:
             raise ValueError("installationUnavailable")
-        async with connect_installed_server(self.layout, package, binding, self.oauth) as tools:
+        async with connect_installed_server(self.layout, package, binding, self.oauth, self.package_settings) as tools:
             yield tools
 
     async def subscribe_thread(self, thread_id: str, subscription_id: str) -> None:

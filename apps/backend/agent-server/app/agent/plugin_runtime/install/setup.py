@@ -15,6 +15,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from ..configuration.package_settings import CONFIGURATION_ENV
 from ..configuration.store import atomic_write
 from ..package.manifest import package_path
 from ..package.trust import digest, read_json
@@ -66,6 +67,7 @@ def run_setup_step(
     timeout: float,
     args: tuple[str, ...] = (),
     secret: bytes | None = None,
+    configuration: str | None = None,
     data_directory: Path | None = None,
     administrator: bool = False,
     on_progress: Callable[[dict], None] | None = None,
@@ -82,6 +84,8 @@ def run_setup_step(
         raise ValueError("invalidSetupMessage")
     env = {key: value for key, value in os.environ.items() if key.upper() in _SETUP_ENVIRONMENT}
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    if configuration is not None:
+        env[CONFIGURATION_ENV] = configuration
     if data_directory is not None:
         data_directory.mkdir(parents=True, exist_ok=True)
         env["PLUGIN_DATA"] = _windows_child_path(data_directory.resolve(strict=True))

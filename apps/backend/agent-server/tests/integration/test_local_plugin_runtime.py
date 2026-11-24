@@ -1,3 +1,4 @@
+import json
 from dataclasses import replace
 from types import SimpleNamespace
 from zipfile import ZipFile, ZipInfo
@@ -32,6 +33,50 @@ def test_package_settings_exclude_secrets_and_reject_stale_revisions(tmp_path):
     with pytest.raises(ValueError, match="configurationConflict"):
         settings.save(tmp_path, schema, {"instance": "default"}, 0)
     assert PackageSettings().read(tmp_path, schema) == (1, {"instance": "test"})
+
+
+def test_saved_configuration_reaches_setup_and_stdio_without_credential_fields(tmp_path, monkeypatch):
+    from app.agent.plugin_runtime.install import operations
+    from app.agent.plugin_runtime.install.setup import SetupRequest
+    from app.agent.plugin_runtime.mcp import installed
+
+    runtime = PluginRuntime(tmp_path)
+    release = MarketRelease("official", "example", "1.0.0", 1, digest(b"fixture"), "https://example.com/fixture.zip")
+    native = "io.github.xiaoyugan666.native"
+    metadata = SimpleNamespace(root=tmp_path, files={"runtime.exe": digest(b"fixture")}, manifest={
+        "extensions": {
+            native: {"configurationSchemaPath": "configuration.schema.json", "secretSlots": [{"fieldId": "key"}]},
+            "ai.opendesign.desktop": {
+                "setup": {"command": "runtime.exe", "credentialSlots": {"diagnose": "key"}},
+                "credentialEnvironment": {"test": {"PLUGIN_TEST_KEY": "key"}},
+            },
+        },
+    }, read=lambda _: canonical_bytes({"type": "object", "properties": {
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "key": {"type": "string"}, "oldPassword": {"type": "string", "format": "password"},
+    }}))
+    data = runtime.layout.package_data(release)
+    runtime.package_settings.save(data, runtime.package_settings.ordinary_schema(
+        runtime.package_settings.schema(metadata), {"key"},
+    ), {"port": 9100}, 0)
+    # Project only fields in the active signed schema, even after schema changes.
+    state = data / "configuration.json"
+    state.write_text(json.dumps({"revision": 1, "values": {
+        "port": 9100, "key": "old", "oldPassword": "old", "removed": 123,
+    }}), encoding="utf-8")
+    monkeypatch.setattr(operations, "installed_metadata", lambda *_: metadata)
+    monkeypatch.setattr(operations, "read_slot", lambda *_: b"fixture")
+    monkeypatch.setattr(installed, "read_slot", lambda *_: b"fixture")
+    monkeypatch.setattr(operations, "run_setup_step", lambda _, **kwargs: kwargs)
+    setup = runtime.operations._invoke(SimpleNamespace(release=release), SetupRequest("op", "exec", "1.0.0", "diagnose"))
+    env = installed._stdio_environment(runtime.layout, release, metadata, "test", runtime.package_settings)
+    assert json.loads(setup["configuration"]) == json.loads(env["PLUGIN_CONFIGURATION"]) == {"port": 9100}
+    assert setup["secret"] == b"fixture" and env["PLUGIN_TEST_KEY"] == "fixture"
+    metadata.manifest["extensions"]["ai.opendesign.desktop"]["credentialEnvironment"]["test"] = {
+        "PLUGIN_CONFIGURATION": "key",
+    }
+    with pytest.raises(ValueError, match="invalidCredentialEnvironment"):
+        installed._stdio_environment(runtime.layout, release, metadata, "test", runtime.package_settings)
 
 
 @pytest.mark.asyncio

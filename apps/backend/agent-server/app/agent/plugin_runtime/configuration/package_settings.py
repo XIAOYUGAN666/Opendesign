@@ -8,6 +8,8 @@ from jsonschema_rs import validator_for
 from ..package.trust import read_json
 from .store import atomic_write
 
+CONFIGURATION_ENV = "PLUGIN_CONFIGURATION"
+
 
 class PackageSettings:
     def __init__(self):
@@ -36,6 +38,19 @@ class PackageSettings:
                 return 0, {}
             values = {name: value for name, value in state["values"].items() if name in schema["properties"]}
             return state["revision"], values
+
+    def process_configuration(self, metadata, data_dir) -> str | None:
+        native = metadata.manifest.get("extensions", {}).get("io.github.xiaoyugan666.native", {})
+        if not native.get("configurationSchemaPath"):
+            return None
+        slots = {slot["fieldId"] for slot in native.get("secretSlots", [])}
+        schema = self.ordinary_schema(self.schema(metadata), slots)
+        if not schema["properties"]:
+            return None
+        revision, values = self.read(data_dir, schema)
+        if revision and not validator_for(schema).is_valid(values):
+            raise ValueError("invalidConfiguration")
+        return json.dumps(values, ensure_ascii=True, separators=(",", ":"))
 
     def save(self, data_dir, schema, values, expected_revision):
         if not validator_for(schema).is_valid(values):

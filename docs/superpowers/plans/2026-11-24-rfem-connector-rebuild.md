@@ -47,16 +47,16 @@
 - [x] 运行 `uv run --frozen python -m pytest -q tests/integration/test_plugin_runtime_discovery.py`，确认基线在 RFEM 预算或回执断言上失败。
 - [ ] 检查锁定版本的官方 MCP SDK `ClientSession` 和 `call_tool` 超时入口。在已安装签名包的绑定解析中选择 RFEM 预算，经当前 transport/discovery 路径传入 SDK。保持用户确认的 Agent 120 秒等待值、官方执行器 120 秒默认和官方其他 RPC deadline。以真 stdio 测试边界回执。若实测客户端在官方回执前先超时，记录实际时序与影响供用户确认，避免调整官方常量或擅自加入不同的客户端等待值。在现有 Agent 结果投影保留原生 `isError`、状态及可核验的 UUID，覆盖 `get_rfem_execution` 返回未终结状态以及 `busy` 的 `active_execution_id`。未取得执行 ID 时保持现有未知结果处理。保留原生 `execution_id` 可选输入及审批参数绑定。
 - [x] 重跑 focused 测试、适用 Agent 作用域门禁及完整套件 `uv run --frozen python -m pytest -q`。更新 Agent 现有架构文档的超时与状态说明，运行主仓库文档检查与 `git diff --check`。
-- [ ] 检查暂存 diff，提交并推送到 `origin/005-desktop-agent-product`，核对远端 SHA。
+- [x] 检查暂存 diff，提交并推送到 `origin/005-desktop-agent-product`，核对远端 SHA。
 
 ## 任务 2：复用通用设置，将普通配置交给 Connector
 
 **仓库**：OpenDesign。**接口**：现有普通配置 schema、配置 PATCH、签名 setup、stdio 子进程。
 
 - [ ] 在 `tests/integration/test_local_plugin_runtime.py` 增加配置贯通回归。构造已签名的普通地址与端口字段和一个凭据槽位，保存端口 `9100`，核对 `diagnose` 与后续 stdio 连接取得同一普通配置。断言未声明字段和凭据排除在普通配置投影之外；保存普通配置沿用现有会话失效逻辑，旧连接停止接受新的写入。
-- [ ] 运行 `uv run --frozen python -m pytest -q tests/integration/test_local_plugin_runtime.py`，确认缺少普通设置传递时失败。
-- [ ] 用 `PackageSettings.schema()/ordinary_schema()/read()` 读取 Agent 拥有的配置。复用现有经过校验的签名子进程入口，把同一份普通配置快照交给 `diagnose` 和 stdio。采用受控的内部 `PLUGIN_CONFIGURATION` JSON 投影时，将其列为宿主保留变量，与 `PLUGIN_DATA` 采用同样的归属校验。密钥保留现有签名槽位和 setup 凭据管道。避免由 Connector 读取 Agent 私有配置文件。桌面继续使用现有字段渲染和连接器工具控件。
-- [ ] 重跑 focused 和 Agent 完整套件。若确需变更导出的 owner contract，从权威类型重新生成并核对漂移，并在相关插件侧重新导入字节。更新现有插件交付文档并运行主仓库文档检查。
+- [x] 运行 `uv run --frozen python -m pytest -q tests/integration/test_local_plugin_runtime.py`，确认缺少普通设置传递时失败。
+- [x] 用 `PackageSettings.schema()/ordinary_schema()/read()` 读取 Agent 拥有的配置。复用现有经过校验的签名子进程入口，把同一份普通配置快照交给 `diagnose` 和 stdio。采用受控的内部 `PLUGIN_CONFIGURATION` JSON 投影时，将其列为宿主保留变量，与 `PLUGIN_DATA` 采用同样的归属校验。密钥保留现有签名槽位和 setup 凭据管道。避免由 Connector 读取 Agent 私有配置文件。桌面继续使用现有字段渲染和连接器工具控件。
+- [x] 重跑 focused 和 Agent 完整套件。若确需变更导出的 owner contract，从权威类型重新生成并核对漂移，并在相关插件侧重新导入字节。更新现有插件交付文档并运行主仓库文档检查。
 - [ ] 检查暂存 diff，提交并推送到 `origin/005-desktop-agent-product`，核对远端 SHA。
 
 ## 任务 3：一次性导入官方 RFEM 工具及完整调用链

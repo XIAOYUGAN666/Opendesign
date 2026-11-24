@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 import httpx2
 
+from ..configuration.package_settings import CONFIGURATION_ENV
 from ..marketplace import OFFICIAL_REPOSITORY_IDENTITY
 from ..package.installed import installed_metadata
 from .credentials import read_slot
@@ -31,7 +32,7 @@ def resolve_servers(layout, packages, preferences):
 
 
 @asynccontextmanager
-async def connect_installed_server(layout, package, binding, oauth):
+async def connect_installed_server(layout, package, binding, oauth, settings):
     metadata = await asyncio.to_thread(installed_metadata, layout, package)
     declaration = metadata.servers[binding.server]
     if declaration["type"] == "streamable-http":
@@ -46,7 +47,7 @@ async def connect_installed_server(layout, package, binding, oauth):
                 yield tools
         return
 
-    env = await asyncio.to_thread(_stdio_environment, layout, package.release, metadata, binding.server)
+    env = await asyncio.to_thread(_stdio_environment, layout, package.release, metadata, binding.server, settings)
     command = declaration["command"]
     tool_timeout = 120 if package.release.package_id == "dlubal-rfem" else None
     async with connect_stdio(
@@ -56,10 +57,12 @@ async def connect_installed_server(layout, package, binding, oauth):
         yield tools
 
 
-def _stdio_environment(layout, release, metadata, server):
+def _stdio_environment(layout, release, metadata, server, settings):
     data = layout.package_data(release)
     data.mkdir(parents=True, exist_ok=True)
     env = {"PLUGIN_DATA": str(data), "PYTHONDONTWRITEBYTECODE": "1"}
+    if (configuration := settings.process_configuration(metadata, data)) is not None:
+        env[CONFIGURATION_ENV] = configuration
     extension = metadata.manifest.get("extensions", {}).get("ai.opendesign.desktop", {})
     slots = extension.get("credentialEnvironment", {}).get(server, {})
     declared_slots = {
@@ -67,7 +70,8 @@ def _stdio_environment(layout, release, metadata, server):
         .get("io.github.xiaoyugan666.native", {}).get("secretSlots", [])
     }
     for variable, field in slots.items():
-        if (field not in declared_slots or not variable.startswith("PLUGIN_") or variable == "PLUGIN_DATA"
+        if (field not in declared_slots or not variable.startswith("PLUGIN_")
+                or variable.upper() in {"PLUGIN_DATA", CONFIGURATION_ENV}
                 or not variable.isascii() or not variable.replace("_", "").isalnum()):
             raise ValueError("invalidCredentialEnvironment")
         value = read_slot(OFFICIAL_REPOSITORY_IDENTITY, release.package_id, field)

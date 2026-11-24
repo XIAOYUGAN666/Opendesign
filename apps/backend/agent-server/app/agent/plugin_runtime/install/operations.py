@@ -294,13 +294,18 @@ class PackageOperations:
                     "type": "failed", "reason": "credentialMissing",
                     "message": "请在设置中填写所需凭据。",
                 }
+        data_directory = layout.package_data(release)
         return run_setup_step(
             request, entry=entry, entry_digest=metadata.files[entry], cwd=metadata.root,
-            data_directory=layout.package_data(release),
+            data_directory=data_directory,
             timeout=timeout, args=tuple(setup.get("args", ())), on_progress=on_progress,
             administrator=request.settings_action is None and request.step_id in setup.get("administratorSteps", ()),
             cancel=cancel,
             secret=secret,
+            configuration=(
+                self.runtime.package_settings.process_configuration(metadata, data_directory)
+                if request.step_id == "diagnose" else None
+            ),
         )
 
     async def run_settings_action(self, package_id: str, input_: SettingsActionRequest) -> dict | None:
