@@ -24,6 +24,65 @@ class Scripted(FakeMessagesListChatModel):
         return self
 
 
+@pytest.mark.parametrize("missing", [[], ["还缺少另一版本的规定"]])
+async def test_compiled_evidence_is_answered_and_checked_before_investigation(monkeypatch, missing):
+    from app.agent.params.subagents.knowledge_researcher.retrieval.artifacts import ArtifactRetrieval
+    from app.agent.params.subagents.knowledge_researcher.retrieval.evidence import EvidenceRead
+
+    index = library("prefetch")
+    document = member(index).model_copy(update={"artifact_kinds": ["claims"]})
+    chunk = uuid4()
+    calls = []
+
+    class Source(Authority):
+        async def open_publication_snapshot(self, request):
+            return snapshot((index,), (document,))
+
+    async def claims(owner, request):
+        calls.append("prefetch")
+        return {"verified_quotes": await owner.evidence.read(EvidenceRead(targets=[{
+            "canonical_revision_id": str(document.canonical_revision_id),
+            "source_revision_id": str(document.source_revision_id),
+            "chunk_id": str(chunk), "start": 5, "end": 9, "quote": "5 kN",
+        }]))}
+
+    class Composer:
+        def with_structured_output(self, schema, **kwargs):
+            async def invoke(messages, config):
+                assert "nostream" in config["tags"]
+                calls.append(schema.__name__)
+                packet = json.loads(messages[-1].content)
+                if schema.__name__ == "DeliveryReview":
+                    assert packet["delivery"]["items"][0]["value"] == 5
+                    parsed = {"missing": missing}
+                else:
+                    parsed = {"items": [{"item_id": "load", "claim": "荷载为 5 kN。",
+                                         "value": 5, "unit": "kN",
+                                         "evidence_ids": [packet["evidence"][0]["evidence_id"]]}]}
+                return {"parsed": parsed, "raw": AIMessage(content="")}
+            return SimpleNamespace(ainvoke=invoke)
+
+    @asynccontextmanager
+    async def engine():
+        yield DirectRetrieval(None, Embeddings())
+
+    monkeypatch.setattr(ArtifactRetrieval, "claims", claims)
+    explorer = Scripted(responses=[AIMessage(content="调查未取得证据"), AIMessage(content="")])
+    graph = build_knowledge_graph(
+        explorer, Source((document,)), KnowledgeResearchContext(thread_id=uuid4(), logical_run_id=uuid4()),
+        engine_factory=engine, delegated_task_id=str(uuid4()), audit_model=Composer(),
+    )
+    result = await graph.ainvoke({"messages": [HumanMessage("查询荷载数值和单位")]})
+    assert calls == ["prefetch", "EvidenceDraft", "DeliveryReview"]
+    assert explorer.i == bool(missing)
+    delivery = result["full_knowledge_delivery"]
+    assert delivery["outcome"] == ("no_evidence" if missing else "complete")
+    if not missing:
+        assert delivery["items"][0]["value"] == 5
+        assert delivery["citations"][0]["chunk_id"] == str(chunk)
+    assert [message.text for message in result["messages"] if isinstance(message, HumanMessage)] == ["查询荷载数值和单位"]
+
+
 @pytest.mark.parametrize(("semantic_review", "improved"), [(False, True), (True, True), (False, False)])
 async def test_numeric_delivery_repairs_the_same_investigation_using_retained_evidence(semantic_review, improved):
     document = member(index := library("coverage-test"))
@@ -42,7 +101,7 @@ async def test_numeric_delivery_repairs_the_same_investigation_using_retained_ev
         def with_structured_output(self, schema, **kwargs):
             return self
 
-        async def ainvoke(self, messages):
+        async def ainvoke(self, messages, config):
             packet = json.loads(messages[-1].content)
             reviews.append(packet)
             missing = [] if packet["delivery"]["items"][0].get("value") == 5 else ["给出实际的荷载数值和单位"]
@@ -123,7 +182,8 @@ def test_delivery_pages_keep_original_values_and_pick_up_where_the_last_page_end
 
 
 @pytest.mark.parametrize("raw", [False, True])
-async def test_source_transcript_is_only_filled_from_a_complete_original_read(raw):
+@pytest.mark.parametrize("draft_kind", ["findings", "missing", "no_draft"])
+async def test_source_transcript_is_only_filled_from_a_complete_original_read(raw, draft_kind):
     from app.agent.params.subagents.knowledge_researcher.contracts_generated import (
         AllActiveGlobalScope, ResearchOpenRequest, SafeSearchCorrelation,
     )
@@ -151,11 +211,21 @@ async def test_source_transcript_is_only_filled_from_a_complete_original_read(ra
         "chunk_id": uuid4(),
     }]))
     evidence_id = body["items"][0]["primary"]["evidence_id"]
+    if draft_kind == "no_draft":
+        run.stop_reason = "token_limit"
+    if draft_kind != "findings":
+        run.supporting_items[evidence_id] = {"table", "notes"}
+    draft = None
+    if draft_kind == "findings":
+        draft = {"items": [{"item_id": key, "claim": "分级限制表。", "evidence_ids": [evidence_id]}
+                            for key in ("table", "notes")]}
+    elif draft_kind == "missing":
+        draft = {"gaps": [{"item_id": key, "reason": "insufficient_evidence", "missing": "未核验所有数值"}
+                          for key in ("table", "notes")]}
     result = await verify_delivery({
         "research_items": [{"item_id": key, "question": "完整转录", "deliverable": "source_text"}
                            for key in ("table", "notes")],
-        "structured_response": {"items": [{"item_id": key, "claim": "分级限制表。", "evidence_ids": [evidence_id]}
-                                          for key in ("table", "notes")]},
+        "structured_response": draft,
     }, run)
     assert all(item.value is None for item in result.items)
     if raw:
@@ -174,7 +244,10 @@ async def test_source_transcript_is_only_filled_from_a_complete_original_read(ra
         assert later["items"][0]["evidence_ids"] == packet["items"][0]["evidence_ids"]
     else:
         assert not result.source_texts
-    assert result.outcome == ("complete" if raw else "partial")
+    if draft_kind == "missing":
+        assert {gap.item_id for gap in result.gaps} == {"table", "notes"}
+    expected = "complete" if raw and draft_kind == "findings" else "no_evidence" if not raw and draft_kind == "missing" else "partial"
+    assert result.outcome == expected
 
 
 def test_model_only_navigation_view_keeps_original_anchors_without_repeating_full_catalogs():
@@ -301,7 +374,7 @@ async def test_independent_research_records_tool_calls_before_delivering_results
     assert result["structured_response"]["citations"][0]["evidence_id"] == evidence_id
 
 
-@pytest.mark.parametrize("behavior", ["complete", "limit", "budget_compose", "forged", "many_locators"])
+@pytest.mark.parametrize("behavior", ["complete", "limit", "budget_compose", "model_failure_compose", "forged", "many_locators"])
 async def test_native_task_returns_only_the_validated_delivery(behavior, caplog):
     from app.agent.params.subagents.knowledge_researcher.config import LIMITS
     index = library("native-fixture")
@@ -336,13 +409,15 @@ async def test_native_task_returns_only_the_validated_delivery(behavior, caplog)
     class Child(Scripted):
         def _generate(self, messages, *args, **kwargs):
             observed[:] = [message.content for message in messages if isinstance(message, ToolMessage)]
+            if behavior == "model_failure_compose" and self.i:
+                raise ConnectionError("synthetic provider error")
             return super()._generate(messages, *args, **kwargs)
 
     class Composer:
         def with_structured_output(self, schema, *, include_raw):
             return self
 
-        async def ainvoke(self, messages):
+        async def ainvoke(self, messages, config):
             evidence, = json.loads(messages[-1].content)["evidence"]
             assert evidence["text"] == "5 kN"
             return {"parsed": {"items": [{"item_id": "load", "claim": "已核验荷载为 5 kN。", "value": 5,
@@ -362,7 +437,7 @@ async def test_native_task_returns_only_the_validated_delivery(behavior, caplog)
     limited = behavior in {"limit", "budget_compose"}
     graph = build_knowledge_graph(child, source, KnowledgeResearchContext(thread_id=thread, logical_run_id=run),
                                   engine_factory=engine, limits=replace(LIMITS, rounds=1) if limited else LIMITS,
-                                  audit_model=Composer() if behavior == "budget_compose" else None)
+                                  audit_model=Composer() if behavior in {"budget_compose", "model_failure_compose"} else None)
     parent = create_deep_agent(
         model=Scripted(responses=[
             AIMessage(content="", tool_calls=[{"name": "task", "id": "task-fixture",
@@ -390,6 +465,14 @@ async def test_native_task_returns_only_the_validated_delivery(behavior, caplog)
     message, = (message for message in response["messages"] if isinstance(message, ToolMessage))
     delivered = json.loads(message.content)
     assert "附录" not in message.content
+    if behavior in {"budget_compose", "model_failure_compose"}:
+        assert timing["phases"]["final_answer"]["calls"] == 1
+        assert delivered["items"][0]["value"] == 5
+        assert delivered["citations"][0]["chunk_id"] == str(chunk)
+    if behavior == "model_failure_compose":
+        assert delivered["outcome"] == "partial"
+        assert delivered["stop_reason"] == "model_unavailable"
+        return
     if behavior == "forged":
         assert delivered["outcome"] == "no_evidence"
         assert not delivered["items"] and not delivered["citations"]
@@ -399,7 +482,6 @@ async def test_native_task_returns_only_the_validated_delivery(behavior, caplog)
         assert delivered["outcome"] == "partial"
         assert delivered["stop_reason"] == "round_limit"
         if behavior == "budget_compose":
-            assert timing["phases"]["budget_delivery"]["calls"] == 1
             assert delivered["items"][0]["value"] == 5
             assert delivered["items"][0]["unit"] == "kN"
         else:
@@ -456,14 +538,22 @@ async def test_snapshot_controls_tool_availability_and_escopes_reads():
         {"item_id": "site", "question": "核验场地"}, {"item_id": "coefficient", "question": "核验系数", "depends_on": ["site"]},
     ]}
     runtime = SimpleNamespace(state=state, context=run)
-    assert await tool.coroutine(runtime=runtime, item_id="coefficient", queries=["系数"]) == {
-        "status": "waiting_for_evidence", "items": ["site"],
-    }
+    result = await tool.coroutine(runtime=runtime, item_id="coefficient", queries=["系数"])
+    assert result[0]["query"] == "系数"
     assert await tool.coroutine(runtime=runtime, queries=["系数"]) == {
         "status": "select_research_item", "items": ["site", "coefficient"],
     }
     result = await tool.coroutine(runtime=runtime, item_id="site", queries=["场地"])
     assert result[0]["query"] == "场地"
+    read = tools["read_evidence"]
+    target = {
+        "canonical_revision_id": str(document.canonical_revision_id),
+        "source_revision_id": str(document.source_revision_id),
+        "chunk_id": str(uuid4()), "start": 5, "end": 9, "quote": "5 kN",
+    }
+    for item_id in ("coefficient", "site"):
+        await read.coroutine(runtime=runtime, item_id=item_id, targets=[target])
+    assert list(run.supporting_items.values()) == [{"coefficient", "site"}]
     independent = SimpleNamespace(state={}, context=run)
     result = await tool.coroutine(runtime=independent, item_id="loads", queries=["荷载"])
     assert result[0]["query"] == "荷载"

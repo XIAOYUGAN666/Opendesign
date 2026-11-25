@@ -53,7 +53,7 @@ class ResearchRun:
     tokens: int = 0
     stop_reason: str = ""
     observed_tools: dict[str, set[str]] = field(default_factory=dict)
-    supporting_items: dict[str, str] = field(default_factory=dict)
+    supporting_items: dict[str, set[str]] = field(default_factory=dict)
     shown_visuals: set[str] = field(default_factory=set)
     calculations: dict[str, dict] = field(default_factory=dict)
     timings: dict[str, tuple[int, float]] = field(default_factory=dict)

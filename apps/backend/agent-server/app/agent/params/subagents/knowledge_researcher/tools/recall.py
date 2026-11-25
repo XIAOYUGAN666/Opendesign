@@ -45,7 +45,7 @@ async def recall_verified_items(
     disputed = [item for item in conflicts if all(set(position.evidence_ids) <= verified for position in item.positions)]
     for item in (*current, *(position for conflict in disputed for position in conflict.positions)):
         for identity in item.evidence_ids:
-            run.supporting_items.setdefault(identity, item.item_id)
+            run.supporting_items.setdefault(identity, set()).add(item.item_id)
         if item.calculation_id and item.calculation_id in previous.value["calculations"]:
             run.calculations[item.calculation_id] = previous.value["calculations"][item.calculation_id]
     covered = {item.item_id for item in (*current, *disputed)}

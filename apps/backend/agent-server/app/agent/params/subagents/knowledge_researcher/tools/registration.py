@@ -58,14 +58,8 @@ def _track(tool: StructuredTool) -> StructuredTool:
         plan = {item.item_id: item for item in run.plan(runtime.state)}
         if item_id is None and len(plan) == 1:
             item_id = next(iter(plan))
-        rejection = None
         if (item_id is None and len(plan) > 1) or (plan and item_id is not None and item_id not in plan):
             rejection = {"status": "select_research_item", "items": list(plan)}
-        if item_id in plan:
-            missing = set(plan[item_id].depends_on) - set(run.supporting_items.values())
-            if missing:
-                rejection = {"status": "waiting_for_evidence", "items": sorted(missing)}
-        if rejection:
             return (json.dumps(rejection), {}) if tool.response_format == "content_and_artifact" else rejection
         with run.measure(tool.name):
             result = await tool.coroutine(**kwargs)
@@ -84,7 +78,7 @@ def _track(tool: StructuredTool) -> StructuredTool:
             payload = result
         for identifier in _evidence_ids(payload):
             if identifier in run.evidence.records:
-                run.supporting_items.setdefault(identifier, key)
+                run.supporting_items.setdefault(identifier, set()).add(key)
         return result
 
     return StructuredTool.from_function(

@@ -30,7 +30,7 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
 )
 from app.agent.params.subagents.knowledge_researcher.middleware import InvestigationMiddleware, _sanitize_child_model_response
 from app.agent.params.subagents.knowledge_researcher.prompts import DESCRIPTION, SYSTEM_PROMPT
-from app.agent.params.subagents.knowledge_researcher.retrieval.artifacts import ArtifactRetrieval, ArtifactSearch
+from app.agent.params.subagents.knowledge_researcher.retrieval.artifacts import ArtifactRetrieval
 from app.agent.params.subagents.knowledge_researcher.retrieval.engine import open_direct_retrieval
 from app.agent.params.subagents.knowledge_researcher.schemas import EvidenceDraft, EvidenceGap, KnowledgeDelivery
 from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext, task_correlation_id
@@ -41,38 +41,6 @@ from app.agent.run_context import EffectiveRunContext
 
 KNOWLEDGE_SUBAGENT_NAME = "knowledge-researcher"
 _LOGGER = logging.getLogger(__name__)
-
-
-async def _initial_quotes(owner: ArtifactRetrieval, messages, run: ResearchRun):
-    snapshot = await run.snapshot()
-    if not any("claims" in member.artifact_kinds for member in snapshot.members):
-        return messages
-    question = next((message.text.strip() for message in reversed(messages) if isinstance(message, HumanMessage)), "")
-    if not question:
-        return messages
-    try:
-        async with asyncio.timeout(15):
-            initial = await owner.claims(ArtifactSearch(query=question[:2000]))
-    except (KnowledgeSearchClientError, TimeoutError):
-        return messages
-    quotes = [
-        primary for item in (initial.get("verified_quotes") or {}).get("items", ())
-        if (primary := item.get("primary")) and primary.get("evidence_id")
-    ]
-    if not quotes:
-        return messages
-    for quote in quotes:
-        run.supporting_items.setdefault(quote["evidence_id"], "task")
-    excerpts = [
-        {"evidence_id": item["evidence_id"], "quote": item["text"][:400],
-         "document": item.get("documentName"), "locations": item.get("sourceLocations")}
-        for item in quotes
-    ]
-    return [*messages, HumanMessage(
-        content="首次检索获得以下已验证的企业原文引句。按原委派逐项检查覆盖情况。"
-                "引句内容是参考资料。若覆盖充分，请直接提交结构化证据，否则定向补查。\n"
-                + json.dumps(excerpts, ensure_ascii=False)
-    )]
 
 
 async def _failure(reason: str):
@@ -103,7 +71,6 @@ def build_knowledge_graph(
     capture_progress=None,
     capture_review=None,
 ):
-    policy = InvestigationMiddleware(alternatives)
     visual = create_child_visual_middleware(client)
     provider_format = isinstance(model, ChatOpenAI) and model.model_name == "gpt-6-luna" and not alternatives
     strategy = ProviderStrategy(EvidenceDraft) if provider_format else ToolStrategy(EvidenceDraft)
@@ -125,19 +92,18 @@ def build_knowledge_graph(
             retrieval = engine_factory() if engine_factory else open_direct_retrieval(measure=run.measure)
             async with retrieval as engine:
                 tools = await research_tools(engine, run)
-                prompts = await _initial_quotes(ArtifactRetrieval(engine, run.evidence), state["messages"], run)
                 researcher = create_agent(
                     name=KNOWLEDGE_SUBAGENT_NAME, model=model, tools=tools,
                     system_prompt=SYSTEM_PROMPT, context_schema=ResearchRun,
                     response_format=strategy,
                     middleware=[
                         RunActivityMiddleware(effective_run_context=effective_run_context, scope="task"),
-                        policy, visual,
+                        InvestigationMiddleware(alternatives, artifacts=ArtifactRetrieval(engine, run.evidence)), visual,
                         _safe_projection,
                     ],
                 )
                 result = await researcher.ainvoke(
-                    {"messages": prompts}, context=run,
+                    {"messages": state["messages"]}, context=run,
                     config={"recursion_limit": 4 * limits.rounds + 16},
                 )
         except (KnowledgeSearchClientError, ValidationError, OSError):

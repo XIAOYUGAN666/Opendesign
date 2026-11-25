@@ -180,6 +180,8 @@ Skills 作为官方签名插件包的一部分安装。Run 按准入时的启用
 
 `knowledge-researcher` 通过 `start_async_task` 启动独立 LangGraph 子线程，默认只接收本次委派。外层研究节点打开发布快照，内层用 LangChain `create_agent` 注册正文、精确定位、编译产物导航和精读工具。每次任务查所有已发布知识库，兼容向量配置共用查询向量。调查模型按角色配置或父会话选择，候选筛选模型在可用时使用 GPT-6 Luna `high`。
 
+知识子任务沿用 [RAGFlow Chat Agentic 的预取和退出顺序](https://github.com/infiniflow/ragflow/blob/db1cd5929a7885a3074547791f5ecc4d2f891739/internal/agentic_rag/agent.go#L374-L419)。有已发布编译陈述时，先按委派获取可回读的原文引句。在 `before_agent` 内由无检索工具的模型生成带引用的候选交付，随后检查发布修订、引用、数值和对委派的覆盖。通过即进入正式交付。无可用陈述或核验未通过时由原有 `create_agent` 接收委派并调查。候选草稿和预取引句不拼入调查消息。
+
 正文检索与知识界面诊断共用 Qdrant 官方 Python SDK。BM25 和语义召回默认以 Qdrant RRF 融合，独立重排由 `KNOWLEDGE_RERANK_MODEL` 显式启用。Agent Server 读取 `KNOWLEDGE_QDRANT_URL`、`KNOWLEDGE_QDRANT_READ_KEY` 和 `KNOWLEDGE_DASHSCOPE_API_KEY`，通过 Business API 的[生成契约](../app/agent/params/subagents/knowledge_researcher/contracts_generated.py)取得发布范围并回读同版原文。
 
 模型的正文搜索候选携带精读标识和位置标签，精读时取回区域坐标并校验同版来源。精读未解析出图注的 PDF 图块时，同版原页图像提供图块之外的题注和上下文。主任务可直接使用已核验的引用锚点。子图的 `knowledge_task_timing` 记录总耗时、调用次数和各阶段累计耗时，用于区分模型、检索与原文读取的成本。
@@ -190,7 +192,7 @@ Skills 作为官方签名插件包的一部分安装。Run 按准入时的启用
 
 给出文档和图号但未知图页时，先从同版中引用该图号的正文找候选页，再回读候选页的原图块。表号定位先查已发布定位字段，再在给定文档和原页的范围内按表名做词法召回并精读原文。查询时可在已知页号或条号的范围内解析省略扩展名的文档名。主模型收到证据标识、引用文字和出处。文档、修订及切块标识由原生任务保存，用于服务端复核与原件跳转。
 
-调查最多 120 轮、50 万实际 token 和 15 分钟，最终交付最多再用 90 秒。同轮独立工具经原生 ToolNode 并行。研究计划区分定性结论、具体数值和完整原文。数值按已读证据核对，完整原文由同版精读的连续区间组成。结构化草稿通过来源校验后，对照原委派检查数值、条件、表格和其他交付缺项。必要时通过 LangChain 的 `after_model` 回到同一调查，复用既有证据补查，最多补两次。达到调查预算时保留最佳草稿，尚无草稿时允许一次仅使用已核验证据的交付整理。结构化交付前再次复核发布状态并报告缺口。
+调查最多 120 轮、50 万实际 token 和 15 分钟，最终交付最多再用 90 秒。同轮独立工具经原生 ToolNode 并行。研究计划区分定性结论、具体数值和完整原文，事项的推导依赖不限制检索或精读。同一证据可支持多项结论。数值按已读证据核对，完整原文由同版精读的连续区间组成。结构化草稿通过来源校验后，对照原委派检查数值、条件、表格和其他交付缺项。必要时通过 LangChain 的 `after_model` 回到同一调查，复用既有证据补查，最多补两次。调查结束时优先保留已形成的最佳草稿，尚无草稿时允许一次仅使用已核验证据的交付整理，包括调查模型报错或耗尽预算的情况。完整原文事项可随终态交付附上已完整回读并核验的资料，同时保留模型指出的证据缺口。结构化交付前再次复核发布状态并报告缺口。
 
 研究 checkpoint 保留完整 `KnowledgeDelivery`，父 Agent 初次收到按预算投影的事实、引用和待取回事项。完整原文按内容登记一次，相关结论共用原文标识。父 Agent 可用 `check_async_task` 对当前 Thread 的同一已完成知识任务按事项或偏移读取剩余结果，父模型请求按原任务关联和 Business API 当前发布状态核验每页引用，重复出现的原文沿用同一标识。任务记录保存委派和追加的输入消息、Run 标识以及子 Agent 交付复核摘要，按当前 dispatch 拦截迟到复核事件。父 Agent 首次领取一次运行的结果时记录领取时间和回答消息标识。只读子会话合并正式 checkpoint 和当轮消息进度，原件和块定位来自核验过的来源。与 [RAGFlow 聊天 Agentic 的运行内补查](https://github.com/infiniflow/ragflow/blob/main/internal/agentic_rag/agent.go) 和 [证据登记](https://github.com/infiniflow/ragflow/blob/main/internal/agentic_rag/evidence_registry.go) 对应，OpenDesign 使用现有 LangGraph 消息、Store、checkpoint 和证据复核接口实现。
 

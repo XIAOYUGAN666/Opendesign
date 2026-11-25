@@ -124,9 +124,11 @@ async def verify_delivery(state: dict, run: ResearchRun) -> KnowledgeDelivery:
     allowed = {item.item_id for item in plan}
     delivery_types = {item.item_id: item.deliverable for item in plan}
     draft_items = (*draft.items, *(position for conflict in draft.conflicts for position in conflict.positions))
-    requested = tuple(dict.fromkeys(
-        identifier for item in draft_items for identifier in item.evidence_ids
-    )) or tuple(run.supporting_items)
+    sources = {item.item_id for item in plan if item.deliverable == "source_text"}
+    original_reads = tuple(identifier for identifier, items in run.supporting_items.items()
+                           if sources.intersection(items) and identifier in run.evidence.unbounded_text_reads)
+    cited = tuple(identifier for item in draft_items for identifier in item.evidence_ids)
+    requested = tuple(dict.fromkeys((*cited, *original_reads))) if cited else tuple(run.supporting_items)
     stop = run.stop_reason or "evidence_complete"
     try:
         records = await run.evidence.validate(requested)
@@ -190,17 +192,25 @@ async def verify_delivery(state: dict, run: ResearchRun) -> KnowledgeDelivery:
         if len(positions) == len(conflict.positions) and all(position is not None for position in positions):
             conflicts.append(conflict.model_copy(update={"positions": positions}))
     conflicts = tuple(conflicts)
-    if not draft_items and not draft.gaps:
-        seen = set()
-        fallback = []
+    use_excerpt_fallback = not draft_items and not draft.gaps
+    if use_excerpt_fallback or original_reads:
+        delivered_sources = {item.item_id for item in findings if item.source_text_id}
+        delivered_sources.update(point.item_id for conflict in conflicts for point in conflict.positions if point.source_text_id)
+        fallback: dict[str, Finding] = {}
         for identifier, item in evidence.items():
-            item_id = run.supporting_items.get(identifier)
-            if item_id is None or item_id in seen or (allowed and item_id not in allowed):
-                continue
-            if text := item.text.strip()[:220]:
-                fallback.append(Finding(item_id=item_id, claim=text, evidence_ids=(identifier,)))
-                seen.add(item_id)
-        findings = tuple(fallback)
+            text = item.text.strip()[:220]
+            for item_id in sorted(run.supporting_items.get(identifier, ())):
+                if not text or (allowed and item_id not in allowed):
+                    continue
+                if not use_excerpt_fallback and (item_id not in sources or item_id in delivered_sources):
+                    continue
+                prior = fallback.get(item_id)
+                if prior and (delivery_types.get(item_id) != "source_text" or prior.source_text_id):
+                    continue
+                finding = checked_finding(Finding(item_id=item_id, claim=text, evidence_ids=(identifier,)))
+                if finding and (finding.source_text_id or (use_excerpt_fallback and prior is None)):
+                    fallback[item_id] = finding
+        findings += tuple(fallback.values())
     gaps = {gap.item_id: gap for gap in draft.gaps if not allowed or gap.item_id in allowed}
     covered = {item.item_id for item in findings} | {conflict.item_id for conflict in conflicts}
     missing_ids = (allowed | {item.item_id for item in draft_items}) - covered
