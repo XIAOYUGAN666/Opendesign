@@ -62,7 +62,7 @@ from src.modules.knowledge.exceptions import (
     KnowledgeRevisionConflict,
 )
 from src.modules.knowledge.generation import MembershipAdmission
-from src.modules.knowledge.indexing.profile import KnowledgeIndexProfile
+from src.modules.knowledge.indexing.profile import DenseEncoding, KnowledgeIndexProfile
 from src.modules.knowledge.indexing.publication_events import (
     record_compilation_change,
     retire_projection,
@@ -1405,6 +1405,9 @@ class KnowledgeService:
                 name=request.name,
                 description=request.description,
                 chunk_template=request.chunk_template,
+                index_profile=KnowledgeIndexProfile(encoding=DenseEncoding()).model_dump(
+                    mode="json"
+                ),
                 sort_order=0,
                 state=KnowledgeBaseState.ACTIVE,
             )

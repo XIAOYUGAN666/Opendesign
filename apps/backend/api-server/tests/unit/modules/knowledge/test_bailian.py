@@ -10,6 +10,8 @@ from PIL import Image
 from pydantic import SecretStr
 
 from src.modules.knowledge.composition import EmbeddingInput
+from src.modules.knowledge.indexing.profile import DenseEncoding, KnowledgeIndexProfile
+from src.modules.knowledge.ingestion.compilation.contracts import CompilationTemplate
 from src.modules.knowledge.integrations.bailian import BailianProvider
 from src.modules.knowledge.provider_policy import BEIJING_PROFILE
 
@@ -648,5 +650,67 @@ async def test_token_bound_accounts_for_unicode_canonical_expansion() -> None:
             visual=False,
         )
         assert result.failures == {"a": "provider_input_too_large"}
+    finally:
+        await api.close()
+
+
+async def test_flash_defaults_and_text_only_multimodal_transport():
+    encoding = DenseEncoding()
+    assert (encoding.model, encoding.dimensions) == ("qwen3.7-text-embedding-flash", 1024)
+    old = KnowledgeIndexProfile.model_validate({}).encoding
+    assert (old.model, old.dimensions) == ("text-embedding-v4", 2048)
+    model = CompilationTemplate(kind="page_index").model
+    assert model == "qwen3.7-flash"
+    assert BEIJING_PROFILE.rerank_model == "qwen3.7-text-rerank"
+
+    def respond(request):
+        assert request.url.path.endswith("/compatible-mode/v1/chat/completions")
+        body = json.loads(request.content)
+        assert body["messages"][0]["content"][0]["text"]
+        assert body["enable_thinking"] is False
+        fmt = body["response_format"]
+        assert fmt["type"] == "json_schema"
+        assert fmt["json_schema"]["strict"] is True
+        assert fmt["json_schema"]["schema"]["properties"]["result"] == {"type": "string"}
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": '{"result":"summary"}'}}]}
+        )
+
+    api = provider(respond)
+    try:
+        assert (
+            await api.extract(model, "Summarize", "Timber", images=(), result_type="string")
+            == '"summary"'
+        )
+    finally:
+        await api.close()
+
+
+async def test_flash_embedding_associates_reordered_indexed_rows():
+    def respond(request):
+        body = json.loads(request.content)
+        assert body["input"]["texts"] == ["timber", "steel"]
+        assert body["parameters"]["dimension"] == 1024
+        return httpx.Response(
+            200,
+            json={
+                "output": {
+                    "embeddings": [
+                        {"index": 1, "embedding": [2.0] * 1024},
+                        {"index": 0, "embedding": [1.0] * 1024},
+                    ]
+                }
+            },
+        )
+
+    api = provider(respond)
+    try:
+        result = await api.embed_dense(
+            (EmbeddingInput("a", text="timber"), EmbeddingInput("b", text="steel")),
+            encoding=DenseEncoding(),
+            query=False,
+        )
+        assert result.vectors == {"a": (1.0,) * 1024, "b": (2.0,) * 1024}
+        assert not result.failures
     finally:
         await api.close()

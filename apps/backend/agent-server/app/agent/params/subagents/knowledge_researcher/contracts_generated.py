@@ -168,9 +168,11 @@ class DenseEncoding(BaseModel):
     compatibility_space: CompatibilitySpace | None = Field(
         None, title='Compatibility Space'
     )
-    dimensions: int = Field(2048, ge=1, le=4096, title='Dimensions')
+    dimensions: int = Field(1024, ge=1, le=4096, title='Dimensions')
     document_task: Literal['document'] = Field('document', title='Document Task')
-    model: str = Field('text-embedding-v4', max_length=100, min_length=1, title='Model')
+    model: str = Field(
+        'qwen3.7-text-embedding-flash', max_length=100, min_length=1, title='Model'
+    )
     preprocessing: Literal['utf8-v1'] = Field('utf8-v1', title='Preprocessing')
     provider: Literal['dashscope'] = Field('dashscope', title='Provider')
     query_task: Literal['query'] = Field('query', title='Query Task')

@@ -7,14 +7,17 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from src.modules.knowledge.retrieval.profile import canonical_json_bytes
 
+TEXT_EMBEDDING_MODEL = "qwen3.7-text-embedding-flash"
+TEXT_EMBEDDING_DIMENSIONS = 1024
+
 
 class DenseEncoding(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     provider: Literal["dashscope"] = "dashscope"
-    model: str = Field(default="text-embedding-v4", min_length=1, max_length=100)
+    model: str = Field(default=TEXT_EMBEDDING_MODEL, min_length=1, max_length=100)
     revision: str = Field(default="provider-default", min_length=1, max_length=100)
-    dimensions: int = Field(default=2048, ge=1, le=4096)
+    dimensions: int = Field(default=TEXT_EMBEDDING_DIMENSIONS, ge=1, le=4096)
     document_task: Literal["document"] = "document"
     query_task: Literal["query"] = "query"
     preprocessing: Literal["utf8-v1"] = "utf8-v1"
@@ -43,7 +46,11 @@ class KnowledgeIndexProfile(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     vector_input: Literal["body", "questions", "summary"] = "body"
-    encoding: DenseEncoding = Field(default_factory=DenseEncoding)
+    # Older library rows stored an empty profile and relied on these defaults.
+    # New libraries persist their encoding explicitly.
+    encoding: DenseEncoding = Field(
+        default_factory=lambda: DenseEncoding(model="text-embedding-v4", dimensions=2048)
+    )
     qdrant_schema: Literal["hybrid-rag-v1"] = "hybrid-rag-v1"
 
     def can_switch_without_rebuild(self, candidate: KnowledgeIndexProfile) -> bool:

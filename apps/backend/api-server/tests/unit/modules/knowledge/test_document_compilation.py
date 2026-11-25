@@ -34,7 +34,7 @@ class FixtureCompiler:
         assert not query
         return EmbeddingBatch({item.id: (1.0, float(i)) for i, item in enumerate(items)}, {})
 
-    async def extract(self, model, instruction, passage, *, images):
+    async def extract(self, model, instruction, passage, *, images, result_type=None):
         if "Summarize supplied" in instruction:
             return '["文档概要","2025 年规定胶合木"]'
         quote = "设计 年份 为2025年"

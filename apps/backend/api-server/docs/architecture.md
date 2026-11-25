@@ -83,7 +83,7 @@ Normalizer 按 `content_list_v2 → content_list → middle/layout → derived` 
 
 文本使用官方 LangChain splitter 与 `cl100k_base`：当前生产 profile 为 1024 token、128 overlap，同时约束 NFD UTF-8 payload 8064 字节和 framing reserve。Markdown header metadata 通过原文跨度对齐，保留原空白、代码、控制字符和字面 special token。完整公式、表头、条件和表格单行不因软预算被拆坏。profile 绑定 parser/normalizer、渲染、splitter/tokenizer、内容投影与 manifest 编码版本。
 
-云端固定使用北京百炼 `text-embedding-v4` 2048 维、`qwen3-vl-embedding` 2560 维；没有本机 sparse/model 推理。多语言 BM25 是 Qdrant 1.20+ server 的 native text scoring，加 exact fields。`BailianProvider` 保留每项归属、维度、finite/nonzero 校验和安全错误；单项 dense 失败可保留完整 lexical 正文，其余项目继续。重排 adapter 已具备北京文本/视觉 API contract，新的多阶段检索尚未接入，不据此宣称可查询。
+北京百炼默认使用 `qwen3.7-flash` 生成文本增强、图片描述和编译产物。默认混合索引与文档编译聚类使用 `qwen3.7-text-embedding-flash` 1024 维。查询跟随已发布索引的编码设置，已有索引在重建前保留原编码。历史表示索引合同仍保留 `text-embedding-v4` 2048 维及 `qwen3-vl-embedding` 2560 维。文本重排适配器使用 `qwen3.7-text-rerank`，视觉重排仍使用 `qwen3-vl-rerank`。多语言 BM25 由 Qdrant 提供。
 
 所有文档修订使用同一个 Qdrant collection，两个 dense named vector 和 native text/exact indexes 由一个 Qdrant owner 管理。物理 point ID 由 canonical revision、profile 和 representation ID 派生。创建前后验证 server capability 和完整实际 schema，只恢复带本模块 preparation marker 的自有中断创建。写入采用最多 64 points、8 MiB 请求和跨任务共享的两个 writer，ack 后回读核对 ID、scope、payload 和向量。查询和词频统计限定知识库、profile 和当前授权修订。删除按知识库及目标文档一次精确清理该文档的全部历史点，再以相同条件计数归零。
 

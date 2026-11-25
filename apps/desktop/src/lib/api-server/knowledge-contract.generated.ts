@@ -827,7 +827,7 @@ export interface components {
       language?: string;
       /**
        * Model
-       * @default qwen-plus
+       * @default qwen3.7-flash
        */
       model?: string;
       /**
@@ -874,7 +874,7 @@ export interface components {
       compatibility_space?: string | null;
       /**
        * Dimensions
-       * @default 2048
+       * @default 1024
        */
       dimensions?: number;
       /**
@@ -885,7 +885,7 @@ export interface components {
       document_task?: "document";
       /**
        * Model
-       * @default text-embedding-v4
+       * @default qwen3.7-text-embedding-flash
        */
       model?: string;
       /**

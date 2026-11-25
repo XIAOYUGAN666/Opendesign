@@ -35,7 +35,7 @@ from tests.integration.knowledge.test_research_context import AGENT, CORRELATION
 class Extractor:
     fail = True
 
-    async def extract(self, model, instruction, passage, *, images):
+    async def extract(self, model, instruction, passage, *, images, result_type=None):
         if self.fail:
             return "invalid JSON"
         (first, *_) = json.loads(passage)["source_chunks"]

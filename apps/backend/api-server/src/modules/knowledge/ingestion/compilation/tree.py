@@ -9,7 +9,7 @@ from uuid import UUID, uuid5
 
 from pydantic import TypeAdapter
 
-from src.modules.knowledge.composition import EmbeddingInput, EmbeddingPort
+from src.modules.knowledge.composition import EmbeddingBatch, EmbeddingInput
 from src.modules.knowledge.ingestion.compilation.contracts import (
     Body,
     CompilationRecord,
@@ -47,7 +47,7 @@ async def summarize_tree(
     scope: SourceScope,
     chunks: tuple[KnowledgeChunk, ...],
     template: CompilationTemplate,
-    embeddings: EmbeddingPort,
+    embed_sections: Callable[[tuple[EmbeddingInput, ...]], Awaitable[EmbeddingBatch]],
     generate: Callable[[CompilationTemplate, str, str], Awaitable[str]],
 ) -> tuple[CompilationRecord, ...]:
     leaves = tuple(chunk for chunk in chunks if chunk.content.strip())
@@ -59,7 +59,7 @@ async def summarize_tree(
         inputs = tuple(
             EmbeddingInput(str(item.chunk_id), text=item.content[:2048]) for item in partition
         )
-        batch = await embeddings.embed_text(inputs, query=False)
+        batch = await embed_sections(inputs)
         if any(item.id not in batch.vectors for item in inputs):
             raise ValueError("RAPTOR cluster embeddings unavailable")
         vectors.extend(batch.vectors[item.id] for item in inputs)

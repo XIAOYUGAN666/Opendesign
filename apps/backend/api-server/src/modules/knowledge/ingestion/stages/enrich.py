@@ -12,10 +12,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from src.modules.knowledge.provider_policy import DEFAULT_GENERATION_MODEL
+
 if TYPE_CHECKING:
     from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunk
 
 Feature = Literal["keywords", "tags", "questions", "summary", "metadata", "visual_description"]
+ExtractionResultType = Literal["string", "string_array"]
 MetadataValue = str | int | float | bool | list[str]
 FieldName = Annotated[str, Field(pattern=r"^[\w-]{1,64}$")]
 _ORDER: tuple[Feature, ...] = (
@@ -31,7 +34,11 @@ _INSTRUCTIONS: dict[Feature, str] = {
     "tags": "Select only tags listed in tag_source. Return a JSON array of strings.",
     "questions": "Write questions this passage actually answers. Return a JSON array of strings.",
     "summary": "Summarize the passage faithfully, preserving units and conditions. Return a JSON string.",
-    "metadata": "Extract only values that the passage explicitly supports. Use the metadata field names and types provided. Format dates as YYYY-MM-DD and omit unknown fields. Return a JSON object.",
+    "metadata": (
+        "Extract only values that the passage explicitly supports. Use exactly the provided "
+        "field names and types. Format dates as YYYY-MM-DD. Omit fields with no supported "
+        "value. Return a JSON object, using {} when no fields are supported."
+    ),
     "visual_description": "Describe visible content and transcribe meaningful labels. Return a JSON string.",
 }
 
@@ -119,17 +126,28 @@ class EnrichmentReceipt(BaseModel):
     canonical_revision_id: UUID
     chunks: dict[UUID, ChunkEnhancement]
     timed_out: dict[Feature, tuple[UUID, ...]]
+    invalid_output: dict[Feature, tuple[UUID, ...]] = Field(default_factory=dict)
     document_metadata: dict[str, MetadataValue]
 
 
 class EnrichmentProvider(Protocol):
     async def extract(
-        self, model: str, instruction: str, passage: str, *, images: tuple[str, ...]
+        self,
+        model: str,
+        instruction: str,
+        passage: str,
+        *,
+        images: tuple[str, ...],
+        result_type: ExtractionResultType | None = None,
     ) -> str: ...
 
 
 class EnrichmentFailed(RuntimeError):
     pass
+
+
+class EnrichmentOutputInvalid(EnrichmentFailed):
+    """An individual model response failed the required result contract."""
 
 
 def validate_metadata(
@@ -148,7 +166,14 @@ def _extract_value(plan: EnrichmentPlan, feature: Feature, response: str) -> obj
     if feature == "metadata":
         if not isinstance(raw, dict):
             raise ValueError("invalid metadata")
-        return validate_metadata(plan.metadata_fields, raw)
+        return validate_metadata(
+            plan.metadata_fields,
+            {
+                name: value
+                for name, value in raw.items()
+                if value is not None and (not isinstance(value, str) or value.strip())
+            },
+        )
     if feature in ("summary", "visual_description"):
         if not isinstance(raw, str):
             raise ValueError("invalid text")
@@ -205,6 +230,7 @@ class Transformer:
     ) -> EnrichmentReceipt:
         fields: dict[UUID, dict[str, object]] = {}
         timeouts: dict[Feature, tuple[UUID, ...]] = {}
+        invalid_output: dict[Feature, tuple[UUID, ...]] = {}
         for feature in _ORDER:
             option = plan.option(feature)
             if not option.enabled:
@@ -232,10 +258,9 @@ class Transformer:
                 },
                 ensure_ascii=False,
             )
-            model = option.model or (
-                "qwen3-vl-plus" if feature == "visual_description" else "qwen-plus"
-            )
+            model = option.model or DEFAULT_GENERATION_MODEL
             missed: list[UUID] = []
+            invalid: list[UUID] = []
             for start in range(0, len(candidates), self.batch_size):
                 batch = candidates[start : start + self.batch_size]
                 values = await asyncio.gather(
@@ -255,6 +280,8 @@ class Transformer:
                 for chunk, value in zip(batch, values, strict=True):
                     if isinstance(value, TimeoutError):
                         missed.append(chunk.chunk_id)
+                    elif isinstance(value, EnrichmentOutputInvalid):
+                        invalid.append(chunk.chunk_id)
                     elif isinstance(value, BaseException):
                         raise value
                     else:
@@ -263,6 +290,10 @@ class Transformer:
                 if len(missed) == len(candidates):
                     raise EnrichmentFailed(f"all chunks timed out in {feature}")
                 timeouts[feature] = tuple(missed)
+            if invalid:
+                if len(invalid) + len(missed) == len(candidates):
+                    raise EnrichmentFailed(f"no valid output from {feature}")
+                invalid_output[feature] = tuple(invalid)
         results = {
             chunk_id: ChunkEnhancement.model_validate(value) for chunk_id, value in fields.items()
         }
@@ -270,6 +301,7 @@ class Transformer:
             canonical_revision_id=canonical_id,
             chunks=results,
             timed_out=timeouts,
+            invalid_output=invalid_output,
             document_metadata=_aggregate(results),
         )
 
@@ -287,10 +319,31 @@ class Transformer:
                 images = await image_loader(chunk) if image_loader is not None else ()
                 if feature == "visual_description" and not images:
                     return None
-                response = await self.provider.extract(
-                    model, instruction, chunk.content, images=images
-                )
-        try:
-            return _extract_value(plan, feature, response)
-        except (KeyError, ValueError, ValidationError) as error:
-            raise EnrichmentFailed(f"invalid output from {feature}") from error
+                result_type: ExtractionResultType | None = None
+                correction = instruction
+                if feature in ("summary", "visual_description"):
+                    result_type = "string"
+                elif feature != "metadata":
+                    result_type = "string_array"
+                else:
+                    correction += (
+                        "\nThe previous response was invalid. Return only a JSON object "
+                        "with supported fields. If there are none, respond with {}."
+                    )
+                for attempt, prompt in enumerate((instruction, correction)):
+                    try:
+                        response = await self.provider.extract(
+                            model, prompt, chunk.content, images=images, result_type=result_type
+                        )
+                        return _extract_value(plan, feature, response)
+                    except (
+                        KeyError,
+                        ValueError,
+                        ValidationError,
+                        EnrichmentOutputInvalid,
+                    ) as error:
+                        if attempt == 1:
+                            raise EnrichmentOutputInvalid(
+                                f"invalid output from {feature}"
+                            ) from error
+                raise AssertionError("unreachable extraction retry")

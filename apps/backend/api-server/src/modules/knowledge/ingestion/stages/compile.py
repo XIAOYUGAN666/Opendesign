@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
+from functools import partial
 from itertools import batched
 
 from pydantic import TypeAdapter
 
-from src.modules.knowledge.composition import EmbeddingPort
+from src.modules.knowledge.composition import EmbeddingBatch, EmbeddingInput, EmbeddingPort
 from src.modules.knowledge.ingestion.compilation.contracts import (
     CompilationPlan,
     CompilationRecord,
@@ -100,11 +101,13 @@ class DocumentCompiler:
         provider: EnrichmentProvider,
         embeddings: EmbeddingPort,
         *,
+        embed_sections: Callable[[tuple[EmbeddingInput, ...]], Awaitable[EmbeddingBatch]]
+        | None = None,
         workers: int = 8,
         timeout: float = 90,
     ) -> None:
         self.provider = provider
-        self.embeddings = embeddings
+        self.embed_sections = embed_sections or partial(embeddings.embed_text, query=False)
         self.workers = workers
         self.timeout = timeout
         self.slots = asyncio.Semaphore(workers)
@@ -186,7 +189,7 @@ class DocumentCompiler:
                         scope,
                         chunks,
                         template,
-                        self.embeddings,
+                        self.embed_sections,
                         self._generate,
                     )
                 else:

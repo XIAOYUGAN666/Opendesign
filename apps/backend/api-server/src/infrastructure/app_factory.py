@@ -6,6 +6,7 @@ import logging
 import sys
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
+from functools import partial
 from typing import Protocol
 from uuid import UUID, uuid4
 
@@ -28,6 +29,7 @@ from src.modules.knowledge.artifacts.store import ArtifactStore
 from src.modules.knowledge.composition import KnowledgeIntegrations
 from src.modules.knowledge.deletion import KnowledgeDeletionCoordinator
 from src.modules.knowledge.generation import GenerationCoordinator
+from src.modules.knowledge.indexing.profile import DenseEncoding
 from src.modules.knowledge.indexing.qdrant import KnowledgeQdrantIndex
 from src.modules.knowledge.indexing.rebuild import IndexProfileCoordinator
 from src.modules.knowledge.indexing.stage import IndexProjectionStage
@@ -277,7 +279,17 @@ def create_app(
                             Transformer(integrations.enrichment)
                             if integrations.enrichment
                             else None,
-                            DocumentCompiler(integrations.enrichment, integrations.embeddings)
+                            DocumentCompiler(
+                                integrations.enrichment,
+                                integrations.embeddings,
+                                embed_sections=partial(
+                                    integrations.dense.embed_dense,
+                                    encoding=DenseEncoding(),
+                                    query=False,
+                                )
+                                if integrations.dense is not None
+                                else None,
+                            )
                             if integrations.enrichment
                             else None,
                         ),

@@ -26,7 +26,7 @@ from tests.integration.knowledge.test_canonical_catalog import config, run
 class Extractor:
     year = 2025
 
-    async def extract(self, model, instruction, passage, *, images):
+    async def extract(self, model, instruction, passage, *, images, result_type=None):
         assert "Complete engineering statement" in passage
         return json.dumps({"year": self.year, "region": "自动地区"})
 

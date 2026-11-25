@@ -48,12 +48,13 @@ class ModelStudioQueries:
     @classmethod
     def from_environment(cls, client: httpx.AsyncClient) -> ModelStudioQueries:
         key = os.environ.get("KNOWLEDGE_DASHSCOPE_API_KEY")
+        rerank_model = os.environ.get("KNOWLEDGE_RERANK_MODEL", "").strip()
         return cls(
             client,
             key=SecretStr(key) if key else None,
             workspace=os.environ.get("KNOWLEDGE_BAILIAN_WORKSPACE_ID")
             or "ws-sxgonkqqich0792u",
-            rerank_model=os.environ.get("KNOWLEDGE_RERANK_MODEL", "").strip(),
+            rerank_model="qwen3.7-text-rerank" if rerank_model == "qwen3-rerank" else rerank_model,
         )
 
     async def _post(self, endpoint: str, data: dict) -> dict:

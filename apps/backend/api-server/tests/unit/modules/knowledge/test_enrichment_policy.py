@@ -22,7 +22,7 @@ class ExtractionStub:
         self.values = values
         self.calls = []
 
-    async def extract(self, model, instruction, passage, *, images):
+    async def extract(self, model, instruction, passage, *, images, result_type=None):
         config = json.loads(instruction)
         self.calls.append((model, config, passage))
         value = self.values[(config["custom_instruction"], passage)]
@@ -96,6 +96,19 @@ def test_transformer_preserves_successes_and_fails_all_timeouts():
     asyncio.run(exercise())
 
 
+async def test_summary_records_invalid_output_without_losing_valid_chunks():
+    first, second = chunk("first"), chunk("second", ordinal=1)
+    provider = ExtractionStub({("", "first"): "摘要", ("", "second"): {"not": "a summary"}})
+    stage = Transformer(provider)
+    plan = EnrichmentPlan(summary=ExtractionOption(enabled=True))
+    result = await stage.run(uuid4(), (first, second), plan)
+    assert result.chunks[first.chunk_id].summary == "摘要"
+    assert result.invalid_output == {"summary": (second.chunk_id,)}
+    assert sum(passage == "second" for _, _, passage in provider.calls) == 2
+    with pytest.raises(EnrichmentFailed, match="no valid output"):
+        await stage.run(uuid4(), (second,), plan)
+
+
 def test_model_studio_extracts_text_and_vision_with_official_model_endpoints():
     def respond(request):
         body = json.loads(request.content)
@@ -126,3 +139,26 @@ def test_model_studio_extracts_text_and_vision_with_official_model_endpoints():
             )
 
     asyncio.run(exercise())
+
+
+def test_metadata_retries_wrong_shape_and_omits_unsupported_fields():
+    class Provider:
+        def __init__(self):
+            self.responses = iter(("[]", '{"规范编号": "GB 00000-2025", "规范名称": "  "}'))
+            self.instructions = []
+
+        async def extract(self, model, instruction, passage, *, images, result_type=None):
+            self.instructions.append(instruction)
+            return next(self.responses)
+
+    provider = Provider()
+    plan = EnrichmentPlan(
+        metadata=ExtractionOption(enabled=True),
+        metadata_fields={
+            "规范编号": MetadataField(kind="text"),
+            "规范名称": MetadataField(kind="text"),
+        },
+    )
+    receipt = asyncio.run(Transformer(provider).run(uuid4(), (chunk("GB 00000-2025"),), plan))
+    assert receipt.document_metadata == {"规范编号": "GB 00000-2025"}
+    assert len(provider.instructions) == 2

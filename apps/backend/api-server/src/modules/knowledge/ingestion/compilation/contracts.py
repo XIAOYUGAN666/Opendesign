@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.modules.knowledge.ingestion.compilation import CompilationKind
+from src.modules.knowledge.provider_policy import DEFAULT_GENERATION_MODEL
 from src.modules.knowledge.retrieval.contracts import SourceLocation
 
 DatePrecision = Literal["day", "month", "year", "unresolved"]
@@ -40,7 +41,7 @@ class Contract(BaseModel):
 
 class CompilationTemplate(Contract):
     kind: CompilationKind
-    model: Annotated[str, Field(min_length=1, max_length=100)] = "qwen-plus"
+    model: Annotated[str, Field(min_length=1, max_length=100)] = DEFAULT_GENERATION_MODEL
     prompt: Annotated[str, Field(max_length=8000, repr=False)] = ""
     language: Annotated[str, Field(min_length=1, max_length=32)] = "中文"
     context_tokens: int = Field(default=16_384, ge=2048, le=131_072)

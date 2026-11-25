@@ -945,7 +945,7 @@
             "title": "Compatibility Space"
           },
           "dimensions": {
-            "default": 2048,
+            "default": 1024,
             "maximum": 4096.0,
             "minimum": 1.0,
             "title": "Dimensions",
@@ -958,7 +958,7 @@
             "type": "string"
           },
           "model": {
-            "default": "text-embedding-v4",
+            "default": "qwen3.7-text-embedding-flash",
             "maxLength": 100,
             "minLength": 1,
             "title": "Model",

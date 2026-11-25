@@ -88,7 +88,7 @@ class BeijingProfile:
     visual_dimensions: int = RepresentationProfile.model_fields["visual_dimensions"].default
     text_model: str = RepresentationProfile.model_fields["text_embedding_model"].default
     visual_model: str = RepresentationProfile.model_fields["visual_embedding_model"].default
-    rerank_model: str = "qwen3-rerank"
+    rerank_model: str = "qwen3.7-text-rerank"
     visual_rerank_model: str = "qwen3-vl-rerank"
     text_token_limit: int = 8192
     visual_text_token_limit: int = 32000
@@ -100,3 +100,4 @@ class BeijingProfile:
 
 
 BEIJING_PROFILE = BeijingProfile()
+DEFAULT_GENERATION_MODEL = "qwen3.7-flash"
