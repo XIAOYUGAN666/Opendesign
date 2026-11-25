@@ -49,9 +49,11 @@ async def recall_verified_items(
         if item.calculation_id and item.calculation_id in previous.value["calculations"]:
             run.calculations[item.calculation_id] = previous.value["calculations"][item.calculation_id]
     covered = {item.item_id for item in (*current, *disputed)}
+    transcript_ids = {item.source_text_id for item in (*current, *(position for conflict in disputed for position in conflict.positions))}
     return {
         "items": [item.model_dump(mode="json") for item in current],
         "conflicts": [item.model_dump(mode="json") for item in disputed],
+        "source_texts": [source.model_dump(mode="json") for source in original.source_texts if source.id in transcript_ids],
         "requery": sorted(wanted - covered),
         "status": "partial" if wanted - covered else "complete",
     }

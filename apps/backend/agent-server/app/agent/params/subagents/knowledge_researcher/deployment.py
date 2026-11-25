@@ -52,8 +52,10 @@ async def knowledge_subagent(config, runtime: ServerRuntime):
     context = KnowledgeResearchContext(
         thread_id=task.parent_thread_id, logical_run_id=task.parent_run_id, workspace_id=task.workspace_id,
     )
+    decision = create_luna_research_model(environment) if environment.openai_api_key.strip() else None
+    audit = create_luna_research_model(environment, effort="low") if decision else model
     yield build_knowledge_graph(
         model, KnowledgeSearchClient(), context, delegated_task_id=str(task.id),
-        decision_model=create_luna_research_model(environment) if environment.openai_api_key.strip() else None,
+        decision_model=decision, audit_model=audit,
         capture_progress=TaskRepository(runtime.store).progress_writer(task),
     )

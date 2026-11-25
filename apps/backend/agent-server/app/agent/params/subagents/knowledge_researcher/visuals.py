@@ -262,6 +262,13 @@ class KnowledgeVisualDeliveryMiddleware(AgentMiddleware):
         )
         messages = list(project_valid_knowledge(request.messages, validation, history=history))
         dependencies = available_dependencies(messages, validation, history=history)
+        seen_sources: set[str] = set()
+        for index, message in enumerate(messages):
+            if not isinstance(message, ToolMessage) or message is not request.messages[index]:
+                continue
+            delivery = validation.packets.get(message.tool_call_id)
+            if isinstance(delivery, KnowledgeDelivery):
+                messages[index] = message.model_copy(update={"content": delivery.model_input_json(seen_sources=seen_sources)})
         encoded = []
         budget = VisualBudget()
         allow_images = model_capabilities(request.model).tool_images
@@ -270,9 +277,6 @@ class KnowledgeVisualDeliveryMiddleware(AgentMiddleware):
             if not isinstance(message, ToolMessage) or message is not request.messages[index]:
                 continue
             context = validation.packets.get(message.tool_call_id)
-            if isinstance(context, KnowledgeDelivery):
-                messages[index] = message.model_copy(update={"content": context.model_input_json()})
-                continue
             if not isinstance(context, KnowledgeContext) or not context.visuals or not context.correlation:
                 continue
             if not allow_images:

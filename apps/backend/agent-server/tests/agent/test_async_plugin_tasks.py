@@ -83,6 +83,32 @@ async def test_restart_requires_continue_before_reviewing_the_original_interrupt
     runs.create.assert_not_awaited()
 
 
+async def test_check_reuses_complete_knowledge_delivery_in_the_owning_thread():
+    parent, other = uuid4(), uuid4()
+    task = TaskRecord(
+        id=uuid4(), parent_thread_id=parent, parent_run_id=uuid4(), workspace_id=uuid4(),
+        workspace_binding_version=1, role_id="knowledge-researcher", role_name="knowledge-researcher",
+        task_name="Read limits", model="openai:gpt-6-luna",
+        permission_profile="ask_user", permission_profile_revision=1, status="completed",
+    )
+    facts = [{"item_id": name, "claim": name, "value": value, "evidence_ids": ["a" * 64]}
+             for name, value in (("overview", 3), ("table", 12))]
+    full = {"kind": "knowledge_delivery", "outcome": "complete", "stop_reason": "evidence_complete", "items": facts}
+    preview = full | {"items": facts[:1], "outcome": "partial", "stop_reason": "delivery_budget"}
+    get_state = AsyncMock(return_value={"values": {
+        "structured_response": preview, "full_knowledge_delivery": full,
+    }})
+    repository = TaskRepository(InMemoryStore())
+    await repository.save(task)
+    service = SubagentService(repository, SimpleNamespace(threads=SimpleNamespace(get_state=get_state)))
+
+    assert (await service.check(other, task.id, item_ids=["table"]))["status"] == "taskNotFound"
+    get_state.assert_not_awaited()
+    assert (await service.check(parent, task.id))["knowledge_delivery"]["items"] == facts[:1]
+    result = await service.check(parent, task.id, item_ids=["table"], offset=0)
+    assert [item["value"] for item in result["knowledge_delivery"]["items"]] == [12]
+    assert result["knowledge_delivery"]["next_offset"] is None
+
 async def test_continue_parent_uses_one_context_envelope_for_checkpoint_replay(monkeypatch):
     from app.security import auth
 

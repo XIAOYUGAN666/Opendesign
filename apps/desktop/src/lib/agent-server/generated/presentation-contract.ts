@@ -298,6 +298,10 @@ export type Exceptions = string[];
  */
 export type EvidenceIds = string[];
 export type CalculationId = string | null;
+/**
+ * 原文登记标识由服务端根据精读证据填充。草稿留空。
+ */
+export type SourceTextId = string | null;
 export type Items = Finding[];
 export type EvidenceId = string;
 export type DocumentId = string;
@@ -383,6 +387,10 @@ export type Description = string;
 export type OriginalRunId = string;
 export type OriginalTaskId = string;
 export type DeferredItems = DeferredItem[];
+export type Id15 = string;
+export type Text = string;
+export type SourceTexts = DeliveredSourceText[];
+export type NextOffset = number | null;
 export type Kind12 = "knowledge_context";
 export type Status2 = "verified" | "partial" | "unavailable";
 export type Answer = string;
@@ -396,7 +404,7 @@ export type Requirements = string[];
  * @maxItems 12
  */
 export type Citations1 = EvidenceLocator[];
-export type Text = string;
+export type Text1 = string;
 /**
  * @maxItems 12
  */
@@ -404,11 +412,11 @@ export type Quotes = EvidenceQuote[];
 export type Kind13 = "bases" | "documents" | "count";
 export type Countunit = "canonical_evidence" | null;
 export type Coverage = "verified" | "partial" | "unknown";
-export type Id15 = string;
+export type Id16 = string;
 export type Kind14 = "base";
 export type Name15 = string;
 export type Baseid = string;
-export type Id16 = string;
+export type Id17 = string;
 export type Kind15 = "document";
 export type Name16 = string;
 export type Blockkind =
@@ -1093,6 +1101,8 @@ export interface KnowledgeDelivery {
   conflicts?: Conflicts;
   gaps?: Gaps;
   deferred_items?: DeferredItems;
+  source_texts?: SourceTexts;
+  next_offset?: NextOffset;
 }
 export interface SafeSearchCorrelation {
   runId?: Runid2;
@@ -1108,6 +1118,7 @@ export interface Finding {
   exceptions?: Exceptions;
   evidence_ids: EvidenceIds;
   calculation_id?: CalculationId;
+  source_text_id?: SourceTextId;
 }
 export interface EvidenceCitation {
   evidence_id: EvidenceId;
@@ -1183,6 +1194,10 @@ export interface DeferredItem {
   original_run_id: OriginalRunId;
   original_task_id: OriginalTaskId;
 }
+export interface DeliveredSourceText {
+  id: Id15;
+  text: Text;
+}
 export interface KnowledgeContext {
   kind: Kind12;
   status: Status2;
@@ -1201,7 +1216,7 @@ export interface KnowledgeContext {
 }
 export interface EvidenceQuote {
   locator: EvidenceLocator;
-  text: Text;
+  text: Text1;
 }
 export interface KnowledgeCatalogPage {
   kind: Kind13;
@@ -1218,13 +1233,13 @@ export interface BrowseResult {
   status: Status3;
 }
 export interface BrowseBase {
-  id: Id15;
+  id: Id16;
   kind: Kind14;
   name: Name15;
 }
 export interface BrowseDocument {
   baseId: Baseid;
-  id: Id16;
+  id: Id17;
   kind: Kind15;
   name: Name16;
 }

@@ -113,9 +113,14 @@ def create_plugin_task_tools(roles, catalog, effective):
     )
 
     @tool
-    async def check_async_task(task_id: UUID, runtime: ToolRuntime) -> dict | ToolMessage:
-        """Read the current status or final result of one task in this conversation."""
-        result = await _execute_child_action(runtime.store, "check", effective.thread_id, task_id)
+    async def check_async_task(
+        task_id: UUID, runtime: ToolRuntime,
+        item_ids: Annotated[list[Annotated[str, Field(min_length=1, max_length=128)]] | None, Field(min_length=1, max_length=24)] = None,
+        offset: Annotated[int | None, Field(ge=0, le=10_000)] = None,
+    ) -> dict | ToolMessage:
+        """Read a task's status or delivery. For a completed knowledge task, filter by item_ids or pass offset=0 to page its verified findings; follow next_offset with the same filter."""
+        filters = {} if item_ids is None and offset is None else {"item_ids": item_ids, "offset": offset}
+        result = await _execute_child_action(runtime.store, "check", effective.thread_id, task_id, **filters)
         return _task_result(result, runtime, "check_async_task")
 
     @tool
@@ -157,6 +162,12 @@ def _task_result(result: dict, runtime: ToolRuntime, name: str):
 
     delivery = result.get("knowledge_delivery")
     images = result.pop("images", [])
+    if delivery and runtime.tool_call_id:
+        packet = KnowledgeDelivery.model_validate(delivery)
+        return ToolMessage(
+            content=packet.model_dump_json(by_alias=True), tool_call_id=runtime.tool_call_id,
+            name=name, response_metadata={"knowledgeAsyncTaskId": result["id"]},
+        )
     if images and runtime.tool_call_id:
         import json
 
@@ -164,10 +175,4 @@ def _task_result(result: dict, runtime: ToolRuntime, name: str):
             content=[{"type": "text", "text": json.dumps(result, ensure_ascii=False)}, *images],
             tool_call_id=runtime.tool_call_id, name=name,
         )
-    if not delivery or not runtime.tool_call_id:
-        return result
-    packet = KnowledgeDelivery.model_validate(delivery)
-    return ToolMessage(
-        content=packet.model_dump_json(by_alias=True), tool_call_id=runtime.tool_call_id,
-        name=name, response_metadata={"knowledgeAsyncTaskId": result["id"]},
-    )
+    return result

@@ -24,6 +24,182 @@ class Scripted(FakeMessagesListChatModel):
         return self
 
 
+@pytest.mark.parametrize(("semantic_review", "improved"), [(False, True), (True, True), (False, False)])
+async def test_numeric_delivery_repairs_the_same_investigation_using_retained_evidence(semantic_review, improved):
+    document = member(index := library("coverage-test"))
+    chunk, thread, parent_run, task = (uuid4() for _ in range(4))
+    evidence_id = hashlib.sha256(
+        f"{document.source_revision_id}:{document.canonical_revision_id}:{chunk}:5:9".encode()
+    ).hexdigest()
+    reads = []
+    reviews = []
+
+    class Auditor:
+        def with_structured_output(self, schema, **kwargs):
+            return self
+
+        async def ainvoke(self, messages):
+            packet = json.loads(messages[-1].content)
+            reviews.append(packet)
+            missing = [] if packet["delivery"]["items"][0].get("value") == 5 else ["给出实际的荷载数值和单位"]
+            return {"raw": AIMessage(content=""), "parsed": {"missing": missing}}
+
+    class Source(Authority):
+        async def open_publication_snapshot(self, request):
+            return snapshot((index,), (document,))
+
+        async def read_chunks(self, context_id, request):
+            reads.append(request)
+            return await super().read_chunks(context_id, request)
+
+    @asynccontextmanager
+    async def engine():
+        yield DirectRetrieval(None, Embeddings())
+
+    def call(name, identifier, **args):
+        return AIMessage(content="", tool_calls=[{"name": name, "id": identifier, "args": args}])
+
+    child = Scripted(responses=[
+        call("update_research_plan", "plan", items=[{
+            "item_id": "load", "question": "条款中的荷载数值和单位",
+            "deliverable": "finding" if semantic_review else "values",
+        }]),
+        call("read_evidence", "read", targets=[{
+            "canonical_revision_id": str(document.canonical_revision_id),
+            "source_revision_id": str(document.source_revision_id),
+            "chunk_id": str(chunk), "start": 5, "end": 9, "quote": "5 kN",
+        }], item_id="load"),
+        call("EvidenceDraft", "overview", items=[{
+            "item_id": "load", "claim": "该条款规定了荷载。", "evidence_ids": [evidence_id],
+        }]),
+        call("EvidenceDraft", "complete", items=[{
+            "item_id": "load", "claim": "该条款的荷载为 5 kN。" if improved else "该条款规定了荷载。",
+            "value": 5 if improved else None, "unit": "kN" if improved else None,
+            "evidence_ids": [evidence_id],
+        }]),
+    ])
+    graph = build_knowledge_graph(
+        child, Source((document,)), KnowledgeResearchContext(thread_id=thread, logical_run_id=parent_run),
+        engine_factory=engine, delegated_task_id=str(task), audit_model=Auditor() if semantic_review else None,
+    )
+    result = await graph.ainvoke({"messages": [HumanMessage("报告条款中的荷载数值和单位")]})
+    assert result["structured_response"]["outcome"] == ("complete" if improved else "partial")
+    assert result["structured_response"]["items"][0]["value"] == (5 if improved else None)
+    assert result["full_knowledge_delivery"]["items"] == result["structured_response"]["items"]
+    assert len(reads) == 1
+    assert len(reviews) == (2 if semantic_review else 0)
+
+
+def test_delivery_pages_keep_original_values_and_pick_up_where_the_last_page_ended():
+    from app.agent.params.subagents.knowledge_researcher.finalize import delivery_page
+    from app.agent.params.subagents.knowledge_researcher.schemas import Finding, KnowledgeDelivery
+
+    findings = tuple(Finding(item_id="table" if n < 12 else "other", claim=f"第 {n + 1} 行",
+                             value=n + 1, evidence_ids=("a" * 64,)) for n in range(13))
+    full = KnowledgeDelivery(outcome="complete", stop_reason="evidence_complete", items=findings)
+    first = delivery_page(full, ["table"], 0)
+    assert first.next_offset == 8
+    second = delivery_page(full, ["table"], first.next_offset)
+    assert second.next_offset is None
+    assert (*first.items, *second.items) == findings[:12]
+    assert delivery_page(full, ["unknown"], 0) is None
+
+    transcript = "表格原文\n" * 9000
+    full = full.model_copy(update={"items": (findings[0].model_copy(update={"value": transcript}),)})
+    parts = []
+    cursor = 0
+    while cursor is not None:
+        page = delivery_page(full, ["table"], cursor)
+        parts.extend(item.value for item in page.items)
+        cursor = page.next_offset
+    assert all(len(part) <= 6000 for part in parts)
+    assert "".join(parts) == transcript
+
+
+@pytest.mark.parametrize("raw", [False, True])
+async def test_source_transcript_is_only_filled_from_a_complete_original_read(raw):
+    from app.agent.params.subagents.knowledge_researcher.contracts_generated import (
+        AllActiveGlobalScope, ResearchOpenRequest, SafeSearchCorrelation,
+    )
+    from app.agent.params.subagents.knowledge_researcher.finalize import delivery_page, verify_delivery
+    from app.agent.params.subagents.knowledge_researcher.retrieval.evidence import EvidenceRead
+    from app.agent.params.subagents.knowledge_researcher.state import ResearchRun
+
+    document = member(index := library("source-transcript"))
+    table = "| 等级 | 等级限制 |\n| --- | --- |\n| A | 8 kN |\n| B | 12 kN |"
+
+    class Source(Authority):
+        async def open_publication_snapshot(self, request):
+            return snapshot((index,), (document,))
+
+        async def read_chunks(self, context_id, request):
+            result = await super().read_chunks(context_id, request)
+            block = result.items[0].primary
+            block.start, block.end, block.text = 0, len(table), table
+            block.text_format = "markdown"
+            return result
+
+    run = ResearchRun(Source((document,)), ResearchOpenRequest(correlation=SafeSearchCorrelation(), scope=AllActiveGlobalScope(kind="all_active_global")))
+    body = await run.evidence.read(EvidenceRead(raw=raw, targets=[{
+        "canonical_revision_id": document.canonical_revision_id, "source_revision_id": document.source_revision_id,
+        "chunk_id": uuid4(),
+    }]))
+    evidence_id = body["items"][0]["primary"]["evidence_id"]
+    result = await verify_delivery({
+        "research_items": [{"item_id": key, "question": "完整转录", "deliverable": "source_text"}
+                           for key in ("table", "notes")],
+        "structured_response": {"items": [{"item_id": key, "claim": "分级限制表。", "evidence_ids": [evidence_id]}
+                                          for key in ("table", "notes")]},
+    }, run)
+    assert all(item.value is None for item in result.items)
+    if raw:
+        record, = result.source_texts
+        assert record.text == table
+        assert {item.source_text_id for item in result.items} == {record.id}
+        seen: set[str] = set()
+        packet = json.loads(result.model_input_json(seen_sources=seen))
+        assert len(packet["source_texts"]) == 1
+        assert {item["source_text_id"] for item in packet["items"]} == {packet["source_texts"][0]["id"]}
+        page = delivery_page(result, ["notes"], 0)
+        assert page is not None
+        later = json.loads(page.model_input_json(seen_sources=seen))
+        assert not later["source_texts"]
+        assert later["items"][0]["source_text_id"] == packet["source_texts"][0]["id"]
+        assert later["items"][0]["evidence_ids"] == packet["items"][0]["evidence_ids"]
+    else:
+        assert not result.source_texts
+    assert result.outcome == ("complete" if raw else "partial")
+
+
+def test_model_only_navigation_view_keeps_original_anchors_without_repeating_full_catalogs():
+    from app.agent.params.subagents.knowledge_researcher.retrieval.model_view import investigation_messages
+
+    anchors = [{
+        "chunk_id": str(uuid4()), "canonical_revision_id": str(uuid4()), "source_revision_id": str(uuid4()),
+        "locations": [{"kind": "page", "physicalPage": page, "region": [0, 0, 1, 1]}], "quote": "来源引文" * 300,
+    } for page in range(9, 12) for _ in range(8)]
+    record = {"id": str(uuid4()), "title": "章节 2.1", "text": "正文" * 1500, "sources": anchors}
+    outline = ToolMessage(tool_call_id="outline", name="list_document_outline", content=json.dumps({
+        "items": [{"kind": "page_index", "record": record}], "nextOffset": 20,
+    }, ensure_ascii=False))
+    hit = {"chunk_id": anchors[0]["chunk_id"], "canonical_revision_id": anchors[0]["canonical_revision_id"],
+           "source_locations": anchors[0]["locations"], "excerpt": "候选引句", "score": 1}
+    search = ToolMessage(tool_call_id="search", name="search_lexical", content=json.dumps([
+        {"query": "表格", "hits": [hit]}, {"query": "标准", "hits": [hit, hit | {"excerpt": "不同的引句"}]},
+    ], ensure_ascii=False))
+    projected_outline, projected_search = map(lambda message: json.loads(message.content), investigation_messages([outline, search]))
+    projected = projected_outline["items"][0]["record"]
+    assert projected_outline["nextOffset"] == 20
+    assert projected["physical_pages"] == {"first": 9, "last": 11}
+    assert projected["sources"][0]["chunk_id"] == anchors[0]["chunk_id"]
+    assert projected["source_count"] == len(anchors)
+    assert len(json.dumps(projected_outline)) < len(outline.content) / 10
+    assert json.loads(outline.content)["items"][0]["record"] == record
+    assert projected_search[0]["hits"][0]["excerpt"] == "候选引句"
+    assert projected_search[1]["hits"][0] == {"chunk_id": hit["chunk_id"], "score": 1}
+    assert projected_search[1]["hits"][1]["excerpt"] == "不同的引句"
+
+
 async def test_candidate_selection_protects_each_query_head_and_batches_remaining_hits():
     from app.agent.params.subagents.knowledge_researcher.tools.decision import CandidateSelection, select_candidates
 
@@ -119,7 +295,7 @@ async def test_independent_research_records_tool_calls_before_delivering_results
     assert result["structured_response"]["citations"][0]["evidence_id"] == evidence_id
 
 
-@pytest.mark.parametrize("behavior", ["complete", "limit", "forged", "many_locators"])
+@pytest.mark.parametrize("behavior", ["complete", "limit", "budget_compose", "forged", "many_locators"])
 async def test_native_task_returns_only_the_validated_delivery(behavior, caplog):
     from app.agent.params.subagents.knowledge_researcher.config import LIMITS
     index = library("native-fixture")
@@ -156,6 +332,16 @@ async def test_native_task_returns_only_the_validated_delivery(behavior, caplog)
             observed[:] = [message.content for message in messages if isinstance(message, ToolMessage)]
             return super()._generate(messages, *args, **kwargs)
 
+    class Composer:
+        def with_structured_output(self, schema, *, include_raw):
+            return self
+
+        async def ainvoke(self, messages):
+            evidence, = json.loads(messages[-1].content)["evidence"]
+            assert evidence["text"] == "5 kN"
+            return {"parsed": {"items": [{"item_id": "load", "claim": "已核验荷载为 5 kN。", "value": 5,
+                                           "unit": "kN", "evidence_ids": [evidence["evidence_id"]]}]}}
+
     child = Child(responses=[
         AIMessage(content="", tool_calls=[{"name": "read_evidence", "id": "read-one", "args": {
             "targets": [{"canonical_revision_id": str(document.canonical_revision_id), "source_revision_id": str(document.source_revision_id),
@@ -167,8 +353,10 @@ async def test_native_task_returns_only_the_validated_delivery(behavior, caplog)
         }}]),
     ])
     source = Source((document,))
+    limited = behavior in {"limit", "budget_compose"}
     graph = build_knowledge_graph(child, source, KnowledgeResearchContext(thread_id=thread, logical_run_id=run),
-                                  engine_factory=engine, limits=replace(LIMITS, rounds=1) if behavior == "limit" else LIMITS)
+                                  engine_factory=engine, limits=replace(LIMITS, rounds=1) if limited else LIMITS,
+                                  audit_model=Composer() if behavior == "budget_compose" else None)
     parent = create_deep_agent(
         model=Scripted(responses=[
             AIMessage(content="", tool_calls=[{"name": "task", "id": "task-fixture",
@@ -185,7 +373,7 @@ async def test_native_task_returns_only_the_validated_delivery(behavior, caplog)
         for record in caplog.records
         if record.getMessage().startswith("knowledge_task_timing ")
     )
-    assert timing["rounds"] == (1 if behavior == "limit" else 2)
+    assert timing["rounds"] == (1 if limited else 2)
     assert timing["usage"] == 0
     assert timing["phases"]["model"]["calls"] == timing["rounds"]
     assert timing["phases"]["read_evidence"]["calls"] == 1
@@ -201,10 +389,15 @@ async def test_native_task_returns_only_the_validated_delivery(behavior, caplog)
         assert not delivered["items"] and not delivered["citations"]
         assert delivered["gaps"][0]["reason"] == "insufficient_evidence"
         return
-    if behavior == "limit":
+    if limited:
         assert delivered["outcome"] == "partial"
         assert delivered["stop_reason"] == "round_limit"
-        assert delivered["items"][0]["claim"] == "5 kN"
+        if behavior == "budget_compose":
+            assert timing["phases"]["budget_delivery"]["calls"] == 1
+            assert delivered["items"][0]["value"] == 5
+            assert delivered["items"][0]["unit"] == "kN"
+        else:
+            assert delivered["items"][0]["claim"] == "5 kN"
     else:
         assert delivered["outcome"] == "complete", (delivered, source.reads, observed)
         assert delivered["items"][0]["value"] == 5
@@ -214,8 +407,9 @@ async def test_native_task_returns_only_the_validated_delivery(behavior, caplog)
     from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeDelivery
 
     model_view = json.loads(KnowledgeDelivery.model_validate(delivered).model_input_json())
-    assert model_view["items"][0]["evidence_ids"] == ["E1"]
-    assert model_view["citations"][0]["evidence_id"] == "E1"
+    handle = f"E-{evidence_id[:16]}"
+    assert model_view["items"][0]["evidence_ids"] == [handle]
+    assert model_view["citations"][0]["evidence_id"] == handle
     assert model_view["citations"][0]["quote"] == delivered["citations"][0]["quote"]
     assert "source_revision_id" not in model_view["citations"][0]
     assert delivered["citations"][0]["source_revision_id"]
@@ -320,6 +514,52 @@ async def test_exact_read_resolves_and_deduplicates_published_chunk_anchors():
     }])
     assert result["items"][0]["primary"]["evidence_id"] == item["primary"]["evidence_id"]
     assert len(authority.reads) == 1
+
+
+async def test_table_caption_can_locate_published_text_without_a_matching_section_number():
+    from app.agent.params.subagents.knowledge_researcher.contracts_generated import SafeSearchCorrelation
+    from app.agent.params.subagents.knowledge_researcher.retrieval.artifact_tools import artifact_tools
+    from app.agent.params.subagents.knowledge_researcher.retrieval.artifacts import ArtifactRetrieval
+    from app.agent.params.subagents.knowledge_researcher.retrieval.evidence import EvidenceSession
+    from app.agent.params.subagents.knowledge_researcher.retrieval.models import LocatedChunk, RetrievalResult
+
+    index = library("table-location")
+    expected, other = member(index), member(index)
+    authority = Authority((expected, other))
+    chunk = uuid4()
+
+    async def current():
+        return snapshot((index,), (expected, other))
+
+    class Search:
+        async def locate(self, selected, location):
+            return RetrievalResult(query="", hits=())
+
+        async def search(self, selected, request, mode, *, location):
+            assert mode == "lexical"
+            assert request.queries == ("表 2.7",)
+            assert location.clause_number is None
+            assert location.physical_pages.first == 4
+            return (RetrievalResult(query=request.queries[0], hits=tuple(LocatedChunk(
+                excerpt=excerpt, point_id=uuid4(), chunk_id=source_chunk, document_name=name,
+                document_id=source.document_id, knowledge_base_id=index.knowledge_base_id,
+                canonical_revision_id=source.canonical_revision_id, source_revision_id=source.source_revision_id,
+            ) for source, name, source_chunk, excerpt in (
+                (other, "其他资料.pdf", uuid4(), "表 2.7 等级"),
+                (expected, "材料手册.pdf", uuid4(), "表 2.71 扩展"),
+                (expected, "材料手册.pdf", chunk, "材料说明。表 2.7 等级"),
+            ))),)
+
+    tools = artifact_tools(ArtifactRetrieval(Search(), EvidenceSession(authority, current, SafeSearchCorrelation())))
+    read = next(tool for tool in tools if tool.name == "read_evidence")
+    result = await read.coroutine(locations=[{
+        "document_name": "材料手册", "section_title": "表2.7", "block_type": "table",
+        "physical_pages": {"first": 4, "last": 4},
+    }], raw=True)
+    assert result["status"] == "ok"
+    target, = authority.reads[0][1].targets
+    assert target.chunk_id == chunk
+    assert target.source_revision_id == expected.source_revision_id
 
 
 async def test_visual_read_resolves_caption_and_unique_short_name_on_the_requested_page():
@@ -554,7 +794,7 @@ def test_provider_draft_stays_in_structured_state_and_out_of_the_child_transcrip
 
 
 def test_read_projection_keeps_original_text_and_addresses_once_without_mutating_transcript():
-    from app.agent.params.subagents.knowledge_researcher.middleware import _model_read_messages
+    from app.agent.params.subagents.knowledge_researcher.retrieval.model_view import investigation_messages
 
     original = {"evidence_id": "a" * 64, "text": "确切的引句", "sourceRevisionId": "rev",
                 "sourceLocations": [{"kind": "page", "physicalPage": 39, "region": {"bbox": [1, 2, 3, 4]}}],
@@ -562,7 +802,7 @@ def test_read_projection_keeps_original_text_and_addresses_once_without_mutating
     payload = {"status": "ok", "items": [{"primary": original, "neighbors": [original]}]}
     message = ToolMessage(name="read_visual", tool_call_id="read", content=json.dumps(payload),
                           artifact={"visuals": ["original-reference"]})
-    projected, = _model_read_messages([message])
+    projected, = investigation_messages([message])
     rows = json.loads(projected.content)["items"]
     assert rows[0]["primary"]["sourceLocations"] == [{"kind": "page", "physicalPage": 39}]
     assert rows[0]["primary"]["sourceRevisionId"] == "rev"

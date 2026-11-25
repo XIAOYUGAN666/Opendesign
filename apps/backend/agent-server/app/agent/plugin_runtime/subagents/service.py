@@ -371,7 +371,8 @@ class SubagentService:
         await self.repository.save(active)
         return await self.refresh(active)
 
-    async def check(self, parent: UUID, task_id: UUID, *, wait_seconds: float = 0):
+    async def check(self, parent: UUID, task_id: UUID, *, wait_seconds: float = 0,
+                    item_ids: list[str] | None = None, offset: int | None = None):
         stop = asyncio.get_running_loop().time() + wait_seconds
         while True:
             async with self.repository.lock(parent):
@@ -384,7 +385,17 @@ class SubagentService:
                     if task.status == "completed":
                         state = await self.client.threads.get_state(str(task.id))
                         if task.role_id == "knowledge-researcher":
-                            values["knowledge_delivery"] = state.get("values", {}).get("structured_response")
+                            child = state.get("values", {})
+                            values["knowledge_delivery"] = child.get("structured_response")
+                            if item_ids is not None or offset is not None:
+                                from app.agent.params.subagents.knowledge_researcher.finalize import delivery_page
+                                from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeDelivery
+
+                                full = child.get("full_knowledge_delivery") or values["knowledge_delivery"]
+                                page = delivery_page(KnowledgeDelivery.model_validate(full), item_ids, offset or 0) if full else None
+                                if page is None:
+                                    return {"id": str(task.id), "status": "knowledgeItemsUnavailable"}
+                                values["knowledge_delivery"] = page.model_dump(mode="json", by_alias=True)
                         messages = state.get("values", {}).get("messages", [])
                         values["result"] = next(
                             (message.get("content") for message in reversed(messages)

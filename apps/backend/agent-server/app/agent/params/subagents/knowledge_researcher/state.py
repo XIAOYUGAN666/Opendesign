@@ -22,16 +22,18 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
     ResearchOpenRequest,
 )
 from app.agent.params.subagents.knowledge_researcher.retrieval.evidence import EvidenceSession
-from app.agent.params.subagents.knowledge_researcher.schemas import ResearchItem
+from app.agent.params.subagents.knowledge_researcher.schemas import EvidenceDraft, ResearchItem
 
 
 class ResearchOutput(MessagesState):
     structured_response: NotRequired[dict[str, object] | None]
+    full_knowledge_delivery: NotRequired[dict[str, object] | None]
     ui: NotRequired[Annotated[list[AnyUIMessage], ui_message_reducer]]
 
 
 class InvestigationState(AgentState):
     research_items: NotRequired[Annotated[tuple[dict, ...], PrivateStateAttr]]
+    full_knowledge_delivery: NotRequired[dict[str, object] | None]
 
 
 @dataclass
@@ -40,6 +42,11 @@ class ResearchRun:
     request: ResearchOpenRequest
     limits: KnowledgeResearchLimits = LIMITS
     decision_model: BaseChatModel | None = None
+    audit_model: BaseChatModel | None = None
+    delegation: str = ""
+    repair_attempts: int = 0
+    last_repair: tuple[str, ...] = ()
+    best_delivery: tuple[tuple[int, int, int], EvidenceDraft, tuple[str, ...]] | None = None
     rounds: int = 0
     tokens: int = 0
     stop_reason: str = ""

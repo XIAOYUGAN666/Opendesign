@@ -51,6 +51,7 @@ class ResearchItem(EvidenceContract):
     question: FactText
     priority: Literal["blocking", "supporting"] = "supporting"
     depends_on: tuple[Identifier, ...] = Field(default=(), max_length=12)
+    deliverable: Literal["finding", "values", "source_text"] = "finding"
 
 
 class Finding(EvidenceContract):
@@ -62,6 +63,12 @@ class Finding(EvidenceContract):
     exceptions: tuple[FactText, ...] = Field(default=(), max_length=8)
     evidence_ids: tuple[EvidenceId, ...] = Field(min_length=1, max_length=8)
     calculation_id: EvidenceId | None = None
+    source_text_id: EvidenceId | None = Field(default=None, description="原文登记标识由服务端根据精读证据填充。草稿留空。")
+
+
+class DeliveredSourceText(EvidenceContract):
+    id: EvidenceId
+    text: str = Field(min_length=1, max_length=128_128)
 
 
 class EvidenceConflict(EvidenceContract):
@@ -121,8 +128,10 @@ class KnowledgeDelivery(EvidenceContract):
     conflicts: tuple[EvidenceConflict, ...] = ()
     gaps: tuple[EvidenceGap, ...] = ()
     deferred_items: tuple[DeferredItem, ...] = ()
+    source_texts: tuple[DeliveredSourceText, ...] = ()
+    next_offset: int | None = Field(default=None, ge=1)
 
-    def model_input_json(self) -> str:
+    def model_input_json(self, *, seen_sources: set[str] | None = None) -> str:
         """Parent model view of the delivery. The checkpoint retains the exact original locators."""
         packet = self.model_dump(
             mode="json", by_alias=True, exclude_none=True,
@@ -137,14 +146,29 @@ class KnowledgeDelivery(EvidenceContract):
             },
         )
         handles = {}
-        for index, citation in enumerate(packet["citations"], start=1):
-            handle = f"E{index}"
-            handles[citation["evidence_id"]] = handle
+        for citation in packet["citations"]:
+            identifier = citation["evidence_id"]
+            handle = f"E-{identifier[:16]}"
+            handles[identifier] = handle
             citation["evidence_id"] = handle
             citation["locations"] = location_labels(citation["locations"])
         findings = (*packet["items"], *(position for conflict in packet["conflicts"] for position in conflict["positions"]))
+        text_handles = {}
+        sources = []
+        for passage in packet["source_texts"]:
+            identifier = passage["id"]
+            handle = f"S-{identifier[:16]}"
+            text_handles[identifier] = handle
+            passage["id"] = handle
+            if seen_sources is None or identifier not in seen_sources:
+                sources.append(passage)
+            if seen_sources is not None:
+                seen_sources.add(identifier)
+        packet["source_texts"] = sources
         for finding in findings:
             finding["evidence_ids"] = [handles.get(identifier, identifier) for identifier in finding["evidence_ids"]]
+            if (identifier := finding.get("source_text_id")) in text_handles:
+                finding["source_text_id"] = text_handles[identifier]
         return json.dumps(packet, ensure_ascii=False, separators=(",", ":"))
 
 

@@ -1184,6 +1184,13 @@ export interface components {
       /** Original Task Id */
       readonly original_task_id: string;
     };
+    /** DeliveredSourceText */
+    readonly DeliveredSourceText: {
+      /** Id */
+      readonly id: string;
+      /** Text */
+      readonly text: string;
+    };
     /** DocumentLocation */
     readonly DocumentLocation: {
       /**
@@ -1371,6 +1378,12 @@ export interface components {
       /** Item Id */
       readonly item_id: string;
       /**
+       * Source Text Id
+       * @description 原文登记标识由服务端根据精读证据填充。草稿留空。
+       * @default null
+       */
+      readonly source_text_id: string | null;
+      /**
        * Unit
        * @default null
        */
@@ -1440,10 +1453,20 @@ export interface components {
        */
       readonly kind: "knowledge_delivery";
       /**
+       * Next Offset
+       * @default null
+       */
+      readonly next_offset: number | null;
+      /**
        * Outcome
        * @enum {string}
        */
       readonly outcome: "complete" | "partial" | "no_evidence" | "failed";
+      /**
+       * Source Texts
+       * @default []
+       */
+      readonly source_texts: readonly components["schemas"]["DeliveredSourceText"][];
       /** Stop Reason */
       readonly stop_reason: string;
     };

@@ -77,7 +77,6 @@ type Entry = {
   description?: string;
   result?: LangChainBaseMessage;
   selection: TaskSelection;
-  ordinal: number;
   summary?: TaskSessionSummary;
   delegated?: components["schemas"]["SubagentView"];
 };
@@ -161,13 +160,12 @@ function projectTaskIndex(
           snapshot?.name ??
           (typeof call.args?.subagent_type === "string"
             ? call.args.subagent_type
-            : "task"),
+            : "子智能体"),
         description:
           snapshot?.taskInput ??
           (typeof call.args?.description === "string"
             ? call.args.description
             : undefined),
-        ordinal: entries.length + 1,
         selection: {
           connectionKey: owner.connectionKey,
           threadId: stream.threadId!,
@@ -188,7 +186,6 @@ function projectTaskIndex(
       snapshot,
       name: snapshot.name,
       description: snapshot.taskInput,
-      ordinal: entries.length + 1,
       selection: {
         ...parent.selection,
         parentTaskIds: [
@@ -361,7 +358,7 @@ export function TaskPresentationProvider({
       delegated?.threadId === stream?.threadId && delegated?.client === client
         ? (delegated?.tasks ?? [])
         : [];
-    const entries = tasks.map((task, index) => {
+    const entries = tasks.map((task) => {
       const parent = stream?.messages.find(
         (message) =>
           "tool_calls" in message &&
@@ -372,7 +369,6 @@ export function TaskPresentationProvider({
         delegated: task,
         name: task.roleName,
         description: task.taskName,
-        ordinal: index + 1,
         selection: {
           connectionKey: panel.owner.connectionKey,
           threadId: delegated!.threadId,
@@ -457,18 +453,20 @@ function delegatedStatus(
 }
 
 function RoleTitle({
-  entry,
+  name,
+  source,
   children,
 }: {
-  entry: Entry;
+  name: string;
+  source?: string;
   children?: ReactNode;
 }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <span className="truncate">{entry.name}</span>
-      {entry.delegated && (
+      <span className="truncate">{name}</span>
+      {source && (
         <span className="shrink-0 rounded-full border px-1.5 text-[10px] text-muted-foreground">
-          {entry.delegated.sourceName ?? "内置"}
+          {source}
         </span>
       )}
       {children}
@@ -477,7 +475,7 @@ function RoleTitle({
 }
 
 function TaskRow({ entry, onSelect }: { entry: Entry; onSelect: () => void }) {
-  const { ordinal, summary } = entry;
+  const { summary } = entry;
   const index = useTaskIndex();
   const panel = useSidePanel();
   const selected =
@@ -509,22 +507,19 @@ function TaskRow({ entry, onSelect }: { entry: Entry; onSelect: () => void }) {
         className="h-auto w-full justify-start gap-2 py-2 text-left"
         onClick={onSelect}
       >
-        {running && !entry.delegated ? (
-          <ThreadItemLoader aria-label="子智能体运行中" />
-        ) : (
-          <Bot
-            aria-hidden="true"
-            className="size-4 shrink-0 text-muted-foreground"
-          />
-        )}
+        <Bot
+          aria-hidden="true"
+          className="size-4 shrink-0 text-muted-foreground"
+        />
         <span className="min-w-0 flex-1">
-          {entry.delegated ? (
-            <RoleTitle entry={entry} />
-          ) : (
-            <span className="block truncate">
-              {entry.name} · 调用 {ordinal}
-            </span>
-          )}
+          <RoleTitle
+            name={entry.name}
+            source={
+              entry.delegated
+                ? (entry.delegated.sourceName ?? "内置")
+                : undefined
+            }
+          />
           <span className="line-clamp-2 whitespace-normal text-xs text-muted-foreground">
             {entry.description}
           </span>
@@ -697,35 +692,44 @@ export function TaskToolUI(
   )
     return <ToolFallbackRouter {...props} />;
 
-  if (entry?.delegated) return <DelegatedTaskRow entry={entry} />;
-
   const delivery = parseKnowledgeDelivery(props.result);
   const terminal =
-    entry?.summary?.terminal ??
+    (entry?.delegated ? taskTerminal(entry) : entry?.summary?.terminal) ??
     (props.isError || delivery?.outcome === "failed" ? "error" : undefined) ??
-    (props.result !== undefined ? "complete" : taskTerminal(entry));
-  const running =
-    !terminal && (props.status.type === "running" || !!index.running);
-  const label = taskLabel(terminal, running);
+    (props.status.type === "incomplete" && props.status.reason === "cancelled"
+      ? "cancelled"
+      : props.toolName !== "start_async_task" && props.result !== undefined
+        ? "complete"
+        : taskTerminal(entry));
+  const running = entry?.delegated
+    ? isDelegatedActive(entry.delegated.status)
+    : !terminal &&
+      props.result === undefined &&
+      (props.status.type === "running" || !!index.running);
+  const label = entry?.delegated
+    ? delegatedStatus(entry.delegated.status)
+    : props.status.type === "requires-action"
+      ? "等待审批"
+      : taskLabel(terminal, running);
+  const role = props.args.role_id ?? props.args.subagent_type;
   const name =
-    entry?.name ??
-    (typeof props.args.subagent_type === "string"
-      ? props.args.subagent_type
-      : "task");
+    entry?.name ?? (typeof role === "string" && role ? role : "子智能体");
+  const taskName = props.args.task_name ?? props.args.description;
   return (
-    <div
-      className="flex min-w-0 items-center gap-2 rounded-md border px-2 py-1 text-xs text-muted-foreground"
-      data-slot="delegation-call"
-      data-tool-call-id={props.toolCallId}
-      data-task-state={terminal ?? (running ? "running" : "unconfirmed")}
-    >
-      {running && <ThreadItemLoader aria-label="子智能体运行中" />}
-      <span role="status" className="min-w-0 truncate">
-        调用子智能体 · {name}
-        {label && ` · ${label}`}
-      </span>
-      {entry && <TaskOpenButton entry={entry} />}
-    </div>
+    <DelegatedTaskRow
+      entry={entry}
+      toolCallId={props.toolCallId}
+      name={name}
+      description={
+        entry?.description ??
+        (typeof taskName === "string" ? taskName : undefined)
+      }
+      label={label}
+      state={
+        terminal ??
+        (running ? "running" : (entry?.delegated?.status ?? "unconfirmed"))
+      }
+    />
   );
 }
 
@@ -745,46 +749,86 @@ const actionLabels = {
   cancelled: "已取消",
 };
 
-function DelegatedTaskRow({ entry }: { entry: Entry }) {
-  const task = entry.delegated!;
-  const label = delegatedStatus(task.status);
-  return (
-    <div className="group/task-row flex items-start gap-1 rounded-md px-1">
-      <details className="group/task-disclosure min-w-0 flex-1">
-        <summary className="group/task-trigger flex min-h-8 cursor-pointer list-none items-center gap-2 px-1 py-1 text-sm [&::-webkit-details-marker]:hidden">
-          <Bot
-            aria-hidden="true"
-            className="size-4 shrink-0 text-muted-foreground"
-          />
-          <span className="min-w-0 flex-1">
-            <RoleTitle entry={entry}>
-              <ChevronDown
-                aria-hidden="true"
-                className="size-3 shrink-0 -rotate-90 text-muted-foreground opacity-0 transition-transform duration-(--animation-duration) ease-out group-open/task-disclosure:rotate-0 group-hover/task-row:opacity-100 group-focus-visible/task-trigger:opacity-100 motion-reduce:transition-none"
-              />
-            </RoleTitle>
-            <span className="block truncate text-xs text-muted-foreground">
-              {task.taskName}
-            </span>
-          </span>
-          {label && (
-            <span className="shrink-0 text-xs text-muted-foreground">
-              {label}
-            </span>
+function DelegatedTaskRow({
+  entry,
+  toolCallId,
+  name,
+  description,
+  label,
+  state,
+}: {
+  entry?: Entry;
+  toolCallId: string;
+  name: string;
+  description?: string;
+  label: string;
+  state: string;
+}) {
+  const events = entry?.delegated?.events;
+  const rowClass =
+    "flex min-h-8 min-w-0 flex-1 items-center gap-2 px-1 py-1 text-sm";
+  const row = (
+    <>
+      <Bot
+        aria-hidden="true"
+        className="size-4 shrink-0 text-muted-foreground"
+      />
+      <span className="min-w-0 flex-1">
+        <RoleTitle
+          name={name}
+          source={
+            entry?.delegated
+              ? (entry.delegated.sourceName ?? "内置")
+              : undefined
+          }
+        >
+          {!!events?.length && (
+            <ChevronDown
+              aria-hidden="true"
+              className="size-3 shrink-0 -rotate-90 text-muted-foreground opacity-0 transition-transform duration-(--animation-duration) ease-out group-open/task-disclosure:rotate-0 group-hover/task-row:opacity-100 group-focus-visible/task-trigger:opacity-100 motion-reduce:transition-none"
+            />
           )}
-        </summary>
-        <ul className="ml-3 space-y-1 border-l py-1 pl-4 text-xs text-muted-foreground">
-          {task.events.map((event, i) => (
-            <li key={`${event.time}:${i}`}>
-              {actionLabels[event.action]}
-              {event.text && (
-                <p className="mt-0.5 whitespace-pre-wrap">{event.text}</p>
-              )}
-            </li>
-          ))}
-        </ul>
-      </details>
-      <TaskOpenButton entry={entry} />
+        </RoleTitle>
+        {description && (
+          <span className="block truncate text-xs text-muted-foreground">
+            {description}
+          </span>
+        )}
+      </span>
+      {label && (
+        <span className="shrink-0 text-xs text-muted-foreground">{label}</span>
+      )}
+    </>
+  );
+  return (
+    <div
+      className="group/task-row flex items-start gap-1 rounded-md px-1"
+      data-slot="delegation-call"
+      data-tool-call-id={toolCallId}
+      data-task-state={state}
+    >
+      {events?.length ? (
+        <details className="group/task-disclosure min-w-0 flex-1">
+          <summary
+            className={`${rowClass} group/task-trigger cursor-pointer list-none [&::-webkit-details-marker]:hidden`}
+          >
+            {row}
+          </summary>
+          <ul className="ml-3 space-y-1 border-l py-1 pl-4 text-xs text-muted-foreground">
+            {events.map((event, i) => (
+              <li key={`${event.time}:${i}`}>
+                {actionLabels[event.action]}
+                {event.text && (
+                  <p className="mt-0.5 whitespace-pre-wrap">{event.text}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : (
+        <div className={rowClass}>{row}</div>
+      )}
+      {entry && <TaskOpenButton entry={entry} />}
     </div>
   );
 }
@@ -819,24 +863,23 @@ export function TaskGroupContent({
   );
   const delegated = group.indices.flatMap((index) => {
     const part = message.content[index];
-    return part?.type === "tool-call" && part.toolName === "start_async_task"
+    return part?.type === "tool-call" && isDelegationTool(part.toolName)
       ? [part]
       : [];
   });
   if (!delegated.length) return content;
-  const tasks = delegated.map(
-    (part) =>
-      entries.find((entry) => entry.selection.toolCallId === part.toolCallId)
-        ?.delegated,
+  const tasks = delegated.map((part) =>
+    entries.find((entry) => entry.selection.toolCallId === part.toolCallId),
   );
-  const active = delegated.some((part, index) =>
-    tasks[index]
-      ? isDelegatedActive(tasks[index]!.status)
-      : running && part.result === undefined,
-  );
-  const pending = tasks.some((task) => task?.status === "waiting");
+  const active = delegated.some((part, index) => {
+    const task = tasks[index];
+    return task?.delegated
+      ? isDelegatedActive(task.delegated.status)
+      : !taskTerminal(task) && running && part.result === undefined;
+  });
+  const pending = tasks.some((task) => task?.delegated?.status === "waiting");
   const errors = delegated.filter(
-    (part, index) => part.isError || tasks[index]?.status === "failed",
+    (part, index) => part.isError || taskTerminal(tasks[index]) === "error",
   ).length;
   return (
     <ToolGroupRoot variant="ghost" defaultOpen>

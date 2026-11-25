@@ -79,6 +79,7 @@ async def _failure(reason: str):
     messages = [AIMessage(content="知识库取证服务当前不可用。")]
     await capture_task_messages(messages)
     return {
+        "full_knowledge_delivery": None,
         "structured_response": KnowledgeDelivery(
             outcome="failed", stop_reason=reason,
             gaps=(EvidenceGap(item_id="task", reason="service_failure", missing="知识库取证服务当前不可用。"),),
@@ -95,6 +96,7 @@ def build_knowledge_graph(
     effective_run_context: EffectiveRunContext | None = None,
     engine_factory=None,
     decision_model: BaseChatModel | None = None,
+    audit_model: BaseChatModel | None = None,
     alternatives: tuple[BaseChatModel, ...] = (),
     limits: KnowledgeResearchLimits = LIMITS,
     delegated_task_id: str | None = None,
@@ -112,9 +114,10 @@ def build_knowledge_graph(
         if not task or thread is None or run_id is None:
             return await _failure("research_scope_unavailable")
         correlation = SafeSearchCorrelation(thread_id=str(thread), run_id=str(run_id), task_tool_call_id=task_correlation_id(task))
+        delegation = next((message.text for message in reversed(state["messages"]) if isinstance(message, HumanMessage)), "")
         run = ResearchRun(client, ResearchOpenRequest(
             correlation=correlation, scope=AllActiveGlobalScope(kind="all_active_global"),
-        ), limits=limits, decision_model=decision_model)
+        ), limits=limits, decision_model=decision_model, audit_model=audit_model, delegation=delegation)
         capture_token = CURRENT_TASK_SESSION.set(capture_progress) if capture_progress is not None else None
         try:
             retrieval = engine_factory() if engine_factory else open_direct_retrieval(measure=run.measure)
@@ -156,6 +159,7 @@ def build_knowledge_graph(
         return {
             "messages": result["messages"],
             "structured_response": result["structured_response"],
+            "full_knowledge_delivery": result.get("full_knowledge_delivery"),
             "ui": result.get("ui", []),
         }
 
@@ -174,14 +178,14 @@ async def _safe_projection(request, handler):
     return _sanitize_child_model_response(await handler(request))
 
 
-def create_luna_research_model(model_environment: ModelEnvironment) -> ChatOpenAI:
+def create_luna_research_model(model_environment: ModelEnvironment, *, effort: str = "high") -> ChatOpenAI:
     def missing_key() -> str:
         raise MissingModelEnvironmentError(("OPENAI_API_KEY",))
 
     return ChatOpenAI(
         model="gpt-6-luna",
         api_key=model_environment.openai_api_key if model_environment.openai_api_key.strip() else missing_key,
-        **{**MODEL_INIT_KWARGS["openai:gpt-6-luna"], "reasoning": {"effort": "high", "summary": "detailed"}},
+        **{**MODEL_INIT_KWARGS["openai:gpt-6-luna"], "reasoning": {"effort": effort, "summary": "detailed"}},
     )
 
 
@@ -213,13 +217,15 @@ def create_knowledge_researcher(
         and (alternative := _configured_model(identifier.strip(), model_environment)) is not None
     )
     decision = create_luna_research_model(model_environment) if model is None and model_environment.openai_api_key.strip() else None
+    audit = create_luna_research_model(model_environment, effort="low") if decision else None
     return CompiledSubAgent(
         name=KNOWLEDGE_SUBAGENT_NAME,
         description=DESCRIPTION,
         mode="isolated",
         runnable=build_knowledge_graph(
             selected, client or KnowledgeSearchClient(), context,
-            effective_run_context=effective_run_context, decision_model=decision, alternatives=alternatives,
+            effective_run_context=effective_run_context, decision_model=decision,
+            audit_model=(audit or selected) if model is None else None, alternatives=alternatives,
             engine_factory=engine_factory,
         ),
     )

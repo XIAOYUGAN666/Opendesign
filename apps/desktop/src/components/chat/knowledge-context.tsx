@@ -1,4 +1,7 @@
 import Ajv2020 from "ajv/dist/2020";
+import DOMPurify from "dompurify";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useId } from "react";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -45,16 +48,26 @@ export function parseKnowledgeDelivery(
 
 type Citation = NonNullable<KnowledgeDelivery["citations"]>[number];
 type Finding = NonNullable<KnowledgeDelivery["items"]>[number];
+type SourceText = NonNullable<KnowledgeDelivery["source_texts"]>[number];
 
 function FindingWithSources({
   finding,
   citations,
+  sources,
   prefix,
 }: {
   finding: Finding;
   citations: readonly Citation[];
+  sources: readonly SourceText[];
   prefix: string;
 }) {
+  const value =
+    finding.value == null
+      ? ""
+      : `${finding.value}${finding.unit ? ` ${finding.unit}` : ""}`;
+  const sourcePosition = sources.findIndex(
+    (source) => source.id === finding.source_text_id,
+  );
   return (
     <div className="space-y-1.5">
       <p className="leading-relaxed">
@@ -77,6 +90,27 @@ function FindingWithSources({
           );
         })}
       </p>
+      {sourcePosition >= 0 && (
+        <a
+          className="text-primary underline underline-offset-2"
+          href={`#${prefix}-transcript-${sourcePosition + 1}`}
+        >
+          查看完整原文 {sourcePosition + 1}
+        </a>
+      )}
+      {value.length > 160 ? (
+        <details>
+          <summary className="cursor-pointer">查看完整交付内容</summary>
+          <pre className="max-h-80 overflow-auto whitespace-pre-wrap wrap-anywhere rounded-md bg-muted p-3 text-xs">
+            {safeKnowledgeText(value)}
+          </pre>
+        </details>
+      ) : (
+        value &&
+        !finding.claim.includes(value) && (
+          <p className="text-sm">{safeKnowledgeText(value)}</p>
+        )
+      )}
       {(
         [
           ["适用条件", finding.conditions],
@@ -202,6 +236,7 @@ export function KnowledgeDeliveryView({
 }) {
   const prefix = useId();
   const citations = delivery.citations ?? [];
+  const sources = delivery.source_texts ?? [];
   const label = {
     complete: "已完成",
     partial: "部分交付",
@@ -231,6 +266,7 @@ export function KnowledgeDeliveryView({
                   <FindingWithSources
                     finding={finding}
                     citations={citations}
+                    sources={sources}
                     prefix={prefix}
                   />
                 </li>
@@ -251,6 +287,7 @@ export function KnowledgeDeliveryView({
                     key={`${position.item_id}:${i}`}
                     finding={position}
                     citations={citations}
+                    sources={sources}
                     prefix={prefix}
                   />
                 ))}
@@ -258,6 +295,21 @@ export function KnowledgeDeliveryView({
                   <p>{safeKnowledgeText(conflict.determination)}</p>
                 )}
               </div>
+            ))}
+          </section>
+        )}
+        {!!sources.length && (
+          <section className="space-y-2" aria-label="完整原文">
+            <h3 className="font-medium">完整原文</h3>
+            {sources.map((source, index) => (
+              <article
+                key={source.id}
+                id={`${prefix}-transcript-${index + 1}`}
+                className="scroll-mt-14 space-y-2 rounded-md border p-3"
+              >
+                <h4 className="font-medium">原文 {index + 1}</h4>
+                <SourceTranscript text={source.text} />
+              </article>
             ))}
           </section>
         )}
@@ -296,6 +348,61 @@ export function KnowledgeDeliveryView({
         )}
       </div>
     </section>
+  );
+}
+
+function SourceTranscript({ text }: { text: string }) {
+  const original = safeKnowledgeText(text);
+  const tableClass =
+    "max-h-80 overflow-auto text-xs [&_table]:border-collapse [&_td]:border [&_td]:p-1.5 [&_th]:border [&_th]:p-1.5";
+  if (/<table(?:\s|>)/iu.test(original)) {
+    return (
+      <div
+        className={tableClass}
+        dangerouslySetInnerHTML={{
+          __html: DOMPurify.sanitize(original, {
+            ALLOWED_TAGS: [
+              "table",
+              "thead",
+              "tbody",
+              "tfoot",
+              "tr",
+              "td",
+              "th",
+              "caption",
+              "p",
+              "br",
+              "sub",
+              "sup",
+              "strong",
+              "em",
+              "b",
+              "i",
+            ],
+            ALLOWED_ATTR: ["colspan", "rowspan", "scope"],
+          }),
+        }}
+      />
+    );
+  }
+  if (/^\s*\|.+\|\s*$/mu.test(original)) {
+    return (
+      <div className={tableClass}>
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
+          skipHtml
+          disallowedElements={["a", "img"]}
+          unwrapDisallowed
+        >
+          {original}
+        </ReactMarkdown>
+      </div>
+    );
+  }
+  return (
+    <pre className="max-h-80 overflow-auto whitespace-pre-wrap wrap-anywhere text-xs">
+      {original}
+    </pre>
   );
 }
 

@@ -13,8 +13,8 @@ from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResea
 def test_child_construction_is_local_and_uses_native_research_graph(monkeypatch):
     seen = []
 
-    def model(environment):
-        seen.append(environment)
+    def model(environment, *, effort="high"):
+        seen.append((environment.openai_api_key, effort))
         return FakeListChatModel(responses=["done"])
 
     monkeypatch.setattr(definition, "create_luna_research_model", model)
@@ -24,7 +24,7 @@ def test_child_construction_is_local_and_uses_native_research_graph(monkeypatch)
     )
     assert isinstance(child["runnable"], CompiledStateGraph)
     assert child["name"] == "knowledge-researcher"
-    assert seen[0].openai_api_key == "test-key"
+    assert seen == [("test-key", "high"), ("test-key", "low")]
     assert {"investigate"} <= set(child["runnable"].nodes)
     assert child["mode"] == "isolated"
 

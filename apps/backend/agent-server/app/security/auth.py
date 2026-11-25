@@ -207,7 +207,7 @@ def validate_public_plugin_scope(value: Any) -> None:
 def validate_client_presentation_state(state: Any) -> None:
     """Server presentation facts cannot be seeded through writable graph input."""
     if isinstance(state, Mapping):
-        if {"ui", "structured_response", VERIFIED_SOURCES_ARTIFACT_KEY}.intersection(
+        if {"ui", "structured_response", "full_knowledge_delivery", VERIFIED_SOURCES_ARTIFACT_KEY}.intersection(
             state
         ):
             raise ValueError("SERVER_PRESENTATION_STATE_FORBIDDEN")

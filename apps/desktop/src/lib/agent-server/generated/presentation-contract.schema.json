@@ -525,6 +525,21 @@
       "title": "DeferredItem",
       "type": "object"
     },
+    "DeliveredSourceText": {
+      "additionalProperties": false,
+      "properties": {
+        "id": { "pattern": "^[0-9a-f]{64}$", "title": "Id", "type": "string" },
+        "text": {
+          "maxLength": 128128,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": ["id", "text"],
+      "title": "DeliveredSourceText",
+      "type": "object"
+    },
     "DocumentLocation": {
       "additionalProperties": false,
       "properties": {
@@ -895,6 +910,15 @@
           ],
           "default": null,
           "title": "Calculation Id"
+        },
+        "source_text_id": {
+          "anyOf": [
+            { "pattern": "^[0-9a-f]{64}$", "type": "string" },
+            { "type": "null" }
+          ],
+          "default": null,
+          "description": "原文登记标识由服务端根据精读证据填充。草稿留空。",
+          "title": "Source Text Id"
         }
       },
       "required": ["item_id", "claim", "evidence_ids"],
@@ -1340,6 +1364,17 @@
           "items": { "$ref": "#/$defs/DeferredItem" },
           "title": "Deferred Items",
           "type": "array"
+        },
+        "source_texts": {
+          "default": [],
+          "items": { "$ref": "#/$defs/DeliveredSourceText" },
+          "title": "Source Texts",
+          "type": "array"
+        },
+        "next_offset": {
+          "anyOf": [{ "minimum": 1, "type": "integer" }, { "type": "null" }],
+          "default": null,
+          "title": "Next Offset"
         }
       },
       "required": ["outcome", "stop_reason"],

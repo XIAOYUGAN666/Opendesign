@@ -59,6 +59,7 @@ class EvidenceSession:
         self.correlation = correlation
         self.refresh = refresh
         self.records: dict[str, EvidenceRecord] = {}
+        self.unbounded_text_reads: set[str] = set()
 
     def register(self, item: OriginalChunkView) -> EvidenceRecord | None:
         if not (item.original and item.locators and (item.text or item.visuals)):
@@ -194,7 +195,7 @@ class EvidenceSession:
                     }
                 )
         output = []
-        for item in result.items:
+        for target, item in zip(active_targets, result.items, strict=True):
             if item.primary is None:
                 output.append(
                     {
@@ -214,6 +215,8 @@ class EvidenceSession:
                 "primary": view(item.primary),
                 "neighbors": [view(chunk) for chunk in item.neighbors],
             }
+            if request.raw and target.end is None and result_item["primary"]["evidence_id"]:
+                self.unbounded_text_reads.add(result_item["primary"]["evidence_id"])
             if visuals and item.primary.visual_targets:
                 raw = await self.authority.read(
                     snapshot.id,

@@ -95,7 +95,7 @@ test("three calls across turns share a single selector; opening menu starts no s
   expect(list.querySelectorAll("li")).toHaveLength(3);
   expect(mockMessages).not.toHaveBeenCalled();
   expect(mockValues).not.toHaveBeenCalled();
-  await userEvent.setup().click(screen.getByRole("button", { name: /调用 2/ }));
+  await userEvent.setup().click(list.querySelectorAll("button")[1]!);
   expect(screen.getByRole("status")).toHaveTextContent("b");
   await waitFor(() =>
     expect(screen.queryByRole("list")).not.toBeInTheDocument(),
@@ -134,7 +134,7 @@ test("partial discovery is not reported as a complete count", () => {
   expect(screen.queryByRole("button")).not.toBeInTheDocument();
 });
 
-test("running calls reuse sidebar pixel loader in both selector and menu and return to dots", async () => {
+test("the selector indicates running calls while task rows use the shared role icon", async () => {
   mockStream.isLoading = true;
   mockAgents.set("a", {
     ...snapshot("a"),
@@ -146,7 +146,10 @@ test("running calls reuse sidebar pixel loader in both selector and menu and ret
   await userEvent
     .setup()
     .click(screen.getByRole("button", { name: /3 个子智能体/ }));
-  expect(screen.getAllByLabelText("子智能体运行中")).toHaveLength(2);
+  expect(screen.getAllByLabelText("子智能体运行中")).toHaveLength(1);
+  expect(screen.getByRole("list", { name: "子智能体调用" })).toHaveTextContent(
+    "运行中",
+  );
   mockAgents = new Map(mockAgents).set("a", snapshot("a"));
   view.rerender(<Scope />);
   expect(screen.queryByLabelText("子智能体运行中")).not.toBeInTheDocument();

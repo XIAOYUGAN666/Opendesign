@@ -46,8 +46,11 @@ test("readonly shared child transcript, unique entry and history reload", async 
     mainTask.locator('xpath=ancestor::*[@data-slot="run-activity"]'),
   ).toHaveCount(1);
   await expect(
-    mainTask.locator('xpath=ancestor::*[@data-slot="tool-group-root"]'),
-  ).toHaveCount(0);
+    mainTask
+      .locator('xpath=ancestor::*[@data-slot="tool-group-root"]')
+      .getByRole("button", { name: /子智能体 · 1 个任务/ }),
+  ).toBeVisible();
+  await expect(mainTask).not.toContainText("调用子智能体 ·");
   await expect(
     sidebar.locator('[data-slot="tool-group-trigger"]').first(),
   ).toBeVisible();

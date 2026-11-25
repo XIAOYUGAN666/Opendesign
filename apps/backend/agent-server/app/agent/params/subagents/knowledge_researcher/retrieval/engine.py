@@ -181,10 +181,13 @@ class DirectRetrieval:
         snapshot: PublicationSnapshotView,
         request: SearchInput,
         mode: RecallMode,
+        *,
+        location: ExactLocation | None = None,
     ) -> tuple[RetrievalResult, ...]:
         self.require_current(snapshot)
         selected = libraries(snapshot, request.target)
-        options = request.model_dump_json(exclude={"queries"})
+        options = (request.model_dump_json(exclude={"queries"}), location.model_dump_json() if location else None)
+        predicates = tuple(location_conditions(location)) if location else ()
 
         async def recall(query: str) -> RetrievalResult:
             key = (snapshot.id, mode, options, query)
@@ -201,7 +204,7 @@ class DirectRetrieval:
                         if space not in vectors:
                             vectors[space] = asyncio.create_task(self._embed_query(query, library))
                 try:
-                    result = await self._search_query(query, selected, request, mode, vectors)
+                    result = await self._search_query(query, selected, request, mode, vectors, predicates)
                     if result.status == "complete":
                         self._cache[key] = result
                         if len(self._cache) > 64:
@@ -216,7 +219,7 @@ class DirectRetrieval:
         return tuple(await asyncio.gather(*(recall(query) for query in request.queries)))
 
     async def _search_query(
-        self, query, selected, request, mode, vectors
+        self, query, selected, request, mode, vectors, predicates
     ) -> RetrievalResult:
         async def recall(library):
             actual_mode = mode
@@ -243,6 +246,7 @@ class DirectRetrieval:
                     vector=vector,
                     group=request.group_by_document,
                     limit=request.limit,
+                    extra=predicates,
                 )
             except QDRANT_ERRORS:
                 failures.append(

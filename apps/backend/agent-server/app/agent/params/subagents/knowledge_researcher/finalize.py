@@ -1,9 +1,10 @@
-"""Finalize a bounded evidence packet from verified research state."""
+"""Verify a complete research delivery and project it into bounded evidence packets."""
 
 from __future__ import annotations
 
 import re
 import unicodedata
+from hashlib import sha256
 from difflib import SequenceMatcher
 
 from pydantic import ValidationError
@@ -12,15 +13,18 @@ from langchain_core.messages.utils import count_tokens_approximately
 
 from app.agent.params.subagents.knowledge_researcher.schemas import (
     DeferredItem,
+    DeliveredSourceText,
     EvidenceCitation,
     EvidenceConflict,
     EvidenceDraft,
     EvidenceGap,
     Finding,
     KnowledgeDelivery,
+    ResearchItem,
 )
 from app.agent.params.subagents.knowledge_researcher.state import ResearchRun
 from app.agent.params.subagents.knowledge_researcher.client import KnowledgeSearchClientError
+from app.agent.params.subagents.knowledge_researcher.config import LIMITS
 from app.agent.params.subagents.knowledge_researcher.tools.analysis import contains_value
 
 
@@ -58,14 +62,67 @@ def _coefficient_value(item: Finding, original: str) -> Finding | None:
     return None
 
 
-async def finalize_delivery(state: dict, run: ResearchRun, store) -> KnowledgeDelivery:
+def _complete_source_text(item: Finding, evidence, unbounded_reads: set[str]) -> str | None:
+    by_chunk = {}
+    for identifier in item.evidence_ids:
+        block = evidence[identifier]
+        key = block.canonical_revision_id, block.chunk_id
+        by_chunk.setdefault(key, []).append((identifier, block))
+    verified_text = []
+    for spans in by_chunk.values():
+        offset = 0
+        reached_end = False
+        for identifier, block in sorted(spans, key=lambda span: span[1].start):
+            if block.start > offset or not block.text:
+                return None
+            end_verified = identifier in unbounded_reads and block.next_text_offset is None
+            if block.end > offset:
+                verified_text.append(block.text[offset - block.start:])
+                offset = block.end
+                reached_end = end_verified
+            elif block.end == offset:
+                reached_end |= end_verified
+        if not reached_end:
+            return None
+        verified_text.append("\n\n")
+    return "".join(verified_text).removesuffix("\n\n") or None
+
+
+def required_output_gaps(
+    plan: tuple[ResearchItem, ...],
+    findings: tuple[Finding, ...],
+    conflicts: tuple[EvidenceConflict, ...],
+    documented: set[str],
+) -> tuple[EvidenceGap, ...]:
+    by_item: dict[str, list[Finding]] = {}
+    for item in (*findings, *(position for conflict in conflicts for position in conflict.positions)):
+        by_item.setdefault(item.item_id, []).append(item)
+    missing = []
+    for item in plan:
+        known = by_item.get(item.item_id, [])
+        if item.deliverable == "finding" or (not known and item.item_id in documented):
+            continue
+        supplied = any(
+            (finding.value is not None if item.deliverable == "values" else finding.source_text_id is not None)
+            for finding in known
+        )
+        if not supplied:
+            missing.append(EvidenceGap(
+                item_id=item.item_id, reason="insufficient_evidence",
+                missing=f"尚未交付要求的{'具体数值' if item.deliverable == 'values' else '完整原文'}：{item.question[:900]}",
+                next_check="优先从当前事项已经读过的原文补齐；确实缺少时写明具体缺口。",
+            ))
+    return tuple(missing)
+
+
+async def verify_delivery(state: dict, run: ResearchRun) -> KnowledgeDelivery:
     try:
         draft = EvidenceDraft.model_validate(state.get("structured_response") or {})
     except ValidationError:
         draft = EvidenceDraft()
     plan = run.plan(state)
     allowed = {item.item_id for item in plan}
-    blocking = {item.item_id for item in plan if item.priority == "blocking"}
+    delivery_types = {item.item_id: item.deliverable for item in plan}
     draft_items = (*draft.items, *(position for conflict in draft.conflicts for position in conflict.positions))
     requested = tuple(dict.fromkeys(
         identifier for item in draft_items for identifier in item.evidence_ids
@@ -81,6 +138,7 @@ async def finalize_delivery(state: dict, run: ResearchRun, store) -> KnowledgeDe
         if len(records) < len(requested):
             stop = "source_changed"
     evidence = {item.evidence_id: item.statement for item in records}
+    transcripts: dict[str, DeliveredSourceText] = {}
 
     def valid(item: Finding) -> bool:
         if allowed and item.item_id not in allowed or not set(item.evidence_ids) <= evidence.keys():
@@ -92,9 +150,22 @@ async def finalize_delivery(state: dict, run: ResearchRun, store) -> KnowledgeDe
         if isinstance(item.value, (int, float)):
             text = "\n".join(evidence[identifier].text for identifier in item.evidence_ids)
             return contains_value(text, item.value, item.unit)
+        if isinstance(item.value, str):
+            value = " ".join(item.value.split())
+            return bool(value) and any(
+                value in " ".join(evidence[identifier].text.split()) for identifier in item.evidence_ids
+            )
         return True
 
     def checked_finding(item: Finding) -> Finding | None:
+        if item.source_text_id is not None:
+            item = item.model_copy(update={"source_text_id": None})
+        if delivery_types.get(item.item_id) == "source_text" and valid(item):
+            text = _complete_source_text(item, evidence, run.evidence.unbounded_text_reads)
+            identifier = sha256(text.encode()).hexdigest() if text else None
+            if text and identifier not in transcripts:
+                transcripts[identifier] = DeliveredSourceText(id=identifier, text=text)
+            return item.model_copy(update={"value": None, "unit": None, "source_text_id": identifier})
         if valid(item):
             return item
         if (item.calculation_id or not isinstance(item.value, (float, int))
@@ -113,10 +184,12 @@ async def finalize_delivery(state: dict, run: ResearchRun, store) -> KnowledgeDe
         return None
 
     findings = tuple(finding for item in draft.items if (finding := checked_finding(item)) is not None)
-    conflicts = tuple(
-        conflict for conflict in draft.conflicts
-        if all(position.item_id == conflict.item_id and valid(position) for position in conflict.positions)
-    )
+    conflicts = []
+    for conflict in draft.conflicts:
+        positions = tuple(checked_finding(position) for position in conflict.positions if position.item_id == conflict.item_id)
+        if len(positions) == len(conflict.positions) and all(position is not None for position in positions):
+            conflicts.append(conflict.model_copy(update={"positions": positions}))
+    conflicts = tuple(conflicts)
     if not draft_items and not draft.gaps:
         seen = set()
         fallback = []
@@ -138,6 +211,12 @@ async def finalize_delivery(state: dict, run: ResearchRun, store) -> KnowledgeDe
             missing=next((item.question for item in plan if item.item_id == identifier), "缺少可核验的原文证据"),
             checked=tuple(sorted(run.observed_tools.get(identifier, ())))[:8],
         ))
+    for gap in required_output_gaps(plan, findings, conflicts, {gap.item_id for gap in draft.gaps}):
+        prior = gaps.get(gap.item_id)
+        if prior is None:
+            gaps[gap.item_id] = gap
+        elif gap.missing not in prior.missing:
+            gaps[gap.item_id] = prior.model_copy(update={"missing": (gap.missing + "；" + prior.missing)[:1000]})
     if not covered and not gaps:
         gaps["task"] = EvidenceGap(item_id="task", reason="insufficient_evidence",
                                   missing="缺少能支撑此次委派的可核验证据。")
@@ -169,35 +248,119 @@ async def finalize_delivery(state: dict, run: ResearchRun, store) -> KnowledgeDe
     complete = not gaps and not conflicts and stop == "evidence_complete"
     if not complete and stop == "evidence_complete":
         stop = "investigation_incomplete"
-    full = KnowledgeDelivery(
+    attached_passages = {item.source_text_id for item in findings}
+    attached_passages.update(position.source_text_id for conflict in conflicts for position in conflict.positions)
+    return KnowledgeDelivery(
         outcome="complete" if complete else "partial" if covered else "failed" if service_failure else "no_evidence",
         stop_reason=stop, context_id=snapshot.id if covered else None,
         correlation=run.correlation if covered else None, expires_at=snapshot.expires_at if covered else None,
         items=findings, citations=citations(findings, conflicts), conflicts=conflicts, gaps=tuple(gaps.values()),
+        source_texts=tuple(passage for identifier, passage in transcripts.items() if identifier in attached_passages),
     )
+
+
+async def finalize_delivery(state: dict, run: ResearchRun, store) -> KnowledgeDelivery:
+    full = await verify_delivery(state, run)
+    return await project_delivery(full, run, store, blocking={
+        item.item_id for item in run.plan(state) if item.priority == "blocking"
+    })
+
+
+async def project_delivery(full: KnowledgeDelivery, run: ResearchRun, store, *, blocking: set[str]) -> KnowledgeDelivery:
+    correlation = run.correlation
+    reusable = store and correlation.run_id and correlation.task_tool_call_id and correlation.thread_id
+    if reusable and (full.items or full.conflicts):
+        await store.aput(
+            ("knowledge-evidence", correlation.thread_id.root),
+            task_evidence_key(correlation.run_id.root, correlation.task_tool_call_id.root),
+            {"delivery": full.model_dump(mode="json"), "calculations": run.calculations},
+        )
     if count_tokens_approximately([HumanMessage(content=full.model_input_json())]) <= run.limits.delivery_tokens:
         return full
-    retained = full.model_copy(update={"outcome": "partial", "items": (), "conflicts": (), "citations": ()})
+    retained = full.model_copy(update={
+        "outcome": "partial", "items": (), "conflicts": (), "citations": (), "source_texts": (),
+    })
     deferred = []
+    gaps = {gap.item_id: gap for gap in full.gaps}
+    findings, conflicts = full.items, full.conflicts
     ids = tuple(dict.fromkeys(item.item_id for item in (*findings, *conflicts)))
     for item_id in sorted(ids, key=lambda identifier: identifier not in blocking):
         items = (*retained.items, *(item for item in findings if item.item_id == item_id))
         disputed = (*retained.conflicts, *(item for item in conflicts if item.item_id == item_id))
-        proposed = retained.model_copy(update={"items": items, "conflicts": disputed, "citations": citations(items, disputed)})
+        proposed = delivery_selection(retained, full, items, disputed)
         if count_tokens_approximately([HumanMessage(content=proposed.model_input_json())]) <= run.limits.delivery_tokens:
             retained = proposed
-        elif run.correlation.run_id and run.correlation.task_tool_call_id and store:
+        elif reusable:
             deferred.append(DeferredItem(
                 item_id=item_id, original_run_id=run.correlation.run_id.root,
                 original_task_id=run.correlation.task_tool_call_id.root,
-                description=next((item.question[:180] for item in plan if item.item_id == item_id), f"已核验事项 {item_id}"),
+                description=(next((item.claim[:120] for item in findings if item.item_id == item_id), None)
+                             or f"已核验事项 {item_id}"),
             ))
         else:
             gaps[item_id] = EvidenceGap(item_id=item_id, reason="budget", missing="结果超出本次交付预算")
-    if deferred and run.correlation.thread_id:
-        await store.aput(
-            ("knowledge-evidence", run.correlation.thread_id.root),
-            task_evidence_key(run.correlation.run_id.root, run.correlation.task_tool_call_id.root),
-            {"delivery": full.model_dump(mode="json"), "calculations": run.calculations},
-        )
     return retained.model_copy(update={"stop_reason": "delivery_budget", "deferred_items": tuple(deferred), "gaps": tuple(gaps.values())})
+
+
+def delivery_selection(packet: KnowledgeDelivery, full: KnowledgeDelivery, items, conflicts) -> KnowledgeDelivery:
+    findings = (*items, *(position for conflict in conflicts for position in conflict.positions))
+    cited = {identifier for item in findings for identifier in item.evidence_ids}
+    passages = {item.source_text_id for item in findings if item.source_text_id}
+    return packet.model_copy(update={
+        "items": tuple(items), "conflicts": tuple(conflicts),
+        "citations": tuple(citation for citation in full.citations if citation.evidence_id in cited),
+        "source_texts": tuple(passage for passage in full.source_texts if passage.id in passages),
+    })
+
+
+def delivery_page(full: KnowledgeDelivery, item_ids: list[str] | None, offset: int) -> KnowledgeDelivery | None:
+    wanted = set(item_ids or ())
+    sources = {passage.id: passage for passage in full.source_texts}
+    expanded = (fragment for item in full.items if not wanted or item.item_id in wanted
+                for fragment in _page_finding(item, sources))
+    entries = (*expanded, *(item for item in full.conflicts if not wanted or item.item_id in wanted))
+    if offset >= len(entries):
+        return None
+    base = full.model_copy(update={
+        "items": (), "conflicts": (), "citations": (), "source_texts": (), "deferred_items": (), "next_offset": None,
+        "gaps": tuple(gap for gap in full.gaps if not wanted or gap.item_id in wanted),
+    })
+    page = base
+    full = full.model_copy(update={"source_texts": tuple(sources.values())})
+    cursor = offset
+    for item in entries[offset:offset + 8]:
+        findings, conflicts = page.items, page.conflicts
+        if isinstance(item, Finding):
+            findings = (*findings, item)
+        else:
+            conflicts = (*conflicts, item)
+        candidate = delivery_selection(base, full, findings, conflicts)
+        if cursor > offset and count_tokens_approximately([HumanMessage(content=candidate.model_input_json())]) > LIMITS.delivery_tokens:
+            break
+        page = candidate
+        cursor += 1
+    if cursor < len(entries):
+        return page.model_copy(update={"next_offset": cursor})
+    return page
+
+
+def _page_finding(item: Finding, sources: dict[str, DeliveredSourceText]):
+    # Keep source transcripts readable even when one finding exceeds the delivery window.
+    source = sources.get(item.source_text_id) if item.source_text_id else None
+    text = source.text if source else item.value
+    if not isinstance(text, str) or len(text) <= 6000:
+        yield item
+        return
+    count = (len(text) + 5999) // 6000
+    for position in range(count):
+        start = position * 6000
+        label = f"原文第 {position + 1}/{count} 段"
+        fragment = text[start:start + 6000]
+        changes = {"claim": f"{item.claim[:900]}（{label}）"}
+        if source:
+            identifier = sha256(f"{source.id}:{position}".encode()).hexdigest()
+            sources.setdefault(identifier, DeliveredSourceText(id=identifier, text=fragment))
+            changes["source_text_id"] = identifier
+        else:
+            changes["value"] = fragment
+        yield item.model_copy(update=changes)

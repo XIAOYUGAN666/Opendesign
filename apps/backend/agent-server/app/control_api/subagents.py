@@ -157,7 +157,33 @@ async def show_subagent(request):
                 if task.status == "running":
                     messages = await repository.read_progress(task) or messages
                 elif task.status == "completed":
-                    delivery = values.get("structured_response")
+                    delivery = values.get("full_knowledge_delivery") or values.get("structured_response")
+        if delivery and delivery.get("source_texts"):
+            from app.agent.params.subagents.knowledge_researcher.client import KnowledgeSearchClient
+            from app.agent.params.subagents.knowledge_researcher.dependencies import validated_context_id
+            from app.agent.params.subagents.knowledge_researcher.schemas import EvidenceGap
+            from app.agent.params.subagents.knowledge_researcher.scope import task_correlation_id
+
+            packet = KnowledgeDelivery.model_validate(delivery)
+            correlation = packet.correlation
+            locators = tuple({locator.model_dump_json(): locator
+                              for citation in packet.citations for locator in citation.locators}.values())
+            verified = False
+            if (packet.context_id and correlation and correlation.thread_id and correlation.task_tool_call_id
+                    and correlation.thread_id.root == str(parent)
+                    and correlation.task_tool_call_id.root == task_correlation_id(str(task.id)) and locators):
+                from asyncio import gather
+
+                authority = KnowledgeSearchClient()
+                verified = all(await gather(*(
+                    validated_context_id(authority, packet.context_id, correlation, locators[start:start + 256])
+                    for start in range(0, len(locators), 256)
+                )))
+            if not verified:
+                delivery = KnowledgeDelivery(
+                    outcome="no_evidence", stop_reason="source_recheck_required",
+                    gaps=(EvidenceGap(item_id="source", reason="source_changed", missing="完整原文的发布状态或访问范围当前无法确认。"),),
+                )
         try:
             pending = ApprovalStateClient.parse_pending(task.id, state) if task.status == "waiting" else None
         except ApprovalStateError:

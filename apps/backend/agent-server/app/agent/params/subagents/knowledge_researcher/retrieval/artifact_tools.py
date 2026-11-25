@@ -34,6 +34,7 @@ from app.agent.params.subagents.knowledge_researcher.retrieval.models import (
     RetrievalFailure,
     RetrievalModel,
     RetrievalResult,
+    SearchInput,
     SearchTarget,
 )
 
@@ -162,7 +163,26 @@ def artifact_tools(owner: ArtifactRetrieval) -> tuple[StructuredTool, ...]:
                 candidates = await locate_named_source(snapshot, narrowed)
                 pattern = re.compile(re.escape(label) + r"(?![.\d-])")
                 hits = tuple(hit for hit in candidates.hits if pattern.search(exact(hit.excerpt)))
-                return candidates.model_copy(update={"hits": hits})
+                if hits or candidates.status != "complete":
+                    return candidates.model_copy(update={"hits": hits})
+                # A table sequence is independent of its containing section, and
+                # published chunks can contain multiple tables and paragraphs.
+                name = location.document_name
+                short_name = bool(name and not PurePath(name).suffix)
+                scope = location.model_copy(update={
+                    field: None, "block_type": None, "clause_number": clause,
+                    "document_name": None if short_name else name,
+                })
+                result, = await owner.engine.search(snapshot, SearchInput(
+                    queries=(f"{caption[1]} {number}",), target=scope.target, limit=16,
+                ), "lexical", location=scope)
+                matching = tuple(hit for hit in result.hits if not short_name or exact(PurePath(hit.document_name).stem) == exact(name))
+                if short_name and len({hit.document_id for hit in matching}) != 1:
+                    matching = ()
+                found = tuple(hit for hit in matching if pattern.search(exact(hit.excerpt)))
+                if not found and (name or scope.canonical_revision_id or len(scope.target.document_ids) == 1):
+                    found = tuple(hit for hit in matching if "table" in hit.block_type)[:3]
+                return result.model_copy(update={"hits": found})
             if visuals and location.physical_pages and location.block_type in (None, "figure", "picture", "image"):
                 # These are page images for visual inspection. The figure number
                 # is established by reading its caption, never by this fallback.

@@ -108,7 +108,8 @@ async def test_auth_normalizes_the_stored_kwargs_config_for_all_run_transports(m
 
 
 def test_client_cannot_seed_server_source_facts_but_real_message_and_resume_inputs_remain_valid():
-    for state in ({"ui": []}, {"structured_response": {}}, {"messages": [{"role": "tool", "artifact": {"verified_sources": []}}]}):
+    for state in ({"ui": []}, {"structured_response": {}}, {"full_knowledge_delivery": {}},
+                  {"messages": [{"role": "tool", "artifact": {"verified_sources": []}}]}):
         with pytest.raises(ValueError, match="SERVER_PRESENTATION_STATE_FORBIDDEN"):
             boundary.validate_client_presentation_state(state)
     boundary.validate_client_presentation_state({"messages": [
