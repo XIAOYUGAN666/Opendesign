@@ -41,7 +41,7 @@ Windows Tauri 的所有 Agent clients 共享连接级 `lib/agent-server/http-tra
 
 ## 分类工具呈现
 
-`MyAssistant.tsx` 在原 `AssistantRuntimeProvider` 通过官方 `AuiConfig/Tools` 安装 `elements/tool-ui/toolkit.ts` 的 backend render-only toolkit。内置工具按类别复用 renderer；官方显式 tool UI 的优先级保持。`tool-fallback-router.tsx` 只处理未匹配调用：有精确、按调用冻结的 MCP 注释时使用 `mcp-tool-ui.tsx`，其他调用使用通用 Fallback。通用详情沿用同一工具行和可折叠卡片，调用参数与返回结果分区显示，短内容使用高亮代码块，长内容只渲染首尾预览并提供完整复制，媒体沿用预览组件。原审批、Todo、Task 和只读子会话 owner 不迁移。
+`MyAssistant.tsx` 在原 `AssistantRuntimeProvider` 通过官方 `AuiConfig/Tools` 安装 `elements/tool-ui/toolkit.ts` 的 backend render-only toolkit。内置工具按类别复用 renderer；官方显式 tool UI 的优先级保持。`tool-fallback-router.tsx` 只处理未匹配调用：有精确、按调用冻结的 MCP 注释时使用 `mcp-tool-ui.tsx`，其他调用使用通用 Fallback。通用详情沿用同一工具行和可折叠卡片，调用参数与返回结果分区显示。长 JSON 按滚动位置高亮附近代码行，完整内容可滚动和复制，媒体沿用预览组件。原审批、Todo、Task 和只读子会话 owner 不迁移。
 
 `tool-ui/` 保存应用 renderer、纯展示派生与窄 context；官方 `terminal-block.tsx`、`code-diff.tsx`、`syntax-highlighter.tsx` 保持在 `elements/`。工具组使用官方 Group parts，手动选择按 Thread、logical run、branch、task、source 与首 call 身份保存；实际消息和状态仍由官方 runtime 管理。源响应封口且组内全部 terminal 后自动收起，手动选择优先。已断开的历史 running 不持续闪光。
 
