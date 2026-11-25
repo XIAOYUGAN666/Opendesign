@@ -13,6 +13,7 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
     ChunkReadRequest,
     ChunkReadTarget,
     CompilationSource,
+    End,
     EvidenceReadTarget,
     OriginalChunkView,
     PublicationSnapshotView,
@@ -125,11 +126,26 @@ class EvidenceSession:
     async def read(
         self, request: EvidenceRead, *, visuals: bool = False, fallback: bool = True
     ) -> dict:
+        targets = []
+        invalid = {}
+        for index, target in enumerate(request.targets):
+            if request.raw:
+                target = target.model_copy(update={"quote": None})
+            if target.end is None and target.quote and target.quote.root:
+                target = target.model_copy(update={"end": End(root=target.start + len(target.quote.root))})
+            if (target.end is not None and target.end.root <= target.start
+                    or target.quote is not None and target.end is None):
+                invalid[index] = {"status": "invalid_range", "target": target.model_dump(mode="json", by_alias=True)}
+            else:
+                targets.append(target)
+        result = await self._read(tuple(targets), request, visuals=visuals, fallback=fallback) if targets else {"status": "ok", "items": []}
+        if invalid and result["status"] == "ok":
+            items = iter(result["items"])
+            result["items"] = [invalid[index] if index in invalid else next(items) for index in range(len(request.targets))]
+        return result
+
+    async def _read(self, targets, request: EvidenceRead, *, visuals: bool, fallback: bool) -> dict:
         snapshot = await self.snapshot()
-        targets = tuple(
-            target.model_copy(update={"quote": None}) if request.raw else target
-            for target in request.targets
-        )
         request_body = ChunkReadRequest(
             correlation=self.correlation,
             targets=list(targets),

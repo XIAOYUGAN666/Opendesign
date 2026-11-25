@@ -180,21 +180,21 @@ Skills 作为官方签名插件包的一部分安装。Run 按准入时的启用
 
 `knowledge-researcher` 通过 `start_async_task` 启动独立 LangGraph 子线程，默认只接收本次委派。外层研究节点打开发布快照，内层用 LangChain `create_agent` 注册正文、精确定位、编译产物导航和精读工具。每次任务查所有已发布知识库，兼容向量配置共用查询向量。调查模型按角色配置或父会话选择，候选筛选模型在可用时使用 GPT-6 Luna `high`。
 
-知识子任务沿用 [RAGFlow Chat Agentic 的预取和退出顺序](https://github.com/infiniflow/ragflow/blob/db1cd5929a7885a3074547791f5ecc4d2f891739/internal/agentic_rag/agent.go#L374-L419)。有已发布编译陈述时，先按委派获取可回读的原文引句。在 `before_agent` 内由无检索工具的模型生成带引用的候选交付，随后检查发布修订、引用、数值和对委派的覆盖。通过即进入正式交付。无可用陈述或核验未通过时由原有 `create_agent` 接收委派并调查。候选草稿和预取引句不拼入调查消息。
+知识子任务先走 [RAGFlow Chat 的正文检索与生成顺序](https://github.com/infiniflow/ragflow/blob/db1cd5929a7885a3074547791f5ecc4d2f891739/internal/service/chat_pipeline.go#L667-L764)。`before_agent` 在当前发布范围并行召回关键词和向量候选，批量精读已命中的原文，由无检索工具的模型生成带引用的候选交付。发布修订、引用、数值和委派覆盖全部核验后即可交付。首批原文不足时，原有 LangChain `create_agent` 按委派继续调查。编译产物可在调查中作为导航和查证工具。候选草稿及原文只在预取和核验时传给模型。
 
 正文检索与知识界面诊断共用 Qdrant 官方 Python SDK。BM25 和语义召回默认以 Qdrant RRF 融合，独立重排由 `KNOWLEDGE_RERANK_MODEL` 显式启用。Agent Server 读取 `KNOWLEDGE_QDRANT_URL`、`KNOWLEDGE_QDRANT_READ_KEY` 和 `KNOWLEDGE_DASHSCOPE_API_KEY`，通过 Business API 的[生成契约](../app/agent/params/subagents/knowledge_researcher/contracts_generated.py)取得发布范围并回读同版原文。
 
 模型的正文搜索候选携带精读标识和位置标签，精读时取回区域坐标并校验同版来源。精读未解析出图注的 PDF 图块时，同版原页图像提供图块之外的题注和上下文。主任务可直接使用已核验的引用锚点。子图的 `knowledge_task_timing` 记录总耗时、调用次数和各阶段累计耗时，用于区分模型、检索与原文读取的成本。
 
-正文工具默认返回每个查询的前三个候选供精读。扩大召回时保留前三个，其余候选按各自查询在一次工具调用内批量判断。相同发布快照、范围、参数和查询复用成功的召回，并行批次重叠的查询只执行一次。给出原页、条款或切块锚点的事项可以直接批量精读，图像与整页按同版引用交给视觉模型。
+正文工具默认返回每个查询的前三个候选供精读。扩大召回时保留前三个，其余候选按各自查询在一次工具调用内批量判断。相同发布快照、范围、参数和查询复用成功的召回，并行批次重叠的查询只执行一次。给出原页、条款或切块锚点的事项可以直接批量精读，图像与整页按同版引用交给视觉模型。只提供引句和起点时按引句长度形成核验范围，定位不符时回读同一切块。单条无效范围单独返回，其他同批原文继续处理。
 
 调查模型读取完整引句、来源标识和位置标签。目录和搜索候选在模型侧保留章节、页范围和可精读锚点，同一请求中的重复候选只列标识，完整工具结果保留在会话中。重叠的精读核验发布状态后复用同版原文，模型请求内重复出现的切块以证据标识引用。图号按同页图块定位，图题和标注由原图核对。同版图块和整页都可读时，大图块按预算向模型提供上下重叠的原始像素局部，整页提供图题和上下文。仅返回文字的视觉请求明确标记 `text_only`。主模型的回传预算按实际交给它的事实、引句、位置标签、冲突、缺口和待取回事项计算。完整修订、原页区域和定位记录保存在原生任务中，供发布状态复核和侧栏打开原件使用。
 
 给出文档和图号但未知图页时，先从同版中引用该图号的正文找候选页，再回读候选页的原图块。表号定位先查已发布定位字段，再在给定文档和原页的范围内按表名做词法召回并精读原文。查询时可在已知页号或条号的范围内解析省略扩展名的文档名。主模型收到证据标识、引用文字和出处。文档、修订及切块标识由原生任务保存，用于服务端复核与原件跳转。
 
-调查最多 120 轮、50 万实际 token 和 15 分钟，最终交付最多再用 90 秒。同轮独立工具经原生 ToolNode 并行。研究计划区分定性结论、具体数值和完整原文，事项的推导依赖不限制检索或精读。同一证据可支持多项结论。数值按已读证据核对，完整原文由同版精读的连续区间组成。结构化草稿通过来源校验后，对照原委派检查数值、条件、表格和其他交付缺项。必要时通过 LangChain 的 `after_model` 回到同一调查，复用既有证据补查，最多补两次。调查结束时优先保留已形成的最佳草稿，尚无草稿时允许一次仅使用已核验证据的交付整理，包括调查模型报错或耗尽预算的情况。完整原文事项可随终态交付附上已完整回读并核验的资料，同时保留模型指出的证据缺口。结构化交付前再次复核发布状态并报告缺口。
+调查最多 120 轮、50 万实际 token 和 15 分钟，最终交付最多再用 90 秒。同轮独立工具经原生 ToolNode 并行。同一证据可支持多项结论。结构化草稿通过来源校验后，对照原委派检查数值、条件、表格和其他交付缺项。缺项用 [RAGFlow Chat 的原文收尾路径](https://github.com/infiniflow/ragflow/blob/db1cd5929a7885a3074547791f5ecc4d2f891739/internal/agentic_rag/agent.go#L1215-L1243) 处理，由无检索工具的模型用已核验原文整理一次，并保留覆盖更好的结果。调查模型报错、耗尽预算或没有产出草稿时，也可用同一交付整理路径。完整原文事项可同时携带已核验数值和原文。结构化交付前再次复核发布状态并报告缺口。
 
-研究 checkpoint 保留完整 `KnowledgeDelivery`，父 Agent 初次收到按预算投影的事实、引用和待取回事项。完整原文按内容登记一次，相关结论共用原文标识。父 Agent 可用 `check_async_task` 对当前 Thread 的同一已完成知识任务按事项或偏移读取剩余结果，父模型请求按原任务关联和 Business API 当前发布状态核验每页引用，重复出现的原文沿用同一标识。任务记录保存委派和追加的输入消息、Run 标识以及子 Agent 交付复核摘要，按当前 dispatch 拦截迟到复核事件。父 Agent 首次领取一次运行的结果时记录领取时间和回答消息标识。只读子会话合并正式 checkpoint 和当轮消息进度，原件和块定位来自核验过的来源。与 [RAGFlow 聊天 Agentic 的运行内补查](https://github.com/infiniflow/ragflow/blob/main/internal/agentic_rag/agent.go) 和 [证据登记](https://github.com/infiniflow/ragflow/blob/main/internal/agentic_rag/evidence_registry.go) 对应，OpenDesign 使用现有 LangGraph 消息、Store、checkpoint 和证据复核接口实现。
+研究 checkpoint 保留完整 `KnowledgeDelivery`，父 Agent 初次收到按预算投影的事实、引用和待取回事项。完整原文按内容登记一次，相关结论共用原文标识。父 Agent 可用 `check_async_task` 对当前 Thread 的同一已完成知识任务按事项或偏移读取剩余结果，父模型请求按原任务关联和 Business API 当前发布状态核验每页引用，重复出现的原文沿用同一标识。任务记录保存委派和追加的输入消息、Run 标识以及子 Agent 交付复核摘要，按当前 dispatch 拦截迟到复核事件。父 Agent 首次领取一次运行的结果时记录领取时间和回答消息标识。只读子会话合并正式 checkpoint 和当轮消息进度，原件和块定位来自核验过的来源。引用复用沿用 [RAGFlow Chat 的证据登记](https://github.com/infiniflow/ragflow/blob/db1cd5929a7885a3074547791f5ecc4d2f891739/internal/agentic_rag/evidence_registry.go)，由现有 LangGraph 消息、Store、checkpoint 和证据复核接口实现。
 
 父级 `KnowledgeVisualDeliveryMiddleware` 按原生 task 调用 ID 和当前 Thread 识别 `KnowledgeContext`。父子模型在调用前通过 Business API 验证授权和证据，再从受控端点读取有界 PNG。图片仅通过官方 `request.override` 进入本次模型请求副本，原工具消息和 checkpoint 保存引用。合成请求已验证 Responses 图像序列化，图像质量及桌面业务闭环另行验收。
 

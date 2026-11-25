@@ -29,26 +29,79 @@ class CalculatedInput(EvidenceContract):
 _NUMBER = re.compile(r"(?<![\d.])[+-]?\d+(?:,\d{3})*(?:\.\d+)?(?![\d.])")
 _TABLE = re.compile(r"<table\b[^>]*>(.*?)</table\s*>", re.I | re.S)
 _ROW = re.compile(r"<tr\b[^>]*>(.*?)</tr\s*>", re.I | re.S)
-_CELL = re.compile(r"<(td|th)\b[^>]*>(.*?)</\1\s*>", re.I | re.S)
+_CELL = re.compile(r"<(td|th)\b([^>]*)>(.*?)</\1\s*>", re.I | re.S)
+_SPAN = re.compile(r"\b(rowspan|colspan)\s*=\s*(?:\"(\d+)\"|'(\d+)'|(\d+))", re.I)
+_CAPTION = re.compile(r"<caption\b[^>]*>(.*?)</caption\s*>", re.I | re.S)
+
+
+def _unit_text(text: str) -> str:
+    return re.sub(r"\\[a-zA-Z]+|[{}$^\s]", "", unicodedata.normalize("NFKC", text))
+
+
+def _unit_label(text: str, unit: str) -> bool:
+    label = _unit_text(text)
+    return label == unit or f"({unit})" in label or f"[{unit}]" in label
+
+
+def _cell_number(text: str) -> Decimal | None:
+    value = text.lstrip("≤≥<>=≦≧").strip()
+    return Decimal(value.replace(",", "")) if _NUMBER.fullmatch(value) else None
+
+
+def _table_grid(table: str) -> list[list[str]]:
+    raw_rows = _ROW.findall(table)
+    grid: list[dict[int, str]] = [{} for _ in raw_rows]
+    for index, raw_row in enumerate(raw_rows):
+        column = 0
+        for _, attrs, html in _CELL.findall(raw_row):
+            while column in grid[index]:
+                column += 1
+            spans = {name.lower(): digits for name, a, b, c in _SPAN.findall(attrs) if (digits := a or b or c)}
+            if any(len(value) > 3 for value in spans.values()):
+                return []
+            height, width = int(spans.get("rowspan", "1")), int(spans.get("colspan", "1"))
+            if not (0 < height <= len(grid) - index and 0 < width <= 64 and column + width <= 128):
+                return []
+            value = unescape(re.sub(r"<[^>]+>", "", html)).strip()
+            for row in grid[index:index + height]:
+                for position in range(column, column + width):
+                    if position in row:
+                        return []
+                    row[position] = value
+            column += width
+    columns = range(len(grid[0])) if grid else range(0)
+    expected = set(columns)
+    if not expected or any(row.keys() != expected for row in grid):
+        return []
+    return [[row[index] for index in columns] for row in grid]
 
 
 def _tabulated_value(text: str, number: Decimal, unit: str) -> bool:
-    unit_suffixes = ("(" + unit + ")", "[" + unit + "]")
-    for table in _TABLE.findall(text):
-        if re.search(r"<table\b|\b(?:rowspan|colspan)\s*=", table, re.I):
+    unit = _unit_text(unit)
+    for match in _TABLE.finditer(text):
+        table = match[1]
+        if re.search(r"<table\b", table, re.I):
             continue
-        rows = [
-            [unescape(re.sub(r"<[^>]+>", "", cell)).strip() for _, cell in _CELL.findall(row)]
-            for row in _ROW.findall(table)
-        ]
-        if not rows or any(len(row) != len(rows[0]) for row in rows):
+        rows = _table_grid(table)
+        if not rows:
             continue
-        for column, header in enumerate(rows[0]):
-            if header != unit and not header.endswith(unit_suffixes):
+        caption = text[:match.start()].rstrip().rsplit("\n", 1)[-1].strip()
+        captions = _CAPTION.findall(table)
+        if re.match(r"^(?:表\s*\d|table\b|单位\s*[:：])", caption, re.I):
+            captions.append(caption)
+        table_unit = any(_unit_label(label, unit) for label in captions)
+        headers = []
+        data_started = False
+        for row in rows:
+            numbers = [_cell_number(cell) for cell in row]
+            if not any(value is not None for value in numbers):
+                if not data_started:
+                    headers.append(row)
                 continue
-            for row in rows[1:]:
-                cell = row[column]
-                if _NUMBER.fullmatch(cell) and Decimal(cell.replace(",", "")) == number:
+            data_started = True
+            for column, value in enumerate(numbers):
+                if value == number and (table_unit or any(_unit_label(row_cell, unit) for row_cell in row[:column])
+                                        or any(_unit_label(header[column], unit) for header in headers)):
                     return True
     return False
 

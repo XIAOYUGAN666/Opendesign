@@ -206,6 +206,8 @@ class KnowledgeSearchClient:
                 return model.model_validate(payload)
             if isinstance(payload, dict) and isinstance(payload.get("error"), dict):
                 error = payload["error"]
+                if error.get("category") == "API_CONTRACT_VIOLATION":
+                    raise KnowledgeSearchClientError("invalid_knowledge_request")
                 if error.get("category") == "KNOWLEDGE_SEARCH_FAILED":
                     details = error.get("details")
                     if isinstance(details, dict) and details.get("code") in _API_CODES:

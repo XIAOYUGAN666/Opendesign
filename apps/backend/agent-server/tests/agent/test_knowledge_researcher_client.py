@@ -130,6 +130,7 @@ async def test_client_rejects_non_loopback_without_sending():
 @pytest.mark.parametrize(
     ("status", "payload", "code"),
     [
+        (422, {"error": {"category": "API_CONTRACT_VIOLATION"}}, "invalid_knowledge_request"),
         (404, {"error": {"category": "KNOWLEDGE_SEARCH_FAILED",
                          "details": {"code": "research_context_unavailable"}}},
          "research_context_unavailable"),

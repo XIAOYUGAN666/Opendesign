@@ -23,7 +23,7 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
     ResearchOpenRequest,
 )
 from app.agent.params.subagents.knowledge_researcher.retrieval.evidence import EvidenceSession
-from app.agent.params.subagents.knowledge_researcher.schemas import EvidenceDraft, ResearchItem
+from app.agent.params.subagents.knowledge_researcher.schemas import ResearchItem
 
 
 class ResearchOutput(MessagesState):
@@ -46,9 +46,7 @@ class ResearchRun:
     audit_model: BaseChatModel | None = None
     capture_review: Callable[[str], Awaitable[None]] | None = None
     delegation: str = ""
-    repair_attempts: int = 0
-    last_repair: tuple[str, ...] = ()
-    best_delivery: tuple[tuple[int, int, int], EvidenceDraft, tuple[str, ...]] | None = None
+    delivery_review: tuple[str, ...] = ()
     rounds: int = 0
     tokens: int = 0
     stop_reason: str = ""

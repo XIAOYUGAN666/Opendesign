@@ -14,6 +14,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from app.agent.params.middleware.run_activity import RunActivityMiddleware
 from app.agent.params.subagents.knowledge_researcher.definition import build_knowledge_graph
 from app.agent.params.subagents.knowledge_researcher.retrieval.engine import DirectRetrieval
+from app.agent.params.subagents.knowledge_researcher.retrieval.models import LocatedChunk, RetrievalResult
 from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext
 from tests.agent.test_knowledge_artifact_evidence import Authority
 from tests.agent.test_knowledge_direct_retrieval import Embeddings, library, member, snapshot
@@ -24,27 +25,35 @@ class Scripted(FakeMessagesListChatModel):
         return self
 
 
-@pytest.mark.parametrize("missing", [[], ["还缺少另一版本的规定"]])
-async def test_compiled_evidence_is_answered_and_checked_before_investigation(monkeypatch, missing):
-    from app.agent.params.subagents.knowledge_researcher.retrieval.artifacts import ArtifactRetrieval
-    from app.agent.params.subagents.knowledge_researcher.retrieval.evidence import EvidenceRead
+class EmptyRetrieval(DirectRetrieval):
+    def __init__(self):
+        super().__init__(None, Embeddings())
 
+    async def search(self, snapshot, request, mode):
+        return tuple(RetrievalResult(query=query, hits=()) for query in request.queries)
+
+
+@pytest.mark.parametrize("missing", [[], ["还缺少另一版本的规定"]])
+@pytest.mark.parametrize("chunk_count", [1, 2])
+async def test_published_chunks_are_answered_and_checked_before_investigation(missing, chunk_count):
     index = library("prefetch")
-    document = member(index).model_copy(update={"artifact_kinds": ["claims"]})
-    chunk = uuid4()
+    document = member(index)
+    chunks = [uuid4() for _ in range(chunk_count)]
     calls = []
 
     class Source(Authority):
         async def open_publication_snapshot(self, request):
             return snapshot((index,), (document,))
 
-    async def claims(owner, request):
-        calls.append("prefetch")
-        return {"verified_quotes": await owner.evidence.read(EvidenceRead(targets=[{
-            "canonical_revision_id": str(document.canonical_revision_id),
-            "source_revision_id": str(document.source_revision_id),
-            "chunk_id": str(chunk), "start": 5, "end": 9, "quote": "5 kN",
-        }]))}
+    class Search(EmptyRetrieval):
+        async def search(self, snapshot, request, mode):
+            assert mode == "hybrid"
+            calls.append("prefetch")
+            return (RetrievalResult(query=request.queries[0], hits=(LocatedChunk(
+                point_id=uuid4(), chunk_id=chunk, knowledge_base_id=document.knowledge_base_id,
+                document_id=document.document_id, source_revision_id=document.source_revision_id,
+                canonical_revision_id=document.canonical_revision_id, document_name="荷载规定.pdf",
+            ) for chunk in chunks)),)
 
     class Composer:
         def with_structured_output(self, schema, **kwargs):
@@ -53,38 +62,41 @@ async def test_compiled_evidence_is_answered_and_checked_before_investigation(mo
                 calls.append(schema.__name__)
                 packet = json.loads(messages[-1].content)
                 if schema.__name__ == "DeliveryReview":
-                    assert packet["delivery"]["items"][0]["value"] == 5
+                    assert [item["value"] for item in packet["delivery"]["items"]] == [5] * chunk_count
                     parsed = {"missing": missing}
                 else:
-                    parsed = {"items": [{"item_id": "load", "claim": "荷载为 5 kN。",
-                                         "value": 5, "unit": "kN",
-                                         "evidence_ids": [packet["evidence"][0]["evidence_id"]]}]}
+                    assert len(packet["evidence"]) == chunk_count and all(row["full_read"] for row in packet["evidence"])
+                    parsed = {"research_items": [{"item_id": f"load-{i}", "question": "荷载原文", "deliverable": "source_text"}
+                                                  for i in range(chunk_count)],
+                              "items": [{"item_id": f"load-{i}", "claim": "荷载为 5 kN。", "value": 5, "unit": "kN",
+                                         "evidence_ids": [source["evidence_id"]]}
+                                        for i, source in enumerate(packet["evidence"])]}
                 return {"parsed": parsed, "raw": AIMessage(content="")}
             return SimpleNamespace(ainvoke=invoke)
 
     @asynccontextmanager
     async def engine():
-        yield DirectRetrieval(None, Embeddings())
+        yield Search()
 
-    monkeypatch.setattr(ArtifactRetrieval, "claims", claims)
     explorer = Scripted(responses=[AIMessage(content="调查未取得证据"), AIMessage(content="")])
     graph = build_knowledge_graph(
         explorer, Source((document,)), KnowledgeResearchContext(thread_id=uuid4(), logical_run_id=uuid4()),
         engine_factory=engine, delegated_task_id=str(uuid4()), audit_model=Composer(),
     )
     result = await graph.ainvoke({"messages": [HumanMessage("查询荷载数值和单位")]})
-    assert calls == ["prefetch", "EvidenceDraft", "DeliveryReview"]
+    assert calls == ["prefetch", "RetrievedAnswer", "DeliveryReview"]
     assert explorer.i == bool(missing)
     delivery = result["full_knowledge_delivery"]
     assert delivery["outcome"] == ("no_evidence" if missing else "complete")
     if not missing:
-        assert delivery["items"][0]["value"] == 5
-        assert delivery["citations"][0]["chunk_id"] == str(chunk)
+        assert [item["value"] for item in delivery["items"]] == [5] * chunk_count
+        assert [source["chunk_id"] for source in delivery["citations"]] == list(map(str, chunks))
+        assert "5 kN" in delivery["source_texts"][0]["text"]
     assert [message.text for message in result["messages"] if isinstance(message, HumanMessage)] == ["查询荷载数值和单位"]
 
 
 @pytest.mark.parametrize(("semantic_review", "improved"), [(False, True), (True, True), (False, False)])
-async def test_numeric_delivery_repairs_the_same_investigation_using_retained_evidence(semantic_review, improved):
+async def test_numeric_delivery_composes_once_without_reopening_investigation(semantic_review, improved):
     document = member(index := library("coverage-test"))
     chunk, thread, parent_run, task = (uuid4() for _ in range(4))
     evidence_id = hashlib.sha256(
@@ -92,6 +104,7 @@ async def test_numeric_delivery_repairs_the_same_investigation_using_retained_ev
     ).hexdigest()
     reads = []
     reviews = []
+    compositions = []
     announcements = []
 
     async def announce(text):
@@ -99,13 +112,20 @@ async def test_numeric_delivery_repairs_the_same_investigation_using_retained_ev
 
     class Auditor:
         def with_structured_output(self, schema, **kwargs):
-            return self
-
-        async def ainvoke(self, messages, config):
-            packet = json.loads(messages[-1].content)
-            reviews.append(packet)
-            missing = [] if packet["delivery"]["items"][0].get("value") == 5 else ["给出实际的荷载数值和单位"]
-            return {"raw": AIMessage(content=""), "parsed": {"missing": missing}}
+            async def invoke(messages, config):
+                packet = json.loads(messages[-1].content)
+                if schema.__name__ == "DeliveryReview":
+                    reviews.append(packet)
+                    missing = [] if packet["delivery"]["items"][0].get("value") == 5 else ["给出实际的荷载数值和单位"]
+                    parsed = {"missing": missing}
+                else:
+                    compositions.append(packet)
+                    assert packet["previous"]["items"][0]["evidence_ids"] == [evidence_id]
+                    parsed = {"items": [{"item_id": "load", "claim": "荷载为 5 kN。" if improved else "规定了荷载。",
+                                         "value": 5 if improved else None, "unit": "kN" if improved else None,
+                                         "evidence_ids": [evidence_id]}]}
+                return {"raw": AIMessage(content=""), "parsed": parsed}
+            return SimpleNamespace(ainvoke=invoke)
 
     class Source(Authority):
         async def open_publication_snapshot(self, request):
@@ -117,7 +137,7 @@ async def test_numeric_delivery_repairs_the_same_investigation_using_retained_ev
 
     @asynccontextmanager
     async def engine():
-        yield DirectRetrieval(None, Embeddings())
+        yield EmptyRetrieval()
 
     def call(name, identifier, **args):
         return AIMessage(content="", tool_calls=[{"name": name, "id": identifier, "args": args}])
@@ -135,15 +155,10 @@ async def test_numeric_delivery_repairs_the_same_investigation_using_retained_ev
         call("EvidenceDraft", "overview", items=[{
             "item_id": "load", "claim": "该条款规定了荷载。", "evidence_ids": [evidence_id],
         }]),
-        call("EvidenceDraft", "complete", items=[{
-            "item_id": "load", "claim": "该条款的荷载为 5 kN。" if improved else "该条款规定了荷载。",
-            "value": 5 if improved else None, "unit": "kN" if improved else None,
-            "evidence_ids": [evidence_id],
-        }]),
     ])
     graph = build_knowledge_graph(
         child, Source((document,)), KnowledgeResearchContext(thread_id=thread, logical_run_id=parent_run),
-        engine_factory=engine, delegated_task_id=str(task), audit_model=Auditor() if semantic_review else None,
+        engine_factory=engine, delegated_task_id=str(task), audit_model=Auditor(),
         capture_review=announce,
     )
     result = await graph.ainvoke({"messages": [HumanMessage("报告条款中的荷载数值和单位")]})
@@ -151,7 +166,8 @@ async def test_numeric_delivery_repairs_the_same_investigation_using_retained_ev
     assert result["structured_response"]["items"][0]["value"] == (5 if improved else None)
     assert result["full_knowledge_delivery"]["items"] == result["structured_response"]["items"]
     assert len(reads) == 1
-    assert len(reviews) == (2 if semantic_review else 0)
+    assert len(compositions) == 1
+    assert len(reviews) == (2 if semantic_review else int(improved))
     assert len(announcements) == 1 and "荷载数值" in announcements[0]
 
 
@@ -402,7 +418,7 @@ async def test_native_task_returns_only_the_validated_delivery(behavior, caplog)
 
     @asynccontextmanager
     async def engine():
-        yield DirectRetrieval(None, Embeddings())
+        yield EmptyRetrieval()
 
     observed = []
 
@@ -827,6 +843,29 @@ def test_mineru_table_proves_value_with_unit_from_the_same_column():
     assert not contains_value(quote, 9, "年")
     assert not contains_value(quote, 2, "年")
     assert not contains_value(quote.replace("<td>50", '<td colspan="2">50'), 50, "年")
+
+
+def test_mineru_tables_bind_merged_headers_row_units_and_caption_units():
+    from app.agent.params.subagents.knowledge_researcher.tools.analysis import contains_value
+
+    row_units = (
+        '<table><tr><td rowspan="2" colspan="2">项目</td><td colspan="2">要求</td></tr>'
+        '<tr><td>III</td><td>IV</td></tr>'
+        '<tr><td rowspan="2">节子</td><td>集中节径比(%)</td><td>≤40</td><td>≤50</td></tr>'
+        '<tr><td>宽面边节径比(%)</td><td>≤33</td><td>≤50</td></tr>'
+        '<tr><td>其他</td><td>长度(mm)</td><td>≤6</td><td>≤7</td></tr></table>'
+    )
+    caption = (
+        r'表 2.2 弹性模量和强度（ $\scriptstyle ( \mathbf { N } / \mathbf { m } \mathbf { m } ^ { 2 } )$'
+        '\n\n<table><tr><td rowspan="2">等级</td><td colspan="2">弹性模量</td></tr>'
+        '<tr><td>平均值</td><td>标准值</td></tr><tr><td>Id</td><td>14000</td><td>11500</td></tr></table>'
+    )
+    assert contains_value(row_units, 50, "%")
+    assert contains_value(row_units, 7, "mm")
+    assert not contains_value(row_units, 7, "%")
+    assert not contains_value(row_units, 50, "mm")
+    assert contains_value(caption, 11500, "N/mm²")
+    assert not contains_value(caption, 11500, "kN/mm²")
 
 
 @pytest.mark.parametrize("repair_succeeds", [True, False])

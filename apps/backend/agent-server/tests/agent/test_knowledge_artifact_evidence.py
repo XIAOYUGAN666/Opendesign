@@ -1,3 +1,4 @@
+import asyncio
 import os
 from types import SimpleNamespace
 from uuid import uuid4
@@ -93,6 +94,70 @@ class Authority:
 
     async def validate(self, context_id, request):
         return EvidenceValidity(status="valid", context_id=context_id, expires_at=None)
+
+
+async def test_original_read_validates_each_span_and_recovers_unanchored_quotes():
+    index = library("ranges")
+    document = member(index)
+
+    class StrictAuthority(Authority):
+        async def read_chunks(self, context_id, request):
+            for target in request.targets:
+                assert target.quote is None or target.end is not None
+                assert target.end is None or target.end.root > target.start
+            return await super().read_chunks(context_id, request)
+
+    async def published():
+        return snapshot((index,), (document,))
+
+    evidence = EvidenceSession(StrictAuthority((document,)), published, SafeSearchCorrelation())
+    address = {"chunk_id": uuid4(), "canonical_revision_id": document.canonical_revision_id,
+               "source_revision_id": document.source_revision_id}
+    result = await evidence.read(EvidenceRead(targets=[
+        address | {"start": 5, "quote": "5 kN"},
+        address | {"start": 9, "end": 5},
+        address | {"quote": "5 kN"},
+    ]))
+    exact, invalid, fallback = result["items"]
+    assert exact["primary"]["text"] == "5 kN"
+    assert invalid["status"] == "invalid_range"
+    assert fallback["primary"]["text"] == "设计条件 5 kN，适用范围另见附录。"
+
+
+async def test_overlapping_reads_keep_validated_cache_hits_during_eviction():
+    index = library("parallel-reads")
+    document = member(index)
+    current = snapshot((index,), (document,))
+    validating = asyncio.Event()
+    release = asyncio.Event()
+
+    class PausedValidation(Authority):
+        async def validate(self, context_id, request):
+            validating.set()
+            await release.wait()
+            return await super().validate(context_id, request)
+
+    async def published():
+        return current
+
+    authority = PausedValidation((document,))
+    session = EvidenceSession(authority, published, SafeSearchCorrelation())
+    tools = artifact_tools(ArtifactRetrieval(SimpleNamespace(), session))
+    read = next(tool.coroutine for tool in tools if tool.name == "read_evidence")
+    targets = [{"chunk_id": uuid4(), "canonical_revision_id": document.canonical_revision_id,
+                "source_revision_id": document.source_revision_id} for _ in range(97)]
+    for offset in range(0, 96, 8):
+        await read(targets=targets[offset:offset + 8])
+
+    pending = asyncio.create_task(read(targets=targets[:1]))
+    try:
+        async with asyncio.timeout(2):
+            await validating.wait()
+            await read(targets=targets[-1:])
+    finally:
+        release.set()
+    assert (await pending)["items"][0]["primary"]["chunkId"] == str(targets[0]["chunk_id"])
+    assert len(authority.reads) == 13
 
 
 async def test_evidence_ledger_tracks_actual_ranges_and_refreshes_only_withdrawn_sources():

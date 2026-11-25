@@ -30,7 +30,6 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
 )
 from app.agent.params.subagents.knowledge_researcher.middleware import InvestigationMiddleware, _sanitize_child_model_response
 from app.agent.params.subagents.knowledge_researcher.prompts import DESCRIPTION, SYSTEM_PROMPT
-from app.agent.params.subagents.knowledge_researcher.retrieval.artifacts import ArtifactRetrieval
 from app.agent.params.subagents.knowledge_researcher.retrieval.engine import open_direct_retrieval
 from app.agent.params.subagents.knowledge_researcher.schemas import EvidenceDraft, EvidenceGap, KnowledgeDelivery
 from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext, task_correlation_id
@@ -98,7 +97,7 @@ def build_knowledge_graph(
                     response_format=strategy,
                     middleware=[
                         RunActivityMiddleware(effective_run_context=effective_run_context, scope="task"),
-                        InvestigationMiddleware(alternatives, artifacts=ArtifactRetrieval(engine, run.evidence)), visual,
+                        InvestigationMiddleware(alternatives, retrieval=engine), visual,
                         _safe_projection,
                     ],
                 )

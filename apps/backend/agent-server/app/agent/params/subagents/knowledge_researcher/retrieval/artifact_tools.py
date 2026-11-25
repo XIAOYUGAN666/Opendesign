@@ -247,8 +247,9 @@ def artifact_tools(owner: ArtifactRetrieval) -> tuple[StructuredTool, ...]:
                 if not evidence_ids or current != set(evidence_ids):
                     for identifier in cached:
                         original_reads.pop((key, identifier), None)
+                    cached.clear()
             missing = {target.model_dump_json(): target for target in request.targets
-                       if (key, target.model_dump_json()) not in original_reads}
+                       if target.model_dump_json() not in cached}
             if missing:
                 result = await owner.evidence.read(request.model_copy(update={"targets": tuple(missing.values())}), visuals=visuals)
                 if result["status"] != "ok":
@@ -259,7 +260,7 @@ def artifact_tools(owner: ArtifactRetrieval) -> tuple[StructuredTool, ...]:
                         original_reads[key, identifier] = item
             else:
                 fetched = {}
-            items = [original_reads.get((key, identifier)) or fetched[identifier] for identifier in identifiers]
+            items = [cached[identifier] if identifier in cached else fetched[identifier] for identifier in identifiers]
             while len(original_reads) > 96:
                 original_reads.popitem(last=False)
         return {"status": "ok", "items": items}

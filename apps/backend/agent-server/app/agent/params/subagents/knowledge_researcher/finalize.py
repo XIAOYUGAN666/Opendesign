@@ -167,7 +167,7 @@ async def verify_delivery(state: dict, run: ResearchRun) -> KnowledgeDelivery:
             identifier = sha256(text.encode()).hexdigest() if text else None
             if text and identifier not in transcripts:
                 transcripts[identifier] = DeliveredSourceText(id=identifier, text=text)
-            return item.model_copy(update={"value": None, "unit": None, "source_text_id": identifier})
+            return item.model_copy(update={"source_text_id": identifier})
         if valid(item):
             return item
         if (item.calculation_id or not isinstance(item.value, (float, int))
