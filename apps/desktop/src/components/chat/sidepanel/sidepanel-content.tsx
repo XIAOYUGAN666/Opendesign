@@ -14,6 +14,11 @@ import {
 } from "@/components/ui/empty";
 import { Button } from "@/components/ui/button";
 import { ThreadLoadSkeleton } from "@/components/chat/thread-load-view";
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@/components/ui/resizable";
 function Transcript({
   input,
   viewKey,
@@ -94,11 +99,26 @@ export function SidePanelContent() {
                 正在重新连接原任务
               </p>
             )}
-            <Transcript key={key} viewKey={key} input={activityInput} />
-            {evidence && (
-              <div className="max-h-56 shrink-0 overflow-y-auto border-t p-4">
-                {evidence}
-              </div>
+            {evidence ? (
+              <ResizablePanelGroup orientation="vertical" className="min-h-0">
+                <ResizablePanel defaultSize="58%" minSize="20%">
+                  <div className="flex h-full min-h-0 flex-col">
+                    <Transcript key={key} viewKey={key} input={activityInput} />
+                  </div>
+                </ResizablePanel>
+                <ResizableHandle
+                  aria-label="调整子会话与交付区高度"
+                  className="cursor-row-resize"
+                  withHandle
+                />
+                <ResizablePanel defaultSize="42%" minSize="20%">
+                  <div className="h-full min-h-0 overflow-y-auto">
+                    {evidence}
+                  </div>
+                </ResizablePanel>
+              </ResizablePanelGroup>
+            ) : (
+              <Transcript key={key} viewKey={key} input={activityInput} />
             )}
           </div>
         )

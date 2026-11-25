@@ -2,14 +2,22 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { KnowledgeClient } from "@/lib/api-server/knowledge-client";
 import {
+  DEFAULT_KNOWLEDGE_CHUNK_PAGE_SIZE,
   type KnowledgeChunkContent,
   type KnowledgeChunkView,
   type KnowledgeSchema,
 } from "@/lib/api-server/knowledge-contract";
 import { formatKnowledgeLocation } from "@/components/knowledge/shared/source-location";
 import { ChunkContent, readChunkContent } from "./chunk-content";
+import {
+  ReaderFooter,
+  ReaderPageSelect,
+  ReaderPageSizeSelect,
+  ReaderPageSteps,
+} from "./reader-navigation";
 
 type Context = {
   client: KnowledgeClient;
@@ -56,7 +64,9 @@ function SourceBody({
   ) : error ? (
     <p>此处原文暂不可读。</p>
   ) : (
-    <p>正在读取原文…</p>
+    <div role="status" aria-label="正在读取原文" aria-busy="true">
+      <Skeleton className="h-20 w-full" />
+    </div>
   );
 }
 
@@ -66,111 +76,161 @@ export function StructuredSourcePreview({
   documentId,
   versionId,
   focus,
+  expectedBlockId,
   onDownload,
 }: Context & {
   focus: KnowledgeChunkView["location"] | undefined;
+  expectedBlockId?: string;
   onDownload: () => Promise<void>;
 }) {
-  const [page, setPage] = useState<KnowledgeSchema<"KnowledgeSourcePage">>();
+  const [result, setResult] =
+    useState<KnowledgeSchema<"KnowledgeSourcePage">>();
   const [navigation, setNavigation] = useState<{
     page: number;
     focus: string;
   }>();
   const [error, setError] = useState(false);
+  const [pageSize, setPageSize] = useState(DEFAULT_KNOWLEDGE_CHUNK_PAGE_SIZE);
+  const page = result?.pageSize === pageSize ? result : undefined;
   const anchor = useRef<HTMLDivElement | null>(null);
+  const viewport = useRef<HTMLDivElement | null>(null);
   const focusKey = focus ? JSON.stringify(focus) : "";
+  const focusedBlockId = expectedBlockId
+    ? page?.items.find((row) => row.chunkId === expectedBlockId)?.chunkId
+    : page?.locatedChunkId;
   const requestedPage =
     navigation?.focus === focusKey ? navigation.page : undefined;
   useEffect(() => {
     const controller = new AbortController();
-    const query = new URLSearchParams();
+    const query = new URLSearchParams({ pageSize: String(pageSize) });
     if (focusKey) query.set("focus", focusKey);
     if (requestedPage) query.set("page", String(requestedPage));
     void client
       .getSourcePage(baseId, documentId, versionId, query, controller.signal)
       .then((value) => {
-        if (value.versionId !== versionId) throw new Error("Different version");
+        if (value.versionId !== versionId || value.pageSize !== pageSize)
+          throw new Error("Different source page");
         if (!controller.signal.aborted) {
           setError(false);
-          setPage(value);
+          setResult(value);
         }
       })
       .catch(() => {
         if (!controller.signal.aborted) setError(true);
       });
     return () => controller.abort();
-  }, [baseId, client, documentId, focusKey, requestedPage, versionId]);
+  }, [
+    baseId,
+    client,
+    documentId,
+    focusKey,
+    pageSize,
+    requestedPage,
+    versionId,
+  ]);
   useEffect(() => {
-    anchor.current?.scrollIntoView({ block: "center" });
+    if (anchor.current) anchor.current.scrollIntoView({ block: "center" });
+    else if (viewport.current) viewport.current.scrollTop = 0;
   }, [page]);
   const move = (number: number) =>
     setNavigation({ page: number, focus: focusKey });
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void onDownload().catch(() => undefined)}
-        >
-          下载原件
-        </Button>
-        {page ? (
-          <>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={page.page <= 1}
-              onClick={() => move(page.page - 1)}
-            >
-              上一页
-            </Button>
-            <span className="text-sm">
-              第 {page.page} 页／{page.pages} 页
-            </span>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={page.page >= page.pages}
-              onClick={() => move(page.page + 1)}
-            >
-              下一页
-            </Button>
-          </>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div
+        ref={viewport}
+        className="min-h-0 flex-1 space-y-3 overflow-auto bg-muted p-4"
+        aria-label="原始分块列表"
+      >
+        {!page && !error && (
+          <div
+            role="status"
+            aria-label="正在读取原始分块"
+            aria-busy="true"
+            className="space-y-3"
+          >
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
+          </div>
+        )}
+        {error ? <p role="alert">此版本的预览暂不可读。</p> : null}
+        {page && !error
+          ? page.items.map((row) => {
+              const selected = focusedBlockId === row.chunkId;
+              return (
+                <div
+                  key={row.chunkId}
+                  ref={selected ? anchor : undefined}
+                  data-evidence-anchor={selected || undefined}
+                  className={`space-y-2 rounded-md border bg-background p-3 ${selected ? "border-[var(--ds-border-selected)]" : ""}`}
+                >
+                  <p className="text-sm text-muted-foreground">
+                    {formatKnowledgeLocation(row.location)}
+                  </p>
+                  <SourceBody
+                    client={client}
+                    baseId={baseId}
+                    documentId={documentId}
+                    row={row}
+                  />
+                </div>
+              );
+            })
+          : null}
+        {page && !page.items.length ? (
+          <p>此版本没有可呈现的预览内容。</p>
+        ) : null}
+        {(focusKey || expectedBlockId) &&
+        page &&
+        !focusedBlockId &&
+        requestedPage === undefined ? (
+          <p role="status">
+            {expectedBlockId
+              ? "当前版本无法确认该分块，可切换到原文预览核对。"
+              : "预览中没有对应的精确位置，可下载原件。"}
+          </p>
         ) : null}
       </div>
-      {error ? <p role="alert">此版本的预览暂不可读。</p> : null}
-      {page && !error
-        ? page.items.map((row) => {
-            const selected = page.locatedChunkId === row.chunkId;
-            return (
-              <div
-                key={row.chunkId}
-                ref={selected ? anchor : undefined}
-                data-evidence-anchor={selected || undefined}
-                className={`space-y-2 rounded-md border bg-background p-3 ${selected ? "border-[var(--ds-border-selected)]" : ""}`}
-              >
-                <p className="text-sm text-muted-foreground">
-                  {formatKnowledgeLocation(row.location)}
-                </p>
-                <SourceBody
-                  client={client}
-                  baseId={baseId}
-                  documentId={documentId}
-                  row={row}
-                />
-              </div>
-            );
-          })
-        : null}
-      {page && !page.items.length ? <p>此版本没有可呈现的预览内容。</p> : null}
-      {focusKey &&
-      page &&
-      !page.locatedChunkId &&
-      requestedPage === undefined ? (
-        <p role="status">预览中没有对应的精确位置，可下载原件。</p>
-      ) : null}
+      <ReaderFooter
+        label="原始分块分页"
+        end={
+          <ReaderPageSizeSelect
+            label="每页原始分块数量"
+            pageSize={pageSize}
+            onPageSize={(size) => {
+              setNavigation(undefined);
+              setPageSize(size);
+              setError(false);
+            }}
+          />
+        }
+        start={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void onDownload().catch(() => undefined)}
+          >
+            下载原件
+          </Button>
+        }
+      >
+        {page && !error && (
+          <ReaderPageSteps
+            onPrevious={page.page > 1 ? () => move(page.page - 1) : undefined}
+            onNext={
+              page.page < page.pages ? () => move(page.page + 1) : undefined
+            }
+          >
+            <ReaderPageSelect
+              label="原始分块页码"
+              page={page.page}
+              total={page.pages}
+              onPage={move}
+            />
+          </ReaderPageSteps>
+        )}
+      </ReaderFooter>
     </div>
   );
 }

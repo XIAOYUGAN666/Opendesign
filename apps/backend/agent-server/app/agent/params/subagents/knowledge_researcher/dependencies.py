@@ -31,6 +31,8 @@ from app.agent.params.subagents.knowledge_researcher.scope import task_correlati
 STALE_KNOWLEDGE = "该次知识研究的证据已失效或当前无法复核，请重新研究。"
 _COMPACTED_KNOWLEDGE = "本条内容依赖知识库资料。需要该证据时请发起新的研究。"
 _MAX_CONTEXTS = 24
+_EVIDENCE_CHECK_SECONDS = 25
+_DEPENDENCY_CHECK_SECONDS = 30
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +60,7 @@ async def _check_context(
     locators: Sequence[EvidenceLocator],
 ) -> tuple[UUID | None, bool]:
     try:
-        async with asyncio.timeout(8):
+        async with asyncio.timeout(_EVIDENCE_CHECK_SECONDS):
             response = await client.validate(
                 context_id,
                 ResearchValidateRequest(correlation=correlation, evidence=list(locators)),
@@ -186,7 +188,7 @@ async def validate_knowledge_dependencies(
         if key in requested and (packet := contexts[key]) is not None and has_evidence(packet)
     }
     try:
-        async with asyncio.timeout(10):
+        async with asyncio.timeout(_DEPENDENCY_CHECK_SECONDS):
             checked = await asyncio.gather(*(
                 verify(key, candidates[key]) for key in list(candidates)[:_MAX_CONTEXTS]
             ))

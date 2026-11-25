@@ -141,13 +141,119 @@ test("narrow reader keeps both pane toolbars reachable beside the main sidebar",
   ).toBeVisible();
 });
 
+test("reader resizes horizontally and keeps each view's pagination aligned at the bottom", async ({
+  page,
+}) => {
+  await installKnowledgeFixture(page);
+  await page.route(/\/source-view(?:\?.*)?$/u, (route) =>
+    route.fulfill({
+      json: {
+        versionId: VERSION,
+        page: 1,
+        pages: 3,
+        pageSize: Number(
+          new URL(route.request().url()).searchParams.get("pageSize"),
+        ),
+        items: [],
+      },
+    }),
+  );
+  let revealArtifacts!: () => void;
+  const artifactsReady = new Promise<void>((resolve) => {
+    revealArtifacts = resolve;
+  });
+  await page.route(/\/versions\/[^/]+\/artifacts\?/u, async (route) => {
+    await artifactsReady;
+    return route.fulfill({
+      json: {
+        kinds: ["claims"],
+        nextOffset: 20,
+        items: [
+          {
+            kind: "claims",
+            record: {
+              id: VERSION,
+              key: "fixture",
+              ordinal: 0,
+              role: "claim",
+              title: "核验事项",
+            },
+          },
+        ],
+      },
+    });
+  });
+  await page.goto(`/knowledge?base=${BASE}&document=${DOC}`);
+  const right = page.getByRole("navigation", { name: "分块结果分页" });
+  const pdf = page.getByRole("navigation", { name: "原文导航" });
+  const divider = page.getByRole("separator", { name: "调整原文与分块栏宽度" });
+  const pdfPage = pdf.getByRole("combobox", { name: "原文页码" });
+  const rightPage = right.getByRole("combobox", { name: "分块结果页码" });
+  await expect(pdfPage).toBeVisible();
+  await expect(rightPage).toBeVisible();
+  expect((await pdfPage.boundingBox())!.width).toBe(
+    (await rightPage.boundingBox())!.width,
+  );
+  const before = await pdf.boundingBox();
+  const grip = await divider.boundingBox();
+  expect(before && grip).toBeTruthy();
+  await page.mouse.move(grip!.x + grip!.width / 2, grip!.y + grip!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip!.x + 65, grip!.y + grip!.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await pdf.boundingBox())!.width)
+    .toBeGreaterThan(before!.width + 25);
+
+  const choices = page.getByRole("group", { name: "阅读器视图" });
+  for (const [view, footer] of [
+    ["原始分块", "原始分块分页"],
+    ["编译产物", "编译产物分页"],
+    ["原文预览", "原文导航"],
+  ]) {
+    await choices.getByRole("button", { name: view, exact: true }).click();
+    const left = page.getByRole("navigation", { name: footer });
+    if (view === "编译产物") {
+      const loading = page.getByRole("status", { name: "正在读取编译产物" });
+      await expect(
+        loading.locator('[data-slot="skeleton"]').first(),
+      ).toBeVisible();
+      await expect(loading).toHaveText("");
+      revealArtifacts();
+    }
+    if (view === "原始分块") {
+      for (const label of ["每页原始分块数量", "每页分块数量"]) {
+        const size = page.getByRole("combobox", { name: label, exact: true });
+        await expect(size).toContainText("20 条 / 页");
+        await size.click();
+        await expect(page.getByRole("option")).toHaveText([
+          "20 条 / 页",
+          "50 条 / 页",
+          "100 条 / 页",
+          "150 条 / 页",
+        ]);
+        await page.getByRole("option", { name: "150 条 / 页" }).click();
+        await expect(size).toContainText("150 条 / 页");
+      }
+    }
+    await expect(left.getByRole("button", { name: "下一页" })).toBeVisible();
+    expect(
+      Math.abs((await left.boundingBox())!.y - (await right.boundingBox())!.y),
+    ).toBeLessThanOrEqual(1);
+  }
+  await choices.getByRole("button", { name: "编译产物", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "产物类型" })).toContainText(
+    "全部产物",
+  );
+});
+
 test("batch delete cancellation preserves selection and each block acts independently", async ({
   page,
 }) => {
   await installKnowledgeFixture(page);
   await page.goto(`/knowledge?base=${BASE}&document=${DOC}`);
   const rows = page.locator("[data-chunk-id]");
-  await expect(rows).toHaveCount(10);
+  await expect(rows).toHaveCount(16);
   await rows.first().getByRole("checkbox").click();
   const toolbar = page.getByRole("toolbar", { name: "分块批量操作" });
   await toolbar.getByRole("button", { name: "删除", exact: true }).click();
@@ -169,7 +275,7 @@ test("batch delete cancellation preserves selection and each block acts independ
     .getByRole("button", { name: "确认删除", exact: true })
     .click();
   await expect(toolbar).toHaveCount(0);
-  await expect(rows).toHaveCount(10);
+  await expect(rows).toHaveCount(15);
 });
 
 test("all producer examples use seven kinds with complete sources in dark reader", async ({

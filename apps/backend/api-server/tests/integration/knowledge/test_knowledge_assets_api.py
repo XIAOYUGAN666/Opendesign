@@ -236,16 +236,23 @@ def test_large_page_uses_scoped_content_assets(postgres_url, tmp_path, monkeypat
             patch.setattr(CanonicalReader, "read_body", record_body)
             first = client.get(path + "/chunks", headers=HEADERS).json()
             assert first["total"] == 100
-            assert len(opened) == len(first["items"]) == 10
+            assert first["pageSize"] == len(opened) == len(first["items"]) == 20
             opened.clear()
             second = client.get(path + "/chunks", headers=HEADERS, params={"page": 2}).json()
-            assert len(opened) == len(second["items"]) == 10
+            assert second["pageSize"] == len(opened) == len(second["items"]) == 20
             assert first["items"][0]["chunkId"] != second["items"][0]["chunkId"]
         page = client.get(
-            path + "/chunks", headers=HEADERS, params={"pageSize": 100, "pointKinds": "table"}
+            path + "/chunks", headers=HEADERS, params={"pageSize": 150, "pointKinds": "table"}
         )
         assert page.status_code == 200 and len(page.content) < 1024 * 1024
         version = page.json()["versionId"]
+        assert page.json()["pageSize"] == 150
+        source_path = path + f"/versions/{version}/source-view"
+        source = client.get(source_path, headers=HEADERS, params={"pageSize": 50, "page": 2})
+        assert source.status_code == 200
+        assert source.json()["pageSize"] == 50
+        assert source.json()["pages"] == 2 and len(source.json()["items"]) == 50
+        assert client.get(source_path, headers=HEADERS, params={"pageSize": 151}).status_code == 422
         items = page.json()["items"]
         assert len(items) == 100 and all(
             item["content"] is None and item["contentAssetId"] for item in items

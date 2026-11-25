@@ -18,7 +18,7 @@ from langgraph.graph import END, START, MessagesState, StateGraph
 from pydantic import TypeAdapter, ValidationError
 
 from app.agent.params.middleware.run_activity import RunActivityMiddleware, current_activity_task_id
-from app.agent.params.middleware.task_sessions import capture_task_messages
+from app.agent.params.middleware.task_sessions import CURRENT_TASK_SESSION, capture_task_messages
 from app.agent.params.model.catalog import BOOTSTRAP_MODEL_ID, MODEL_INIT_KWARGS
 from app.agent.params.model.environment import MissingModelEnvironmentError, ModelEnvironment
 from app.agent.params.model.factory import create_model, create_model_param
@@ -98,6 +98,7 @@ def build_knowledge_graph(
     alternatives: tuple[BaseChatModel, ...] = (),
     limits: KnowledgeResearchLimits = LIMITS,
     delegated_task_id: str | None = None,
+    capture_progress=None,
 ):
     policy = InvestigationMiddleware(alternatives)
     visual = create_child_visual_middleware(client)
@@ -114,6 +115,7 @@ def build_knowledge_graph(
         run = ResearchRun(client, ResearchOpenRequest(
             correlation=correlation, scope=AllActiveGlobalScope(kind="all_active_global"),
         ), limits=limits, decision_model=decision_model)
+        capture_token = CURRENT_TASK_SESSION.set(capture_progress) if capture_progress is not None else None
         try:
             retrieval = engine_factory() if engine_factory else open_direct_retrieval(measure=run.measure)
             async with retrieval as engine:
@@ -136,6 +138,8 @@ def build_knowledge_graph(
         except (KnowledgeSearchClientError, ValidationError, OSError):
             return await _failure("research_context_unavailable")
         finally:
+            if capture_token is not None:
+                CURRENT_TASK_SESSION.reset(capture_token)
             _LOGGER.info(
                 "knowledge_task_timing %s",
                 json.dumps({

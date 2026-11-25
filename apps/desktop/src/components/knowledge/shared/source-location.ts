@@ -40,6 +40,7 @@ export function knowledgeReferenceUrl(
   documentId: string,
   versionId: string,
   locations: readonly Location[],
+  sourceBlockId?: string,
 ) {
   const params = new URLSearchParams({
     base: assertKnowledgeId(baseId),
@@ -48,6 +49,7 @@ export function knowledgeReferenceUrl(
   });
   if (locations.length)
     params.set("locations", JSON.stringify(locations.slice(0, 24)));
+  if (sourceBlockId) params.set("block", assertKnowledgeId(sourceBlockId));
   return `/knowledge?${params}`;
 }
 

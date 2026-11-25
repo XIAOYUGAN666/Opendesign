@@ -13,6 +13,9 @@ ajv.addFormat("date-time", (value: string) =>
   Number.isFinite(Date.parse(value)),
 );
 ajv.addKeyword("x-body-limit");
+// Pydantic emits OpenAPI discriminator mappings alongside JSON Schema oneOf.
+// The oneOf branches enforce the tagged union.
+ajv.addKeyword("discriminator");
 ajv.addSchema(schema, "agent");
 const validators = new Map<string, ReturnType<typeof ajv.compile>>();
 const failure = (category: string) => Object.freeze({ category });
@@ -138,8 +141,11 @@ export function subagentApprovalInterrupts(
   }));
 }
 
-export function createSubagentClient(connection: AgentServerConnection) {
-  const request = createPluginRequest(connection);
+export function createSubagentClient(
+  connection: AgentServerConnection,
+  fetchImpl?: typeof fetch,
+) {
+  const request = createPluginRequest(connection, fetchImpl);
   const tasks = (threadId: string) =>
     `/threads/${encodeURIComponent(threadId)}/subagents`;
   const details = (threadId: string, taskId: string) =>

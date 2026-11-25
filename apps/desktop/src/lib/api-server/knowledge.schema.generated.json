@@ -1420,7 +1420,7 @@
           },
           "page": { "minimum": 1, "title": "Page", "type": "integer" },
           "pageSize": {
-            "enum": [10, 20, 50, 100],
+            "enum": [20, 50, 100, 150],
             "title": "Pagesize",
             "type": "integer"
           },
@@ -2581,6 +2581,11 @@
             "title": "Locatedchunkid"
           },
           "page": { "minimum": 1, "title": "Page", "type": "integer" },
+          "pageSize": {
+            "enum": [20, 50, 100, 150],
+            "title": "Pagesize",
+            "type": "integer"
+          },
           "pages": { "minimum": 1, "title": "Pages", "type": "integer" },
           "versionId": {
             "format": "uuid",
@@ -2588,7 +2593,7 @@
             "type": "string"
           }
         },
-        "required": ["versionId", "page", "pages", "items"],
+        "required": ["versionId", "page", "pages", "pageSize", "items"],
         "title": "KnowledgeSourcePage",
         "type": "object"
       },

@@ -36,6 +36,7 @@ from src.modules.knowledge.schemas import (
     KnowledgeBaseView,
     KnowledgeChunkMutationCommand,
     KnowledgeChunkPage,
+    KnowledgeChunkPageSize,
     KnowledgeChunkQuery,
     KnowledgeDocumentBatchCommand,
     KnowledgeDocumentDetailView,
@@ -309,12 +310,13 @@ async def get_source_view(
     service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
     page: Annotated[int | None, Query(ge=1)] = None,
     focus: Annotated[str | None, Query(max_length=2000)] = None,
+    page_size: Annotated[KnowledgeChunkPageSize, Query(alias="pageSize")] = 20,
 ) -> KnowledgeSourcePage:
     try:
         location = _location.validate_json(focus) if focus else None
     except ValidationError:
         raise HTTPException(status_code=422, detail="Invalid source location") from None
-    return await service.source_view(base_id, document_id, version_id, page, location)
+    return await service.source_view(base_id, document_id, version_id, page, location, page_size)
 
 
 @router.get("/knowledge-bases/{base_id}/documents/{document_id}/versions/{version_id}/artifacts")

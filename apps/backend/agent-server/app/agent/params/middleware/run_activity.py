@@ -275,7 +275,7 @@ class RunActivityMiddleware(AgentMiddleware):
                     ),
                 )
                 await writer.start()
-                session_token = CURRENT_TASK_SESSION.set(writer)
+                session_token = CURRENT_TASK_SESSION.set(writer.capture)
             result = await handler(request)
             if writer is not None:
                 returned = result
@@ -328,6 +328,8 @@ class RunActivityMiddleware(AgentMiddleware):
         handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
     ) -> ModelResponse:
         response = await handler(request)
+        if self.scope == "task":
+            await capture_task_messages([*request.state.get("messages", []), *response.result])
         record = self._run(request.state, request.runtime)
         if record is None:
             return response
@@ -335,8 +337,6 @@ class RunActivityMiddleware(AgentMiddleware):
         # Official composition collects ExtendedModelResponse commands and
         # presents ModelResponse to outer handlers; those updates stay owned by it.
         messages = response.result
-        if self.scope == "task":
-            await capture_task_messages([*request.state.get("messages", []), *messages])
         classified = []
         for message in messages:
             if isinstance(message, AIMessage):

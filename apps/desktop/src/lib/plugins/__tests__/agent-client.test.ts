@@ -1,4 +1,7 @@
-import { createPluginAgentClient } from "@/lib/plugins/agent-client";
+import {
+  createPluginAgentClient,
+  createSubagentClient,
+} from "@/lib/plugins/agent-client";
 const connection = {
   agentServerUrl: "http://127.0.0.1:8123",
   assistantId: "agent" as const,
@@ -16,6 +19,62 @@ const response = (value: unknown) =>
     arrayBuffer: async () =>
       new TextEncoder().encode(JSON.stringify(value)).buffer,
   }) as unknown as Response;
+
+it("reads typed knowledge task details while running and after delivery", async () => {
+  const task = {
+    id: crypto.randomUUID(),
+    runId: crypto.randomUUID(),
+    roleId: "knowledge-researcher",
+    roleName: "knowledge-researcher",
+    sourceName: null,
+    taskName: "胶合木层板分等",
+    toolCallId: "launch-knowledge",
+    model: "openai:gpt-6-luna",
+    reasoningEffort: "high",
+    status: "running",
+    startedAt: "2026-11-25T09:00:00Z",
+    finishedAt: null,
+    events: [],
+  };
+  const running = {
+    task,
+    messages: [{ type: "ai", tool_calls: [{ name: "read_evidence" }] }],
+    interrupts: [],
+    knowledgeDelivery: null,
+  };
+  const completed = {
+    ...running,
+    task: { ...task, status: "completed", finishedAt: "2026-11-25T09:01:00Z" },
+    knowledgeDelivery: {
+      kind: "knowledge_delivery",
+      outcome: "partial",
+      stop_reason: "investigation_incomplete",
+      citations: [
+        {
+          evidence_id: "a".repeat(64),
+          document_id: crypto.randomUUID(),
+          knowledge_base_id: crypto.randomUUID(),
+          source_revision_id: crypto.randomUUID(),
+          canonical_revision_id: crypto.randomUUID(),
+          chunk_id: crypto.randomUUID(),
+          document_name: "胶合木设计手册（2025版）.pdf",
+          start: 0,
+          end: 10,
+          locations: [{ kind: "page", physicalPage: 9 }],
+          locators: [],
+        },
+      ],
+    },
+  };
+  const fetchImpl = jest
+    .fn()
+    .mockResolvedValueOnce(response(running))
+    .mockResolvedValueOnce(response(completed));
+  const client = createSubagentClient(connection, fetchImpl);
+  const threadId = crypto.randomUUID();
+  await expect(client.detail(threadId, task.id)).resolves.toEqual(running);
+  await expect(client.detail(threadId, task.id)).resolves.toEqual(completed);
+});
 it("forwards the read-only end-task AbortSignal", async () => {
   const threadId = crypto.randomUUID();
   const controller = new AbortController();

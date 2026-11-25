@@ -11,6 +11,7 @@ from starlette.routing import Route
 
 from app.agent.approval_state import ApprovalStateClient, ApprovalStateError
 from app.agent.params.middleware.approval.interrupts import ApprovalInterruptPayload, ApprovalInterruptResponse
+from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeDelivery
 from app.agent.plugin_runtime.subagents.service import SubagentService, child_client
 from app.agent.plugin_runtime.subagents.tasks import TaskEvent, TaskRecord, TaskRepository, TaskStatus
 from app.workspaces.api_client import get_runtime_binding, get_thread_metadata
@@ -53,6 +54,7 @@ class SubagentDetail(BaseModel):
     task: SubagentView
     messages: list[dict]
     interrupts: list[SubagentInterrupt]
+    knowledgeDelivery: KnowledgeDelivery | None = None
 
 
 class SubagentList(BaseModel):
@@ -104,6 +106,9 @@ class _DeploymentStore:
     async def aput(self, namespace, key, value):
         await self.store.put_item(namespace, key, value)
 
+    async def adelete(self, namespace, key):
+        await self.store.delete_item(namespace, key)
+
 
 async def _parent(request):
     parent = request.path_params["threadId"]
@@ -145,15 +150,23 @@ async def show_subagent(request):
                 return None
             task = await SubagentService(repository, client).refresh(task)
             state = await client.threads.get_state(str(task.id)) if task.run_id else {}
+            values = state.get("values", {})
+            messages = values.get("messages", [])
+            delivery = None
+            if task.role_id == "knowledge-researcher":
+                if task.status == "running":
+                    messages = await repository.read_progress(task) or messages
+                elif task.status == "completed":
+                    delivery = values.get("structured_response")
         try:
             pending = ApprovalStateClient.parse_pending(task.id, state) if task.status == "waiting" else None
         except ApprovalStateError:
             raise ValueError("subagentStateUnavailable") from None
         interrupts = [SubagentInterrupt(id=item.interrupt_id, payload=item.payload) for item in pending.interrupts] if pending else []
         return SubagentDetail(
-            task=SubagentView.from_task(task), messages=state.get("values", {}).get("messages", []),
-            interrupts=interrupts,
-        ).model_dump(mode="json")
+            task=SubagentView.from_task(task), messages=messages,
+            interrupts=interrupts, knowledgeDelivery=delivery,
+        ).model_dump(mode="json", by_alias=True)
 
 
 async def control_subagents(request):

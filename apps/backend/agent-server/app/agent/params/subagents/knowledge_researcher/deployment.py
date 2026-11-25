@@ -11,6 +11,7 @@ from app.agent.params.model.factory import create_model
 from app.agent.plugin_runtime.subagents.definition import PluginRole
 from app.agent.plugin_runtime.subagents.graph import authorized_task
 from app.agent.plugin_runtime.subagents.snapshot import AdmittedRole
+from app.agent.plugin_runtime.subagents.tasks import TaskRepository
 
 from app.agent.params.subagents.knowledge_researcher.client import KnowledgeSearchClient
 from app.agent.params.subagents.knowledge_researcher.definition import (
@@ -54,4 +55,5 @@ async def knowledge_subagent(config, runtime: ServerRuntime):
     yield build_knowledge_graph(
         model, KnowledgeSearchClient(), context, delegated_task_id=str(task.id),
         decision_model=create_luna_research_model(environment) if environment.openai_api_key.strip() else None,
+        capture_progress=TaskRepository(runtime.store).progress_writer(task),
     )

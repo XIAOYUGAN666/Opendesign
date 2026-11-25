@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import {
   Dialog,
@@ -255,7 +256,15 @@ export function DocumentProcessingDialog({
             </>
           ) : null}
           {!templates && !rows && !error ? (
-            <p role="status">正在读取配置…</p>
+            <div
+              role="status"
+              aria-label="正在读取配置"
+              aria-busy="true"
+              className="space-y-2"
+            >
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-9" />
+            </div>
           ) : null}
           {error ? (
             <p role="alert" className="text-sm text-destructive">

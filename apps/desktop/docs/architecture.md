@@ -41,7 +41,7 @@ Windows Tauri 的所有 Agent clients 共享连接级 `lib/agent-server/http-tra
 
 ## 分类工具呈现
 
-`MyAssistant.tsx` 在原 `AssistantRuntimeProvider` 通过官方 `AuiConfig/Tools` 安装 `elements/tool-ui/toolkit.ts` 的 backend render-only toolkit。内置工具按类别复用 renderer；官方显式 tool UI 的优先级保持。`tool-fallback-router.tsx` 只处理未匹配调用：有精确、按调用冻结的 MCP 注释时使用 `mcp-tool-ui.tsx`，其他调用使用通用 Fallback。原审批、Todo、Task 和只读子会话 owner 不迁移。
+`MyAssistant.tsx` 在原 `AssistantRuntimeProvider` 通过官方 `AuiConfig/Tools` 安装 `elements/tool-ui/toolkit.ts` 的 backend render-only toolkit。内置工具按类别复用 renderer；官方显式 tool UI 的优先级保持。`tool-fallback-router.tsx` 只处理未匹配调用：有精确、按调用冻结的 MCP 注释时使用 `mcp-tool-ui.tsx`，其他调用使用通用 Fallback。通用详情沿用同一工具行和可折叠卡片，调用参数与返回结果分区显示，短内容使用高亮代码块，长内容只渲染首尾预览并提供完整复制，媒体沿用预览组件。原审批、Todo、Task 和只读子会话 owner 不迁移。
 
 `tool-ui/` 保存应用 renderer、纯展示派生与窄 context；官方 `terminal-block.tsx`、`code-diff.tsx`、`syntax-highlighter.tsx` 保持在 `elements/`。工具组使用官方 Group parts，手动选择按 Thread、logical run、branch、task、source 与首 call 身份保存；实际消息和状态仍由官方 runtime 管理。源响应封口且组内全部 terminal 后自动收起，手动选择优先。已断开的历史 running 不持续闪光。
 
@@ -289,11 +289,11 @@ Frontend 复用唯一插件 runtime、官方引用 adapter 和 `iconMap`，不�
 
 ### 子智能体历史恢复
 
-异步角色的任务列表和子会话通过 Agent Server 的类型化控制 API 读取。主会话、标题栏和右侧栏共用已确认的任务 ID。角色名来自定义，任务名来自本次委派。`@` 选择器使用角色定义的名称与描述；点击小眼睛或标题栏任务行打开同一只读 `ChatTranscript`。角色审批在主会话复用现有卡片并携带对应子 Run 和 interrupt；右栏复用主聊天的只读工具状态。
+异步角色的任务列表和子会话通过 Agent Server 的类型化控制 API 读取。主会话、标题栏和右侧栏共用已确认的任务 ID。角色名来自定义，任务名来自本次委派。`@` 选择器使用角色定义的名称与描述；点击小眼睛或标题栏任务行打开同一只读 `ChatTranscript`。知识子任务在运行时显示已发生的工具调用及返回，完成后可拖动同一侧栏内的分隔线调整交付区高度。结论按证据编号链接到对应来源，来源按页打开固定版本原文，也可用原文位置及分块 ID 在只读阅读器中定位解析分块。阅读器仅突出该版本返回且身份一致的分块。角色审批在主会话复用现有卡片并携带对应子 Run 和 interrupt；右栏复用主聊天的只读工具状态。
 
 子智能体的真实起止时间、终态与完整只读会话由 Agent Server 写入官方 Store 的 `task-sessions/<thread UUID>` 展示投影，按 logical run 与 tool-call ID 隔离。前端经官方 SDK 只读搜索摘要、按需读取所选会话，响应使用 Python 导出的 schema 校验，并核对 connection、Thread、当前分支 source/run 和调用身份。SDK discovery 只负责发现调用和实时 namespace，不用其重新生成的时间计算历史耗时。
 
-主标题栏列表和委派工具记录共用持久化时间。没有可靠时间时留空，不显示伪造的 `<1s`；缺少终态时显示未确认。完整会话继续使用同一只读 `ChatTranscript`；运行时使用官方 scoped messages，结束后使用 Store 中保存的 native messages。运行状态仍复用 `ThreadItemLoader`，不会向子智能体提交消息或恢复执行。
+主标题栏的任务列表和只读子会话使用服务端记录的子任务起止时间，复用主会话的计时格式。运行中显示「已处理」，完成后以结束时间固定显示「用时」。委派行和工具行一样只标出运行、待审批或异常等状态，成功时省略状态文字。没有可靠时间时留空，缺少终态时显示未确认。完整会话继续使用同一只读 `ChatTranscript`；运行时使用官方 scoped messages，结束后使用 Store 中保存的 native messages。运行状态仍复用 `ThreadItemLoader`，不会向子智能体提交消息或恢复执行。
 
 ### 目录查询与安装操作投影
 

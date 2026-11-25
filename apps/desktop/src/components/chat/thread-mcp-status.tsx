@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
 import { createPluginSessionClient } from "@/lib/plugins/agent-client";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type Server = Awaited<
   ReturnType<ReturnType<typeof createPluginSessionClient>["mcpStatus"]>
@@ -48,9 +49,15 @@ export function ThreadMcpStatus({
       : undefined;
   if (!current)
     return (
-      <p className="px-3 py-2 text-sm text-muted-foreground">
-        正在读取会话状态…
-      </p>
+      <div
+        role="status"
+        aria-label="正在读取会话状态"
+        aria-busy="true"
+        className="space-y-2 px-3 py-2"
+      >
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="h-3 w-24" />
+      </div>
     );
   if (!current.servers)
     return (

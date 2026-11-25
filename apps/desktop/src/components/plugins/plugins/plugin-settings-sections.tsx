@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Collapsible,
   CollapsibleContent,
@@ -256,7 +257,17 @@ export function PluginSettingsSections({
       </TabsList>
       <TabsContent value="connection" className="space-y-4">
         {statusError ? <p role="alert">{statusError}</p> : null}
-        {!instances && !statusError ? <p role="status">正在读取实例…</p> : null}
+        {!instances && !statusError ? (
+          <div
+            role="status"
+            aria-label="正在读取实例"
+            aria-busy="true"
+            className="space-y-3 rounded-lg border p-4"
+          >
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-4 w-32" />
+          </div>
+        ) : null}
         {instances?.length === 0 ? (
           <p className="text-muted-foreground">未检测到运行中的实例。</p>
         ) : null}

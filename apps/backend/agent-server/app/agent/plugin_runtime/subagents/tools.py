@@ -11,7 +11,7 @@ from pydantic import Field
 
 from app.agent.plugin_runtime.subagents.model import select_child_model
 
-from .mentions import selected_roles
+from .mentions import KNOWLEDGE_WAIT_SECONDS, selected_roles
 from .service import SubagentService, child_client, graph_for_role
 from .tasks import TaskRecord, TaskRepository, TaskTool
 
@@ -42,7 +42,9 @@ def create_plugin_task_tools(roles, catalog, effective):
     specs: dict[str, "AsyncSubAgent"] = {
         role.id: {
             "name": role.id, "description": role.definition.description,
-            "graph_id": graph_for_role(role.id), "mode": "fork", "notify_parent": False,
+            "graph_id": graph_for_role(role.id),
+            "mode": "isolated" if role.id == "knowledge-researcher" else "fork",
+            "notify_parent": False,
         }
         for role in roles
     }
@@ -118,7 +120,8 @@ def create_plugin_task_tools(roles, catalog, effective):
 
     @tool
     async def wait_async_task(
-        task_id: UUID, runtime: ToolRuntime, timeout_seconds: Annotated[float, Field(ge=0, le=30)] = 15,
+        task_id: UUID, runtime: ToolRuntime,
+        timeout_seconds: Annotated[float, Field(ge=0, le=KNOWLEDGE_WAIT_SECONDS)] = 15,
     ) -> dict | ToolMessage:
         """Wait for the specified background task for a bounded duration."""
         result = await _execute_child_action(

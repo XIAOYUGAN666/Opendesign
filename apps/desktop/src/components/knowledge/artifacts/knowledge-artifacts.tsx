@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import type { KnowledgeClient } from "@/lib/api-server/knowledge-client";
 import type { KnowledgeSchema } from "@/lib/api-server/knowledge-contract";
@@ -11,6 +12,31 @@ import {
   formatKnowledgeLocation,
   safeKnowledgeText,
 } from "@/components/knowledge/shared/source-location";
+
+export function ArtifactSkeleton({
+  label,
+  count = 1,
+}: {
+  label: string;
+  count?: number;
+}) {
+  return (
+    <div
+      role="status"
+      aria-label={label}
+      aria-busy="true"
+      className="space-y-3"
+    >
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} className="space-y-3 rounded-md border bg-card p-3">
+          <Skeleton className="h-5 w-2/5" />
+          <Skeleton className="h-3 w-4/5" />
+          <Skeleton className="h-3 w-3/5" />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 type Source = KnowledgeSchema<"CompilationSource">;
 type Kind = KnowledgeSchema<"LibraryArtifactSummary">["kind"];
@@ -250,7 +276,7 @@ export function KnowledgeArtifacts({
           </p>
         ) : null}
         {selected && !artifact && !error ? (
-          <p role="status">正在读取产物…</p>
+          <ArtifactSkeleton label="正在读取产物" />
         ) : null}
         {artifact ? (
           <>

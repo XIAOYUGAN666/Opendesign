@@ -7,11 +7,11 @@ from uuid import UUID
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     JsonValue,
     SecretStr,
-    field_validator,
     model_validator,
 )
 from pydantic.alias_generators import to_camel
@@ -418,18 +418,23 @@ KnowledgeChunkContent = Annotated[
 ]
 
 
+def _parse_http_page_size(value: object) -> object:
+    return int(value) if isinstance(value, str) and value.isdecimal() else value
+
+
+KnowledgeChunkPageSize = Annotated[
+    Literal[20, 50, 100, 150],
+    BeforeValidator(_parse_http_page_size),
+]
+
+
 class KnowledgeChunkQuery(KnowledgeSchema):
     version_id: UUID | None = None
     page: int = Field(default=1, ge=1)
-    page_size: Literal[10, 20, 50, 100] = 10
+    page_size: KnowledgeChunkPageSize = 20
     search: str = Field(default="", max_length=255)
     point_kinds: tuple[KnowledgePointKind, ...] = ()
     enabled: tuple[bool, ...] = ()
-
-    @field_validator("page_size", mode="before")
-    @classmethod
-    def parse_http_page_size(cls, value: object) -> object:
-        return int(value) if isinstance(value, str) and value.isdecimal() else value
 
 
 class KnowledgeChunkView(KnowledgeSchema):
@@ -467,7 +472,7 @@ class KnowledgeChunkPage(KnowledgeSchema):
     total: int = Field(ge=0)
     filtered_total: int = Field(ge=0)
     page: int = Field(ge=1)
-    page_size: Literal[10, 20, 50, 100]
+    page_size: KnowledgeChunkPageSize
     facets: dict[str, tuple[KnowledgeFacet, ...]]
 
 
@@ -475,6 +480,7 @@ class KnowledgeSourcePage(KnowledgeSchema):
     version_id: UUID
     page: int = Field(ge=1)
     pages: int = Field(ge=1)
+    page_size: KnowledgeChunkPageSize
     located_chunk_id: UUID | None = None
     items: tuple[KnowledgeChunkView, ...]
 

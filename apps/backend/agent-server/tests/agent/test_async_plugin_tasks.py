@@ -127,3 +127,50 @@ async def test_pause_again_after_continuing_an_idle_parent():
     await service.pause_all(parent)
 
     assert await repository.pause_state(parent) == {"paused": True}
+
+
+async def test_current_knowledge_task_is_joined_before_the_parent_model_answers():
+    import json
+
+    from langchain.agents import create_agent
+    from langchain.agents.middleware import AgentMiddleware, ModelResponse
+    from langchain.tools import ToolRuntime, tool
+    from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
+
+    from app.agent.plugin_runtime.subagents.mentions import WaitForKnowledgeTasks
+
+    task_id = uuid4()
+    waits = []
+
+    @tool
+    async def start_async_task(role_id: str) -> dict:
+        """Launch the requested role."""
+        return {"task_id": str(task_id), "role": role_id, "status": "running"}
+
+    @tool
+    async def wait_async_task(task_id: UUID, timeout_seconds: float, runtime: ToolRuntime) -> ToolMessage:
+        """Read the authoritative task outcome after a bounded wait."""
+        waits.append((task_id, timeout_seconds))
+        return ToolMessage(
+            json.dumps({"id": str(task_id), "status": "running"}) if len(waits) == 1 else "verified evidence",
+            tool_call_id=runtime.tool_call_id,
+            response_metadata={"knowledgeAsyncTaskId": str(task_id)} if len(waits) == 2 else {},
+        )
+
+    class ScriptedParent(AgentMiddleware):
+        async def awrap_model_call(self, request, handler):
+            if not any(isinstance(message, ToolMessage) for message in request.messages):
+                return ModelResponse(result=[AIMessage(content="", tool_calls=[{
+                    "name": "start_async_task", "id": "launch", "args": {"role_id": "knowledge-researcher"},
+                }])])
+            assert request.messages[-1].content == "verified evidence"
+            return ModelResponse(result=[AIMessage(content="Answer with sources")])
+
+    agent = create_agent(
+        FakeMessagesListChatModel(responses=[]),
+        tools=[start_async_task, wait_async_task],
+        middleware=[WaitForKnowledgeTasks(), ScriptedParent()],
+    )
+    state = await agent.ainvoke({"messages": [HumanMessage("Find the relevant table")]})
+    assert waits == [(task_id, 120), (task_id, 120)]
+    assert state["messages"][-1].content == "Answer with sources"

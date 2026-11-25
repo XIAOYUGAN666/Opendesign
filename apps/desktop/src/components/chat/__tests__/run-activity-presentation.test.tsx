@@ -18,6 +18,7 @@ import {
   RunActivityFactsProvider,
   RunActivityHost,
   useRunActivityDisclosure,
+  type ActivityScopeInput,
   type RunActivityDisclosure,
 } from "@/components/chat/run-activity-presentation";
 import type { PartComponents } from "@/components/chat/task-presentation";
@@ -152,12 +153,14 @@ function Scope({
   openControl = false,
   factsOnly = false,
   owners = new Set<string>(),
+  input,
 }: {
   messages?: ThreadMessage[];
   running?: boolean;
   openControl?: boolean;
   factsOnly?: boolean;
   owners?: ReadonlySet<string>;
+  input?: ActivityScopeInput;
 }) {
   const runtime = useExternalStoreRuntime({
     messages,
@@ -171,7 +174,7 @@ function Scope({
       <MockUIContext.Provider value={mockUI}>
         <Disclosure.Provider value={disclosure}>
           <AssistantRuntimeProvider runtime={runtime}>
-            <RunActivityFactsProvider>
+            <RunActivityFactsProvider input={input}>
               {openControl && (
                 <button
                   onClick={() =>
@@ -204,6 +207,62 @@ beforeEach(() => {
   mockError = undefined;
   mockPending = false;
   mockStreamLoading = false;
+});
+
+it("shows the child task's elapsed time before its answer and freezes it at completion", () => {
+  jest.useFakeTimers({ now: new Date("2026-10-10T00:00:02Z") });
+  const messages = [
+    fromThreadMessageLike({ role: "user", content: "child task" }, "child", {
+      type: "complete",
+      reason: "stop",
+    }),
+    message("result", ["child answer"]),
+  ];
+  const input: ActivityScopeInput = {
+    threadId,
+    taskToolCallId: null,
+    ui: [],
+    isRunning: true,
+    isLoading: false,
+    pending: false,
+    error: undefined,
+    delegatedTask: {
+      status: "running",
+      startedAt: summary.startedAt,
+      finishedAt: null,
+    },
+  };
+  try {
+    const view = render(<Scope input={input} messages={messages} />);
+    const activity = view.container.querySelector('[data-slot="run-activity"]');
+    expect(activity).toHaveTextContent("已处理 2秒");
+    expect(
+      activity?.compareDocumentPosition(screen.getByText("child answer")),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    act(() => jest.advanceTimersByTime(1000));
+    expect(activity).toHaveTextContent("已处理 3秒");
+    view.rerender(
+      <Scope
+        messages={messages}
+        input={{
+          ...input,
+          isRunning: false,
+          delegatedTask: {
+            status: "completed",
+            startedAt: summary.startedAt,
+            finishedAt: "2026-10-10T00:00:04Z",
+          },
+        }}
+      />,
+    );
+    act(() => jest.advanceTimersByTime(5000));
+    expect(activity).toHaveTextContent("用时 4秒");
+    expect(
+      view.container.querySelectorAll('[data-slot="run-activity"]'),
+    ).toHaveLength(1);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 describe("authoritative root activity composition", () => {

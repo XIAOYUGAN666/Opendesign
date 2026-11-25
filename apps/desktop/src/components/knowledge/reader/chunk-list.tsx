@@ -4,8 +4,6 @@ import {
   PencilIcon,
   Trash2Icon,
   LocateFixedIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   CircleCheckIcon,
   CircleXIcon,
 } from "lucide-react";
@@ -15,19 +13,19 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-} from "@/components/ui/select";
 import { ChunkContent, KIND_LABELS, readChunkContent } from "./chunk-content";
+import {
+  ReaderControls,
+  ReaderFooter,
+  ReaderPageSelect,
+  ReaderPageSizeSelect,
+  ReaderPageSteps,
+} from "./reader-navigation";
 import { formatKnowledgeLocation } from "@/components/knowledge/shared/source-location";
 import type { KnowledgeClient } from "@/lib/api-server/knowledge-client";
 import type {
   KnowledgeChunkPage,
+  KnowledgeChunkPageSize,
   KnowledgeChunkView,
   KnowledgeChunkContent,
 } from "@/lib/api-server/knowledge-contract";
@@ -59,7 +57,7 @@ export function ChunkList({
     compact: boolean;
     setCompact: (value: boolean) => void;
     onPage: (value: number) => void;
-    onPageSize: (value: 10 | 20 | 50 | 100) => void;
+    onPageSize: (value: KnowledgeChunkPageSize) => void;
     pendingById: ReadonlyMap<string, unknown>;
     onBatch: (
       action: "enable" | "disable" | "delete",
@@ -79,7 +77,7 @@ export function ChunkList({
   const busy = [...selected.keys()].some((id) => pendingById.has(id));
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div className="flex h-12 shrink-0 items-center justify-between border-b px-5">
+      <ReaderControls>
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           <Checkbox
             disabled={props.readOnly}
@@ -111,7 +109,7 @@ export function ChunkList({
           <ToggleGroupItem value="full">全文</ToggleGroupItem>
           <ToggleGroupItem value="compact">省略</ToggleGroupItem>
         </ToggleGroup>
-      </div>
+      </ReaderControls>
       <div
         className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-5 pb-24"
         aria-label="分块列表"
@@ -140,51 +138,31 @@ export function ChunkList({
           </p>
         ) : null}
       </div>
-      <footer className="flex h-14 shrink-0 items-center justify-between gap-2 border-t px-5 text-xs text-muted-foreground">
-        <span>共 {count} 条</span>
-        <div className="flex items-center gap-2">
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            disabled={page.page <= 1}
-            aria-label="上一页"
-            onClick={() => onPage(page.page - 1)}
-          >
-            <ChevronLeftIcon />
-          </Button>
-          <span>
-            {page.page} / {totalPages}
-          </span>
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            disabled={page.page >= totalPages}
-            aria-label="下一页"
-            onClick={() => onPage(page.page + 1)}
-          >
-            <ChevronRightIcon />
-          </Button>
-        </div>
-        <Select
-          value={String(page.pageSize)}
-          onValueChange={(value) => {
-            if (value) onPageSize(Number(value) as 10 | 20 | 50 | 100);
-          }}
+      <ReaderFooter
+        label="分块结果分页"
+        start={`共 ${count} 条`}
+        end={
+          <ReaderPageSizeSelect
+            label="每页分块数量"
+            pageSize={page.pageSize}
+            onPageSize={onPageSize}
+          />
+        }
+      >
+        <ReaderPageSteps
+          onPrevious={page.page > 1 ? () => onPage(page.page - 1) : undefined}
+          onNext={
+            page.page < totalPages ? () => onPage(page.page + 1) : undefined
+          }
         >
-          <SelectTrigger size="sm" aria-label="每页分块数量">
-            <SelectValue>{page.pageSize} 条 / 页</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {[10, 20, 50, 100].map((size) => (
-                <SelectItem value={String(size)} key={size}>
-                  {size} 条 / 页
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </footer>
+          <ReaderPageSelect
+            label="分块结果页码"
+            page={page.page}
+            total={totalPages}
+            onPage={onPage}
+          />
+        </ReaderPageSteps>
+      </ReaderFooter>
       {selected.size ? (
         <div
           role="toolbar"

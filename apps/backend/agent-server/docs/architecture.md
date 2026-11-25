@@ -178,7 +178,7 @@ Skills 作为官方签名插件包的一部分安装。Run 按准入时的启用
 
 ### 知识检索与原文证据
 
-`knowledge-researcher` 是固定隔离的原生 `CompiledSubAgent`。外层 LangGraph 在 `task` 内打开发布快照，内层用 LangChain `create_agent` 注册正文、精确定位、编译产物导航和精读工具。每次任务查所有已发布知识库，兼容向量配置共用查询向量。调查模型优先读取 `KNOWLEDGE_RESEARCH_MODEL`，再用系统默认模型，显式配置的 `KNOWLEDGE_RESEARCH_FALLBACK_MODELS` 按序尝试。候选筛选模型固定为 GPT-6 Luna `high`。
+`knowledge-researcher` 通过 `start_async_task` 启动独立 LangGraph 子线程，默认只接收本次委派。外层研究节点打开发布快照，内层用 LangChain `create_agent` 注册正文、精确定位、编译产物导航和精读工具。每次任务查所有已发布知识库，兼容向量配置共用查询向量。调查模型按角色配置或父会话选择，候选筛选模型在可用时使用 GPT-6 Luna `high`。
 
 正文检索与知识界面诊断共用 Qdrant 官方 Python SDK。BM25 和语义召回默认以 Qdrant RRF 融合，独立重排由 `KNOWLEDGE_RERANK_MODEL` 显式启用。Agent Server 读取 `KNOWLEDGE_QDRANT_URL`、`KNOWLEDGE_QDRANT_READ_KEY` 和 `KNOWLEDGE_DASHSCOPE_API_KEY`，通过 Business API 的[生成契约](../app/agent/params/subagents/knowledge_researcher/contracts_generated.py)取得发布范围并回读同版原文。
 
@@ -194,7 +194,7 @@ Skills 作为官方签名插件包的一部分安装。Run 按准入时的启用
 
 父级 `KnowledgeVisualDeliveryMiddleware` 按原生 task 调用 ID 和当前 Thread 识别 `KnowledgeContext`。父子模型在调用前通过 Business API 验证授权和证据，再从受控端点读取有界 PNG。图片仅通过官方 `request.override` 进入本次模型请求副本，原工具消息和 checkpoint 保存引用。合成请求已验证 Responses 图像序列化，图像质量及桌面业务闭环另行验收。
 
-知识派生消息记录实际使用的 task 调用 ID。模型输入、恢复后的派生工具执行以及生成结果发布都按这些依赖重新复核。知识相关模型输出在复核完成后发布，失效输入在模型投影中替换为保留调用配对的提示。Deep Agents 会话压缩仅接收去除受限证据的投影，原会话及 checkpoint 仍保留审计历史。资料撤销或无法复核的状态由生成的 presentation contract 提供给 Desktop。
+知识派生消息记录实际使用的 task 调用 ID。模型输入、恢复后的派生工具执行以及生成结果发布都按这些依赖重新复核。定位批次的复核请求各有 25 秒上限，一次依赖检查的总上限为 30 秒。知识相关模型输出在复核完成后发布，失效输入在模型投影中替换为保留调用配对的提示。Deep Agents 会话压缩仅接收去除受限证据的投影，原会话及 checkpoint 仍保留审计历史。资料撤销或无法复核的状态由生成的 presentation contract 提供给 Desktop。
 
 根与子图使用同一个 `RunActivityMiddleware`。标准 task 的官方 tool middleware 用调用期 ContextVar 绑定真实 call ID，finally 恢复。child facts 携带 `taskToolCallId`，root facts 由根调用记录。官方 `ui` reducer 合并必要的 child facts，Frontend 按 Thread、当前分支和 call ID 筛选。知识图的句柄、证据集合与补查计数由外层研究图管理。
 
@@ -222,7 +222,9 @@ Remove-Item Env:RUN_E2B_LIVE_TESTS
 
 ### 子智能体会话的持久展示投影
 
-独立子线程由 `app/agent/plugin_runtime/subagents/` 负责。签名包角色入口冻结名称、安装版本及获准 Connector 工具身份，子图重新核对项目绑定、角色安装和工具版本。进程内 SDK 调用使用独立上下文，受限公开请求仍经过原有 Auth。父 Thread 的关联、任务状态及事件保存在官方 Store，详细对话由子 Thread 的 checkpoint 提供。审批提交按父项目与子 Thread、Run、interrupt 逐一绑定。子线程完成不会启动新的父 Run。主 Agent 可在当前轮等待，也可以在下一轮读取完成的结果。
+独立子线程由 `app/agent/plugin_runtime/subagents/` 负责。签名包角色入口冻结名称、安装版本及获准 Connector 工具身份，子图重新核对项目绑定、角色安装和工具版本。进程内 SDK 调用使用独立上下文，受限公开请求仍经过原有 Auth。父 Thread 的关联、任务状态及事件保存在官方 Store，详细对话由子 Thread 的 checkpoint 提供。知识调查运行中，内层模型及工具消息按子任务和 dispatch 写入只读展示投影，现有详情端点可在外层检查点提交前读出。终态由子 Run 确认，完成后从 checkpoint 读取完整会话及结构化引用，清理临时投影。审批提交按父项目与子 Thread、Run、interrupt 逐一绑定。
+
+同一轮启动知识任务后，Agent Server 通过现有 `wait_async_task` 收取交付。每次等待最多 120 秒，期间由运行时查询子 Run，父模型无需逐次推理来轮询。知识任务从运行中退出并回传证据或明确状态后，父模型继续当前轮。其他独立角色可在后台执行，完成时可由后续父 Run 收取结果。
 
 Agent Server 恢复时保留现有 checkpoint 和任务记录，子图运行身份按进程世代校验。用户点击继续后，待审批的子线程回到同一审批。收到决定时，Agent Server 用检查点中的精确调用、冻结角色的工具范围和当前签名安装重建工具绑定。原规范化操作和重建结果相同才允许既有执行门禁继续处理。可能已派发的写操作保留原回执边界。公开关联、详情、审批和暂停/继续由 `app/control_api/subagents.py` 导出 typed contract。历史兼容展示投影仍复用下方的只读组件。
 

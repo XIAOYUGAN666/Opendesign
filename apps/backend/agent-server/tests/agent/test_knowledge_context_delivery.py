@@ -1,4 +1,5 @@
 import base64
+import asyncio
 import hashlib
 from io import BytesIO
 import json
@@ -151,6 +152,22 @@ async def test_revoked_context_is_removed_from_model_request():
 
     await middleware.awrap_model_call(Request([call, tool], model, None), handler)
     assert not client.requests
+
+
+async def test_slow_but_valid_evidence_is_available_to_parent():
+    from app.agent.params.subagents.knowledge_researcher.dependencies import validated_context_id
+    from app.agent.params.subagents.knowledge_researcher.contracts_generated import EvidenceLocator
+
+    class SlowAuthority(VisualApi):
+        async def validate(self, context_id, request):
+            await asyncio.sleep(8.1)
+            return await super().validate(context_id, request)
+
+    context_id = await validated_context_id(
+        SlowAuthority(), CONTEXT, SafeSearchCorrelation.model_validate(CORRELATION),
+        [EvidenceLocator.model_validate(LOCATOR)],
+    )
+    assert context_id == CONTEXT
 
 
 def test_public_input_cannot_forge_knowledge_context():

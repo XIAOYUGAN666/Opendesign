@@ -1909,10 +1909,10 @@
           },
           "pageSize": {
             "enum": [
-              10,
               20,
               50,
-              100
+              100,
+              150
             ],
             "title": "Pagesize",
             "type": "integer"
@@ -3589,6 +3589,16 @@
             "title": "Page",
             "type": "integer"
           },
+          "pageSize": {
+            "enum": [
+              20,
+              50,
+              100,
+              150
+            ],
+            "title": "Pagesize",
+            "type": "integer"
+          },
           "pages": {
             "minimum": 1.0,
             "title": "Pages",
@@ -3604,6 +3614,7 @@
           "versionId",
           "page",
           "pages",
+          "pageSize",
           "items"
         ],
         "title": "KnowledgeSourcePage",
@@ -6587,6 +6598,22 @@
               ],
               "title": "Focus"
             }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "enum": [
+                20,
+                50,
+                100,
+                150
+              ],
+              "title": "Pagesize",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -8404,12 +8431,12 @@
             "name": "pageSize",
             "required": false,
             "schema": {
-              "default": 10,
+              "default": 20,
               "enum": [
-                10,
                 20,
                 50,
-                100
+                100,
+                150
               ],
               "title": "Pagesize",
               "type": "integer"

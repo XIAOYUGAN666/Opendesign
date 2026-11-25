@@ -54,6 +54,71 @@ async def test_candidate_selection_protects_each_query_head_and_batches_remainin
     assert run.tokens == 18
 
 
+async def test_independent_research_records_tool_calls_before_delivering_results():
+    import asyncio
+
+    from langgraph.store.memory import InMemoryStore
+
+    from app.agent.plugin_runtime.subagents.tasks import TaskRecord, TaskRepository
+
+    index = library("glulam-manual")
+    document = member(index)
+    task = TaskRecord(
+        id=uuid4(), parent_thread_id=uuid4(), parent_run_id=uuid4(), workspace_id=uuid4(),
+        workspace_binding_version=1, role_id="knowledge-researcher", role_name="knowledge-researcher",
+        task_name="胶合木设计手册第 2.1 节", model="openai:gpt-6-luna", reasoning_effort=None,
+        permission_profile="ask_user", permission_profile_revision=1,
+        dispatch_id=uuid4(), status="running",
+    )
+    repository = TaskRepository(InMemoryStore())
+    fetching = asyncio.Event()
+    release = asyncio.Event()
+
+    class Source(Authority):
+        async def open_publication_snapshot(self, request):
+            return snapshot((index,), (document,))
+
+        async def read_chunks(self, context_id, request):
+            fetching.set()
+            await release.wait()
+            return await super().read_chunks(context_id, request)
+
+    @asynccontextmanager
+    async def engine():
+        yield DirectRetrieval(None, Embeddings())
+
+    chunk = uuid4()
+    evidence_id = hashlib.sha256(
+        f"{document.source_revision_id}:{document.canonical_revision_id}:{chunk}:5:9".encode()
+    ).hexdigest()
+    child = Scripted(responses=[
+        AIMessage(content="", tool_calls=[{"name": "read_evidence", "id": "original-table", "args": {
+            "targets": [{"canonical_revision_id": str(document.canonical_revision_id), "source_revision_id": str(document.source_revision_id),
+                         "chunk_id": str(chunk), "start": 5, "end": 9, "quote": "5 kN"}],
+        }}]),
+        AIMessage(content="", tool_calls=[{"name": "EvidenceDraft", "id": "draft", "args": {
+            "items": [{"item_id": "table", "claim": "原表给出的荷载为 5 kN。", "evidence_ids": [evidence_id]}],
+        }}]),
+    ])
+    graph = build_knowledge_graph(
+        child, Source((document,)),
+        KnowledgeResearchContext(thread_id=task.parent_thread_id, logical_run_id=task.parent_run_id),
+        engine_factory=engine, delegated_task_id=str(task.id), capture_progress=repository.progress_writer(task),
+    )
+    running = asyncio.create_task(graph.ainvoke({"messages": [HumanMessage("核验原始表格")]}))
+    try:
+        await asyncio.wait_for(fetching.wait(), 5)
+        progress = await repository.read_progress(task)
+        assert any(message.get("tool_calls", [{}])[0].get("id") == "original-table"
+                   for message in progress if message.get("tool_calls"))
+        assert not running.done()
+    finally:
+        release.set()
+        result = await running
+    assert result["structured_response"]["outcome"] == "complete"
+    assert result["structured_response"]["citations"][0]["evidence_id"] == evidence_id
+
+
 @pytest.mark.parametrize("behavior", ["complete", "limit", "forged", "many_locators"])
 async def test_native_task_returns_only_the_validated_delivery(behavior, caplog):
     from app.agent.params.subagents.knowledge_researcher.config import LIMITS

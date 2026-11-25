@@ -18,7 +18,7 @@ const page = (documentId = documentA) => ({
   total: 0,
   filteredTotal: 0,
   page: 1,
-  pageSize: 10 as const,
+  pageSize: 20 as const,
   facets: {},
 });
 function deferred<T>() {

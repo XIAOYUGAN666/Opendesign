@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SourcePreview } from "@/components/knowledge/reader/source-preview";
+import { StructuredSourcePreview } from "@/components/knowledge/reader/structured-source-preview";
 import type { KnowledgeClient } from "@/lib/api-server/knowledge-client";
 import { ChunkList } from "@/components/knowledge/reader/chunk-list";
 import type { KnowledgeChunkPage } from "@/lib/api-server/knowledge-contract";
@@ -20,6 +21,7 @@ test("a sheet citation opens the original revision at the server-located source 
     versionId: id,
     page: 2,
     pages: 3,
+    pageSize: 20,
     locatedChunkId: id,
     items: [
       {
@@ -57,7 +59,7 @@ test("a sheet citation opens the original revision at the server-located source 
     id,
     id,
     id,
-    new URLSearchParams({ focus: JSON.stringify(location) }),
+    new URLSearchParams({ pageSize: "20", focus: JSON.stringify(location) }),
     expect.any(AbortSignal),
   ]);
   expect(
@@ -137,6 +139,46 @@ beforeEach(() => {
   mockGetDocument.mockReset();
 });
 
+test("a cited PDF block selects the matching block ID when another block shares its page", async () => {
+  const expected = "22222222-2222-4222-8222-222222222222";
+  const location = { kind: "page", physicalPage: 9 } as const;
+  const getSourcePage = jest.fn(async () => ({
+    versionId: id,
+    page: 2,
+    pages: 3,
+    pageSize: 20,
+    locatedChunkId: id,
+    items: [id, expected].map((chunkId) => ({
+      chunkId,
+      versionId: id,
+      revision: 1,
+      enabled: true,
+      origin: "parsed",
+      pointKind: "text_chunk",
+      location,
+      content: {
+        kind: "text_chunk",
+        text: chunkId === expected ? "表 2.1" : "同页标题",
+      },
+    })),
+  }));
+  const rendered = render(
+    <StructuredSourcePreview
+      client={{ getSourcePage } as unknown as KnowledgeClient}
+      baseId={id}
+      documentId={id}
+      versionId={id}
+      focus={location}
+      expectedBlockId={expected}
+      onDownload={jest.fn()}
+    />,
+  );
+  expect(await screen.findByText("表 2.1")).toBeVisible();
+  expect(
+    rendered.container.querySelector("[data-evidence-anchor]"),
+  ).toHaveTextContent("表 2.1");
+});
+
 test("publishing one target preserves other block controls and selection", async () => {
   const secondId = "22222222-2222-4222-8222-222222222222";
   const page: KnowledgeChunkPage = {
@@ -146,7 +188,7 @@ test("publishing one target preserves other block controls and selection", async
     total: 2,
     filteredTotal: 2,
     page: 1,
-    pageSize: 10,
+    pageSize: 20,
     facets: {},
     items: [id, secondId].map((chunkId) => ({
       chunkId,

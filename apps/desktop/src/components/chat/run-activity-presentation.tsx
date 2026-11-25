@@ -60,11 +60,16 @@ import {
   ReasoningContent,
   ReasoningText,
 } from "@/components/assistant-ui/elements/reasoning.aui";
-import { useTaskElapsed } from "@/components/assistant-ui/utils/task";
 import {
+  formatRunElapsed,
+  useTaskElapsed,
+} from "@/components/assistant-ui/utils/task";
+import {
+  delegatedTaskTiming,
   isDelegationTool,
   TaskGroupContent,
   useTaskIndex,
+  type DelegatedActivity,
   type PartComponents,
 } from "./task-presentation";
 import {
@@ -149,6 +154,7 @@ export type ActivityScopeInput = {
   pending: boolean;
   error: unknown;
   interrupts?: { id: string; value: unknown }[];
+  delegatedTask?: DelegatedActivity;
 };
 function commandApprovalPreviews(
   interrupts: ReturnType<typeof useLangChainInterrupts>,
@@ -201,6 +207,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
   const taskIndex = useTaskIndex();
   const paused = !input && taskIndex.paused === true;
   const pending = input ? input.pending : rootPending;
+  const delegatedTask = input?.delegatedTask;
   const error = input
     ? input.error
     : paused || isRunning
@@ -472,6 +479,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
       lastUserIndex,
       latestRun,
       compactions,
+      delegatedTask,
     };
   }, [
     records,
@@ -479,6 +487,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
     approvalPreviews,
     previewSources,
     candidate?.sourceId,
+    delegatedTask,
     isRunning,
     pending,
     paused,
@@ -746,11 +755,39 @@ const labels: Record<RunActivityStatus, string> = {
   incomplete: "用时",
   error: "运行失败",
 };
-function formatRunElapsed(ms: number) {
-  const seconds = Math.floor(ms / 1000);
-  return seconds < 60
-    ? `${seconds}秒`
-    : `${Math.floor(seconds / 60)}分${seconds % 60}秒`;
+const delegatedActivityStatuses = {
+  starting: "running",
+  running: "running",
+  waiting: "requires-action",
+  paused: "paused",
+  completed: "complete",
+  failed: "error",
+  cancelled: "cancelled",
+} satisfies Record<DelegatedActivity["status"], RunActivityStatus>;
+
+function DelegatedActivityFrame({
+  task,
+  error,
+}: {
+  task: DelegatedActivity;
+  error?: unknown;
+}) {
+  const status = delegatedActivityStatuses[task.status];
+  const active = status === "running" || status === "requires-action";
+  const elapsed = useTaskElapsed(delegatedTaskTiming(task), active, true);
+  return (
+    <RunActivity
+      status={status}
+      statusLabel={labels[status]}
+      durationLabel={
+        elapsed === undefined ? undefined : formatRunElapsed(elapsed)
+      }
+      entries={[]}
+      open={active}
+      onOpenChange={() => {}}
+      attention={error ? <RunRequestError error={error} /> : undefined}
+    />
+  );
 }
 function RunRequestError({ error }: { error: unknown }) {
   return (
@@ -1089,11 +1126,22 @@ export function RootUserMessage({
   const facts = useRunFacts();
   const index = useAuiState((state) => state.message.index);
   const hosted = facts.hostedRuns.get(index) ?? [];
+  const delegatedTask =
+    index === facts.lastUserIndex ? facts.delegatedTask : undefined;
   const pending =
-    index === facts.lastUserIndex && facts.isRunning && hosted.length === 0;
+    index === facts.lastUserIndex &&
+    !delegatedTask &&
+    facts.isRunning &&
+    hosted.length === 0;
   return (
     <>
       <UserMessage />
+      {delegatedTask && (
+        <DelegatedActivityFrame
+          task={delegatedTask}
+          error={hasRequestError(facts) ? facts.error : undefined}
+        />
+      )}
       {hosted.map((run) => (
         <ActivityFrame
           key={runIdentity(run)}
@@ -1106,6 +1154,7 @@ export function RootUserMessage({
       ))}
       {pending && <PendingActivity />}
       {index === facts.lastUserIndex &&
+        !delegatedTask &&
         hosted.length === 0 &&
         (!facts.latestRun || !!facts.latestRun.userMessageId) &&
         hasRequestError(facts) && (

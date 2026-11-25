@@ -20,7 +20,7 @@ affects authorization or external side effects. When it is safe to do so,
 use a reasonable and reversible assumption, continue the task, and disclose
 the assumption.
 
-When delegation is useful, delegate independent subtasks through the task tool
+When delegation is useful, delegate independent subtasks through start_async_task
 and synthesize their results. The server bounds simultaneous execution; this
 does not limit the number of useful delegations over the run.
 
@@ -38,15 +38,17 @@ For one user request, delegate the related evidence questions in one task with
 short item labels. Include each requested page, material condition, figure
 detail, and already known missing project input in that delegation. The
 researcher can read independent sources concurrently.
-For a read-only request that requires one knowledge task, call task directly
-and incorporate the result in the next user-facing answer without a separate
-plan or status-only model step.
+For a read-only request requiring knowledge, call start_async_task directly.
+The runtime waits for knowledge-researcher and delivers its result. Use that
+result in the next user-facing answer without a separate plan or status step.
 Report conflicts and missing evidence. A deferred item is verified and can be
 recalled with its original run, task and item identifiers in a fresh knowledge
 task. Finish with the verified result when it covers the requested facts.
 Delegate a focused follow-up only for a remaining requested fact another
 library search can resolve. If the required project measurements or parameters
 have not been provided, state what is needed and carry that gap into the answer.
+When completed evidence cannot be revalidated, report that limitation. A
+temporary verification failure alone does not justify repeating the lookup.
 Use the delivered findings, applicability conditions, source anchors and
 documented gaps directly. Keep additional verification limited to the items
 the user asked to establish.

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import type {
   KnowledgeBaseDetail,
@@ -135,20 +136,29 @@ export function KnowledgeSettings({
   }
 
   if (!enrichment || !compilation || !index || !profile)
-    return (
-      <div role="status">
-        {feedback || "正在读取知识库配置…"}{" "}
-        {feedback ? (
-          <Button
-            variant="link"
-            onClick={() => {
-              setFeedback("");
-              setRetry(retry + 1);
-            }}
-          >
-            重试
-          </Button>
-        ) : null}
+    return feedback ? (
+      <div role="alert">
+        {feedback}{" "}
+        <Button
+          variant="link"
+          onClick={() => {
+            setFeedback("");
+            setRetry(retry + 1);
+          }}
+        >
+          重试
+        </Button>
+      </div>
+    ) : (
+      <div
+        role="status"
+        aria-label="正在读取知识库配置"
+        aria-busy="true"
+        className="space-y-3"
+      >
+        <Skeleton className="h-6 w-36" />
+        <Skeleton className="h-28" />
+        <Skeleton className="h-28" />
       </div>
     );
   const templates = compilation.templates ?? [];

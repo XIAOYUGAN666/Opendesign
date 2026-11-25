@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { KnowledgeClient } from "@/lib/api-server/knowledge-client";
 import type { KnowledgeSchema } from "@/lib/api-server/knowledge-contract";
 import { DocumentReader } from "./document-reader";
@@ -12,6 +13,7 @@ export function ReferenceReader({
   documentId,
   versionId,
   locations,
+  sourceBlockId,
   onBack,
 }: {
   client: KnowledgeClient;
@@ -19,6 +21,7 @@ export function ReferenceReader({
   documentId: string;
   versionId: string;
   locations: KnowledgeSchema<"KnowledgeChunkView">["location"][];
+  sourceBlockId?: string;
   onBack: () => void;
 }) {
   const [source, setSource] =
@@ -50,6 +53,7 @@ export function ReferenceReader({
           currentVersionId: versionId,
         }}
         initialLocations={locations}
+        sourceBlockId={sourceBlockId}
         onBack={onBack}
       />
     );
@@ -58,7 +62,18 @@ export function ReferenceReader({
       {error ? (
         <p role="alert">原件或对应版本已不可读。</p>
       ) : (
-        <p role="status">正在读取引用的原件…</p>
+        <div
+          role="status"
+          aria-label="正在读取引用的原件"
+          aria-busy="true"
+          className="space-y-4"
+        >
+          <Skeleton className="h-8 w-2/5" />
+          <div className="grid grid-cols-2 gap-4">
+            <Skeleton className="h-80" />
+            <Skeleton className="h-80" />
+          </div>
+        </div>
       )}
       <Button variant="link" onClick={onBack}>
         返回

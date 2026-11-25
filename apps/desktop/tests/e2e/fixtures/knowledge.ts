@@ -335,7 +335,7 @@ export async function installKnowledgeFixture(page: Page) {
           !enabled.length || enabled.includes(String(row.enabled));
       const filtered = searchRows.filter((row) => typeOK(row) && statusOK(row)),
         pageNumber = Number(url.searchParams.get("page") ?? 1),
-        pageSize = Number(url.searchParams.get("pageSize") ?? 10);
+        pageSize = Number(url.searchParams.get("pageSize") ?? 20);
       return json(route, {
         knowledgeBaseId: BASE,
         documentId: DOC,

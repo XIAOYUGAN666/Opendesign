@@ -22,9 +22,11 @@ def test_chunk_query_accepts_only_qualified_page_sizes() -> None:
     from src.modules.knowledge import schemas
 
     assert hasattr(schemas, "KnowledgeChunkQuery"), "chunk query contract is missing"
-    for size in (10, 20, 50, 100):
+    assert schemas.KnowledgeChunkQuery().page_size == 20
+    for size in (20, 50, 100, 150):
         assert schemas.KnowledgeChunkQuery(page_size=size).page_size == size
-    for size in (0, 3, 25, 101):
+        assert schemas.KnowledgeChunkQuery.model_validate({"pageSize": str(size)}).page_size == size
+    for size in (0, 10, 25, 151):
         with pytest.raises(ValidationError):
             schemas.KnowledgeChunkQuery(page_size=size)
 

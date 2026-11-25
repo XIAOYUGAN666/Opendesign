@@ -65,6 +65,13 @@ export function formatElapsed(ms: number) {
   return `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`;
 }
 
+export function formatRunElapsed(ms: number) {
+  const seconds = Math.floor(ms / 1000);
+  return seconds < 60
+    ? `${seconds}秒`
+    : `${Math.floor(seconds / 60)}分${seconds % 60}秒`;
+}
+
 export function useTaskElapsed(
   timing: TaskTiming | undefined,
   running: boolean,

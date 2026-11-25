@@ -23,6 +23,11 @@ export type KnowledgeChunkQuery = NonNullable<
   operations["list_chunks_api_v1_knowledge_bases__knowledge_base_id__documents__document_id__chunks_get"]["parameters"]["query"]
 >;
 export type KnowledgeChunkPage = Schemas["KnowledgeChunkPage"];
+export type KnowledgeChunkPageSize = KnowledgeChunkPage["pageSize"];
+export const KNOWLEDGE_CHUNK_PAGE_SIZES = schema.components.schemas
+  .KnowledgeChunkPage.properties.pageSize
+  .enum as readonly KnowledgeChunkPageSize[];
+export const DEFAULT_KNOWLEDGE_CHUNK_PAGE_SIZE = KNOWLEDGE_CHUNK_PAGE_SIZES[0];
 export type KnowledgeChunkView = Schemas["KnowledgeChunkView"];
 export type KnowledgeChunkContent = Schemas["KnowledgeChunkCreate"]["content"];
 export type KnowledgeChunkMutationCommand =

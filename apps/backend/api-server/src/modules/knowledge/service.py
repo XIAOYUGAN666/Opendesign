@@ -152,6 +152,7 @@ from src.modules.knowledge.schemas import (
     KnowledgeBaseView,
     KnowledgeChunkMutationCommand,
     KnowledgeChunkPage,
+    KnowledgeChunkPageSize,
     KnowledgeChunkQuery,
     KnowledgeChunkView,
     KnowledgeDocumentBatchCommand,
@@ -1051,10 +1052,10 @@ class KnowledgeService:
         version_id: UUID,
         page_number: int | None,
         location: SourceLocation | None,
+        page_size: KnowledgeChunkPageSize = 20,
     ) -> KnowledgeSourcePage:
         from src.modules.knowledge.management import body_view
 
-        page_size = 20
         reader = CanonicalReader(self.session_factory, self.store)
         async with self.session_factory() as session:
             await self._get_version_document(session, base_id, document_id, version_id)
@@ -1119,6 +1120,7 @@ class KnowledgeService:
             version_id=version_id,
             page=page,
             pages=pages,
+            page_size=page_size,
             items=items,
             located_chunk_id=manifest.blocks[focused].block_id
             if focused is not None and start <= focused < start + page_size

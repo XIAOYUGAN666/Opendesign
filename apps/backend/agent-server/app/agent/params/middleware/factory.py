@@ -33,6 +33,7 @@ from app.agent.params.middleware.runtime import (
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.subagents.knowledge_researcher.visuals import KnowledgeVisualDeliveryMiddleware
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
+from app.agent.plugin_runtime.subagents.mentions import WaitForKnowledgeTasks
 from app.agent.run_context import EffectiveRunContext
 
 if TYPE_CHECKING:
@@ -177,6 +178,7 @@ def create_middleware_param(
         approval,
         create_runtime_model_middleware(model_environment, logger),
         ToolMediaMiddleware(model_environment),
+        WaitForKnowledgeTasks(),
         KnowledgeVisualDeliveryMiddleware(effective_run_context),
         create_model_retry_middleware(),
         # Final circuit breaker: ending emits an AI message and lets the LangGraph

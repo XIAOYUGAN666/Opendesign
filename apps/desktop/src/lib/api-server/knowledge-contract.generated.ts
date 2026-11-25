@@ -1443,7 +1443,7 @@ export interface components {
        * Pagesize
        * @enum {integer}
        */
-      pageSize: 10 | 20 | 50 | 100;
+      pageSize: 20 | 50 | 100 | 150;
       /** Total */
       total: number;
       /**
@@ -2081,6 +2081,11 @@ export interface components {
       locatedChunkId?: string | null;
       /** Page */
       page: number;
+      /**
+       * Pagesize
+       * @enum {integer}
+       */
+      pageSize: 20 | 50 | 100 | 150;
       /** Pages */
       pages: number;
       /**
@@ -3904,6 +3909,7 @@ export interface operations {
       query?: {
         page?: number | null;
         focus?: string | null;
+        pageSize?: 20 | 50 | 100 | 150;
       };
       header?: never;
       path: {
@@ -5222,7 +5228,7 @@ export interface operations {
       query?: {
         versionId?: string | null;
         page?: number;
-        pageSize?: 10 | 20 | 50 | 100;
+        pageSize?: 20 | 50 | 100 | 150;
         search?: string;
         pointKinds?: (
           | "text_chunk"

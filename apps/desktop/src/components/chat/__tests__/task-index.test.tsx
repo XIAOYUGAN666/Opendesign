@@ -173,7 +173,7 @@ test("rehydrated SDK timestamps never masquerade as original elapsed time", asyn
   await userEvent
     .setup()
     .click(screen.getByRole("button", { name: "3 个子智能体" }));
-  await waitFor(() => expect(screen.getByText("19s")).toBeVisible());
+  await waitFor(() => expect(screen.getByText("用时 19秒")).toBeVisible());
   expect(screen.getByText("运行失败")).toBeVisible();
   expect(screen.queryByText("<1s")).not.toBeInTheDocument();
 });

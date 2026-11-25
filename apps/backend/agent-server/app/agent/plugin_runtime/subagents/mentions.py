@@ -1,11 +1,15 @@
 """Read structured role mentions from the current human message."""
 
+import json
 import re
 from dataclasses import replace
+from uuid import UUID, uuid4
 
-from langchain.agents.middleware import AgentMiddleware
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain.agents.middleware import AgentMiddleware, ModelResponse
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from app.agent.tool_error import tool_error_message
+
+KNOWLEDGE_WAIT_SECONDS = 120
 
 _MENTION = re.compile(
     r":subagent\[[^\[\]\r\n]{1,200}\]\{name=([a-z0-9_.-]+(?:@[a-z0-9_.-]+:[a-z0-9_.-]+)?)\}"
@@ -34,6 +38,62 @@ def _attempted_roles(messages):
             for call in message.tool_calls:
                 if call["name"] == "start_async_task":
                     yield call["args"].get("role_id")
+
+
+def _knowledge_tasks_to_join(messages):
+    start_calls = set()
+    reads = {}
+    pending = {}
+    for message in messages:
+        if isinstance(message, HumanMessage):
+            start_calls.clear()
+            reads.clear()
+            pending.clear()
+        elif isinstance(message, AIMessage):
+            for call in message.tool_calls:
+                if call["name"] == "start_async_task" and call["args"].get("role_id") == "knowledge-researcher":
+                    start_calls.add(call["id"])
+                if call["name"] in {"wait_async_task", "check_async_task"}:
+                    reads[call["id"]] = call["args"].get("task_id")
+        elif isinstance(message, ToolMessage):
+            call_id = message.tool_call_id
+            if call_id not in start_calls and call_id not in reads and message.name != "cancel_async_task":
+                continue
+            try:
+                result = json.loads(message.content) if isinstance(message.content, str) else None
+            except ValueError:
+                result = None
+            result = result if isinstance(result, dict) else {}
+            task = result.get("task_id") or result.get("id") or reads.get(call_id)
+            try:
+                task = str(UUID(task)) if isinstance(task, str) else None
+            except ValueError:
+                task = None
+            if task is None:
+                continue
+            if call_id in start_calls and result.get("status") in {"starting", "running", "completed"}:
+                pending[task] = None
+            elif result.get("status") not in {"starting", "running"}:
+                pending.pop(task, None)
+    return tuple(pending)
+
+
+class WaitForKnowledgeTasks(AgentMiddleware):
+    """Collect current-turn knowledge before opening another parent model step."""
+
+    async def awrap_model_call(self, request, handler):
+        messages = request.state.get("messages", request.messages)
+        task_ids = _knowledge_tasks_to_join(messages)
+        if not task_ids or not any(getattr(tool, "name", None) == "wait_async_task" for tool in request.tools):
+            return await handler(request)
+        return ModelResponse(result=[AIMessage(content="", tool_calls=[
+            {
+                "name": "wait_async_task",
+                "id": f"knowledge_wait_{uuid4().hex}",
+                "args": {"task_id": task_id, "timeout_seconds": KNOWLEDGE_WAIT_SECONDS},
+            }
+            for task_id in task_ids
+        ])])
 
 
 class RoleMentionMiddleware(AgentMiddleware):

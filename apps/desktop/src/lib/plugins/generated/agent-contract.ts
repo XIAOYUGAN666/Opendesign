@@ -1170,6 +1170,30 @@ export interface components {
       /** Value */
       readonly value: boolean | ("auto" | "prompt" | "writes") | null;
     };
+    /** DeferredItem */
+    readonly DeferredItem: {
+      /** Description */
+      readonly description: string;
+      /** Item Id */
+      readonly item_id: string;
+      /**
+       * Original Run Id
+       * Format: uuid
+       */
+      readonly original_run_id: string;
+      /** Original Task Id */
+      readonly original_task_id: string;
+    };
+    /** DocumentLocation */
+    readonly DocumentLocation: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "document";
+      /** Paragraph */
+      readonly paragraph: number;
+    };
     /** EndTaskRequestV1 */
     readonly EndTaskRequestV1: {
       /** Checkpointid */
@@ -1202,6 +1226,226 @@ export interface components {
       readonly result: components["schemas"]["EndTaskResultV1"] | null;
       /** Threadid */
       readonly threadId: string;
+    };
+    /** EvidenceCitation */
+    readonly EvidenceCitation: {
+      /**
+       * Canonical Revision Id
+       * Format: uuid
+       */
+      readonly canonical_revision_id: string;
+      /**
+       * Chunk Id
+       * Format: uuid
+       */
+      readonly chunk_id: string;
+      /**
+       * Document Id
+       * Format: uuid
+       */
+      readonly document_id: string;
+      /** Document Name */
+      readonly document_name: string;
+      /** End */
+      readonly end: number;
+      /** Evidence Id */
+      readonly evidence_id: string;
+      /**
+       * Knowledge Base Id
+       * Format: uuid
+       */
+      readonly knowledge_base_id: string;
+      /** Locations */
+      readonly locations: readonly (
+        | components["schemas"]["PageLocation"]
+        | components["schemas"]["SlideLocation"]
+        | components["schemas"]["SheetLocation"]
+        | components["schemas"]["DocumentLocation"]
+        | components["schemas"]["WebLocation"]
+        | components["schemas"]["ImageLocation"]
+        | components["schemas"]["UnknownLocation"]
+      )[];
+      /** Locators */
+      readonly locators: readonly components["schemas"]["EvidenceLocator"][];
+      /**
+       * Quote
+       * @default null
+       */
+      readonly quote: string | null;
+      /**
+       * Revision Label
+       * @default null
+       */
+      readonly revision_label: string | null;
+      /**
+       * Source Revision Id
+       * Format: uuid
+       */
+      readonly source_revision_id: string;
+      /** Start */
+      readonly start: number;
+    };
+    /** EvidenceConflict */
+    readonly EvidenceConflict: {
+      /**
+       * Determination
+       * @default null
+       */
+      readonly determination: string | null;
+      /** Item Id */
+      readonly item_id: string;
+      /** Positions */
+      readonly positions: readonly components["schemas"]["Finding"][];
+    };
+    /** EvidenceGap */
+    readonly EvidenceGap: {
+      /**
+       * Checked
+       * @default []
+       */
+      readonly checked: readonly string[];
+      /** Item Id */
+      readonly item_id: string;
+      /** Missing */
+      readonly missing: string;
+      /**
+       * Next Check
+       * @default null
+       */
+      readonly next_check: string | null;
+      /**
+       * Reason
+       * @enum {string}
+       */
+      readonly reason:
+        | "no_match"
+        | "unpublished"
+        | "insufficient_evidence"
+        | "source_changed"
+        | "service_failure"
+        | "budget";
+    };
+    /** EvidenceLocator */
+    readonly EvidenceLocator: {
+      /**
+       * Blockid
+       * Format: uuid
+       */
+      readonly blockId: string;
+      /**
+       * Canonicalrevisionid
+       * Format: uuid
+       */
+      readonly canonicalRevisionId: string;
+      /** Location */
+      readonly location:
+        | components["schemas"]["PageLocation"]
+        | components["schemas"]["SlideLocation"]
+        | components["schemas"]["SheetLocation"]
+        | components["schemas"]["DocumentLocation"]
+        | components["schemas"]["WebLocation"]
+        | components["schemas"]["ImageLocation"]
+        | components["schemas"]["UnknownLocation"];
+    };
+    /** Finding */
+    readonly Finding: {
+      /**
+       * Calculation Id
+       * @default null
+       */
+      readonly calculation_id: string | null;
+      /** Claim */
+      readonly claim: string;
+      /**
+       * Conditions
+       * @default []
+       */
+      readonly conditions: readonly string[];
+      /** Evidence Ids */
+      readonly evidence_ids: readonly string[];
+      /**
+       * Exceptions
+       * @default []
+       */
+      readonly exceptions: readonly string[];
+      /** Item Id */
+      readonly item_id: string;
+      /**
+       * Unit
+       * @default null
+       */
+      readonly unit: string | null;
+      /**
+       * Value
+       * @default null
+       */
+      readonly value: number | string | null;
+    };
+    /** Fragment */
+    readonly Fragment: string;
+    /** ImageLocation */
+    readonly ImageLocation: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "image";
+      /** @default null */
+      readonly region: components["schemas"]["PageRegion"] | null;
+    };
+    /** KnowledgeDelivery */
+    readonly KnowledgeDelivery: {
+      /**
+       * Citations
+       * @default []
+       */
+      readonly citations: readonly components["schemas"]["EvidenceCitation"][];
+      /**
+       * Conflicts
+       * @default []
+       */
+      readonly conflicts: readonly components["schemas"]["EvidenceConflict"][];
+      /**
+       * Context Id
+       * @default null
+       */
+      readonly context_id: string | null;
+      /** @default null */
+      readonly correlation:
+        components["schemas"]["SafeSearchCorrelation"] | null;
+      /**
+       * Deferred Items
+       * @default []
+       */
+      readonly deferred_items: readonly components["schemas"]["DeferredItem"][];
+      /**
+       * Expires At
+       * @default null
+       */
+      readonly expires_at: string | null;
+      /**
+       * Gaps
+       * @default []
+       */
+      readonly gaps: readonly components["schemas"]["EvidenceGap"][];
+      /**
+       * Items
+       * @default []
+       */
+      readonly items: readonly components["schemas"]["Finding"][];
+      /**
+       * Kind
+       * @default knowledge_delivery
+       * @constant
+       */
+      readonly kind: "knowledge_delivery";
+      /**
+       * Outcome
+       * @enum {string}
+       */
+      readonly outcome: "complete" | "partial" | "no_evidence" | "failed";
+      /** Stop Reason */
+      readonly stop_reason: string;
     };
     /** OperationAction */
     readonly OperationAction: {
@@ -1247,6 +1491,40 @@ export interface components {
       readonly values: {
         readonly [key: string]: string | number | boolean | null;
       };
+    };
+    /** PageLocation */
+    readonly PageLocation: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "page";
+      /** Physicalpage */
+      readonly physicalPage: number;
+      /**
+       * Printedlabel
+       * @default null
+       */
+      readonly printedLabel: string | null;
+      /** @default null */
+      readonly region: components["schemas"]["PageRegion"] | null;
+    };
+    /** PageRegion */
+    readonly PageRegion: {
+      /** Bbox */
+      readonly bbox: readonly [number, number, number, number];
+      /**
+       * Coordinatespace
+       * @enum {string}
+       */
+      readonly coordinateSpace:
+        "normalized_1000" | "normalized_1" | "page_points";
+      /**
+       * Rotationdegrees
+       * @default 0
+       * @enum {integer}
+       */
+      readonly rotationDegrees: 0 | 90 | 180 | 270;
     };
     /** PauseSubagents */
     readonly PauseSubagents: {
@@ -1529,6 +1807,26 @@ export interface components {
       /** Roles */
       readonly roles: readonly components["schemas"]["RoleOption"][];
     };
+    /** Runid */
+    readonly RunId: string;
+    /** SafeSearchCorrelation */
+    readonly SafeSearchCorrelation: {
+      /**
+       * Runid
+       * @default null
+       */
+      readonly runId: components["schemas"]["RunId"] | null;
+      /**
+       * Tasktoolcallid
+       * @default null
+       */
+      readonly taskToolCallId: components["schemas"]["TaskToolCallId"] | null;
+      /**
+       * Threadid
+       * @default null
+       */
+      readonly threadId: components["schemas"]["ThreadId"] | null;
+    };
     /** SettingsActionRequest */
     readonly SettingsActionRequest: {
       /** Action */
@@ -1687,10 +1985,43 @@ export interface components {
        */
       readonly type: "integer";
     };
+    /** SheetLocation */
+    readonly SheetLocation: {
+      /**
+       * Cellrange
+       * @default null
+       */
+      readonly cellRange: string | null;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "sheet";
+      /** Sheetname */
+      readonly sheetName: string;
+    };
+    /** SlideLocation */
+    readonly SlideLocation: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "slide";
+      /**
+       * Objectid
+       * @default null
+       */
+      readonly objectId: string | null;
+      /** Slidenumber */
+      readonly slideNumber: number;
+    };
     /** SubagentDetail */
     readonly SubagentDetail: {
       /** Interrupts */
       readonly interrupts: readonly components["schemas"]["SubagentInterrupt"][];
+      /** @default null */
+      readonly knowledgeDelivery:
+        components["schemas"]["KnowledgeDelivery"] | null;
       /** Messages */
       readonly messages: readonly {
         readonly [key: string]: unknown;
@@ -1782,6 +2113,10 @@ export interface components {
        */
       readonly time?: string;
     };
+    /** Tasktoolcallid */
+    readonly TaskToolCallId: string;
+    /** Threadid */
+    readonly ThreadId: string;
     /** ThreadMcpServer */
     readonly ThreadMcpServer: {
       /** Id */
@@ -1806,6 +2141,27 @@ export interface components {
       readonly name: string;
       /** Server */
       readonly server: string;
+    };
+    /** UnknownLocation */
+    readonly UnknownLocation: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "unknown";
+    };
+    /** WebLocation */
+    readonly WebLocation: {
+      /**
+       * Fragment
+       * @default null
+       */
+      readonly fragment: components["schemas"]["Fragment"] | null;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "web";
     };
   };
   responses: never;

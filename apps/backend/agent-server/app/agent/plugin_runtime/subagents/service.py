@@ -64,6 +64,8 @@ class SubagentService:
         finished = None if status in OPEN_TASK_STATUSES else datetime.now(UTC)
         updated = task.record(status, status=status, finished_at=finished)
         await self.repository.save(updated)
+        if task.role_id == "knowledge-researcher" and finished is not None:
+            await self.repository.clear_progress(task)
         if status == "completed" and task.followups:
             return await self._create_followup(
                 updated, messages=[{"role": "user", "content": text} for text in task.followups],
@@ -143,6 +145,8 @@ class SubagentService:
                 await self.client.runs.cancel(str(task.id), str(task.run_id), wait=True, action="interrupt")
             cancelled = task.record("cancelled", status="cancelled", finished_at=datetime.now(UTC), followups=())
             await self.repository.save(cancelled)
+            if task.role_id == "knowledge-researcher":
+                await self.repository.clear_progress(task)
             await self._release_scope(cancelled)
             return {"status": "cancelled", "task_id": str(task.id)}
 

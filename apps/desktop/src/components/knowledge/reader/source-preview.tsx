@@ -18,6 +18,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatKnowledgeLocation } from "@/components/knowledge/shared/source-location";
 import { StructuredSourcePreview } from "./structured-source-preview";
+import {
+  ReaderControls,
+  ReaderFooter,
+  ReaderPageSelect,
+  ReaderPageSteps,
+} from "./reader-navigation";
 import type { KnowledgeClient } from "@/lib/api-server/knowledge-client";
 import type {
   KnowledgeChunkView,
@@ -299,59 +305,54 @@ export function SourcePreview({
     });
   }, [links, pdf]);
   const pageCount = pdf?.numPages ?? preview?.pageCount ?? 0;
+  const goToPage = (index: number) => {
+    setPage(index);
+    viewport.current
+      ?.querySelector(`[data-page-index="${index}"]`)
+      ?.scrollIntoView({ block: "start" });
+  };
+  if (!error && preview?.status === "unavailable")
+    return (
+      <>
+        {located.length > 1 && (
+          <ReaderControls>
+            <Select
+              value={String(focusIndex)}
+              onValueChange={(value) => {
+                if (value !== null)
+                  setSelectedLocation({ locations, index: Number(value) });
+              }}
+            >
+              <SelectTrigger size="sm" aria-label="原文位置">
+                <SelectValue>
+                  {formatKnowledgeLocation(located[focusIndex])}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {located.map((location, index) => (
+                    <SelectItem key={index} value={String(index)}>
+                      {formatKnowledgeLocation(location)}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </ReaderControls>
+        )}
+        <StructuredSourcePreview
+          key={versionId}
+          client={client}
+          baseId={baseId}
+          documentId={documentId}
+          versionId={versionId}
+          focus={located[focusIndex]}
+          onDownload={onDownload}
+        />
+      </>
+    );
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-4">
-        {pageCount > 0 ? (
-          <Select
-            value={String(page)}
-            onValueChange={(value) => {
-              if (value !== null) {
-                const index = Number(value);
-                setPage(index);
-                viewport.current
-                  ?.querySelector(`[data-page-index="${index}"]`)
-                  ?.scrollIntoView({ block: "start" });
-              }
-            }}
-          >
-            <SelectTrigger size="sm" aria-label="原文页码">
-              <SelectValue>{`第 ${page + 1} 页 / ${pageCount}`}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {Array.from({ length: pageCount }, (_, index) => (
-                  <SelectItem key={index} value={String(index)}>
-                    第 {index + 1} 页
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        ) : (
-          <span />
-        )}
-        <Select
-          value={zoom}
-          onValueChange={(value) => {
-            if (value) setZoom(value);
-          }}
-        >
-          <SelectTrigger size="sm" aria-label="原文缩放">
-            <SelectValue>
-              {zoom === "fit" ? "适合宽度" : `${zoom}%`}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              <SelectItem value="fit">适合宽度</SelectItem>
-              <SelectItem value="80">80%</SelectItem>
-              <SelectItem value="100">100%</SelectItem>
-              <SelectItem value="125">125%</SelectItem>
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </div>
       {locations.some((location) => location.kind !== "page") ? (
         <p className="border-b px-4 py-2 text-xs text-muted-foreground">
           {locations.map(formatKnowledgeLocation).join(" · ")}
@@ -380,16 +381,6 @@ export function SourcePreview({
               重试
             </Button>
           </div>
-        ) : preview?.status === "unavailable" ? (
-          <StructuredSourcePreview
-            key={versionId}
-            client={client}
-            baseId={baseId}
-            documentId={documentId}
-            versionId={versionId}
-            focus={located[focusIndex]}
-            onDownload={onDownload}
-          />
         ) : pdf ? (
           Array.from({ length: pdf.numPages }, (_, index) => (
             <PdfPage
@@ -442,24 +433,56 @@ export function SourcePreview({
           <Skeleton className="min-h-96" />
         )}
       </div>
-      {preview?.status === "unavailable" && located.length > 1 ? (
-        <nav
-          className="flex flex-wrap gap-1 border-t p-2"
-          aria-label="原文位置"
-        >
-          {located.map((location, index) => (
-            <Button
-              size="sm"
-              variant={index === focusIndex ? "secondary" : "ghost"}
-              key={index}
-              aria-pressed={index === focusIndex}
-              onClick={() => setSelectedLocation({ locations, index })}
+      <ReaderFooter
+        label="原文导航"
+        start={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void onDownload().catch(() => undefined)}
+          >
+            下载原件
+          </Button>
+        }
+        end={
+          pageCount > 0 && (
+            <Select
+              value={zoom}
+              onValueChange={(value) => {
+                if (value) setZoom(value);
+              }}
             >
-              {formatKnowledgeLocation(location)}
-            </Button>
-          ))}
-        </nav>
-      ) : null}
+              <SelectTrigger size="sm" aria-label="原文缩放">
+                <SelectValue>
+                  {zoom === "fit" ? "适合宽度" : `${zoom}%`}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent side="top">
+                <SelectGroup>
+                  <SelectItem value="fit">适合宽度</SelectItem>
+                  <SelectItem value="80">80%</SelectItem>
+                  <SelectItem value="100">100%</SelectItem>
+                  <SelectItem value="125">125%</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          )
+        }
+      >
+        {pageCount > 0 && (
+          <ReaderPageSteps
+            onPrevious={page > 0 ? () => goToPage(page - 1) : undefined}
+            onNext={page + 1 < pageCount ? () => goToPage(page + 1) : undefined}
+          >
+            <ReaderPageSelect
+              label="原文页码"
+              page={page + 1}
+              total={pageCount}
+              onPage={(next) => goToPage(next - 1)}
+            />
+          </ReaderPageSteps>
+        )}
+      </ReaderFooter>
     </div>
   );
 }

@@ -110,6 +110,7 @@ function KnowledgeContent() {
   const documentId = valid(parameters.get("document"));
   const versionId = valid(parameters.get("version"));
   const locations = parameters.get("locations");
+  const sourceBlockId = valid(parameters.get("block"));
   const requestedView = parameters.get("view");
   const view = ["search", "diagnostics", "artifacts", "settings"].includes(
     requestedView ?? "",
@@ -292,12 +293,13 @@ function KnowledgeContent() {
   if (baseId && documentId && versionId && client)
     return (
       <ReferenceReader
-        key={`${baseId}/${documentId}/${versionId}/${locations ?? ""}`}
+        key={`${baseId}/${documentId}/${versionId}/${locations ?? ""}/${sourceBlockId ?? ""}`}
         client={client}
         baseId={baseId}
         documentId={documentId}
         versionId={versionId}
         locations={parseKnowledgeLocations(locations)}
+        sourceBlockId={sourceBlockId ?? undefined}
         onBack={() => router.push(`/knowledge?base=${baseId}`)}
       />
     );

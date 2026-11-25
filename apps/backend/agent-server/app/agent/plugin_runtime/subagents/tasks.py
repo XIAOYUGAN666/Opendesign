@@ -1,5 +1,7 @@
 """Durable application association for LangGraph child threads and runs."""
 
+from __future__ import annotations
+
 from asyncio import Lock, gather
 from datetime import UTC, datetime
 from typing import Literal
@@ -7,6 +9,7 @@ from uuid import UUID, uuid4
 from weakref import WeakValueDictionary
 
 from langchain_core.messages import AIMessage, HumanMessage
+from langgraph.graph.message import add_messages
 from langgraph.store.base import BaseStore
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -114,6 +117,37 @@ class TaskRepository:
         await self.store.aput(
             self.namespace(task.parent_thread_id), str(task.id), task.model_dump(mode="json"),
         )
+
+    @staticmethod
+    def progress_key(task: TaskRecord) -> tuple[tuple[str, str], str]:
+        return ("subagent_transcripts", str(task.id)), str(task.dispatch_id)
+
+    def progress_writer(self, task: TaskRecord):
+        from app.agent.params.middleware.task_sessions import presentation_write
+
+        namespace, key = self.progress_key(task)
+        lock = Lock()
+        messages = []
+
+        @presentation_write
+        async def capture(updates):
+            nonlocal messages
+            async with lock:
+                messages = add_messages(messages, updates)
+                await self.store.aput(namespace, key, {
+                    "messages": [message.model_dump(mode="json") for message in messages],
+                }, index=False)
+
+        return capture
+
+    async def read_progress(self, task: TaskRecord) -> list[dict]:
+        item = await self.store.aget(*self.progress_key(task))
+        return item.value["messages"] if item is not None else []
+
+    async def clear_progress(self, task: TaskRecord) -> None:
+        from app.agent.params.middleware.task_sessions import presentation_write
+
+        await presentation_write(self.store.adelete)(*self.progress_key(task))
 
     async def pause_state(self, parent: UUID) -> dict | None:
         item = await self.store.aget(("subagent_sessions", str(parent)), "pause")

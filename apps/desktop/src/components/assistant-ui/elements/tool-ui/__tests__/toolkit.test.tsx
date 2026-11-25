@@ -37,6 +37,7 @@ function Scope({
   failed = false,
   failureArtifact,
   webTool,
+  fallbackResult,
 }: {
   child?: boolean;
   pending?: boolean;
@@ -44,6 +45,7 @@ function Scope({
   failed?: boolean;
   failureArtifact?: unknown;
   webTool?: "web_search" | "web_fetch";
+  fallbackResult?: string;
 }) {
   const artifact = {
     kind: "web-read",
@@ -100,11 +102,13 @@ function Scope({
         content: [
           {
             type: "tool-call",
-            toolName: webTool ?? "execute",
+            toolName:
+              webTool ??
+              (fallbackResult ? "unregistered_backend_tool" : "execute"),
             toolCallId: "c",
             args: { command: "synthetic check" },
             argsText: '{"command":"synthetic check"}',
-            result: pending ? undefined : "actual output",
+            result: pending ? undefined : (fallbackResult ?? "actual output"),
             ...(failed
               ? {
                   isError: true,
@@ -153,6 +157,27 @@ function Scope({
     </AssistantRuntimeProvider>
   );
 }
+it.each([false, true])(
+  "displays unknown tools in the shared code view (child=%s)",
+  async (child) => {
+    const user = userEvent.setup();
+    const write = jest.spyOn(navigator.clipboard, "writeText");
+    render(<Scope child={child} fallbackResult={'{"outcome":"success"}'} />);
+    await user.click(screen.getByRole("button", { name: /unregistered/i }));
+    expect(screen.getByText("调用参数")).toBeVisible();
+    expect(screen.getByText("返回结果")).toBeVisible();
+    expect(screen.queryByText("Result:")).not.toBeInTheDocument();
+    const [copyArgs, copyResult] = screen.getAllByRole("button", {
+      name: "复制 JSON",
+    });
+    await user.click(copyArgs!);
+    expect(write).toHaveBeenLastCalledWith(
+      '{\n  "command": "synthetic check"\n}',
+    );
+    await user.click(copyResult!);
+    expect(write).toHaveBeenLastCalledWith('{\n  "outcome": "success"\n}');
+  },
+);
 it.each(["web_search", "web_fetch"] as const)(
   "renders %s artifact preserved by official LangChain conversion through the registered toolkit",
   async (webTool) => {

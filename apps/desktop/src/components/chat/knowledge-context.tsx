@@ -1,4 +1,5 @@
 import Ajv2020 from "ajv/dist/2020";
+import { useId } from "react";
 import { Badge } from "@/components/ui/badge";
 import {
   formatKnowledgeLocation,
@@ -42,76 +43,258 @@ export function parseKnowledgeDelivery(
   return validateDelivery(value) ? value : null;
 }
 
+type Citation = NonNullable<KnowledgeDelivery["citations"]>[number];
+type Finding = NonNullable<KnowledgeDelivery["items"]>[number];
+
+function FindingWithSources({
+  finding,
+  citations,
+  prefix,
+}: {
+  finding: Finding;
+  citations: readonly Citation[];
+  prefix: string;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <p className="leading-relaxed">
+        {safeKnowledgeText(finding.claim)}
+        {finding.evidence_ids.map((id) => {
+          const index = citations.findIndex(
+            (citation) => citation.evidence_id === id,
+          );
+          if (index === -1) return null;
+          const number = index + 1;
+          return (
+            <a
+              key={id}
+              className="ms-1 whitespace-nowrap font-medium text-primary underline underline-offset-2"
+              aria-label={`查看证据来源 ${number}`}
+              href={`#${prefix}-source-${number}`}
+            >
+              [{number}]
+            </a>
+          );
+        })}
+      </p>
+      {(
+        [
+          ["适用条件", finding.conditions],
+          ["例外", finding.exceptions],
+        ] as const
+      ).map(([title, values]) =>
+        values?.length ? (
+          <dl
+            key={title}
+            className="text-xs leading-relaxed text-muted-foreground"
+          >
+            <dt className="font-medium">{title}</dt>
+            {[...new Set(values)].map((value) => (
+              <dd key={value}>{safeKnowledgeText(value)}</dd>
+            ))}
+          </dl>
+        ) : null,
+      )}
+    </div>
+  );
+}
+
+function EvidenceSource({
+  citation,
+  prefix,
+  number,
+}: {
+  citation: Citation;
+  prefix: string;
+  number: number;
+}) {
+  const locations = new Map<string, Citation["locations"][number]>();
+  for (const location of citation.locations) {
+    const label = formatKnowledgeLocation(location);
+    if (location.kind !== "unknown" && !locations.has(label))
+      locations.set(label, location);
+  }
+  const blocks = [
+    ...new Map(
+      citation.locators
+        .filter(
+          ({ canonicalRevisionId, location }) =>
+            canonicalRevisionId === citation.canonical_revision_id &&
+            location.kind !== "unknown",
+        )
+        .map((locator) => [locator.blockId, locator]),
+    ).values(),
+  ];
+  const reference = (
+    location?: Citation["locations"][number],
+    blockId?: string,
+  ) =>
+    knowledgeReferenceUrl(
+      citation.knowledge_base_id,
+      citation.document_id,
+      citation.canonical_revision_id,
+      location ? parseKnowledgeLocations(JSON.stringify([location])) : [],
+      blockId,
+    );
+  return (
+    <article
+      id={`${prefix}-source-${number}`}
+      className="scroll-mt-14 space-y-2 rounded-md border p-3"
+    >
+      <h4 className="break-words font-medium">
+        [{number}] {safeKnowledgeText(citation.document_name)}
+      </h4>
+      <div className="flex flex-wrap gap-x-3 gap-y-1" aria-label="查看原文位置">
+        {locations.size ? (
+          [...locations].map(([label, location]) => (
+            <a
+              key={label}
+              className="text-primary underline underline-offset-2"
+              href={reference(location)}
+            >
+              {label}
+            </a>
+          ))
+        ) : (
+          <a
+            className="text-primary underline underline-offset-2"
+            href={reference()}
+          >
+            打开原文
+          </a>
+        )}
+      </div>
+      {!!blocks.length && (
+        <details>
+          <summary className="cursor-pointer">
+            原始分块（{blocks.length}）
+          </summary>
+          <ol className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+            {blocks.map(({ blockId, location }, index) => (
+              <li key={blockId}>
+                <a
+                  className="text-primary underline underline-offset-2"
+                  href={reference(location, blockId)}
+                >
+                  {formatKnowledgeLocation(location)} · 分块 {index + 1}
+                </a>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+      {citation.quote && (
+        <details>
+          <summary className="cursor-pointer">原文摘录</summary>
+          <blockquote className="mt-1 max-h-44 overflow-auto whitespace-pre-wrap border-s ps-2 text-muted-foreground">
+            {safeKnowledgeText(citation.quote)}
+          </blockquote>
+        </details>
+      )}
+    </article>
+  );
+}
+
 export function KnowledgeDeliveryView({
   delivery,
 }: {
   delivery: KnowledgeDelivery;
 }) {
+  const prefix = useId();
+  const citations = delivery.citations ?? [];
+  const label = {
+    complete: "已完成",
+    partial: "部分交付",
+    no_evidence: "未取得证据",
+    failed: "研究失败",
+  }[delivery.outcome];
   return (
     <section
       aria-label="知识子智能体交付"
-      className="space-y-2 text-sm"
+      className="text-sm"
       data-slot="knowledge-delivery"
     >
-      {delivery.items?.map((finding) => (
-        <div key={finding.item_id}>
-          <p>{safeKnowledgeText(finding.claim)}</p>
-          {finding.conditions?.map((condition) => (
-            <p key={condition} className="text-muted-foreground">
-              适用条件 · {safeKnowledgeText(condition)}
-            </p>
-          ))}
-          {finding.exceptions?.map((exception) => (
-            <p key={exception} className="text-muted-foreground">
-              例外 · {safeKnowledgeText(exception)}
-            </p>
-          ))}
-        </div>
-      ))}
-      {delivery.conflicts?.map((conflict) => (
-        <div key={conflict.item_id}>
-          <p className="font-medium">证据存在冲突</p>
-          {conflict.positions.map((position) => (
-            <p key={position.claim}>{safeKnowledgeText(position.claim)}</p>
-          ))}
-          {conflict.determination && (
-            <p>{safeKnowledgeText(conflict.determination)}</p>
-          )}
-        </div>
-      ))}
-      {delivery.citations?.map((citation) => (
-        <div key={citation.evidence_id} className="rounded-md border p-2">
-          <a
-            className="font-medium underline underline-offset-2"
-            href={knowledgeReferenceUrl(
-              citation.knowledge_base_id,
-              citation.document_id,
-              citation.canonical_revision_id,
-              parseKnowledgeLocations(JSON.stringify(citation.locations)),
-            )}
-          >
-            {safeKnowledgeText(citation.document_name)}
-            {citation.locations[0]
-              ? ` · ${formatKnowledgeLocation(citation.locations[0])}`
-              : ""}
-          </a>
-          {citation.quote && (
-            <blockquote className="mt-1 text-muted-foreground">
-              {safeKnowledgeText(citation.quote)}
-            </blockquote>
-          )}
-        </div>
-      ))}
-      {delivery.gaps?.map((gap) => (
-        <p key={gap.item_id} className="text-muted-foreground">
-          证据缺口 · {safeKnowledgeText(gap.missing)}
-        </p>
-      ))}
-      {delivery.deferred_items?.map((item) => (
-        <p key={item.item_id} className="text-muted-foreground">
-          可继续取回 · {safeKnowledgeText(item.description)}
-        </p>
-      ))}
+      <header className="sticky top-0 z-10 flex items-center gap-2 border-b bg-card px-4 py-2.5">
+        <h2 className="font-medium">知识研究结果</h2>
+        <Badge variant="tag">{label}</Badge>
+      </header>
+      <div className="space-y-4 p-4">
+        {!!delivery.items?.length && (
+          <section className="space-y-2" aria-label="核验结论">
+            <h3 className="font-medium">核验结论</h3>
+            <ol className="space-y-3">
+              {delivery.items.map((finding, i) => (
+                <li
+                  key={`${finding.item_id}:${i}`}
+                  className="rounded-md border p-3"
+                >
+                  <FindingWithSources
+                    finding={finding}
+                    citations={citations}
+                    prefix={prefix}
+                  />
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+        {!!delivery.conflicts?.length && (
+          <section className="space-y-2" aria-label="证据冲突">
+            <h3 className="font-medium">证据冲突</h3>
+            {delivery.conflicts.map((conflict) => (
+              <div
+                key={conflict.item_id}
+                className="space-y-2 rounded-md border p-3"
+              >
+                {conflict.positions.map((position, i) => (
+                  <FindingWithSources
+                    key={`${position.item_id}:${i}`}
+                    finding={position}
+                    citations={citations}
+                    prefix={prefix}
+                  />
+                ))}
+                {conflict.determination && (
+                  <p>{safeKnowledgeText(conflict.determination)}</p>
+                )}
+              </div>
+            ))}
+          </section>
+        )}
+        {!!citations.length && (
+          <section className="space-y-2" aria-label="证据来源">
+            <h3 className="font-medium">证据来源</h3>
+            {citations.map((citation, i) => (
+              <EvidenceSource
+                key={citation.evidence_id}
+                citation={citation}
+                number={i + 1}
+                prefix={prefix}
+              />
+            ))}
+          </section>
+        )}
+        {(
+          [
+            ["证据缺口", delivery.gaps?.map((gap) => gap.missing)],
+            [
+              "可继续取回",
+              delivery.deferred_items?.map((item) => item.description),
+            ],
+          ] as const
+        ).map(([title, items]) =>
+          items?.length ? (
+            <section key={title} className="space-y-1" aria-label={title}>
+              <h3 className="font-medium">{title}</h3>
+              <ul className="list-disc space-y-1 ps-4 text-muted-foreground">
+                {[...new Set(items)].map((item) => (
+                  <li key={item}>{safeKnowledgeText(item)}</li>
+                ))}
+              </ul>
+            </section>
+          ) : null,
+        )}
+      </div>
     </section>
   );
 }

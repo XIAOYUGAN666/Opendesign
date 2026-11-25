@@ -25,7 +25,7 @@ import {
   type LangChainBaseMessage,
 } from "@assistant-ui/react-langchain";
 import {
-  formatElapsed,
+  formatRunElapsed,
   useTaskElapsed,
 } from "@/components/assistant-ui/utils/task";
 import { ThreadItemLoader } from "./thread-item-loader";
@@ -63,6 +63,7 @@ import {
   useSidePanel,
 } from "./sidepanel/sidepanel-context";
 import type { ReactNode } from "react";
+import type { ActivityScopeInput } from "./run-activity-presentation";
 export type PartComponents = NonNullable<
   ComponentProps<typeof MessagePrimitive.Parts>["components"]
 >;
@@ -427,6 +428,20 @@ export function isDelegatedActive(
   return status === "starting" || status === "running";
 }
 
+export type DelegatedActivity = Pick<
+  components["schemas"]["SubagentView"],
+  "status" | "startedAt" | "finishedAt"
+>;
+
+export function delegatedTaskTiming(task: DelegatedActivity) {
+  const startedAt = Date.parse(task.startedAt);
+  if (!Number.isFinite(startedAt)) return undefined;
+  const completedAt = task.finishedAt ? Date.parse(task.finishedAt) : NaN;
+  return Number.isFinite(completedAt) && completedAt >= startedAt
+    ? { startedAt, completedAt }
+    : { startedAt };
+}
+
 function delegatedStatus(
   status: components["schemas"]["SubagentView"]["status"],
 ) {
@@ -435,13 +450,19 @@ function delegatedStatus(
     running: "运行中",
     waiting: "等待审批",
     paused: "已暂停",
-    completed: "已完成",
+    completed: "",
     failed: "运行失败",
     cancelled: "已取消",
   }[status];
 }
 
-function RoleTitle({ entry }: { entry: Entry }) {
+function RoleTitle({
+  entry,
+  children,
+}: {
+  entry: Entry;
+  children?: ReactNode;
+}) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       <span className="truncate">{entry.name}</span>
@@ -450,6 +471,7 @@ function RoleTitle({ entry }: { entry: Entry }) {
           {entry.delegated.sourceName ?? "内置"}
         </span>
       )}
+      {children}
     </span>
   );
 }
@@ -465,15 +487,20 @@ function TaskRow({ entry, onSelect }: { entry: Entry; onSelect: () => void }) {
   const running = entry.delegated
     ? isDelegatedActive(entry.delegated.status)
     : !terminal && !!index.running;
-  const timing = summary
-    ? {
-        startedAt: Date.parse(summary.startedAt),
-        ...(summary.terminalAt
-          ? { completedAt: Date.parse(summary.terminalAt) }
-          : {}),
-      }
-    : undefined;
+  const timing = entry.delegated
+    ? delegatedTaskTiming(entry.delegated)
+    : summary
+      ? {
+          startedAt: Date.parse(summary.startedAt),
+          ...(summary.terminalAt
+            ? { completedAt: Date.parse(summary.terminalAt) }
+            : {}),
+        }
+      : undefined;
   const elapsed = useTaskElapsed(timing, running, true);
+  const label = entry.delegated
+    ? delegatedStatus(entry.delegated.status)
+    : taskLabel(terminal, running);
   return (
     <li>
       <Button
@@ -502,22 +529,16 @@ function TaskRow({ entry, onSelect }: { entry: Entry; onSelect: () => void }) {
             {entry.description}
           </span>
         </span>
-        <span className="shrink-0 text-right text-xs">
-          <span className="block">
-            {entry.delegated
-              ? delegatedStatus(entry.delegated.status)
-              : taskLabel(terminal, running)}
+        {(label || elapsed !== undefined) && (
+          <span className="shrink-0 text-right text-xs">
+            {label && <span className="block">{label}</span>}
+            {elapsed !== undefined && (
+              <span className="tabular-nums">
+                {running ? "已处理" : "用时"} {formatRunElapsed(elapsed)}
+              </span>
+            )}
           </span>
-          {entry.delegated ? (
-            <time>
-              {new Date(
-                entry.delegated.finishedAt ?? entry.delegated.startedAt,
-              ).toLocaleTimeString("zh-CN", { hour12: false })}
-            </time>
-          ) : (
-            elapsed !== undefined && <span>{formatElapsed(elapsed)}</span>
-          )}
-        </span>
+        )}
       </Button>
     </li>
   );
@@ -545,10 +566,6 @@ export function SubagentSelector() {
       "待审批",
     ],
     [currentTasks.filter(({ status }) => status === "paused").length, "已暂停"],
-    [
-      currentTasks.filter(({ status }) => status === "completed").length,
-      "已完成",
-    ],
     [currentTasks.filter(({ status }) => status === "failed").length, "失败"],
     [
       currentTasks.filter(({ status }) => status === "cancelled").length,
@@ -638,7 +655,7 @@ function taskTerminal(entry: Entry | undefined): Terminal | undefined {
 function taskLabel(terminal: Terminal | undefined, running: boolean) {
   if (terminal === "cancelled") return "已取消";
   if (terminal === "error") return "运行失败";
-  if (terminal === "complete") return "已完成";
+  if (terminal === "complete") return "";
   return running ? "运行中" : "状态未确认";
 }
 
@@ -689,6 +706,7 @@ export function TaskToolUI(
     (props.result !== undefined ? "complete" : taskTerminal(entry));
   const running =
     !terminal && (props.status.type === "running" || !!index.running);
+  const label = taskLabel(terminal, running);
   const name =
     entry?.name ??
     (typeof props.args.subagent_type === "string"
@@ -703,7 +721,8 @@ export function TaskToolUI(
     >
       {running && <ThreadItemLoader aria-label="子智能体运行中" />}
       <span role="status" className="min-w-0 truncate">
-        调用子智能体 · {name} · {taskLabel(terminal, running)}
+        调用子智能体 · {name}
+        {label && ` · ${label}`}
       </span>
       {entry && <TaskOpenButton entry={entry} />}
     </div>
@@ -728,27 +747,31 @@ const actionLabels = {
 
 function DelegatedTaskRow({ entry }: { entry: Entry }) {
   const task = entry.delegated!;
+  const label = delegatedStatus(task.status);
   return (
-    <div className="flex items-start gap-1 rounded-md px-1">
-      <details className="group min-w-0 flex-1">
-        <summary className="flex min-h-8 cursor-pointer list-none items-center gap-2 px-1 py-1 text-sm [&::-webkit-details-marker]:hidden">
+    <div className="group/task-row flex items-start gap-1 rounded-md px-1">
+      <details className="group/task-disclosure min-w-0 flex-1">
+        <summary className="group/task-trigger flex min-h-8 cursor-pointer list-none items-center gap-2 px-1 py-1 text-sm [&::-webkit-details-marker]:hidden">
           <Bot
             aria-hidden="true"
             className="size-4 shrink-0 text-muted-foreground"
           />
           <span className="min-w-0 flex-1">
-            <RoleTitle entry={entry} />
+            <RoleTitle entry={entry}>
+              <ChevronDown
+                aria-hidden="true"
+                className="size-3 shrink-0 -rotate-90 text-muted-foreground opacity-0 transition-transform duration-(--animation-duration) ease-out group-open/task-disclosure:rotate-0 group-hover/task-row:opacity-100 group-focus-visible/task-trigger:opacity-100 motion-reduce:transition-none"
+              />
+            </RoleTitle>
             <span className="block truncate text-xs text-muted-foreground">
               {task.taskName}
             </span>
           </span>
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {delegatedStatus(task.status)}
-          </span>
-          <ChevronDown
-            aria-hidden="true"
-            className="size-3 shrink-0 transition-transform group-open:rotate-180"
-          />
+          {label && (
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {label}
+            </span>
+          )}
         </summary>
         <ul className="ml-3 space-y-1 border-l py-1 pl-4 text-xs text-muted-foreground">
           {task.events.map((event, i) => (
@@ -844,16 +867,7 @@ export function ScopedTaskMessages({
 }: {
   selection: TaskSelection;
   children: (input: {
-    activityInput: {
-      threadId: string;
-      taskToolCallId: string | null;
-      ui: readonly unknown[];
-      isRunning: boolean;
-      isLoading: boolean;
-      pending: boolean;
-      error: unknown;
-      interrupts?: { id: string; value: unknown }[];
-    };
+    activityInput: ActivityScopeInput;
     phase: "loading" | "ready" | "unconfirmed";
     retryRead: () => void;
     evidence?: ReactNode;
@@ -935,14 +949,17 @@ function DelegatedTaskTranscript({
     useState<components["schemas"]["SubagentDetail"]>();
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
-  const running = isDelegatedActive(status);
+  const currentDetail = detail?.task.runId === runId ? detail : undefined;
+  const currentTask = currentDetail?.task ?? task;
+  const detailStatus = currentTask.status;
+  const running = isDelegatedActive(detailStatus);
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function read() {
       try {
         const next = await client.detail(parent, id, controller.signal);
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || next.task.id !== id) return;
         setDetail(next);
         setFailed(false);
       } catch {
@@ -957,11 +974,13 @@ function DelegatedTaskTranscript({
     };
   }, [client, id, parent, revision, running, runId, status]);
   const converted = useExternalMessageConverter({
-    messages: (detail?.messages ?? []) as LangChainBaseMessage[],
+    messages: (currentDetail?.messages ?? []) as LangChainBaseMessage[],
     callback: convertLangChainBaseMessage,
     isRunning: running,
   });
-  const interrupts = detail && subagentApprovalInterrupts(detail);
+  const interrupts = currentDetail && subagentApprovalInterrupts(currentDetail);
+  const delivery =
+    currentDetail && parseKnowledgeDelivery(currentDetail.knowledgeDelivery);
   return (
     <ReadonlyThreadProvider messages={converted}>
       {children({
@@ -973,10 +992,14 @@ function DelegatedTaskTranscript({
           isLoading: false,
           pending: !!interrupts?.length,
           interrupts,
-          error: status === "failed" ? "子智能体运行失败" : undefined,
+          error: detailStatus === "failed" ? "子智能体运行失败" : undefined,
+          delegatedTask: currentTask,
         },
-        phase: detail ? "ready" : failed ? "unconfirmed" : "loading",
+        phase: currentDetail ? "ready" : failed ? "unconfirmed" : "loading",
         retryRead: () => setRevision((value) => value + 1),
+        evidence: delivery ? (
+          <KnowledgeDeliveryView delivery={delivery} />
+        ) : undefined,
       })}
     </ReadonlyThreadProvider>
   );

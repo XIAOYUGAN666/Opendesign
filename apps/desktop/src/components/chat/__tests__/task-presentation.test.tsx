@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import {
   AssistantRuntimeProvider,
   MessagePrimitive,
@@ -18,6 +18,7 @@ import {
   type PartComponents,
 } from "@/components/chat/task-presentation";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
+import { KnowledgeDeliveryView } from "@/components/chat/knowledge-context";
 
 const taskGroups = groupPartByType({
   "tool-call:task": ["group-task"],
@@ -25,6 +26,67 @@ const taskGroups = groupPartByType({
 });
 
 const complete = { type: "complete", reason: "stop" } as const;
+
+it("links a finding to its verified pages and exact parsed block", () => {
+  const page = (physicalPage: number) => ({
+    kind: "page" as const,
+    physicalPage,
+  });
+  const evidenceId = "a".repeat(64);
+  const canonicalRevisionId = crypto.randomUUID();
+  const blockId = crypto.randomUUID();
+  render(
+    <KnowledgeDeliveryView
+      delivery={{
+        kind: "knowledge_delivery",
+        outcome: "partial",
+        stop_reason: "investigation_incomplete",
+        items: [
+          {
+            item_id: "appearance",
+            claim: "表 2.1 给出目测分等层板的外观质量要求。",
+            evidence_ids: [evidenceId],
+          },
+        ],
+        citations: [
+          {
+            evidence_id: evidenceId,
+            document_name: "胶合木设计手册（2025版）.pdf",
+            document_id: crypto.randomUUID(),
+            knowledge_base_id: crypto.randomUUID(),
+            canonical_revision_id: canonicalRevisionId,
+            source_revision_id: crypto.randomUUID(),
+            chunk_id: crypto.randomUUID(),
+            start: 0,
+            end: 20,
+            locators: [{ blockId, canonicalRevisionId, location: page(9) }],
+            locations: [
+              page(1),
+              ...Array.from({ length: 25 }, () => page(9)),
+              page(10),
+            ],
+          },
+        ],
+      }}
+    />,
+  );
+  const citationLink = screen.getByRole("link", { name: "查看证据来源 1" });
+  const anchor = citationLink.getAttribute("href")!.slice(1);
+  expect(document.getElementById(anchor)).toHaveTextContent("胶合木设计手册");
+  for (const physicalPage of [1, 9, 10]) {
+    const link = screen.getByRole("link", { name: `第 ${physicalPage} 页` });
+    const url = new URL(link.getAttribute("href")!, "http://localhost");
+    expect(JSON.parse(url.searchParams.get("locations")!)).toEqual([
+      page(physicalPage),
+    ]);
+  }
+  fireEvent.click(screen.getByText("原始分块（1）"));
+  const block = screen.getByRole("link", { name: "第 9 页 · 分块 1" });
+  const target = new URL(block.getAttribute("href")!, "http://localhost");
+  expect(target.searchParams.get("block")).toBe(blockId);
+  expect(target.searchParams.get("version")).toBe(canonicalRevisionId);
+  expect(JSON.parse(target.searchParams.get("locations")!)).toEqual([page(9)]);
+});
 const child = (label: string) =>
   fromThreadMessageLike(
     {
@@ -193,6 +255,7 @@ describe("native task delegation summary", () => {
       row,
     );
     expect(row).toHaveAttribute("data-task-state", "complete");
+    expect(row).not.toHaveTextContent("已完成");
     expect(
       view.container.querySelector('[data-tool-call-id="call-b"]'),
     ).toHaveAttribute("data-task-state", "running");

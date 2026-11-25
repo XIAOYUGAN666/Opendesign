@@ -6,6 +6,7 @@ writer; the native graph/checkpointer remains the execution authority.
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from datetime import datetime, timezone
 from functools import wraps
@@ -151,12 +152,12 @@ class TaskSessionWriter:
             await self.save_summary()
 
 
-CURRENT_TASK_SESSION: ContextVar[TaskSessionWriter | None] = ContextVar(
+CURRENT_TASK_SESSION: ContextVar[Callable[..., Awaitable[None]] | None] = ContextVar(
     "task_session_writer", default=None
 )
 
 
 async def capture_task_messages(messages):
-    writer = CURRENT_TASK_SESSION.get()
-    if writer is not None:
-        await writer.capture(messages)
+    capture = CURRENT_TASK_SESSION.get()
+    if capture is not None:
+        await capture(messages)

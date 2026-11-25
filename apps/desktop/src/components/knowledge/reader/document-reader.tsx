@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, type ReactNode } from "react";
 import { PlusIcon, SearchIcon } from "lucide-react";
 import { KnowledgeHeader } from "@/components/knowledge/detail/knowledge-header";
 import { FileTypeIcon } from "@/components/knowledge/shared/file-type-icon";
@@ -16,6 +16,12 @@ import {
 } from "@/components/ui/input-group";
 import { toast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@/components/ui/resizable";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useKnowledgeChunks } from "@/hooks/use-knowledge-chunks";
 import { saveKnowledgeDocument } from "@/lib/desktop/knowledge";
 import type { KnowledgeClient } from "@/lib/api-server/knowledge-client";
@@ -26,7 +32,10 @@ import type {
   KnowledgeChunkContent,
   KnowledgeChunkMutationCommand,
 } from "@/lib/api-server/knowledge-contract";
+import { DEFAULT_KNOWLEDGE_CHUNK_PAGE_SIZE } from "@/lib/api-server/knowledge-contract";
 import { SourcePreview } from "./source-preview";
+import { StructuredSourcePreview } from "./structured-source-preview";
+import { ReaderControls } from "./reader-navigation";
 import { ChunkList } from "./chunk-list";
 import { ChunkEditorDialog } from "./chunk-editor-dialog";
 import { KIND_LABELS } from "./chunk-content";
@@ -40,6 +49,7 @@ export function DocumentReader({
   onBack,
   fixedVersion,
   initialLocations = [],
+  sourceBlockId,
 }: {
   client: KnowledgeClient;
   baseId: string;
@@ -50,10 +60,11 @@ export function DocumentReader({
   onBack: () => void;
   fixedVersion?: string;
   initialLocations?: KnowledgeChunkView["location"][];
+  sourceBlockId?: string;
 }) {
   const [query, setQuery] = useState<KnowledgeChunkQuery>({
       page: 1,
-      pageSize: 10,
+      pageSize: DEFAULT_KNOWLEDGE_CHUNK_PAGE_SIZE,
       versionId: fixedVersion,
     }),
     [filter, setFilter] = useState<KnowledgeFilterValue>({}),
@@ -62,9 +73,9 @@ export function DocumentReader({
       NonNullable<KnowledgeChunkView["sourceLinks"]>
     >(() => pageLinks(initialLocations));
   const [locations, setLocations] = useState(initialLocations);
-  const [previewMode, setPreviewMode] = useState<"source" | "artifacts">(
-    "source",
-  );
+  const [previewMode, setPreviewMode] = useState<
+    "source" | "block" | "artifacts"
+  >(sourceBlockId ? "block" : "source");
   const chunks = useKnowledgeChunks(baseId, document.id, query, { client });
   const [editor, setEditor] = useState<{
       chunk?: KnowledgeChunkView;
@@ -159,204 +170,232 @@ export function DocumentReader({
         </Button>
       </div>
     );
+  const download = async () => {
+    await saveKnowledgeDocument(baseId, document.id, versionId);
+  };
+  const viewControls = (filter?: ReactNode) => (
+    <ReaderControls>
+      <ToggleGroup
+        aria-label="阅读器视图"
+        value={[previewMode]}
+        onValueChange={([next]) => {
+          if (next === "source" || next === "block" || next === "artifacts")
+            setPreviewMode(next);
+        }}
+        variant="outline"
+        size="sm"
+      >
+        <ToggleGroupItem value="source">原文预览</ToggleGroupItem>
+        <ToggleGroupItem value="block">原始分块</ToggleGroupItem>
+        <ToggleGroupItem value="artifacts">编译产物</ToggleGroupItem>
+      </ToggleGroup>
+      {filter}
+    </ReaderControls>
+  );
   return (
     <div
       className="h-full min-h-0 min-w-0 overflow-x-auto p-4 lg:p-6"
       aria-label="文档详情"
     >
-      <div className="grid h-full min-h-0 min-w-[960px] grid-cols-[minmax(0,0.45fr)_minmax(0,0.55fr)]">
-        <section className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-l-[var(--ds-radius-large)] border">
-          <div className="flex h-20 shrink-0 items-center gap-2 border-b px-4">
-            <div className="min-w-0 flex-1">
-              <KnowledgeHeader
-                compact
-                icon={
-                  <FileTypeIcon
-                    mimeType={document.sourceMimeType}
-                    filename={document.displayName}
-                  />
-                }
-                title={document.displayName}
-                onBack={onBack}
-              />
+      <ResizablePanelGroup
+        orientation="horizontal"
+        className="h-full min-h-0 min-w-[960px]"
+      >
+        <ResizablePanel defaultSize="45%" minSize="26rem">
+          <section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-l-[var(--ds-radius-large)] border border-r-0">
+            <div className="flex h-20 shrink-0 items-center gap-2 border-b px-4">
+              <div className="min-w-0 flex-1">
+                <KnowledgeHeader
+                  compact
+                  icon={
+                    <FileTypeIcon
+                      mimeType={document.sourceMimeType}
+                      filename={document.displayName}
+                    />
+                  }
+                  title={document.displayName}
+                  onBack={onBack}
+                />
+              </div>
             </div>
-          </div>
-          <div
-            className="flex gap-2 border-b px-4 py-2"
-            aria-label="阅读器视图"
-          >
-            <Button
-              size="sm"
-              variant={previewMode === "source" ? "secondary" : "ghost"}
-              aria-pressed={previewMode === "source"}
-              onClick={() => setPreviewMode("source")}
-            >
-              原文预览
-            </Button>
-            <Button
-              size="sm"
-              variant={previewMode === "artifacts" ? "secondary" : "ghost"}
-              aria-pressed={previewMode === "artifacts"}
-              onClick={() => setPreviewMode("artifacts")}
-            >
-              编译产物
-            </Button>
-          </div>
-          {previewMode === "source" ? (
-            <SourcePreview
-              client={client}
-              baseId={baseId}
-              documentId={document.id}
-              versionId={versionId}
-              links={links}
-              locations={locations}
-              onDownload={async () => {
-                await saveKnowledgeDocument(baseId, document.id, versionId);
-              }}
-            />
-          ) : (
-            <DocumentArtifacts
-              client={client}
-              baseId={baseId}
-              documentId={document.id}
-              versionId={versionId}
-              onSource={(source) => {
-                setLocations(source.locations);
-                setLinks(pageLinks(source.locations));
-                setPreviewMode("source");
-              }}
-            />
-          )}
-        </section>
-        <section
-          className="relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-r-[var(--ds-radius-large)] border border-l-0"
-          aria-label="分块结果"
-        >
-          <div className="flex h-20 shrink-0 items-center border-b px-4">
-            <KnowledgeHeader compact title="分块结果" count={page?.total}>
-              <KnowledgeFilter
-                groups={groups}
-                value={filter}
-                onApply={(value) => {
-                  setFilter(value);
-                  setQuery((previous) => ({
-                    ...previous,
-                    page: 1,
-                    pointKinds: (value.type ??
-                      []) as KnowledgeChunkQuery["pointKinds"],
-                    enabled: (value.status ?? []).map(
-                      (state) => state === "enabled",
-                    ),
-                  }));
+            {previewMode !== "artifacts" && viewControls()}
+            {previewMode === "source" ? (
+              <SourcePreview
+                client={client}
+                baseId={baseId}
+                documentId={document.id}
+                versionId={versionId}
+                links={links}
+                locations={locations}
+                onDownload={download}
+              />
+            ) : previewMode === "block" ? (
+              <section
+                className="flex min-h-0 flex-1 flex-col"
+                aria-label="原始分块"
+              >
+                <StructuredSourcePreview
+                  client={client}
+                  baseId={baseId}
+                  documentId={document.id}
+                  versionId={versionId}
+                  focus={(sourceBlockId ? initialLocations : locations)[0]}
+                  expectedBlockId={sourceBlockId}
+                  onDownload={download}
+                />
+              </section>
+            ) : (
+              <DocumentArtifacts
+                client={client}
+                baseId={baseId}
+                documentId={document.id}
+                versionId={versionId}
+                renderControls={viewControls}
+                onSource={(source) => {
+                  setLocations(source.locations);
+                  setLinks(pageLinks(source.locations));
+                  setPreviewMode("source");
                 }}
               />
-              <InputGroup className="w-28 min-[1400px]:w-48">
-                <InputGroupInput
-                  aria-label="搜索分块"
-                  placeholder="搜索分块…"
-                  value={query.search ?? ""}
-                  onChange={(event) =>
+            )}
+          </section>
+        </ResizablePanel>
+        <ResizableHandle
+          aria-label="调整原文与分块栏宽度"
+          className="cursor-col-resize"
+          withHandle
+        />
+        <ResizablePanel defaultSize="55%" minSize="27rem">
+          <section
+            className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-r-[var(--ds-radius-large)] border border-l-0"
+            aria-label="分块结果"
+          >
+            <div className="flex h-20 shrink-0 items-center border-b px-4">
+              <KnowledgeHeader compact title="分块结果" count={page?.total}>
+                <KnowledgeFilter
+                  groups={groups}
+                  value={filter}
+                  onApply={(value) => {
+                    setFilter(value);
                     setQuery((previous) => ({
                       ...previous,
                       page: 1,
-                      search: event.target.value,
-                    }))
-                  }
+                      pointKinds: (value.type ??
+                        []) as KnowledgeChunkQuery["pointKinds"],
+                      enabled: (value.status ?? []).map(
+                        (state) => state === "enabled",
+                      ),
+                    }));
+                  }}
                 />
-                <InputGroupAddon>
-                  <SearchIcon />
-                </InputGroupAddon>
-              </InputGroup>
-              {!fixedVersion ? (
-                <Button onClick={() => setEditor({})}>
-                  <PlusIcon />
-                  新增分块
-                </Button>
-              ) : null}
-            </KnowledgeHeader>
-          </div>
-          {page ? (
-            <ChunkList
-              client={client}
-              baseId={baseId}
-              documentId={document.id}
-              page={page}
-              readOnly={!!fixedVersion}
-              locateStructured
-              selectionScope={JSON.stringify([
-                query.search ?? "",
-                query.pointKinds ?? [],
-                query.enabled ?? [],
-              ])}
-              compact={compact}
-              setCompact={setCompact}
-              pendingById={chunks.pendingById}
-              onPage={(value) =>
-                setQuery((previous) => ({ ...previous, page: value }))
-              }
-              onPageSize={(value) =>
-                setQuery((previous) => ({
-                  ...previous,
-                  page: 1,
-                  pageSize: value,
-                }))
-              }
-              onLocate={(row) => {
-                setLocations([row.location]);
-                setLinks(
-                  row.sourceLinks?.length
-                    ? row.sourceLinks
-                    : pageLinks([row.location]),
-                );
-                setPreviewMode("source");
-                if (
-                  (row.sourceLinks ?? []).some(
-                    (link) =>
-                      link.pageIndex !== null &&
-                      link.pageIndex !== undefined &&
-                      !link.bbox,
-                  )
-                )
-                  toast.add({
-                    title: "已定位对应页，缺少精确区域坐标",
-                    type: "info",
-                    timeout: undefined,
-                  });
-              }}
-              onEdit={(chunk, content) => setEditor({ chunk, content })}
-              onDelete={(row) => setRemove([row])}
-              onToggle={(row) =>
-                mutate({
-                  action: row.enabled ? "disable" : "enable",
-                  targets: [
-                    { chunkId: row.chunkId, expectedRevision: row.revision },
-                  ],
-                })
-              }
-              onBatch={async (action, rows) => {
-                if (action === "delete") {
-                  setRemove(rows);
-                  return new Promise<void>((resolve, reject) => {
-                    pendingDelete.current = { resolve, reject };
-                  });
+                <InputGroup className="w-28 min-[1400px]:w-48">
+                  <InputGroupInput
+                    aria-label="搜索分块"
+                    placeholder="搜索分块…"
+                    value={query.search ?? ""}
+                    onChange={(event) =>
+                      setQuery((previous) => ({
+                        ...previous,
+                        page: 1,
+                        search: event.target.value,
+                      }))
+                    }
+                  />
+                  <InputGroupAddon>
+                    <SearchIcon />
+                  </InputGroupAddon>
+                </InputGroup>
+                {!fixedVersion ? (
+                  <Button onClick={() => setEditor({})}>
+                    <PlusIcon />
+                    新增分块
+                  </Button>
+                ) : null}
+              </KnowledgeHeader>
+            </div>
+            {page ? (
+              <ChunkList
+                client={client}
+                baseId={baseId}
+                documentId={document.id}
+                page={page}
+                readOnly={!!fixedVersion}
+                locateStructured
+                selectionScope={JSON.stringify([
+                  query.search ?? "",
+                  query.pointKinds ?? [],
+                  query.enabled ?? [],
+                ])}
+                compact={compact}
+                setCompact={setCompact}
+                pendingById={chunks.pendingById}
+                onPage={(value) =>
+                  setQuery((previous) => ({ ...previous, page: value }))
                 }
-                await mutate({
-                  action,
-                  targets: rows.map((row) => ({
-                    chunkId: row.chunkId,
-                    expectedRevision: row.revision,
-                  })),
-                });
-              }}
-            />
-          ) : chunks.phase === "unavailable" ? (
-            <Button variant="outline" onClick={() => void chunks.reload()}>
-              读取失败，重试
-            </Button>
-          ) : (
-            <Skeleton className="m-5 h-56" />
-          )}
-        </section>
+                onPageSize={(value) =>
+                  setQuery((previous) => ({
+                    ...previous,
+                    page: 1,
+                    pageSize: value,
+                  }))
+                }
+                onLocate={(row) => {
+                  setLocations([row.location]);
+                  setLinks(
+                    row.sourceLinks?.length
+                      ? row.sourceLinks
+                      : pageLinks([row.location]),
+                  );
+                  setPreviewMode("source");
+                  if (
+                    (row.sourceLinks ?? []).some(
+                      (link) =>
+                        link.pageIndex !== null &&
+                        link.pageIndex !== undefined &&
+                        !link.bbox,
+                    )
+                  )
+                    toast.add({
+                      title: "已定位对应页，缺少精确区域坐标",
+                      type: "info",
+                      timeout: undefined,
+                    });
+                }}
+                onEdit={(chunk, content) => setEditor({ chunk, content })}
+                onDelete={(row) => setRemove([row])}
+                onToggle={(row) =>
+                  mutate({
+                    action: row.enabled ? "disable" : "enable",
+                    targets: [
+                      { chunkId: row.chunkId, expectedRevision: row.revision },
+                    ],
+                  })
+                }
+                onBatch={async (action, rows) => {
+                  if (action === "delete") {
+                    setRemove(rows);
+                    return new Promise<void>((resolve, reject) => {
+                      pendingDelete.current = { resolve, reject };
+                    });
+                  }
+                  await mutate({
+                    action,
+                    targets: rows.map((row) => ({
+                      chunkId: row.chunkId,
+                      expectedRevision: row.revision,
+                    })),
+                  });
+                }}
+              />
+            ) : chunks.phase === "unavailable" ? (
+              <Button variant="outline" onClick={() => void chunks.reload()}>
+                读取失败，重试
+              </Button>
+            ) : (
+              <Skeleton className="m-5 h-56" />
+            )}
+          </section>
+        </ResizablePanel>
         {editor ? (
           <ChunkEditorDialog
             key={editor.chunk?.chunkId ?? "new"}
@@ -392,7 +431,7 @@ export function DocumentReader({
             pendingDelete.current = null;
           }}
         />
-      </div>
+      </ResizablePanelGroup>
     </div>
   );
 }
