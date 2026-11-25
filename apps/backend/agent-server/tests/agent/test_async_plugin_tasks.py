@@ -109,6 +109,39 @@ async def test_check_reuses_complete_knowledge_delivery_in_the_owning_thread():
     assert [item["value"] for item in result["knowledge_delivery"]["items"]] == [12]
     assert result["knowledge_delivery"]["next_offset"] is None
 
+async def test_records_delegation_review_and_immediate_followup_on_the_same_task():
+    task = TaskRecord(
+        id=uuid4(), parent_thread_id=uuid4(), parent_run_id=uuid4(), workspace_id=uuid4(),
+        workspace_binding_version=1, role_id="knowledge-researcher", role_name="knowledge-researcher",
+        task_name="Find the table", model="openai:gpt-6-luna", permission_profile="ask_user",
+        permission_profile_revision=1,
+    )
+    repository = TaskRepository(InMemoryStore())
+    client = SimpleNamespace(
+        runs=SimpleNamespace(create=AsyncMock(side_effect=[{"run_id": str(uuid4())}, {"run_id": str(uuid4())}]),
+                             get=AsyncMock(return_value={"status": "success"})),
+        threads=SimpleNamespace(create=AsyncMock(), get_state=AsyncMock(return_value={"values": {
+            "structured_response": {"kind": "knowledge_delivery", "outcome": "partial", "items": [{}], "gaps": [{}]},
+            "messages": [{"id": "first-delivery", "type": "ai", "content": "Table checked"}],
+        }})),
+    )
+    service = SubagentService(repository, client)
+    first = await service.start(task, [], "Find the entire table.", mode="isolated")
+    assert first.events[-1].text == "Find the entire table."
+    review = repository.review_writer(first)
+    await review("Check the units.")
+    await service.check(task.parent_thread_id, task.id)
+    await service.check(task.parent_thread_id, task.id)
+    assert (await service.update(task.parent_thread_id, str(task.id), "Read the footnotes."))["status"] == "running"
+    await review("A late event from the previous run.")
+    recorded = await repository.read(task.parent_thread_id, task.id)
+    assert [(event.action, event.text) for event in recorded.events] == [
+        ("started", "Find the entire table."), ("reviewing", "Check the units."),
+        ("completed", "1 项核验结论，1 项待核实"), ("reported", None), ("updated", "Read the footnotes."),
+    ]
+    assert recorded.events[-2].message_id == "first-delivery"
+
+
 async def test_continue_parent_uses_one_context_envelope_for_checkpoint_replay(monkeypatch):
     from app.security import auth
 

@@ -7,6 +7,7 @@ from uuid import UUID
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
+from langgraph.graph.message import add_messages
 from starlette.routing import Route
 
 from app.agent.approval_state import ApprovalStateClient, ApprovalStateError
@@ -136,7 +137,7 @@ async def list_subagents(request):
                 if _belongs(task, binding):
                     tasks.append(SubagentView.from_task(await service.refresh(task)))
             paused = bool(await repository.pause_state(parent)) or any(task.status == "paused" for task in tasks)
-    return SubagentList(tasks=tasks, paused=paused).model_dump(mode="json")
+    return SubagentList(tasks=tasks, paused=paused).model_dump(mode="json", by_alias=True)
 
 
 async def show_subagent(request):
@@ -155,7 +156,9 @@ async def show_subagent(request):
             delivery = None
             if task.role_id == "knowledge-researcher":
                 if task.status == "running":
-                    messages = await repository.read_progress(task) or messages
+                    progress = await repository.read_progress(task)
+                    if progress:
+                        messages = [message.model_dump(mode="json") for message in add_messages(messages, progress)]
                 elif task.status == "completed":
                     delivery = values.get("full_knowledge_delivery") or values.get("structured_response")
         if delivery and delivery.get("source_texts"):

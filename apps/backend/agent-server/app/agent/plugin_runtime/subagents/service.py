@@ -62,7 +62,13 @@ class SubagentService:
         if task.status == status:
             return task
         finished = None if status in OPEN_TASK_STATUSES else datetime.now(UTC)
-        updated = task.record(status, status=status, finished_at=finished)
+        summary = None
+        if status == "completed" and task.role_id == "knowledge-researcher":
+            values = state.get("values", {})
+            delivery = values.get("full_knowledge_delivery") or values.get("structured_response")
+            if isinstance(delivery, dict) and delivery.get("kind") == "knowledge_delivery":
+                summary = f"{len(delivery.get('items') or ())} 项核验结论，{len(delivery.get('gaps') or ())} 项待核实"
+        updated = task.record(status, summary, status=status, finished_at=finished)
         await self.repository.save(updated)
         if task.role_id == "knowledge-researcher" and finished is not None:
             await self.repository.clear_progress(task)
@@ -92,7 +98,8 @@ class SubagentService:
             matches = [task for task in candidates if task.task_name.casefold() == target.casefold()]
             return matches[0] if len(matches) == 1 else None
 
-    async def _create_followup(self, task: TaskRecord, *, messages=(), command=None, checkpoint_id=None) -> TaskRecord:
+    async def _create_followup(self, task: TaskRecord, *, messages=(), instruction=None, command=None, checkpoint_id=None) -> TaskRecord:
+        inputs = [{**message, "id": str(uuid4())} for message in messages]
         dispatch = task.model_copy(update={
             "dispatch_id": uuid4(), "server_lifetime": SERVER_LIFETIME, "status": "starting",
         })
@@ -100,7 +107,7 @@ class SubagentService:
         try:
             run = await self.client.runs.create(
                 str(task.id), graph_for_role(task.role_id), multitask_strategy="reject",
-                input={"messages": list(messages)} if messages else None,
+                input={"messages": inputs} if inputs else None,
                 command=command, context=self.run_context(dispatch),
                 checkpoint_id=checkpoint_id, durability="sync",
                 metadata={"subagent_dispatch": str(dispatch.dispatch_id)},
@@ -108,9 +115,12 @@ class SubagentService:
         except httpx.HTTPStatusError:
             await self.repository.save(task)
             raise
+        run_id = UUID(run["run_id"])
         running = dispatch.record(
             "continued" if task.status in {"paused", "waiting"} else "updated",
-            status="running", run_id=UUID(run["run_id"]),
+            instruction,
+            message_id=inputs[-1]["id"] if inputs else None, event_run_id=run_id,
+            status="running", run_id=run_id,
             followups=task.followups if command else (), finished_at=None,
         )
         await self.repository.save(running)
@@ -130,7 +140,7 @@ class SubagentService:
                 return {"status": "queued", "task_id": str(task.id)}
             if task.status == "cancelled" or len(await self.repository.list(parent, open_only=True)) >= MAX_OPEN_TASKS:
                 return {"status": "taskUnavailable"}
-            launched = await self._create_followup(task, messages=[{"role": "user", "content": instruction}])
+            launched = await self._create_followup(task, messages=[{"role": "user", "content": instruction}], instruction=instruction)
             return {"status": launched.status, "task_id": str(task.id)}
 
     async def cancel(self, parent: UUID, target: str):
@@ -322,7 +332,10 @@ class SubagentService:
                     await self.refresh(open_task)
             if len(await self.repository.list(task.parent_thread_id, open_only=True)) >= MAX_OPEN_TASKS:
                 return None
-            task = task.model_copy(update={"dispatch_id": uuid4()})
+            message_id = str(uuid4())
+            messages = delegated_messages(history, description, mode=mode)
+            messages[-1]["id"] = message_id
+            task = task.record("started", description, message_id=message_id, dispatch_id=uuid4())
             await self.repository.save(task)
             try:
                 await self.client.threads.create(
@@ -335,7 +348,7 @@ class SubagentService:
                 )
                 run = await self.client.runs.create(
                     str(task.id), graph_for_role(task.role_id), multitask_strategy="reject",
-                    input={"messages": delegated_messages(history, description, mode=mode)},
+                    input={"messages": messages},
                     context=self.run_context(task),
                     metadata={"subagent_dispatch": str(task.dispatch_id)},
                     durability="sync",
@@ -343,7 +356,7 @@ class SubagentService:
             except (httpx.HTTPError, TimeoutError):
                 # A lost dispatch response can mean the server already accepted the run.
                 return await self._recover_start(task)
-            running = task.record("started", status="running", run_id=UUID(run["run_id"]))
+            running = task.accept_run(UUID(run["run_id"]))
             await self.repository.save(running)
             return running
 
@@ -367,7 +380,7 @@ class SubagentService:
             failed = task.record("failed", status="failed", finished_at=datetime.now(UTC))
             await self.repository.save(failed)
             return failed
-        active = task.model_copy(update={"status": "running", "run_id": UUID(runs[0]["run_id"])})
+        active = task.accept_run(UUID(runs[0]["run_id"]))
         await self.repository.save(active)
         return await self.refresh(active)
 
@@ -382,6 +395,7 @@ class SubagentService:
                 task = await self._recover_start(item) if item.status == "starting" else await self.refresh(item)
                 if task.status in {"completed", "failed", "cancelled", "waiting", "paused"}:
                     values = self._status_summary(task)
+                    result_message = None
                     if task.status == "completed":
                         state = await self.client.threads.get_state(str(task.id))
                         if task.role_id == "knowledge-researcher":
@@ -397,11 +411,12 @@ class SubagentService:
                                     return {"id": str(task.id), "status": "knowledgeItemsUnavailable"}
                                 values["knowledge_delivery"] = page.model_dump(mode="json", by_alias=True)
                         messages = state.get("values", {}).get("messages", [])
-                        values["result"] = next(
-                            (message.get("content") for message in reversed(messages)
+                        result_message = next(
+                            (message for message in reversed(messages)
                              if message.get("type") == "ai" and not message.get("tool_calls")),
                             None,
                         )
+                        values["result"] = result_message.get("content") if result_message else None
                         values["images"] = [
                             block for message in messages
                             if message.get("type") == "tool" and isinstance(message.get("content"), list)
@@ -409,7 +424,11 @@ class SubagentService:
                             if isinstance(block, dict) and block.get("type") == "image"
                         ][-4:]
                     if task.finished_at and task.reported_at != task.finished_at:
-                        await self.repository.save(task.model_copy(update={"reported_at": task.finished_at}))
+                        updated = task.model_copy(update={"reported_at": task.finished_at})
+                        if result_message or values.get("knowledge_delivery"):
+                            updated = task.record("reported", reported_at=task.finished_at,
+                                                  message_id=result_message.get("id") if result_message else None)
+                        await self.repository.save(updated)
                     return values
             if asyncio.get_running_loop().time() >= stop:
                 return self._status_summary(task)

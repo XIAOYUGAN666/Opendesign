@@ -101,6 +101,7 @@ def build_knowledge_graph(
     limits: KnowledgeResearchLimits = LIMITS,
     delegated_task_id: str | None = None,
     capture_progress=None,
+    capture_review=None,
 ):
     policy = InvestigationMiddleware(alternatives)
     visual = create_child_visual_middleware(client)
@@ -117,7 +118,8 @@ def build_knowledge_graph(
         delegation = next((message.text for message in reversed(state["messages"]) if isinstance(message, HumanMessage)), "")
         run = ResearchRun(client, ResearchOpenRequest(
             correlation=correlation, scope=AllActiveGlobalScope(kind="all_active_global"),
-        ), limits=limits, decision_model=decision_model, audit_model=audit_model, delegation=delegation)
+        ), limits=limits, decision_model=decision_model, audit_model=audit_model, delegation=delegation,
+            capture_review=capture_review)
         capture_token = CURRENT_TASK_SESSION.set(capture_progress) if capture_progress is not None else None
         try:
             retrieval = engine_factory() if engine_factory else open_direct_retrieval(measure=run.measure)

@@ -70,7 +70,22 @@ test("readonly shared child transcript, unique entry and history reload", async 
   await expect(mainTask).toHaveAttribute("data-tool-call-id", taskId!);
   await expect(mainTask).toHaveAttribute("data-task-state", "complete");
   await expect(sidebar).toContainText("12 米", { timeout: 30000 });
+  const layout = await sidebar.evaluate((panel) => {
+    const content = panel.querySelector('[data-slot="aui_thread-content"]');
+    const outer = panel.getBoundingClientRect();
+    const inner = content?.getBoundingClientRect();
+    return (
+      !!inner && inner.left >= outer.left - 1 && inner.right <= outer.right + 1
+    );
+  });
+  expect(layout).toBe(true);
   await expect(sidebar.locator('[data-slot="run-activity"]')).toBeVisible();
+  const settledActivity = sidebar.locator('[data-slot="run-activity"]');
+  const activityToggle = settledActivity.getByRole("button", { name: /用时/ });
+  await expect(activityToggle).toHaveAttribute("aria-expanded", "false");
+  await activityToggle.click();
+  await expect(settledActivity.getByText(/使用了工具/)).toBeVisible();
+  await activityToggle.click();
   await page.getByRole("button", { name: "关闭子智能体标签" }).click();
   await expect(sidebar).toHaveCount(0);
   await choose(page);

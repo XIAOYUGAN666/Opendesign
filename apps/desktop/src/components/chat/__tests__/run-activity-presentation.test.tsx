@@ -265,6 +265,50 @@ it("shows the child task's elapsed time before its answer and freezes it at comp
   }
 });
 
+it("places the report timestamp after the exact child answer before a later instruction", () => {
+  const time = "2026-10-10T00:00:04Z";
+  const later = fromThreadMessageLike(
+    { role: "user", content: "Later follow-up" },
+    "later",
+    {
+      type: "complete",
+      reason: "stop",
+    },
+  );
+  const messages = [
+    message("result", ["Checked table"]),
+    later,
+    message("latest", ["Doing the next check"]),
+  ];
+  const input: ActivityScopeInput = {
+    threadId,
+    taskToolCallId: null,
+    ui: [],
+    isRunning: true,
+    isLoading: false,
+    pending: false,
+    error: undefined,
+  };
+  const view = render(<Scope input={input} messages={messages} />);
+  expect(screen.queryByText("已回传给主智能体")).not.toBeInTheDocument();
+  view.rerender(
+    <Scope
+      input={{ ...input, delegatedReports: [{ time, messageId: "result" }] }}
+      messages={messages}
+    />,
+  );
+  const report = screen.getByText("已回传给主智能体").parentElement!;
+  expect(report.querySelector("time")).toHaveAttribute("datetime", time);
+  expect(
+    screen.getByText("Checked table").compareDocumentPosition(report),
+  ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(
+    report.compareDocumentPosition(
+      view.container.querySelector('[data-message-id="later"]')!,
+    ),
+  ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
 describe("authoritative root activity composition", () => {
   it("keeps an unclassified cancelled draft in the process rather than presenting it as a final answer", async () => {
     const user = fromThreadMessageLike(

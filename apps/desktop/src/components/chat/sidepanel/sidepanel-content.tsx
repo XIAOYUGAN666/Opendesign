@@ -90,7 +90,7 @@ export function SidePanelContent() {
             </Button>
           </Empty>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
             {reconnecting && (
               <p
                 role="status"
@@ -100,9 +100,12 @@ export function SidePanelContent() {
               </p>
             )}
             {evidence ? (
-              <ResizablePanelGroup orientation="vertical" className="min-h-0">
+              <ResizablePanelGroup
+                orientation="vertical"
+                className="min-h-0 w-full min-w-0"
+              >
                 <ResizablePanel defaultSize="58%" minSize="20%">
-                  <div className="flex h-full min-h-0 flex-col">
+                  <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
                     <Transcript key={key} viewKey={key} input={activityInput} />
                   </div>
                 </ResizablePanel>
@@ -112,7 +115,7 @@ export function SidePanelContent() {
                   withHandle
                 />
                 <ResizablePanel defaultSize="42%" minSize="20%">
-                  <div className="h-full min-h-0 overflow-y-auto">
+                  <div className="h-full min-h-0 w-full min-w-0 overflow-x-hidden overflow-y-auto">
                     {evidence}
                   </div>
                 </ResizablePanel>

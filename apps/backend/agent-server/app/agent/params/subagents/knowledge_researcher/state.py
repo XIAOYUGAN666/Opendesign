@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -43,6 +44,7 @@ class ResearchRun:
     limits: KnowledgeResearchLimits = LIMITS
     decision_model: BaseChatModel | None = None
     audit_model: BaseChatModel | None = None
+    capture_review: Callable[[str], Awaitable[None]] | None = None
     delegation: str = ""
     repair_attempts: int = 0
     last_repair: tuple[str, ...] = ()

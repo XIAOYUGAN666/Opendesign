@@ -1662,15 +1662,27 @@
             "started",
             "queued",
             "updated",
+            "reviewing",
             "waiting",
             "paused",
             "continued",
             "completed",
+            "reported",
             "failed",
             "cancelled"
           ],
           "title": "Action",
           "type": "string"
+        },
+        "messageId": {
+          "anyOf": [{ "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Messageid"
+        },
+        "runId": {
+          "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }],
+          "default": null,
+          "title": "Runid"
         },
         "text": {
           "anyOf": [{ "type": "string" }, { "type": "null" }],

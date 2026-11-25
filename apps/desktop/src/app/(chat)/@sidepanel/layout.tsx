@@ -12,7 +12,7 @@ export default function SidePanelLayout({ children }: { children: ReactNode }) {
       <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
         <div
           data-slot="sidepanel-page"
-          className="mx-auto flex h-full w-full min-w-[min(100%,18rem)] max-w-5xl"
+          className="mx-auto flex h-full w-full min-w-0 max-w-5xl flex-col"
         >
           {children}
         </div>

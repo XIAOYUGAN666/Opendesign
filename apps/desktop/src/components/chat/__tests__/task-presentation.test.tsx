@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   AssistantRuntimeProvider,
   MessagePrimitive,
@@ -14,11 +14,116 @@ import {
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
 import {
+  delegatedTranscriptPresentation,
   TaskGroupContent,
+  TaskPresentationProvider,
   type PartComponents,
 } from "@/components/chat/task-presentation";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import { KnowledgeDeliveryView } from "@/components/chat/knowledge-context";
+import { SidePanelProvider } from "@/components/chat/sidepanel/sidepanel-context";
+import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
+
+it("keeps each child invocation on its own activity and sends review steps inside the first run", () => {
+  const first = "00000000-0000-0000-0000-000000000010";
+  const second = "00000000-0000-0000-0000-000000000020";
+  const start = "2026-11-25T01:00:00Z";
+  const end = "2026-11-25T01:00:04Z";
+  const events = [
+    {
+      action: "started",
+      runId: first,
+      time: start,
+      messageId: "first-question",
+      text: null,
+    },
+    {
+      action: "completed",
+      time: end,
+      messageId: null,
+      runId: null,
+      text: null,
+    },
+    {
+      action: "reported",
+      time: end,
+      messageId: "first-answer",
+      runId: null,
+      text: null,
+    },
+    {
+      action: "updated",
+      runId: second,
+      time: end,
+      messageId: "next-question",
+      text: null,
+    },
+  ] as const;
+  const result = delegatedTranscriptPresentation(
+    {
+      id: "00000000-0000-0000-0000-000000000001",
+      runId: second,
+      roleId: "knowledge-researcher",
+      roleName: "knowledge-researcher",
+      sourceName: null,
+      taskName: "核验原件",
+      toolCallId: "initial",
+      model: "openai:gpt-6-luna",
+      reasoningEffort: "medium",
+      status: "running",
+      startedAt: start,
+      finishedAt: null,
+      events,
+    },
+    events,
+    [
+      { type: "human", id: "first-question", content: "核对原始分块" },
+      { type: "ai", id: "search", content: "开始查询" },
+      {
+        type: "human",
+        id: "review",
+        content: "内部交付复核指令",
+        additional_kwargs: { delivery_review: true },
+      },
+      { type: "ai", id: "first-answer", content: "已完成表格核对" },
+      { type: "human", id: "next-question", content: "现在补查表注" },
+      { type: "ai", id: "next-answer", content: "补查进行中" },
+    ],
+  );
+  expect(
+    result.ui
+      .filter(({ props }) => props.recordKind === "run")
+      .map(({ props }) => props),
+  ).toEqual([
+    expect.objectContaining({
+      logicalRunId: first,
+      userMessageId: "first-question",
+      terminal: "complete",
+    }),
+    expect.objectContaining({
+      logicalRunId: second,
+      userMessageId: "next-question",
+    }),
+  ]);
+  expect(result.messages[2]).toMatchObject({
+    type: "ai",
+    content: "正在复核交付缺项",
+  });
+  expect(result.ui.map(({ props }) => props)).toContainEqual(
+    expect.objectContaining({
+      logicalRunId: first,
+      sourceMessageId: "review",
+      classification: "commentary",
+    }),
+  );
+  expect(result.ui.map(({ props }) => props)).toContainEqual(
+    expect.objectContaining({
+      logicalRunId: first,
+      sourceMessageId: "first-answer",
+      classification: "answer",
+    }),
+  );
+});
 
 it("renders shared source text once and links each finding to the same table", () => {
   const id = "b".repeat(64);
@@ -217,31 +322,121 @@ function Scope({
   messages,
   enhanced = true,
   registered = false,
+  connection,
 }: {
   messages: ThreadMessage[];
   enhanced?: boolean;
   registered?: boolean;
+  connection?: AgentServerConnection;
 }) {
   const runtime = useExternalStoreRuntime({
     messages,
     isRunning: false,
     onNew: async () => {},
   });
+  const thread = (
+    <ThreadPrimitive.Messages components={{ Message: RootMessage }} />
+  );
   return (
     <Components.Provider value={enhanced ? leafComponents : undefined}>
       <AssistantRuntimeProvider runtime={runtime}>
         {registered && <Registered />}
-        <ThreadPrimitive.Messages components={{ Message: RootMessage }} />
+        {connection ? (
+          <SidePanelProvider>
+            <TaskPresentationProvider connection={connection}>
+              {thread}
+            </TaskPresentationProvider>
+          </SidePanelProvider>
+        ) : (
+          thread
+        )}
       </AssistantRuntimeProvider>
     </Components.Provider>
   );
 }
 
+const mockTaskList = jest.fn();
+let mockTaskStream: object | undefined;
+jest.mock("@/lib/plugins/agent-client", () => ({
+  ...jest.requireActual("@/lib/plugins/agent-client"),
+  createSubagentClient: () => ({ list: mockTaskList }),
+}));
 jest.mock("@assistant-ui/react-langchain", () => ({
   ...jest.requireActual("@assistant-ui/react-langchain"),
   useLangChainSubagents: () => new Map(),
+  useLangChainStream: () => mockTaskStream,
 }));
 describe("native task delegation summary", () => {
+  it("opens the existing task row when an in-progress exchange arrives", async () => {
+    const threadId = crypto.randomUUID();
+    const call = {
+      ...task("async", undefined, undefined),
+      toolName: "start_async_task",
+    };
+    const messages = [parent([call])];
+    const record = {
+      id: crypto.randomUUID(),
+      toolCallId: "async",
+      roleName: "knowledge-researcher",
+      taskName: "核验表格",
+      startedAt: "2026-11-25T12:00:00Z",
+      status: "running",
+      events: [
+        { action: "started", time: "2026-11-25T12:00:00Z", text: "核对原文。" },
+      ],
+    };
+    mockTaskList.mockResolvedValue({ tasks: [record], paused: false });
+    const initial = {
+      id: "parent",
+      tool_calls: [{ name: call.toolName, id: call.toolCallId }],
+    };
+    mockTaskStream = { threadId, messages: [initial] };
+    const connection = {
+      agentServerUrl: "http://localhost:2024",
+      assistantId: "agent",
+      uiAccessToken: "fixture",
+    } as const;
+    try {
+      const view = render(
+        <Scope connection={connection} messages={messages} />,
+      );
+      const row = await screen.findByText("核验表格");
+      expect(row.closest("details")?.open).toBe(false);
+      mockTaskList.mockResolvedValue({
+        tasks: [
+          {
+            ...record,
+            events: [
+              ...record.events,
+              {
+                action: "updated",
+                time: "2026-11-25T12:00:01Z",
+                text: "请核对表注。",
+              },
+              {
+                action: "reviewing",
+                time: "2026-11-25T12:00:02Z",
+                text: "正在核查单位。",
+              },
+            ],
+          },
+        ],
+        paused: false,
+      });
+      mockTaskStream = { threadId, messages: [initial, { id: "another" }] };
+      view.rerender(<Scope connection={connection} messages={messages} />);
+      await waitFor(() => expect(row.closest("details")?.open).toBe(true));
+      expect(
+        screen.getByRole("list", { name: "子智能体任务往来" }),
+      ).toHaveTextContent("请核对表注。");
+      expect(screen.getByText("正在核查单位。")).toBeVisible();
+      expect(
+        view.container.querySelectorAll('[data-slot="delegation-call"]'),
+      ).toHaveLength(1);
+    } finally {
+      mockTaskStream = undefined;
+    }
+  });
   it("keeps each delegation compact without leaking child history or JSON", () => {
     render(
       <Scope

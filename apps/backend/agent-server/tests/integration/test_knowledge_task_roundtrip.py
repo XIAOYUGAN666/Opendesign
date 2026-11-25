@@ -33,6 +33,10 @@ async def test_numeric_delivery_repairs_the_same_investigation_using_retained_ev
     ).hexdigest()
     reads = []
     reviews = []
+    announcements = []
+
+    async def announce(text):
+        announcements.append(text)
 
     class Auditor:
         def with_structured_output(self, schema, **kwargs):
@@ -81,6 +85,7 @@ async def test_numeric_delivery_repairs_the_same_investigation_using_retained_ev
     graph = build_knowledge_graph(
         child, Source((document,)), KnowledgeResearchContext(thread_id=thread, logical_run_id=parent_run),
         engine_factory=engine, delegated_task_id=str(task), audit_model=Auditor() if semantic_review else None,
+        capture_review=announce,
     )
     result = await graph.ainvoke({"messages": [HumanMessage("报告条款中的荷载数值和单位")]})
     assert result["structured_response"]["outcome"] == ("complete" if improved else "partial")
@@ -88,6 +93,7 @@ async def test_numeric_delivery_repairs_the_same_investigation_using_retained_ev
     assert result["full_knowledge_delivery"]["items"] == result["structured_response"]["items"]
     assert len(reads) == 1
     assert len(reviews) == (2 if semantic_review else 0)
+    assert len(announcements) == 1 and "荷载数值" in announcements[0]
 
 
 def test_delivery_pages_keep_original_values_and_pick_up_where_the_last_page_ended():

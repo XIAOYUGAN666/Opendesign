@@ -114,7 +114,7 @@ Tauri application setup 在每个 Desktop process lifetime 中启动一次 `apps
 - `plugins/layout.tsx` 以静态 Link 提供“插件／技能”二级导航；`plugins/page.tsx` 与 `plugins/skills/page.tsx` 分别形成 `/plugins`、`/plugins/skills`。两页使用唯一 `MyAssistantProvider` 与 SidebarProvider。卡片进入带面包屑的包详情页面，单项技能在弹窗中预览 Markdown；纯技能包显示在技能目录。
 - `(knowledge)/knowledge/page.tsx` 在静态 `Suspense` 边界内组合 `KnowledgePage` 并形成 `/knowledge`；可恢复选择只使用已校验的 `?base=<uuid>`。`ApiServerProvider` 是 Workspace 与 Knowledge 共用的唯一 API lifecycle owner，Knowledge route 不创建 assistant runtime、API state 副本或 Qdrant client。
 
-主聊天让原生 `task` 与 `start_async_task` 共用子智能体分组和角色行，按 Thread、父消息和工具调用 ID 原地更新。角色行先使用调用中已知的名称和任务说明，任务记录确认后可展开事件并打开会话。标题栏列出当前会话的子任务。侧栏专用组件复用 `ChatTranscript` 的消息、推理和工具渲染，并提供知识证据的同版原件链接。实时消息来自 SDK 的选定子图。断连时按原 transport Run 和最后收到的事件位置续接，游标不可用时读取当前 Thread checkpoint 和服务端任务记录。历史只读，已确认终态优先于迟到事件。
+主聊天让原生 `task` 与 `start_async_task` 共用子智能体分组和角色行，按 Thread、父消息和工具调用 ID 原地更新。角色行先使用调用中已知的名称和任务说明，任务记录确认后可展开往来。收到主智能体追加指令、子智能体复核交付或确认回传事件时，角色行自动展开。标题栏列出当前会话的子任务。侧栏复用 `ChatTranscript`，按已接收委派的输入消息和 Run 标识呈现每轮运行活动，结束后收起该轮工具与复核过程。主智能体首次领取结果的时间显示在对应回复下，独立于子智能体的完成时间。知识证据提供同版原件链接，宽表在原文区域内滚动。断连时按原 transport Run 和最后事件位置续接，游标不可用时读取 Thread checkpoint 和服务端任务记录。历史只读，已确认终态优先于迟到事件。
 
 子代理使用 assistant-ui LangChain runtime 的 subagent/subgraph discovery 和 view，在同一父 AI 消息活动区显示“知识库研究员 · 子代理”卡片；它与工具步骤相邻，但语义仍是独立子代理，不以通用 handoff 元素替代真实 graph 状态。2026-09-16 原生隔离手册单题观察到该卡片完成及父 AI 最终答案，[E3] 引用卡来自手册 PDF 第 24 页；Frontend 不自行映射 E 编号或构造页码。开发态权威 activity 完成边界缺失而 assistant-ui 消息流停止时，展示停止无期限计时并标注“状态未确认”，不将没有 completion 的运行显示为已结束；首次审批状态自读超时及重启后会话回放仍需另行验证。
 

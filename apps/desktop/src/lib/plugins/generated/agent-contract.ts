@@ -2119,12 +2119,24 @@ export interface components {
         | "started"
         | "queued"
         | "updated"
+        | "reviewing"
         | "waiting"
         | "paused"
         | "continued"
         | "completed"
+        | "reported"
         | "failed"
         | "cancelled";
+      /**
+       * Messageid
+       * @default null
+       */
+      readonly messageId: string | null;
+      /**
+       * Runid
+       * @default null
+       */
+      readonly runId: string | null;
       /**
        * Text
        * @default null

@@ -66,10 +66,12 @@ import {
 } from "@/components/assistant-ui/utils/task";
 import {
   delegatedTaskTiming,
+  DelegatedReportNotice,
   isDelegationTool,
   TaskGroupContent,
   useTaskIndex,
   type DelegatedActivity,
+  type DelegatedReport,
   type PartComponents,
 } from "./task-presentation";
 import {
@@ -155,6 +157,7 @@ export type ActivityScopeInput = {
   error: unknown;
   interrupts?: { id: string; value: unknown }[];
   delegatedTask?: DelegatedActivity;
+  delegatedReports?: readonly DelegatedReport[];
 };
 function commandApprovalPreviews(
   interrupts: ReturnType<typeof useLangChainInterrupts>,
@@ -188,6 +191,27 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
     });
   }, [input, threadId, ui]);
   const messages = useAuiState((state) => state.thread.messages);
+  const delegatedReports = input?.delegatedReports;
+  const reportsByMessage = useMemo(() => {
+    const byMessage = new Map<string, DelegatedReport[]>();
+    if (!delegatedReports?.length) return byMessage;
+    const assistantMessages = messages.filter(
+      (message) => message.role === "assistant",
+    );
+    for (const report of delegatedReports) {
+      const message = report.messageId
+        ? assistantMessages.find((candidate) =>
+            originalIds(candidate).includes(report.messageId!),
+          )
+        : assistantMessages.at(-1);
+      if (message)
+        byMessage.set(message.id, [
+          ...(byMessage.get(message.id) ?? []),
+          report,
+        ]);
+    }
+    return byMessage;
+  }, [delegatedReports, messages]);
   const runtimeRunning = useAuiState((state) => state.thread.isRunning);
   const runtimeLoading = useAuiState((state) => state.thread.isLoading);
   const isRunning = input
@@ -205,7 +229,9 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
   );
   const rootError = useLangChainError();
   const taskIndex = useTaskIndex();
-  const paused = !input && taskIndex.paused === true;
+  const paused = input
+    ? input.delegatedTask?.status === "paused"
+    : taskIndex.paused === true;
   const pending = input ? input.pending : rootPending;
   const delegatedTask = input?.delegatedTask;
   const error = input
@@ -480,6 +506,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
       latestRun,
       compactions,
       delegatedTask,
+      reportsByMessage,
     };
   }, [
     records,
@@ -488,6 +515,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
     previewSources,
     candidate?.sourceId,
     delegatedTask,
+    reportsByMessage,
     isRunning,
     pending,
     paused,
@@ -1093,7 +1121,8 @@ export const RootAssistantMessage = memo(function RootAssistantMessage({
       }),
     [message, facts.sources, facts.pendingSources, facts.previewSources],
   );
-  if (!hasOutside && hosted.length === 0) return null;
+  const reports = facts.reportsByMessage.get(message.id);
+  if (!hasOutside && hosted.length === 0 && !reports?.length) return null;
   return (
     <AssistantMessageShell>
       {hosted.map((run) => (
@@ -1109,6 +1138,9 @@ export const RootAssistantMessage = memo(function RootAssistantMessage({
       <SegmentContext.Provider value={scope}>
         <Segment />
       </SegmentContext.Provider>
+      {reports?.map((report) => (
+        <DelegatedReportNotice time={report.time} key={report.time} />
+      ))}
     </AssistantMessageShell>
   );
 });
@@ -1127,7 +1159,9 @@ export function RootUserMessage({
   const index = useAuiState((state) => state.message.index);
   const hosted = facts.hostedRuns.get(index) ?? [];
   const delegatedTask =
-    index === facts.lastUserIndex ? facts.delegatedTask : undefined;
+    index === facts.lastUserIndex && hosted.length === 0
+      ? facts.delegatedTask
+      : undefined;
   const pending =
     index === facts.lastUserIndex &&
     !delegatedTask &&

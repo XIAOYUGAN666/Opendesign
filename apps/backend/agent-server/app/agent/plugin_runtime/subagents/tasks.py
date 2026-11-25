@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from asyncio import Lock, gather
+from asyncio import Lock, gather, timeout
 from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID, uuid4
@@ -37,11 +37,13 @@ class TaskTool(BaseModel):
 
 
 class TaskEvent(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
 
-    action: Literal["started", "queued", "updated", "waiting", "paused", "continued", "completed", "failed", "cancelled"]
+    action: Literal["started", "queued", "updated", "reviewing", "waiting", "paused", "continued", "completed", "reported", "failed", "cancelled"]
     time: datetime = Field(default_factory=lambda: datetime.now(UTC))
     text: str | None = None
+    message_id: str | None = Field(default=None, alias="messageId")
+    run_id: UUID | None = Field(default=None, alias="runId")
 
 
 class TaskRecord(BaseModel):
@@ -74,10 +76,17 @@ class TaskRecord(BaseModel):
     status: TaskStatus = "starting"
     events: tuple[TaskEvent, ...] = ()
 
-    def record(self, action, text=None, **fields):
+    def record(self, action, text=None, *, message_id=None, event_run_id=None, **fields):
         return self.model_copy(update={
-            **fields, "events": self.events + (TaskEvent(action=action, text=text),),
+            **fields,
+            "events": self.events + (TaskEvent(action=action, text=text, message_id=message_id, run_id=event_run_id),),
         })
+
+    def accept_run(self, run_id: UUID) -> TaskRecord:
+        events = self.events
+        if events and events[-1].action in {"started", "updated"} and events[-1].run_id is None:
+            events = (*events[:-1], events[-1].model_copy(update={"run_id": run_id}))
+        return self.model_copy(update={"status": "running", "run_id": run_id, "events": events})
 
 
 class TaskRepository:
@@ -117,6 +126,19 @@ class TaskRepository:
         await self.store.aput(
             self.namespace(task.parent_thread_id), str(task.id), task.model_dump(mode="json"),
         )
+
+    def review_writer(self, task: TaskRecord):
+        from app.agent.params.middleware.task_sessions import presentation_write
+
+        @presentation_write
+        async def capture(text: str):
+            async with timeout(1), self.lock(task.parent_thread_id):
+                active = await self.read(task.parent_thread_id, task.id)
+                if active and active.dispatch_id == task.dispatch_id and active.status in {"starting", "running"}:
+                    if not active.events or (active.events[-1].action, active.events[-1].text) != ("reviewing", text):
+                        await self.save(active.record("reviewing", text))
+
+        return capture
 
     @staticmethod
     def progress_key(task: TaskRecord) -> tuple[tuple[str, str], str]:

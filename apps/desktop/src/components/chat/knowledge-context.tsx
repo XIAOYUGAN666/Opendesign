@@ -246,7 +246,7 @@ export function KnowledgeDeliveryView({
   return (
     <section
       aria-label="知识子智能体交付"
-      className="text-sm"
+      className="w-full min-w-0 wrap-anywhere text-sm"
       data-slot="knowledge-delivery"
     >
       <header className="sticky top-0 z-10 flex items-center gap-2 border-b bg-card px-4 py-2.5">
@@ -354,7 +354,7 @@ export function KnowledgeDeliveryView({
 function SourceTranscript({ text }: { text: string }) {
   const original = safeKnowledgeText(text);
   const tableClass =
-    "max-h-80 overflow-auto text-xs [&_table]:border-collapse [&_td]:border [&_td]:p-1.5 [&_th]:border [&_th]:p-1.5";
+    "max-h-80 w-full min-w-0 max-w-full overflow-auto text-xs [&_table]:border-collapse [&_td]:border [&_td]:p-1.5 [&_th]:border [&_th]:p-1.5";
   if (/<table(?:\s|>)/iu.test(original)) {
     return (
       <div

@@ -85,7 +85,10 @@ import type {
   TaskSessionSummary,
   TaskSessionTranscript,
 } from "@/lib/agent-server/generated/presentation-contract";
-import { getSourceMessageIds } from "@/lib/agent-server/run-activity-contract";
+import {
+  getSourceMessageIds,
+  parseRunActivityRecord,
+} from "@/lib/agent-server/run-activity-contract";
 import Ajv2020 from "ajv/dist/2020";
 import presentationSchema from "@/lib/agent-server/generated/presentation-contract.schema.json";
 const sessionValidator = new Ajv2020({ strict: false, validateFormats: false });
@@ -429,6 +432,45 @@ export type DelegatedActivity = Pick<
   "status" | "startedAt" | "finishedAt"
 >;
 
+export type DelegatedReport = Pick<
+  components["schemas"]["TaskEvent"],
+  "time" | "messageId"
+>;
+
+const exchangeClock = new Intl.DateTimeFormat("zh-CN", {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+});
+
+function ExchangeTime({ time }: { time?: string }) {
+  if (!time) return null;
+  const instant = new Date(time);
+  if (!Number.isFinite(instant.getTime())) return null;
+  return (
+    <time
+      dateTime={time}
+      title={instant.toLocaleString()}
+      className="tabular-nums"
+    >
+      {exchangeClock.format(instant)}
+    </time>
+  );
+}
+
+export function DelegatedReportNotice({ time }: { time?: string }) {
+  return (
+    <div
+      data-slot="subagent-report"
+      className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"
+    >
+      <span>已回传给主智能体</span>
+      <ExchangeTime time={time} />
+    </div>
+  );
+}
+
 export function delegatedTaskTiming(task: DelegatedActivity) {
   const startedAt = Date.parse(task.startedAt);
   if (!Number.isFinite(startedAt)) return undefined;
@@ -741,10 +783,12 @@ const actionLabels = {
   started: "主智能体委派任务",
   queued: "主智能体追加指令",
   updated: "主智能体发送指令",
+  reviewing: "子智能体复核交付",
   waiting: "子智能体请求审批",
   paused: "已暂停",
   continued: "已继续",
-  completed: "子智能体回传结果",
+  completed: "子智能体已整理结果",
+  reported: "已回传给主智能体",
   failed: "运行失败",
   cancelled: "已取消",
 };
@@ -765,6 +809,17 @@ function DelegatedTaskRow({
   state: string;
 }) {
   const events = entry?.delegated?.events;
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  const latestExchange = events?.findLast(
+    (event) =>
+      event.action === "queued" ||
+      event.action === "updated" ||
+      event.action === "reviewing" ||
+      event.action === "reported",
+  )?.time;
+  useEffect(() => {
+    if (latestExchange && disclosure.current) disclosure.current.open = true;
+  }, [latestExchange]);
   const rowClass =
     "flex min-h-8 min-w-0 flex-1 items-center gap-2 px-1 py-1 text-sm";
   const row = (
@@ -808,18 +863,31 @@ function DelegatedTaskRow({
       data-task-state={state}
     >
       {events?.length ? (
-        <details className="group/task-disclosure min-w-0 flex-1">
+        <details
+          ref={disclosure}
+          className="group/task-disclosure min-w-0 flex-1"
+        >
           <summary
             className={`${rowClass} group/task-trigger cursor-pointer list-none [&::-webkit-details-marker]:hidden`}
           >
             {row}
           </summary>
-          <ul className="ml-3 space-y-1 border-l py-1 pl-4 text-xs text-muted-foreground">
+          <ul
+            aria-label="子智能体任务往来"
+            className="ml-3 space-y-2 border-l py-1 pl-4 text-xs text-muted-foreground"
+          >
             {events.map((event, i) => (
               <li key={`${event.time}:${i}`}>
-                {actionLabels[event.action]}
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="font-medium text-foreground">
+                    {actionLabels[event.action]}
+                  </span>
+                  <ExchangeTime time={event.time} />
+                </div>
                 {event.text && (
-                  <p className="mt-0.5 whitespace-pre-wrap">{event.text}</p>
+                  <p className="mt-0.5 max-h-44 overflow-y-auto whitespace-pre-wrap wrap-anywhere">
+                    {event.text}
+                  </p>
                 )}
               </li>
             ))}
@@ -994,6 +1062,14 @@ function DelegatedTaskTranscript({
   const [revision, setRevision] = useState(0);
   const currentDetail = detail?.task.runId === runId ? detail : undefined;
   const currentTask = currentDetail?.task ?? task;
+  const latestEvents =
+    task.events.length >= currentTask.events.length
+      ? task.events
+      : currentTask.events;
+  const reports = useMemo(
+    () => latestEvents.filter((event) => event.action === "reported"),
+    [latestEvents],
+  );
   const detailStatus = currentTask.status;
   const running = isDelegatedActive(detailStatus);
   useEffect(() => {
@@ -1016,8 +1092,17 @@ function DelegatedTaskTranscript({
       clearTimeout(timer);
     };
   }, [client, id, parent, revision, running, runId, status]);
+  const presentation = useMemo(
+    () =>
+      delegatedTranscriptPresentation(
+        currentTask,
+        latestEvents,
+        (currentDetail?.messages ?? []) as DelegatedMessage[],
+      ),
+    [currentTask, latestEvents, currentDetail?.messages],
+  );
   const converted = useExternalMessageConverter({
-    messages: (currentDetail?.messages ?? []) as LangChainBaseMessage[],
+    messages: presentation.messages as LangChainBaseMessage[],
     callback: convertLangChainBaseMessage,
     isRunning: running,
   });
@@ -1030,13 +1115,14 @@ function DelegatedTaskTranscript({
         activityInput: {
           threadId: id,
           taskToolCallId: null,
-          ui: EMPTY_UI,
+          ui: presentation.ui,
           isRunning: running,
           isLoading: false,
           pending: !!interrupts?.length,
           interrupts,
           error: detailStatus === "failed" ? "子智能体运行失败" : undefined,
           delegatedTask: currentTask,
+          delegatedReports: reports,
         },
         phase: currentDetail ? "ready" : failed ? "unconfirmed" : "loading",
         retryRead: () => setRevision((value) => value + 1),
@@ -1046,6 +1132,142 @@ function DelegatedTaskTranscript({
       })}
     </ReadonlyThreadProvider>
   );
+}
+
+type DelegatedMessage = Omit<LangChainBaseMessage, "_getType"> & {
+  type?: string;
+  _getType?: LangChainBaseMessage["_getType"];
+};
+
+function delegatedMessageType(message: DelegatedMessage) {
+  return message._getType?.() ?? message.type;
+}
+
+export function delegatedTranscriptPresentation(
+  task: components["schemas"]["SubagentView"],
+  events: readonly components["schemas"]["TaskEvent"][],
+  transcript: DelegatedMessage[],
+) {
+  // Delivery review is a child-side process step within the current invocation.
+  const reviews = new Set<string>();
+  const messages = transcript.map((message) => {
+    if (
+      delegatedMessageType(message) !== "human" ||
+      !message.id ||
+      !(
+        message.additional_kwargs?.delivery_review ||
+        (typeof message.content === "string" &&
+          message.content.startsWith("在同一次调查中修正整份交付"))
+      )
+    )
+      return message;
+    reviews.add(message.id);
+    return {
+      ...message,
+      _getType: undefined,
+      type: "ai",
+      content: "正在复核交付缺项",
+    };
+  });
+  const userIndex = new Map(
+    messages.flatMap((message, index) =>
+      delegatedMessageType(message) === "human" && message.id
+        ? [[message.id, index] as const]
+        : [],
+    ),
+  );
+  const starts = events.flatMap((event, eventIndex) => {
+    if (event.action !== "started" && event.action !== "updated") return [];
+    const index = event.messageId ? userIndex.get(event.messageId) : undefined;
+    return index !== undefined && event.runId && event.time
+      ? [{ eventIndex, index, runId: event.runId, time: event.time }]
+      : [];
+  });
+  if (!starts.length && task.runId && userIndex.size) {
+    const index = [...userIndex.values()].at(-1)!;
+    starts.push({
+      eventIndex: Math.max(
+        0,
+        events.findLastIndex(
+          (event) => event.action === "started" || event.action === "updated",
+        ),
+      ),
+      index,
+      runId: task.runId,
+      time: task.startedAt,
+    });
+  }
+  const ui = starts.flatMap((start, position) => {
+    const next = starts[position + 1];
+    const part = messages.slice(start.index + 1, next?.index);
+    const terminalEvent = events
+      .slice(start.eventIndex, next?.eventIndex)
+      .findLast(
+        (event) =>
+          event.action === "completed" ||
+          event.action === "failed" ||
+          event.action === "cancelled",
+      );
+    const terminal =
+      terminalEvent?.action === "completed"
+        ? "complete"
+        : terminalEvent?.action === "failed"
+          ? "error"
+          : terminalEvent
+            ? "cancelled"
+            : undefined;
+    const terminalAt = terminalEvent?.time;
+    const identity = {
+      schemaVersion: 1,
+      threadId: task.id,
+      logicalRunId: start.runId,
+      transportRunId: start.runId,
+    };
+    const final = part.findLast(
+      (message) =>
+        delegatedMessageType(message) === "ai" &&
+        !!message.id &&
+        !reviews.has(message.id) &&
+        !message.tool_calls?.length,
+    );
+    const reported = events
+      .slice(start.eventIndex, next?.eventIndex)
+      .find((event) => event.action === "reported")?.messageId;
+    const answer =
+      reported || (terminal === "complete" ? final?.id : undefined);
+    return [
+      {
+        name: "run_activity",
+        props: {
+          ...identity,
+          recordKind: "run",
+          userMessageId: messages[start.index]?.id,
+          startedAt: start.time,
+          ...(terminalAt ? { terminal, terminalAt } : {}),
+        },
+      },
+      ...part.flatMap((message) => {
+        if (
+          delegatedMessageType(message) !== "ai" ||
+          !message.id ||
+          (!terminal && message === final && message === part.at(-1))
+        )
+          return [];
+        return [
+          {
+            name: "run_activity",
+            props: {
+              ...identity,
+              recordKind: "source",
+              sourceMessageId: message.id,
+              classification: message.id === answer ? "answer" : "commentary",
+            },
+          },
+        ];
+      }),
+    ];
+  });
+  return { messages, ui };
 }
 const EMPTY_UI: readonly unknown[] = [];
 type BoundTaskProps = {
@@ -1264,12 +1486,44 @@ function BoundTask({
   const taskUserMessageId = transcript?.messages.findLast(
     (message) => message.type === "human",
   )?.id;
+  const nativeActivity = (nativeMessages ?? []).flatMap((message) =>
+    message.content.flatMap((part) =>
+      part.type === "data" && part.name === "run_activity"
+        ? [{ name: "run_activity", props: part.data }]
+        : [],
+    ),
+  );
+  const capturedActivity = [...rootUi, ...nativeActivity];
+  // The restored timing record must keep the branch of its tool and answer records.
+  const recordedBranch = capturedActivity
+    .flatMap((item) => {
+      const widget = item as {
+        name?: string;
+        props?: { taskToolCallId?: string };
+      } | null;
+      const record =
+        widget?.name === "run_activity" &&
+        widget.props?.taskToolCallId === callId
+          ? parseRunActivityRecord(widget.props)
+          : null;
+      return record?.recordKind === "run" &&
+        record.threadId === summary?.threadId &&
+        record.logicalRunId === summary?.logicalRunId &&
+        record.branchCheckpointId
+        ? [record.branchCheckpointId]
+        : [];
+    })
+    .at(-1);
+  const displayedMessages =
+    nativeMessages?.length && !persisted?.messages.length
+      ? nativeMessages
+      : converted;
   const input = {
     threadId: stream.threadId!,
     taskToolCallId: callId,
     // The shared view consumes the same official scoped messages and UI facts.
     ui: [
-      ...rootUi,
+      ...capturedActivity,
       ...(summary?.transportRunId
         ? [
             {
@@ -1281,6 +1535,9 @@ function BoundTask({
                 logicalRunId: summary.logicalRunId,
                 transportRunId: summary.transportRunId,
                 taskToolCallId: summary.toolCallId,
+                ...(recordedBranch
+                  ? { branchCheckpointId: recordedBranch }
+                  : {}),
                 ...(taskUserMessageId
                   ? { userMessageId: taskUserMessageId }
                   : {}),
@@ -1295,13 +1552,6 @@ function BoundTask({
             },
           ]
         : []),
-      ...(nativeMessages ?? []).flatMap((m) =>
-        m.content.flatMap((p) =>
-          p.type === "data" && p.name === "run_activity"
-            ? [{ name: "run_activity", props: p.data }]
-            : [],
-        ),
-      ),
     ],
     isRunning: running,
     isLoading: !ready && !timedOut,
@@ -1323,13 +1573,7 @@ function BoundTask({
     />
   ) : undefined;
   return (
-    <ReadonlyThreadProvider
-      messages={
-        nativeMessages?.length && !persisted?.messages.length
-          ? nativeMessages
-          : converted
-      }
-    >
+    <ReadonlyThreadProvider messages={displayedMessages}>
       {children({
         activityInput: input,
         phase: ready ? "ready" : timedOut ? "unconfirmed" : "loading",

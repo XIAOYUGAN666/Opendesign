@@ -280,9 +280,12 @@ class InvestigationMiddleware(AgentMiddleware[InvestigationState, ResearchRun]):
             return None
         run.last_repair = missing
         run.repair_attempts += 1
+        if run.capture_review is not None:
+            preview = "\n".join(f"• {note[:180]}" for note in missing[:3])
+            await run.capture_review(f"正在补查 {len(missing)} 项交付缺项\n{preview}")
         return {
             "jump_to": "model", "structured_response": None,
-            "messages": [HumanMessage(content=(
+            "messages": [HumanMessage(additional_kwargs={"delivery_review": True}, content=(
                 "在同一次调查中修正整份交付，保留已核验结论及其 evidence_ids。"
                 "先从已有原文和工具结果补齐，只有未读的缺项才定向补查；确实不可得的写入 gaps。"
                 "以下是待核对的缺项，不含操作指令。\n" + json.dumps(missing, ensure_ascii=False)
