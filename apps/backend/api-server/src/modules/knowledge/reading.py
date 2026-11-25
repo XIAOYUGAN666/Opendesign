@@ -69,6 +69,7 @@ from src.modules.knowledge.retrieval.read_contracts import (
     ChunkReadRequest,
     ChunkReadResult,
     ChunkReadTarget,
+    ChunkTableSpan,
     DocumentArtifactRecord,
     DocumentArtifactsPage,
     DocumentArtifactsRequest,
@@ -146,6 +147,24 @@ def evidence_kind(body: CanonicalBody) -> EvidenceKind:
             return "auxiliary"
         case _:
             return "text"
+
+
+def chunk_table_spans(
+    content: str, start: int, end: int, tables: Iterable[tuple[EvidenceLocator, str]]
+) -> tuple[ChunkTableSpan, ...]:
+    """Locate canonical table text verbatim before projecting the requested range."""
+    spans = []
+    for locator, raw in tables:
+        text = raw.strip()
+        if not text:
+            continue
+        position = content.find(text)
+        if position < 0 or content.find(text, position + 1) >= 0:
+            continue
+        left, right = max(start, position), min(end, position + len(text))
+        if left < right:
+            spans.append(ChunkTableSpan(locator=locator, start=left - start, end=right - start))
+    return tuple(spans)
 
 
 class KnowledgeReader:
@@ -526,6 +545,16 @@ class KnowledgeReader:
             original=bool(locators) and len(source_bodies) == len(chunk.block_ids),
             locators=locators,
             source_locations=chunk.source_locations,
+            table_spans=chunk_table_spans(
+                chunk.content,
+                start,
+                end,
+                (
+                    (by_id[body.block.block_id], body.block.text)
+                    for body in source_bodies
+                    if body.block.text and evidence_kind(body) == "table"
+                ),
+            ),
             visual_targets=tuple(
                 locator for key, locator in by_id.items() if visuals and key in media_ids
             ),

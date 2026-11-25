@@ -6,6 +6,7 @@ import json
 import math
 import re
 import unicodedata
+from collections.abc import Iterator
 from decimal import Decimal
 from html import unescape
 
@@ -44,7 +45,7 @@ def _unit_label(text: str, unit: str) -> bool:
 
 
 def _cell_number(text: str) -> Decimal | None:
-    value = text.lstrip("≤≥<>=≦≧").strip()
+    value = unicodedata.normalize("NFKC", text).lstrip("≤≥<>=≦≧").strip()
     return Decimal(value.replace(",", "")) if _NUMBER.fullmatch(value) else None
 
 
@@ -76,8 +77,10 @@ def _table_grid(table: str) -> list[list[str]]:
     return [[row[index] for index in columns] for row in grid]
 
 
-def _tabulated_value(text: str, number: Decimal, unit: str) -> bool:
-    unit = _unit_text(unit)
+def table_value_rows(text: str, value: int | float, unit: str | None) -> Iterator[tuple[int, int]]:
+    """Yield verbatim spans for rows whose cells and units support the value."""
+    number = Decimal(str(value))
+    unit = _unit_text(unit) if unit else None
     for match in _TABLE.finditer(text):
         table = match[1]
         if re.search(r"<table\b", table, re.I):
@@ -89,21 +92,24 @@ def _tabulated_value(text: str, number: Decimal, unit: str) -> bool:
         captions = _CAPTION.findall(table)
         if re.match(r"^(?:表\s*\d|table\b|单位\s*[:：])", caption, re.I):
             captions.append(caption)
-        table_unit = any(_unit_label(label, unit) for label in captions)
+        table_unit = bool(unit and any(_unit_label(label, unit) for label in captions))
         headers = []
         data_started = False
-        for row in rows:
+        for row, raw_row in zip(rows, _ROW.finditer(table), strict=True):
             numbers = [_cell_number(cell) for cell in row]
             if not any(value is not None for value in numbers):
                 if not data_started:
                     headers.append(row)
                 continue
             data_started = True
-            for column, value in enumerate(numbers):
-                if value == number and (table_unit or any(_unit_label(row_cell, unit) for row_cell in row[:column])
-                                        or any(_unit_label(header[column], unit) for header in headers)):
-                    return True
-    return False
+            for column, candidate in enumerate(numbers):
+                if candidate == number and (
+                    unit is None or table_unit
+                    or any(_unit_label(row_cell, unit) for row_cell in row[:column])
+                    or any(_unit_label(header[column], unit) for header in headers)
+                ):
+                    yield (match.start(1) + raw_row.start(), match.start(1) + raw_row.end())
+                    break
 
 
 def contains_value(text: str, value: int | float, unit: str | None) -> bool:
@@ -115,7 +121,7 @@ def contains_value(text: str, value: int | float, unit: str | None) -> bool:
             continue
         if normalized_unit is None or normalized[match.end():].lstrip().startswith(normalized_unit):
             return True
-    return bool(normalized_unit and _tabulated_value(normalized, number, normalized_unit))
+    return next(table_value_rows(text, value, normalized_unit), None) is not None
 
 
 def calculate(program: str, values: dict[str, dict]) -> int | float:

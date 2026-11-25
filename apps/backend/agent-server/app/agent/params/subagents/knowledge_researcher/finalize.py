@@ -25,14 +25,14 @@ from app.agent.params.subagents.knowledge_researcher.schemas import (
 from app.agent.params.subagents.knowledge_researcher.state import ResearchRun
 from app.agent.params.subagents.knowledge_researcher.client import KnowledgeSearchClientError
 from app.agent.params.subagents.knowledge_researcher.config import LIMITS
-from app.agent.params.subagents.knowledge_researcher.tools.analysis import contains_value
+from app.agent.params.subagents.knowledge_researcher.tools.analysis import contains_value, table_value_rows
 
 
 def task_evidence_key(run_id, task_id) -> str:
     return f"{run_id}:{task_id}"
 
 
-def _citation_quote(text, statements):
+def _citation_quote(text, statements, rows: tuple[tuple[int, int], ...] = ()):
     """Keep a contiguous original excerpt around the passage used by the finding."""
     if len(text) <= 400:
         return text or None
@@ -43,8 +43,42 @@ def _citation_quote(text, statements):
         match = matcher.find_longest_match()
         if match.size > best_size:
             best_start, best_size = match.b, match.size
-    start = min(max(0, best_start - max(0, 400 - best_size) // 2), len(text) - 400)
+    start = best_start - max(0, 400 - best_size) // 2
+    if rows:
+        left, right = min(start for start, _ in rows), max(end for _, end in rows)
+        if right - left > 400:
+            left, right = rows[0]
+        start = min(left, max(start, right - 400))
+    start = min(max(0, start), len(text) - 400)
     return text[start:start + 400]
+
+
+def _finding_table_row(text: str, finding: Finding) -> tuple[int, int] | None:
+    if not isinstance(finding.value, (int, float)) or finding.calculation_id:
+        return None
+    rows = tuple(table_value_rows(text, finding.value, finding.unit))
+    if len(rows) < 2:
+        return rows[0] if rows else None
+    scores = []
+    for start, end in rows:
+        label = re.sub(r"<[^>]+>", " ", text[start:end])
+        scores.append(SequenceMatcher(a=finding.claim, b=label).find_longest_match().size)
+    best = max(scores)
+    return rows[scores.index(best)] if scores.count(best) == 1 else None
+
+
+def _citation_locations(item, rows):
+    locators = tuple(item.locators)
+    if not rows:
+        return tuple(item.source_locations), locators
+    selected = {}
+    for left, right in rows:
+        matches = [span.locator for span in item.table_spans
+                   if span.start <= left and right <= span.end and span.locator in locators]
+        if len(matches) != 1:
+            return tuple(item.source_locations), locators
+        selected[matches[0].block_id] = matches[0]
+    return tuple(locator.location for locator in selected.values()), tuple(selected.values())
 
 
 def _coefficient_value(item: Finding, original: str) -> Finding | None:
@@ -236,24 +270,29 @@ async def verify_delivery(state: dict, run: ResearchRun) -> KnowledgeDelivery:
     )
     snapshot = await run.snapshot()
 
-    def citations(items: tuple[Finding, ...], disputed: tuple[EvidenceConflict, ...]) -> tuple[EvidenceCitation, ...]:
-        statements = {}
-        for finding in (*items, *(point for conflict in disputed for point in conflict.positions)):
-            for identifier in finding.evidence_ids:
-                statements.setdefault(identifier, []).extend((finding.claim, *finding.conditions, *finding.exceptions))
-        return tuple(
-            EvidenceCitation(
+    by_evidence: dict[str, list[Finding]] = {}
+    for finding in (*findings, *(point for conflict in conflicts for point in conflict.positions)):
+        for identifier in finding.evidence_ids:
+            by_evidence.setdefault(identifier, []).append(finding)
+    citations = []
+    for identifier, supported in by_evidence.items():
+        item = evidence[identifier]
+        statements = tuple(text for finding in supported for text in (finding.claim, *finding.conditions, *finding.exceptions))
+        rows = tuple(row for finding in supported if (row := _finding_table_row(item.text, finding)) is not None)
+        anchors = rows if (
+            len(rows) == len(supported) and not any(finding.source_text_id for finding in supported)
+        ) else ()
+        locations, locators = _citation_locations(item, anchors)
+        citations.append(EvidenceCitation(
                 evidence_id=identifier, document_id=item.document_id,
                 knowledge_base_id=item.knowledge_base_id,
                 document_name=item.document_name.root if item.document_name else "知识库原件",
                 source_revision_id=item.source_revision_id,
                 canonical_revision_id=item.canonical_revision_id,
                 chunk_id=item.chunk_id, start=item.start, end=item.end,
-                locations=tuple(item.source_locations), locators=tuple(item.locators),
-                quote=_citation_quote(item.text, excerpts),
-            )
-            for identifier, excerpts in statements.items() for item in (evidence[identifier],)
-        )
+                locations=locations, locators=locators,
+                quote=_citation_quote(item.text, statements, rows),
+        ))
 
     complete = not gaps and not conflicts and stop == "evidence_complete"
     if not complete and stop == "evidence_complete":
@@ -264,7 +303,7 @@ async def verify_delivery(state: dict, run: ResearchRun) -> KnowledgeDelivery:
         outcome="complete" if complete else "partial" if covered else "failed" if service_failure else "no_evidence",
         stop_reason=stop, context_id=snapshot.id if covered else None,
         correlation=run.correlation if covered else None, expires_at=snapshot.expires_at if covered else None,
-        items=findings, citations=citations(findings, conflicts), conflicts=conflicts, gaps=tuple(gaps.values()),
+        items=findings, citations=tuple(citations), conflicts=conflicts, gaps=tuple(gaps.values()),
         source_texts=tuple(passage for identifier, passage in transcripts.items() if identifier in attached_passages),
     )
 

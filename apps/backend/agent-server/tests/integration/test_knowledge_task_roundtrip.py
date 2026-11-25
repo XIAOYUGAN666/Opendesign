@@ -628,7 +628,12 @@ async def test_exact_read_resolves_and_deduplicates_published_chunk_anchors():
     assert len(authority.reads) == 1
 
 
-async def test_table_caption_can_locate_published_text_without_a_matching_section_number():
+@pytest.mark.parametrize("requested_name, editions", [
+    ("材料手册", ("材料手册.pdf",)),
+    ("材料手册.pdf", ("材料手册（2025版）.pdf",)),
+    ("材料手册.pdf", ("材料手册（2025版）.pdf", "材料手册（2022版）.pdf")),
+])
+async def test_table_caption_can_locate_published_text_without_a_matching_section_number(requested_name, editions):
     from app.agent.params.subagents.knowledge_researcher.contracts_generated import SafeSearchCorrelation
     from app.agent.params.subagents.knowledge_researcher.retrieval.artifact_tools import artifact_tools
     from app.agent.params.subagents.knowledge_researcher.retrieval.artifacts import ArtifactRetrieval
@@ -649,25 +654,32 @@ async def test_table_caption_can_locate_published_text_without_a_matching_sectio
 
         async def search(self, selected, request, mode, *, location):
             assert mode == "lexical"
-            assert request.queries == ("表 2.7",)
+            assert request.queries in (("表 2.7",), ("材料手册 表 2.7",))
             assert location.clause_number is None
             assert location.physical_pages.first == 4
+            documents = [
+                (other, "其他资料.pdf", uuid4(), "表 2.7 等级"),
+                (expected, editions[0], uuid4(), "表 2.71 扩展"),
+                (expected, editions[0], chunk, "材料说明。表 2.7 等级"),
+            ]
+            if len(editions) > 1:
+                documents.append((other, editions[1], uuid4(), "表 2.7 等级"))
             return (RetrievalResult(query=request.queries[0], hits=tuple(LocatedChunk(
                 excerpt=excerpt, point_id=uuid4(), chunk_id=source_chunk, document_name=name,
                 document_id=source.document_id, knowledge_base_id=index.knowledge_base_id,
                 canonical_revision_id=source.canonical_revision_id, source_revision_id=source.source_revision_id,
-            ) for source, name, source_chunk, excerpt in (
-                (other, "其他资料.pdf", uuid4(), "表 2.7 等级"),
-                (expected, "材料手册.pdf", uuid4(), "表 2.71 扩展"),
-                (expected, "材料手册.pdf", chunk, "材料说明。表 2.7 等级"),
-            ))),)
+            ) for source, name, source_chunk, excerpt in documents if location.document_name in (None, name))),)
 
     tools = artifact_tools(ArtifactRetrieval(Search(), EvidenceSession(authority, current, SafeSearchCorrelation())))
     read = next(tool for tool in tools if tool.name == "read_evidence")
     result = await read.coroutine(locations=[{
-        "document_name": "材料手册", "section_title": "表2.7", "block_type": "table",
+        "document_name": requested_name, "section_title": "表2.7", "block_type": "table",
         "physical_pages": {"first": 4, "last": 4},
     }], raw=True)
+    if len(editions) > 1:
+        assert result["status"] == "location_unresolved"
+        assert not authority.reads
+        return
     assert result["status"] == "ok"
     target, = authority.reads[0][1].targets
     assert target.chunk_id == chunk
@@ -866,6 +878,115 @@ def test_mineru_tables_bind_merged_headers_row_units_and_caption_units():
     assert not contains_value(row_units, 50, "mm")
     assert contains_value(caption, 11500, "N/mm²")
     assert not contains_value(caption, 11500, "kN/mm²")
+
+
+@pytest.mark.parametrize("duplicate_row", [False, True])
+async def test_numeric_table_citation_keeps_value_row_and_resolves_its_physical_page(duplicate_row):
+    from app.agent.params.subagents.knowledge_researcher.contracts_generated import (
+        AllActiveGlobalScope, ChunkTableSpan, EvidenceLocator, PageLocation, ResearchOpenRequest, SafeSearchCorrelation,
+    )
+    from app.agent.params.subagents.knowledge_researcher.finalize import verify_delivery
+    from app.agent.params.subagents.knowledge_researcher.retrieval.evidence import EvidenceRead
+    from app.agent.params.subagents.knowledge_researcher.state import ResearchRun
+
+    document = member(index := library("physical-source"))
+    table = ("<table><tr><td>类别</td><td>年限(年)</td></tr>"
+             "<tr><td>普通房屋和构筑物</td><td>50</td></tr></table>")
+    topic = "房屋建筑的结构设计工作年限不应低于表2.2.2-1的规定"
+    original = topic + "。其他章节" * 80 + "\n\n" + table + "\n\n其他规程" * 80
+    locators = [EvidenceLocator(canonical_revision_id=document.canonical_revision_id, block_id=uuid4(),
+                                location=PageLocation(kind="page", physical_page=page)) for page in (*range(16, 32), 13)]
+    table_locators = (locators[-1], locators[0]) if duplicate_row else (locators[-1],)
+    table_start = original.index(table)
+
+    class Source(Authority):
+        async def open_publication_snapshot(self, request):
+            return snapshot((index,), (document,))
+
+        async def read_chunks(self, context_id, request):
+            response = await super().read_chunks(context_id, request)
+            chunk = response.items[0].primary
+            chunk.text, chunk.end, chunk.locators = original, len(original), locators
+            chunk.source_locations = [locator.location for locator in locators]
+            chunk.table_spans = [ChunkTableSpan(locator=locator, start=table_start, end=table_start + len(table))
+                                 for locator in table_locators]
+            return response
+
+        async def read(self, context_id, request):
+            pytest.fail("table location must arrive with the original chunk read")
+
+    run = ResearchRun(Source((document,)), ResearchOpenRequest(correlation=SafeSearchCorrelation(),
+        scope=AllActiveGlobalScope(kind="all_active_global")))
+    result = await run.evidence.read(EvidenceRead(raw=True, targets=[{
+        "canonical_revision_id": document.canonical_revision_id, "source_revision_id": document.source_revision_id,
+        "chunk_id": uuid4(),
+    }]))
+    identifier = result["items"][0]["primary"]["evidence_id"]
+    spans = result["items"][0]["primary"]["sourceTables"]
+    assert {span["location"]["physicalPage"] for span in spans} == ({13, 16} if duplicate_row else {13})
+    assert all(original[span["start"]:span["end"]] == table for span in spans)
+    state = {"structured_response": {"items": [{"item_id": "lifespan", "claim": f"{topic}。普通房屋和构筑物为50年。",
+                                                "value": 50, "unit": "年", "evidence_ids": [identifier]}]}}
+    for _ in range(2):
+        delivery = await verify_delivery(state, run)
+        citation, = delivery.citations
+        assert citation.quote and "<tr><td>普通房屋和构筑物</td><td>50</td></tr>" in citation.quote
+        expected = tuple(locators) if duplicate_row else (locators[-1],)
+        assert citation.locations == tuple(locator.location for locator in expected)
+        assert citation.locators == expected
+
+
+def test_coverage_review_only_removes_unrequested_gaps_on_verified_results():
+    from types import SimpleNamespace
+
+    from app.agent.params.subagents.knowledge_researcher.middleware import DeliveryReview, _remove_unrequested_gaps
+    from app.agent.params.subagents.knowledge_researcher.schemas import EvidenceDraft, EvidenceGap, Finding, KnowledgeDelivery
+
+    finding = Finding(item_id="limit", claim="上限为 50%", value=50, unit="%", evidence_ids=("a" * 64,))
+    gaps = (
+        EvidenceGap(item_id="limit", reason="insufficient_evidence", missing="委派追加的比值定义"),
+        EvidenceGap(item_id="other", reason="insufficient_evidence", missing="未找到用户要求的另一项数值"),
+    )
+    draft = EvidenceDraft(items=(finding,), gaps=gaps)
+    delivery = KnowledgeDelivery(outcome="partial", stop_reason="investigation_incomplete", items=draft.items, gaps=gaps)
+    review = DeliveryReview(missing=(), unrequested_gap_ids=("limit", "other"))
+    scoped = SimpleNamespace(user_request="查上限和另一项数值")
+
+    assert _remove_unrequested_gaps(scoped, draft, delivery, review).gaps == gaps[1:]
+    assert _remove_unrequested_gaps(scoped, draft, delivery, review.model_copy(update={"missing": ("缺少适用条件",)})) == draft
+    assert _remove_unrequested_gaps(SimpleNamespace(user_request=""), draft, delivery, review) == draft
+
+
+async def test_delivery_review_sees_complete_shared_original_and_each_consumer():
+    import asyncio
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from app.agent.params.subagents.knowledge_researcher.middleware import DeliveryReview, _review_delivery
+    from app.agent.params.subagents.knowledge_researcher.schemas import DeliveredSourceText, Finding, KnowledgeDelivery
+
+    original = "表1\n<table><tr><td>10</td></tr></table>\n表2\n<table><tr><td>20</td></tr></table>"
+    source = DeliveredSourceText(id="a" * 64, text=original)
+    delivery = KnowledgeDelivery(outcome="complete", stop_reason="evidence_complete", source_texts=(source,), items=tuple(
+        Finding(item_id=item, claim=item, evidence_ids=("b" * 64,), source_text_id=source.id) for item in ("table1", "table2")
+    ))
+
+    async def audit(messages, config):
+        view = json.loads(messages[-1].text)
+        packet = view["delivery"]
+        assert packet["source_texts"] == [{"id": f"S-{'a' * 16}", "text": original}]
+        assert [(item["item_id"], item["text_length"]) for item in packet["source_coverage"]] == [
+            ("table1", len(original)), ("table2", len(original)),
+        ]
+        assert "evidence" not in view
+        return {"parsed": DeliveryReview(missing=())}
+
+    run = SimpleNamespace(
+        audit_model=SimpleNamespace(with_structured_output=lambda *args, **kwargs: SimpleNamespace(ainvoke=audit)),
+        delegation="交付两张表", assignment=lambda: {"user_request": "交付两张完整原表"},
+        deadline=asyncio.get_running_loop().time() + 10, measure=lambda phase: nullcontext(), tokens=0,
+    )
+    assert not (await _review_delivery(run, delivery, evidence=({"evidence_id": "b" * 64, "text": original},))).missing
 
 
 @pytest.mark.parametrize("repair_succeeds", [True, False])

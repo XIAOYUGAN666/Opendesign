@@ -130,6 +130,14 @@ class ChunkReadRequest(RetrievalWireModel):
     visuals: bool = False
 
 
+class ChunkTableSpan(RetrievalWireModel):
+    """The overlap of a canonical table with the returned chunk text."""
+
+    locator: EvidenceLocator
+    start: int = Field(ge=0, description="Offset relative to the returned text")
+    end: int = Field(ge=1, description="Exclusive offset relative to the returned text")
+
+
 class OriginalChunkView(ChunkAddress):
     knowledge_base_id: UUID
     document_id: UUID
@@ -142,6 +150,7 @@ class OriginalChunkView(ChunkAddress):
     original: bool
     locators: tuple[EvidenceLocator, ...]
     source_locations: tuple[SourceLocation, ...]
+    table_spans: tuple[ChunkTableSpan, ...] = ()
     visual_targets: tuple[EvidenceLocator, ...] = ()
     visuals: tuple[VisualEvidenceReference, ...] = ()
 

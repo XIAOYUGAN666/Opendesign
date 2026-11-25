@@ -8,6 +8,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 import httpx
+from langchain_core.messages import HumanMessage
 from langgraph_sdk import get_client
 
 from .tasks import MAX_OPEN_TASKS, OPEN_TASK_STATUSES, SERVER_LIFETIME, TaskRecord, TaskRepository, delegated_messages
@@ -335,11 +336,16 @@ class SubagentService:
             message_id = str(uuid4())
             messages = delegated_messages(history, description, mode=mode)
             messages[-1]["id"] = message_id
+            graph_id = graph_for_role(task.role_id)
+            if graph_id == KNOWLEDGE_SUBAGENT_GRAPH:
+                original = next((message.text for message in reversed(history) if isinstance(message, HumanMessage)), "")
+                if original.strip():
+                    messages[-1]["additional_kwargs"] = {"knowledge_user_request": original}
             task = task.record("started", description, message_id=message_id, dispatch_id=uuid4())
             await self.repository.save(task)
             try:
                 await self.client.threads.create(
-                    thread_id=str(task.id), graph_id=graph_for_role(task.role_id),
+                    thread_id=str(task.id), graph_id=graph_id,
                     metadata={
                         "parent_thread_id": str(task.parent_thread_id),
                         "workspace_id": str(task.workspace_id),
@@ -347,7 +353,7 @@ class SubagentService:
                     },
                 )
                 run = await self.client.runs.create(
-                    str(task.id), graph_for_role(task.role_id), multitask_strategy="reject",
+                    str(task.id), graph_id, multitask_strategy="reject",
                     input={"messages": messages},
                     context=self.run_context(task),
                     metadata={"subagent_dispatch": str(task.dispatch_id)},

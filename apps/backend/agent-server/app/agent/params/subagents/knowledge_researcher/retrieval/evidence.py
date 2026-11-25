@@ -16,6 +16,7 @@ from app.agent.params.subagents.knowledge_researcher.contracts_generated import 
     End,
     EvidenceReadTarget,
     OriginalChunkView,
+    PageLocation,
     PublicationSnapshotView,
     ReadRequest,
     ResearchValidateRequest,
@@ -61,6 +62,21 @@ class EvidenceSession:
         self.refresh = refresh
         self.records: dict[str, EvidenceRecord] = {}
         self.unbounded_text_reads: set[str] = set()
+
+    @staticmethod
+    def table_spans(chunk: OriginalChunkView) -> list[dict]:
+        spans = []
+        for span in chunk.table_spans:
+            location = span.locator.location
+            if not isinstance(location, PageLocation):
+                continue
+            heading = chunk.text[:span.start].rstrip().rsplit("\n", 1)[-1]
+            spans.append({
+                "start": span.start, "end": span.end,
+                "location": location.model_dump(mode="json", by_alias=True, exclude={"region"}),
+                **({"preceding_line": heading} if 0 < len(heading) <= 200 and "<" not in heading else {}),
+            })
+        return spans
 
     def register(self, item: OriginalChunkView) -> EvidenceRecord | None:
         if not (item.original and item.locators and (item.text or item.visuals)):
@@ -223,8 +239,10 @@ class EvidenceSession:
 
             def view(chunk):
                 record = self.register(chunk)
-                return chunk.model_dump(mode="json", by_alias=True) | {
+                spans = self.table_spans(chunk) if record else []
+                return chunk.model_dump(mode="json", by_alias=True, exclude={"table_spans"}) | {
                     "evidence_id": record.evidence_id if record else None,
+                    **({"sourceTables": spans} if spans else {}),
                 }
 
             result_item = {

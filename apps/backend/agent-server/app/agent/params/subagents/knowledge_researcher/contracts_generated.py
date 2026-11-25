@@ -740,47 +740,6 @@ class LocationReadTarget(BaseModel):
     ) = Field(..., discriminator='kind', title='Location')
 
 
-class OriginalChunkView(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-        populate_by_name=True,
-    )
-    canonical_revision_id: UUID = Field(
-        ..., alias='canonicalRevisionId', title='Canonicalrevisionid'
-    )
-    chunk_id: UUID = Field(..., alias='chunkId', title='Chunkid')
-    document_id: UUID = Field(..., alias='documentId', title='Documentid')
-    document_name: DocumentName | None = Field(
-        None, alias='documentName', title='Documentname'
-    )
-    end: int = Field(..., title='End')
-    knowledge_base_id: UUID = Field(
-        ..., alias='knowledgeBaseId', title='Knowledgebaseid'
-    )
-    locators: list[EvidenceLocator] = Field(..., title='Locators')
-    next_text_offset: int | None = Field(
-        None, alias='nextTextOffset', title='Nexttextoffset'
-    )
-    original: bool = Field(..., title='Original')
-    source_locations: list[Annotated[PageLocation | SlideLocation | SheetLocation | DocumentLocation | WebLocation | ImageLocation | UnknownLocation, Field(discriminator='kind')]] = (
-        Field(..., alias='sourceLocations', title='Sourcelocations')
-    )
-    source_revision_id: UUID = Field(
-        ..., alias='sourceRevisionId', title='Sourcerevisionid'
-    )
-    start: int = Field(..., title='Start')
-    text: str = Field(..., max_length=16000, title='Text')
-    text_format: Literal['plain', 'markdown', 'html', 'latex', 'code'] = (
-        Field(..., alias='textFormat', title='TextFormat')
-    )
-    visual_targets: list[EvidenceLocator] = Field(
-        [], alias='visualTargets', title='Visualtargets', validate_default=True
-    )
-    visuals: list[VisualEvidenceReference] = Field(
-        [], title='Visuals', validate_default=True
-    )
-
-
 class PublicationSnapshotView(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -897,24 +856,21 @@ class BrowseResult(BaseModel):
     status: Literal['ok', 'unavailable', 'partial'] = Field(..., title='Status')
 
 
-class ChunkReadItem(BaseModel):
+class ChunkTableSpan(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
         populate_by_name=True,
     )
-    address: ChunkAddress
-    neighbors: list[OriginalChunkView] = Field(
-        [], title='Neighbors', validate_default=True
+    end: int = Field(
+        ...,
+        description='Exclusive offset relative to the returned text',
+        ge=1,
+        title='End',
     )
-    primary: OriginalChunkView | None = None
-
-
-class ChunkReadResult(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-        populate_by_name=True,
+    locator: EvidenceLocator
+    start: int = Field(
+        ..., description='Offset relative to the returned text', ge=0, title='Start'
     )
-    items: list[ChunkReadItem] = Field(..., title='Items')
 
 
 class CompilationRecord(BaseModel):
@@ -1060,6 +1016,50 @@ class LibraryArtifactDetail(BaseModel):
     version: LibraryArtifactSummary
 
 
+class OriginalChunkView(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    canonical_revision_id: UUID = Field(
+        ..., alias='canonicalRevisionId', title='Canonicalrevisionid'
+    )
+    chunk_id: UUID = Field(..., alias='chunkId', title='Chunkid')
+    document_id: UUID = Field(..., alias='documentId', title='Documentid')
+    document_name: DocumentName | None = Field(
+        None, alias='documentName', title='Documentname'
+    )
+    end: int = Field(..., title='End')
+    knowledge_base_id: UUID = Field(
+        ..., alias='knowledgeBaseId', title='Knowledgebaseid'
+    )
+    locators: list[EvidenceLocator] = Field(..., title='Locators')
+    next_text_offset: int | None = Field(
+        None, alias='nextTextOffset', title='Nexttextoffset'
+    )
+    original: bool = Field(..., title='Original')
+    source_locations: list[Annotated[PageLocation | SlideLocation | SheetLocation | DocumentLocation | WebLocation | ImageLocation | UnknownLocation, Field(discriminator='kind')]] = (
+        Field(..., alias='sourceLocations', title='Sourcelocations')
+    )
+    source_revision_id: UUID = Field(
+        ..., alias='sourceRevisionId', title='Sourcerevisionid'
+    )
+    start: int = Field(..., title='Start')
+    table_spans: list[ChunkTableSpan] = Field(
+        [], alias='tableSpans', title='Tablespans', validate_default=True
+    )
+    text: str = Field(..., max_length=16000, title='Text')
+    text_format: Literal['plain', 'markdown', 'html', 'latex', 'code'] = (
+        Field(..., alias='textFormat', title='TextFormat')
+    )
+    visual_targets: list[EvidenceLocator] = Field(
+        [], alias='visualTargets', title='Visualtargets', validate_default=True
+    )
+    visuals: list[VisualEvidenceReference] = Field(
+        [], title='Visuals', validate_default=True
+    )
+
+
 class ReadItem(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -1090,3 +1090,23 @@ class ReadResult(BaseModel):
         populate_by_name=True,
     )
     items: list[ReadItem] = Field(..., max_length=16, title='Items')
+
+
+class ChunkReadItem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    address: ChunkAddress
+    neighbors: list[OriginalChunkView] = Field(
+        [], title='Neighbors', validate_default=True
+    )
+    primary: OriginalChunkView | None = None
+
+
+class ChunkReadResult(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    items: list[ChunkReadItem] = Field(..., title='Items')

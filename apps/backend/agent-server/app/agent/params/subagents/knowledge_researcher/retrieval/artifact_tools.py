@@ -51,6 +51,7 @@ class LocatedEvidenceRead(EvidenceRead):
 
 
 _CAPTION = re.compile(r"(表|TABLE|图|FIG(?:URE)?\.?)(\d+(?:[.-]\d+)+)")
+_EDITION_SUFFIX = re.compile(r"\((?:\d{4}年?(?:版|修订版)?|第?\d+版)\)$")
 _IMAGE_TYPES = frozenset({"image", "figure", "picture"})
 
 
@@ -180,6 +181,23 @@ def artifact_tools(owner: ArtifactRetrieval) -> tuple[StructuredTool, ...]:
                 if short_name and len({hit.document_id for hit in matching}) != 1:
                     matching = ()
                 found = tuple(hit for hit in matching if pattern.search(exact(hit.excerpt)))
+                if not matching and name and result.status == "complete":
+                    filename = PurePath(name)
+                    stem = exact(filename.stem)
+                    if not stem or _EDITION_SUFFIX.search(stem):
+                        return result.model_copy(update={"hits": ()})
+                    result, = await owner.engine.search(snapshot, SearchInput(
+                        queries=(f"{filename.stem} {caption[1]} {number}",), target=scope.target, limit=16,
+                    ), "lexical", location=scope.model_copy(update={"document_name": None}))
+                    qualified = tuple(hit for hit in result.hits if (
+                        _EDITION_SUFFIX.sub("", exact(PurePath(hit.document_name).stem)) == stem
+                        and (not filename.suffix or PurePath(hit.document_name).suffix.casefold() == filename.suffix.casefold())
+                    ))
+                    if result.status != "complete" or len({hit.document_id for hit in qualified}) != 1:
+                        return result.model_copy(update={"hits": ()})
+                    return result.model_copy(update={
+                        "hits": tuple(hit for hit in qualified if pattern.search(exact(hit.excerpt))),
+                    })
                 if not found and (name or scope.canonical_revision_id or len(scope.target.document_ids) == 1):
                     found = tuple(hit for hit in matching if "table" in hit.block_type)[:3]
                 return result.model_copy(update={"hits": found})

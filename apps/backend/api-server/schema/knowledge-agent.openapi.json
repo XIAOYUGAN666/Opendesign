@@ -618,6 +618,34 @@
         "title": "ChunkReadTarget",
         "type": "object"
       },
+      "ChunkTableSpan": {
+        "additionalProperties": false,
+        "description": "The overlap of a canonical table with the returned chunk text.",
+        "properties": {
+          "end": {
+            "description": "Exclusive offset relative to the returned text",
+            "minimum": 1.0,
+            "title": "End",
+            "type": "integer"
+          },
+          "locator": {
+            "$ref": "#/components/schemas/EvidenceLocator"
+          },
+          "start": {
+            "description": "Offset relative to the returned text",
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "locator",
+          "start",
+          "end"
+        ],
+        "title": "ChunkTableSpan",
+        "type": "object"
+      },
       "CompilationRecord": {
         "additionalProperties": false,
         "properties": {
@@ -2012,6 +2040,14 @@
           "start": {
             "title": "Start",
             "type": "integer"
+          },
+          "tableSpans": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ChunkTableSpan"
+            },
+            "title": "Tablespans",
+            "type": "array"
           },
           "text": {
             "maxLength": 16000,

@@ -81,10 +81,12 @@ def build_knowledge_graph(
         if not task or thread is None or run_id is None:
             return await _failure("research_scope_unavailable")
         correlation = SafeSearchCorrelation(thread_id=str(thread), run_id=str(run_id), task_tool_call_id=task_correlation_id(task))
-        delegation = next((message.text for message in reversed(state["messages"]) if isinstance(message, HumanMessage)), "")
+        instruction = next((message for message in reversed(state["messages"]) if isinstance(message, HumanMessage)), None)
+        original = instruction.additional_kwargs.get("knowledge_user_request") if instruction else None
         run = ResearchRun(client, ResearchOpenRequest(
             correlation=correlation, scope=AllActiveGlobalScope(kind="all_active_global"),
-        ), limits=limits, decision_model=decision_model, audit_model=audit_model, delegation=delegation,
+        ), limits=limits, decision_model=decision_model, audit_model=audit_model,
+            delegation=instruction.text if instruction else "", user_request=original if isinstance(original, str) else "",
             capture_review=capture_review)
         capture_token = CURRENT_TASK_SESSION.set(capture_progress) if capture_progress is not None else None
         try:

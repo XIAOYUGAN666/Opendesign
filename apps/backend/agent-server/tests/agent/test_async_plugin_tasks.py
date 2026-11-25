@@ -126,8 +126,17 @@ async def test_records_delegation_review_and_immediate_followup_on_the_same_task
         }})),
     )
     service = SubagentService(repository, client)
-    first = await service.start(task, [], "Find the entire table.", mode="isolated")
+    history = [
+        HumanMessage("Look up an earlier document."),
+        ToolMessage("private evidence", tool_call_id="call"),
+        HumanMessage(content=[{"type": "text", "text": "Give me the limit."}]),
+    ]
+    first = await service.start(task, history, "Find the entire table.", mode="isolated")
     assert first.events[-1].text == "Find the entire table."
+    assert client.runs.create.await_args.kwargs["input"]["messages"] == [{
+        "role": "user", "content": "Find the entire table.", "id": first.events[-1].message_id,
+        "additional_kwargs": {"knowledge_user_request": "Give me the limit."},
+    }]
     review = repository.review_writer(first)
     await review("Check the units.")
     await service.check(task.parent_thread_id, task.id)

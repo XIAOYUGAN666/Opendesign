@@ -46,6 +46,7 @@ class ResearchRun:
     audit_model: BaseChatModel | None = None
     capture_review: Callable[[str], Awaitable[None]] | None = None
     delegation: str = ""
+    user_request: str = ""
     delivery_review: tuple[str, ...] = ()
     rounds: int = 0
     tokens: int = 0
@@ -67,6 +68,11 @@ class ResearchRun:
     @property
     def correlation(self) -> SafeSearchCorrelation:
         return self.request.correlation
+
+    def assignment(self) -> dict[str, str]:
+        if not self.user_request:
+            return {"user_request": self.delegation}
+        return {"user_request": self.user_request, "delegated_context": self.delegation}
 
     def record_timing(self, phase: str, seconds: float) -> None:
         count, elapsed = self.timings.get(phase, (0, 0.0))

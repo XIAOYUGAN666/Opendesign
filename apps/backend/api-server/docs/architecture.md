@@ -103,7 +103,7 @@ Normalizer 按 `content_list_v2 → content_list → middle/layout → derived` 
 
 API 的 [research context](../src/modules/knowledge/research.py) 通过 Agent internal HTTP 为当前 Thread、Run 和工具调用签发有期限的读取句柄。PostgreSQL 固定目录 revision、知识库范围、文档与 source/canonical revision、index generation 与 profile。每次校验复查当前范围和已有删除/可见性 journal。等价索引换代保留原句柄，内容变更或删除使相关句柄失效。到期后仅在宽限期内且精确复验证据成功时签发新句柄。恢复后的目录高水位必须覆盖配置的最低水位，并有完整的已提交 journal 事实。相关回归见 [research context 集成测试](../tests/integration/knowledge/test_research_context.py)。
 
-Agent internal [精确读接口](../src/modules/knowledge/internal_routes.py) 接受句柄和位置、canonical block 引用或印刷页标签。它从已验证的 canonical 产物读取正文、表格、公式和关联证据。浏览分页绑定句柄与查询条件，聚合以 canonical block 为单位。引用图像时从对应 generation 校验表示身份、哈希和 PNG 字节，通过独立响应返回。授权和可见性在读取前后复查。查询图片沿现有附件 owner 复查 Thread 和绑定范围。
+Agent internal [精确读接口](../src/modules/knowledge/internal_routes.py) 接受句柄和位置、canonical block 引用或印刷页标签。它从已验证的 canonical 产物读取正文、表格、公式和关联证据。正文分块响应使用同次加载的 canonical 表格生成与返回文本相对的源位置偏移，只有原表正文能在分块中唯一匹配时才提供该偏移。浏览分页绑定句柄与查询条件，聚合以 canonical block 为单位。引用图像时从对应 generation 校验表示身份、哈希和 PNG 字节，通过独立响应返回。授权和可见性在读取前后复查。查询图片沿现有附件 owner 复查 Thread 和绑定范围。
 
 [多阶段检索](../src/modules/knowledge/retrieval/coordinator.py) 在已配置的 API 内对固定 generation 并行执行 BM25、文本向量、视觉向量和精确条件召回。BM25 统计按知识库隔离。页、段和区域候选先解析成核对过的 canonical 证据，按分支和重排名次融合，再保留子问题覆盖。分支超时或原文缺失会明确标记部分结果。新接口具备 API 侧检索能力，Agent 研究子图与最终呈现仍待接通。
 

@@ -178,11 +178,15 @@ Skills 作为官方签名插件包的一部分安装。Run 按准入时的启用
 
 ### 知识检索与原文证据
 
-`knowledge-researcher` 通过 `start_async_task` 启动独立 LangGraph 子线程，默认只接收本次委派。外层研究节点打开发布快照，内层用 LangChain `create_agent` 注册正文、精确定位、编译产物导航和精读工具。每次任务查所有已发布知识库，兼容向量配置共用查询向量。调查模型按角色配置或父会话选择，候选筛选模型在可用时使用 GPT-6 Luna `high`。
+`knowledge-researcher` 通过 `start_async_task` 启动独立 LangGraph 子线程。初次委派的消息元数据携带本轮用户原话，委派补充任务分工和上下文。检索、合成和复核用两者确定本次交付范围。外层研究节点打开发布快照，内层用 LangChain `create_agent` 注册正文、精确定位、编译产物导航和精读工具。每次任务查所有已发布知识库，兼容向量配置共用查询向量。调查模型按角色配置或父会话选择，候选筛选模型在可用时使用 GPT-6 Luna `high`。
 
 知识子任务先走 [RAGFlow Chat 的正文检索与生成顺序](https://github.com/infiniflow/ragflow/blob/db1cd5929a7885a3074547791f5ecc4d2f891739/internal/service/chat_pipeline.go#L667-L764)。`before_agent` 在当前发布范围并行召回关键词和向量候选，批量精读已命中的原文，由无检索工具的模型生成带引用的候选交付。发布修订、引用、数值和委派覆盖全部核验后即可交付。首批原文不足时，原有 LangChain `create_agent` 按委派继续调查。编译产物可在调查中作为导航和查证工具。候选草稿及原文只在预取和核验时传给模型。
 
 正文检索与知识界面诊断共用 Qdrant 官方 Python SDK。BM25 和语义召回默认以 Qdrant RRF 融合，独立重排由 `KNOWLEDGE_RERANK_MODEL` 显式启用。Agent Server 读取 `KNOWLEDGE_QDRANT_URL`、`KNOWLEDGE_QDRANT_READ_KEY` 和 `KNOWLEDGE_DASHSCOPE_API_KEY`，通过 Business API 的[生成契约](../app/agent/params/subagents/knowledge_researcher/contracts_generated.py)取得发布范围并回读同版原文。
+
+表值引用优先展示包含数值的原始行。精读直接使用 Business API 在同一次正文返回中提供的原表范围与物理页。数值行唯一落在一个原表范围时，引用采用该表的原始块和页。整表交付及定位不唯一的引用沿用实际覆盖的分块位置。交付复核读取已校验正文，以免把短引用摘录误判为原文缺失。
+
+按表号精读时先匹配原文件名。若缺少版次限定且精确定位未命中，关键词召回允许在当前发布范围内查找带版次的文件名，随后核对表号和候选文档。候选出现多版时保留定位缺口。
 
 模型的正文搜索候选携带精读标识和位置标签，精读时取回区域坐标并校验同版来源。精读未解析出图注的 PDF 图块时，同版原页图像提供图块之外的题注和上下文。主任务可直接使用已核验的引用锚点。子图的 `knowledge_task_timing` 记录总耗时、调用次数和各阶段累计耗时，用于区分模型、检索与原文读取的成本。
 

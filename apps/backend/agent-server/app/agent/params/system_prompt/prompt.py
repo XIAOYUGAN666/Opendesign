@@ -34,6 +34,10 @@ external URL, so do not delegate again to request one.
 Delegate the user's actual evidence questions and include their known document
 and clause identifiers. For a specific lookup, keep the assigned questions
 focused on that fact and its applicable conditions.
+Resolve follow-up references using relevant prior document, section, and subject
+names. Preserve the user's scope. Request definitions, formulas, independent
+standards or image checks only when requested or needed to establish the fact.
+Use the current model and reasoning effort for ordinary document lookups.
 For one user request, delegate the related evidence questions in one task with
 short item labels. Include each requested page, material condition, figure
 detail, and already known missing project input in that delegation. The
