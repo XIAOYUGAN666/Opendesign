@@ -113,7 +113,7 @@
 | Business API | 提供现有项目与绑定事实。 |
 | MCP Connector | 执行通过现行权限和准入的调用，提供工具执行结果或 Connector 错误。 |
 
-Agent Server 的部署源码采用标准 Python src 布局。现有 `apps/backend/agent-server/app/` 迁入 `apps/backend/agent-server/src/agent_server/`，导入包名统一为 `agent_server`。通用协作代码位于 `src/agent_server/agent/collaboration/`，HTTP 与认证入口分别归 `src/agent_server/control_api/` 和 `src/agent_server/security/`。项目根继续持有 `pyproject.toml`、`uv.lock`、`langgraph.json`、测试、脚本与部署资产。首个实施任务完成包安装、入口和引用切换，移除旧 `app/` 源码目录及其导入入口，再开始协作功能实现。 [PyPA src layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/) · [LangGraph 应用结构](https://docs.langchain.com/oss/python/langgraph/application-structure)
+Agent Server 采用本仓库统一的应用源码目录布局。现有 `apps/backend/agent-server/app/` 直接迁入 `apps/backend/agent-server/src/`，`agent/`、`control_api/`、`security/` 等模块直接放在 `src/` 下，Python 导入使用 `src.*`。通用协作代码位于 `src/agent/collaboration/`。`pyproject.toml`、`uv.lock`、`langgraph.json`、测试、脚本及部署资产位于项目根。首个实施任务统一切换源码、导入和启动入口并移除旧 `app/` 目录，然后进入协作功能开发。 [仓库现有 API Server 入口](../../../apps/backend/api-server/src/interfaces/main.py)
 
 OpenAI 和 DeepSeek 的 Responses 协议都有 `response.output_item.done`。首版计划验证仓库登记的两条模型接入路径。当前 OpenAI 使用 Responses 模式，DeepSeek 使用自有适配器，后者当前只向上游转换部分事件及整次响应的终态。Provider 层需要保留足以辨识完整项、阶段与可取消范围的信号。某条模型路径实测未达项级边界时，明确记录其能力限制，该路径不能计为首版项级验收通过。具体流式适配、存储原子性和恢复实现由后续计划论证，以公开 extension point 与现有权威存储为基础。 [OpenAI 流式事件](https://developers.openai.com/api/reference/resources/responses/streaming-events#response-output_item-done) · [DeepSeek 流式事件](https://api-docs.deepseek.com/guides/responses_api/#streaming) · [当前模型目录](../../../apps/backend/agent-server/app/agent/params/model/catalog.py) · [当前 DeepSeek 适配器](../../../apps/backend/agent-server/app/agent/params/model/deepseek_responses.py)
 
@@ -156,7 +156,7 @@ OpenAI 和 DeepSeek 的 Responses 协议都有 `response.output_item.done`。首
 | A19 | 最终回答与同轮重新开放 | 覆盖显式最终阶段的可见、空白和空文本，以及无阶段可见正文。收尾时保留最终回答且仅有普通来信，当前轮终结。下一用户轮先提交用户输入，留存来信进入后续可接收边界。收尾中收到合格插话或工具结果要求继续时，当前轮重新开放收件。 |
 | A20 | 发布切换 | 验证新会话统一使用新工具和状态契约，旧任务、旧续派入口、旧审批与旧许可均不能进入新调度。切换前已接纳的调用仍能按原回执核对，其余旧待派发调用为 0 次。 |
 | A21 | 未知执行结果与等价重提 | 旧动作已接纳但回执未知。令模型在同轮重判后以不同调用 ID 提出等价动作，验证先查询原回执或外部系统状态，未查明时没有重复 Connector 调用。达到已知结果后，独立的新动作仍按现有审批策略求值。 |
-| A22 | Agent Server 源码布局 | 从安装后的 `agent_server` 包启动根图、通用子图、知识子图、Auth 和 HTTP。验证包内资源、现有 launcher 和生成契约，确认测试和启动入口均已切到 `src/agent_server/`。 |
+| A22 | Agent Server 源码布局 | 从 Agent Server 项目根使用 `src.*` 导入，实际启动根图、通用子图、知识子图、Auth 与 HTTP。验证现有 launcher、资源定位、生成契约和测试入口都使用直接位于 `src/` 下的模块。 |
 
 进入实现后，按仓库[测试说明](../../development/testing.md)为 Agent Server、Desktop 和实际外部连接逐层记录证据。首版完成结论分别列出确定性测试、真实 Provider、Windows Tauri 与真实 Connector 的执行结果。具体命令、fixture 和故障注入方式由实施计划确定。
 
