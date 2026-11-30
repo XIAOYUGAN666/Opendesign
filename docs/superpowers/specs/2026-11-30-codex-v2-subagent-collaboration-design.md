@@ -113,7 +113,7 @@
 | Business API | 提供现有项目与绑定事实。 |
 | MCP Connector | 执行通过现行权限和准入的调用，提供工具执行结果或 Connector 错误。 |
 
-Agent Server 采用本仓库统一的应用源码目录布局。现有 `apps/backend/agent-server/app/` 直接迁入 `apps/backend/agent-server/src/`，`agent/`、`control_api/`、`security/` 等模块直接放在 `src/` 下，Python 导入使用 `src.*`。通用协作代码位于 `src/agent/collaboration/`。`pyproject.toml`、`uv.lock`、`langgraph.json`、测试、脚本及部署资产位于项目根。首个实施任务统一切换源码、导入和启动入口并移除旧 `app/` 目录，然后进入协作功能开发。 [仓库现有 API Server 入口](../../../apps/backend/api-server/src/interfaces/main.py)
+Agent Server 采用本仓库统一的应用源码目录布局。现有 `apps/backend/agent-server/app/` 直接迁入 `apps/backend/agent-server/src/`，`agent/`、`control_api/`、`security/` 等模块直接放在 `src/` 下，Python 导入使用 `src.*`。派遣、会话、消息与任务状态扩展在现有 `src/agent/plugin_runtime/subagents/`。模型同轮重判接入 `src/agent/params/middleware/runtime/model.py`，工具准入与审批继续落在现有审批代码，主 Thread 输入接入 `src/control_api/thread_execution.py`，子会话和活动沿现有子任务状态、子会话 API 和运行活动出口呈现。`pyproject.toml`、`uv.lock`、`langgraph.json`、测试、脚本及部署资产位于项目根。首个实施任务统一切换源码、导入和启动入口并移除旧 `app/` 目录，然后进入协作功能开发。 [仓库现有 API Server 入口](../../../apps/backend/api-server/src/interfaces/main.py)
 
 OpenAI 和 DeepSeek 的 Responses 协议都有 `response.output_item.done`。首版计划验证仓库登记的两条模型接入路径。当前 OpenAI 使用 Responses 模式，DeepSeek 使用自有适配器，后者当前只向上游转换部分事件及整次响应的终态。Provider 层需要保留足以辨识完整项、阶段与可取消范围的信号。某条模型路径实测未达项级边界时，明确记录其能力限制，该路径不能计为首版项级验收通过。具体流式适配、存储原子性和恢复实现由后续计划论证，以公开 extension point 与现有权威存储为基础。 [OpenAI 流式事件](https://developers.openai.com/api/reference/resources/responses/streaming-events#response-output_item-done) · [DeepSeek 流式事件](https://api-docs.deepseek.com/guides/responses_api/#streaming) · [当前模型目录](../../../apps/backend/agent-server/app/agent/params/model/catalog.py) · [当前 DeepSeek 适配器](../../../apps/backend/agent-server/app/agent/params/model/deepseek_responses.py)
 

@@ -43,28 +43,31 @@ apps/backend/agent-server/
 │   ├── agent/
 │   │   ├── agent.py
 │   │   ├── run_config.py
-│   │   ├── collaboration/
-│   │   │   ├── contract.py
-│   │   │   ├── journal.py
-│   │   │   ├── service.py
-│   │   │   ├── sampling.py
-│   │   │   └── presentation.py
 │   │   ├── params/
 │   │   │   ├── assembly.py
 │   │   │   ├── model/
 │   │   │   ├── middleware/
+│   │   │   │   ├── runtime/model.py
+│   │   │   │   ├── approval/
+│   │   │   │   └── run_activity.py
 │   │   │   ├── system_prompt/
 │   │   │   └── subagents/
 │   │   └── plugin_runtime/
 │   │       ├── subagents/
+│   │       │   ├── tasks.py
+│   │       │   ├── service.py
+│   │       │   ├── tools.py
+│   │       │   └── graph.py
 │   │       ├── mcp/
 │   │       └── run_scope.py
 │   ├── control_api/
 │   │   ├── app.py
-│   │   └── collaboration.py
+│   │   ├── subagents.py
+│   │   └── thread_execution.py
 │   ├── security/
 │   │   ├── auth.py
-│   │   └── approval_resume.py
+│   │   ├── approval_resume.py
+│   │   └── thread_execution_contract.py
 │   ├── attachments/
 │   ├── permission_profile/
 │   ├── workspaces/
@@ -77,7 +80,7 @@ apps/backend/agent-server/
 └── docs/
 ```
 
-`agent/`、`control_api/`、`security/` 等模块直接位于 `src/` 下，Python 以 `src.*` 导入。`src/agent/collaboration/` 是新增协作模块。启动工作目录、测试、脚本和部署资产归 Agent Server 项目根。 [仓库现有 API Server 入口](../../../apps/backend/api-server/src/interfaces/main.py)
+`agent/`、`control_api/`、`security/` 等模块直接位于 `src/` 下，Python 以 `src.*` 导入。已有 `agent/plugin_runtime/subagents/` 继续承载子智能体会话和工具。各横切行为在相邻的现有模块落地。启动工作目录、测试、脚本和部署资产归 Agent Server 项目根。 [仓库现有 API Server 入口](../../../apps/backend/api-server/src/interfaces/main.py)
 
 ### Desktop 与仓库文档
 
@@ -95,11 +98,12 @@ D:/AI/Opendesign/
 │   │   │       └── sidepanel/sidepanel-content.tsx
 │   │   └── lib/
 │   │       ├── agent-server/
-│   │       │   ├── collaboration-client.ts
 │   │       │   └── generated/
 │   │       │       ├── presentation-contract.ts
 │   │       │       └── presentation-contract.schema.json
-│   │       └── plugins/agent-client.ts
+│   │       └── plugins/
+│   │           ├── agent-client.ts
+│   │           └── generated/agent-contract.ts
 │   ├── scripts/generate-presentation-contracts.mjs
 │   ├── tests/e2e/collaboration.spec.ts
 │   └── src-tauri/src/agent_server/launcher.rs
@@ -111,7 +115,7 @@ D:/AI/Opendesign/
         └── plans/2026-11-30-codex-v2-subagent-collaboration-implementation.md
 ```
 
-Desktop 新增 `collaboration-client.ts` 和端到端用例，呈现契约由 Agent Server 的权威类型生成。现有聊天组件和通用子会话请求入口参与接线与切换。Tauri launcher 负责原生启动验收，Business API 与独立 MCP Connector 继续提供现有合同。
+Desktop 在已有 `agent-client.ts` 扩展 Thread 输入与子会话请求，并新增端到端用例。呈现和 HTTP 契约由 Agent Server 的权威类型生成。现有聊天组件和通用子会话请求入口参与接线与切换。Tauri launcher 负责原生启动验收，Business API 与独立 MCP Connector 继续提供现有合同。
 
 ## 文件与职责
 
@@ -119,11 +123,11 @@ Desktop 新增 `collaboration-client.ts` 和端到端用例，呈现契约由 Ag
 
 | 组件 | 所有者与文件 |
 | --- | --- |
-| 身份、路径、收件顺序和原子准入 | Agent Server 新建 `src/agent/collaboration/contract.py` 和 `journal.py`，分别负责值类型和事务。 |
-| Provider 输出项、同轮重判 | Agent Server `src/agent/params/model/factory.py`、`deepseek_responses.py`、新增 `responses_item_stream.py`；新增 `src/agent/collaboration/sampling.py`，由现行 middleware factory 挂载。 |
-| 协作动作与会话生命周期 | Agent Server 新建 `src/agent/collaboration/service.py`。复用 `src/agent/plugin_runtime/subagents/graph.py` 的签名角色校验和原 loopback SDK 建图能力，更新根图工具注册与 Auth。 |
+| 身份、路径、收件顺序和原子准入 | 扩展 `src/agent/plugin_runtime/subagents/tasks.py` 的任务类型、`TaskEvent` 和 `TaskRepository`。 |
+| Provider 输出项、同轮重判 | Agent Server `src/agent/params/model/factory.py`、`deepseek_responses.py`、新增 `responses_item_stream.py`；同轮重判由 `src/agent/params/middleware/runtime/model.py` 承接，从现有 middleware factory 挂载。 |
+| 协作动作与会话生命周期 | 更新 `src/agent/plugin_runtime/subagents/` 的 `service.py`、`tools.py` 和 `graph.py`，沿已有 SDK 建图与 Auth 边界派遣。 |
 | 审批、派发与恢复 | Agent Server `src/agent/params/middleware/approval/gate.py`、`middleware.py`、`src/security/approval_resume.py`、`src/agent/plugin_runtime/run_scope.py`、`src/control_api/app.py`。 |
-| 用户补充和可见活动 | Agent Server 新建 `src/control_api/collaboration.py` 与 `src/agent/collaboration/presentation.py`。Desktop 在 `src/lib/agent-server/` 内使用生成的契约，在 `MyAssistant.tsx`、Composer、任务列表和侧栏接入。 |
+| 用户补充和可见活动 | 主轮输入归 `src/control_api/thread_execution.py`，子会话读取归 `src/control_api/subagents.py`。活动使用已有 `run_activity.py` 与子任务事件出口。Desktop 沿已有请求客户端、Composer、任务列表和侧栏接入。 |
 | 产品现状与验证 | 根 `docs/status.md`、`docs/development/testing.md`，以及受影响 Agent Server 和 Desktop 架构文档。上线任务才更新可用状态。 |
 
 ## 实施任务
@@ -143,7 +147,7 @@ Desktop 新增 `collaboration-client.ts` 和端到端用例，呈现契约由 Ag
 
 ### 任务 1 — 规范路径与协作身份
 
-**文件**为 `src/agent/collaboration/__init__.py`、`contract.py`、`tests/agent/test_collaboration_contract.py`。
+**文件**为 `src/agent/plugin_runtime/subagents/tasks.py`、`tests/agent/test_collaboration_contract.py`。
 
 **输出**为 `AgentPath.parse(value: str) -> AgentPath`、`AgentPath.resolve(target: str) -> AgentPath`、`AgentPath.is_prefix_of(other: AgentPath) -> bool`，以及冻结值类型 `AgentId(team_id, thread_id, path)`、`TurnKey(thread_id, logical_turn_id)`、`SampleKey(turn, generation)`、`MessageKind`、`WaitOutcome`。路径只负责语法与段匹配，团队认证由任务 2 和 3 所有。
 
@@ -153,16 +157,16 @@ Desktop 新增 `collaboration-client.ts` 和端到端用例，呈现契约由 Ag
 
 ### 任务 2 — 团队登记、收件与准入事务
 
-**文件**为 `src/agent/collaboration/journal.py`、`tests/agent/test_collaboration_journal.py`。消费任务 1 值类型，提供 `CollaborationJournal(path: Path)`，以方法 `reserve_spawn`、`commit_spawn`、`release_spawn`、`enqueue`、`reserve_turn`、`assign_pending`、`ack_checkpoint`、`admit_tool`、`finalize_turn` 表达事务。返回带明确状态的冻结记录，调用方无需解析异常文本。
+**文件**为 `src/agent/plugin_runtime/subagents/tasks.py`、`tests/agent/test_collaboration_journal.py`。在现有 `TaskRepository` 上消费任务 1 值类型，以方法 `reserve_spawn`、`commit_spawn`、`release_spawn`、`enqueue`、`reserve_turn`、`assign_pending`、`ack_checkpoint`、`admit_tool`、`finalize_turn` 表达事务。返回带明确状态的冻结记录，调用方无需解析异常文本。
 
 - [ ] 用临时数据库和两个独立连接写 RED。并发同名只占一个地址，同角色可开不同地址。根及不同层合计最多占 4 个执行名额，活动轮续派和普通入队无需新名额。发布失败释放未提交预留，重复意图返回原 Thread。记录消息单调顺序，去重使用来源与稳定发送 ID。批量触发保留首条身份、共同的有效父轮及最后一条可变选项，验证省略选项。测试名为 `test_spawn_reservation_converges`、`test_tree_budget_reuses_active_turn`、`test_mail_batch_preserves_attribution`、`test_checkpoint_replay_preserves_message_identity`。
 - [ ] 写 `test_dispatch_and_mail_have_one_order`、`test_distinct_call_id_cannot_repeat_unknown_effect`。固定来信先入队、调用先占位、并行批次部分占位及提交确认丢失。允许的结果由事务提交顺序确定。已接纳但未知的等价动作按同一授权目标和标准化动作归并，稳定记录用于回执核对。
-- [ ] 运行 focused RED 后实现。用短 SQLite 事务承担唯一约束和顺序；事务内无网络 I/O。持续区分已入队、已分配与 checkpoint 已确认。等价保护应用于执行结果未知的有副作用动作，重复读取或有独立授权且结果已确定的后续动作按策略处理。
+- [ ] 运行 focused RED 后实现。用仓库方法内的短 SQLite 事务承担唯一约束和顺序，事务内无网络 I/O。发布切换后，新的通用任务由该仓库统一维护团队、队列和相关顺序。持续区分已入队、已分配与 checkpoint 已确认。等价保护应用于执行结果未知的有副作用动作，重复读取或有独立授权且结果已确定的后续动作按策略处理。
 - [ ] 运行 `uv run python -m pytest -q tests/agent/test_collaboration_journal.py` 和全量测试，提交 `Persist collaboration mailbox and turn admission` 并推送。
 
 ### 任务 3 — 派遣、续派、等待、结果和中断
 
-**文件**为 `src/agent/collaboration/service.py`、`src/agent/plugin_runtime/subagents/graph.py`、`tools.py`、`src/security/auth.py`、`tests/agent/test_collaboration_service.py` 和 `tests/integration/test_collaboration_lifecycle.py`。消费任务 1、2 的记录与事务，向主图及有权限的子图提供 `spawn_agent`、`send_message`、`followup_task`、`wait_agent`、`list_agents`、`interrupt_agent` 的官方 typed tool；工作接线在任务 8 生效。
+**文件**为 `src/agent/plugin_runtime/subagents/service.py`、`src/agent/plugin_runtime/subagents/graph.py`、`tools.py`、`src/security/auth.py`、`tests/agent/test_collaboration_service.py` 和 `tests/integration/test_collaboration_lifecycle.py`。消费任务 1、2 的记录与事务，向主图及有权限的子图提供 `spawn_agent`、`send_message`、`followup_task`、`wait_agent`、`list_agents`、`interrupt_agent` 的官方 typed tool；工作接线在任务 8 生效。
 
 - [ ] 用 SDK 记录替身写 RED，再以真实 dev Server 验证。覆盖默认分叉和 `none`、模型与签名角色优先级、相对／绝对／ID 权限、同角色并行、下级授权取交集、用户禁止委派、未获授权的路径与规则、空白消息和未知参数。失去首次启动响应时按原 Thread 与幂等 key 对账，起始指令只出现一次。
 - [ ] 覆盖活动轮接收、队列型邮件零额外 Run、空闲或最终边界之后的启动型邮件、资格不足保持待启动。按权威世代保留卸载实例路径和历史。已有活动的实例不得因冷重载再次启动。中断 ACK 返回先前状态，真正终态通过 Run 确认；同级轮保持独立。
@@ -171,7 +175,7 @@ Desktop 新增 `collaboration-client.ts` 和端到端用例，呈现契约由 Ag
 
 ### 任务 4 — Provider 项边界与同一逻辑轮重新采样
 
-**文件**为 `src/agent/params/model/responses_item_stream.py`、`factory.py`、`deepseek_responses.py`、`src/agent/collaboration/sampling.py`、`src/agent/params/middleware/factory.py`、`tests/agent/test_collaboration_responses.py`、`tests/integration/test_collaboration_sampling.py`。Provider adapter 产出带 response ID、item ID／index、phase 和 done 状态的 `OutputItemBoundary`；`CollaborationSamplingMiddleware` 用公开 `awrap_model_call`、`ExtendedModelResponse` 和官方消息 reducer 接续同一个模型节点。未加入协作的模型路径继续使用各自现有传输。
+**文件**为 `src/agent/params/model/responses_item_stream.py`、`factory.py`、`deepseek_responses.py`、`src/agent/params/middleware/runtime/model.py`、`src/agent/params/middleware/factory.py`、`tests/agent/test_collaboration_responses.py`、`tests/integration/test_collaboration_sampling.py`。Provider adapter 产出带 response ID、item ID／index、phase 和 done 状态的 `OutputItemBoundary`；`CollaborationSamplingMiddleware` 用公开 `awrap_model_call`、`ExtendedModelResponse` 和官方消息 reducer 接续同一个模型节点。未加入协作的模型路径继续使用各自现有传输。
 
 - [ ] 在 mock SSE fixture 单独控制 item done、响应终态及流收尾。写 `test_item_done_replans_before_response_end`、`test_drain_omitted_item_id_preserves_identity`、`test_final_retained_defers_queue_only_mail`、`test_retryable_and_terminal_provider_outcomes`。在 reasoning、commentary、partial answer 的完整项后接收邮件；delta、工具参数片段、空或显式 final 走 Spec 规则。断开、无确认、内容过滤、终止错误与重试耗尽按各自状态结算。
 - [ ] 用真实 LangChain graph 写 `test_same_run_contains_followup_and_no_stale_dispatch`。最后一个旧调用已被接纳则保留已登记结果；旧响应的未接纳工具 0 次实际执行。收尾中 steer 会在有资格时同轮重开；普通邮件在最终答复后的下一次用户 Run 先由用户输入开始，随后在可接收边界入上下文一次。
@@ -180,7 +184,7 @@ Desktop 新增 `collaboration-client.ts` 和端到端用例，呈现契约由 Ag
 
 ### 任务 5 — 工具派发仲裁与审批替代
 
-**文件**为 `src/agent/params/middleware/approval/gate.py`、`middleware.py`、`src/security/approval_resume.py`、`src/agent/collaboration/service.py`、`tests/integration/test_collaboration_approval.py`。消费 `admit_tool`、采样世代、真实 interrupt 身份和官方 LangGraph resume。服务端在同一 journal 事务确定 `superseded` 状态及唯一恢复作业。
+**文件**为 `src/agent/params/middleware/approval/gate.py`、`middleware.py`、`src/security/approval_resume.py`、`src/agent/plugin_runtime/subagents/service.py`、`tests/integration/test_collaboration_approval.py`。消费 `admit_tool`、采样世代、真实 interrupt 身份和官方 LangGraph resume。服务端在同一 journal 事务确定 `superseded` 状态及唯一恢复作业。
 
 - [ ] 用真实 HITL interrupt 写 RED。直属父方发出 `followup_task` 后旧卡终止，滞后用户决定不执行旧工具，原逻辑轮消费新指令后提出新调用并再次审批。普通入队消息、同级发送和终态结果不会替代审批。
 - [ ] 验证竞态。用户批准先于来信且调用未被接纳时仍为 0 次。先接纳则沿已有 `ExecutionAttempt` 回执结算。并行半批、重复点击、其他客户旧世代恢复和两个发送方同时推进分别测试。新调用 ID 重提未知的等价动作时先对账。
@@ -189,16 +193,16 @@ Desktop 新增 `collaboration-client.ts` 和端到端用例，呈现契约由 Ag
 
 ### 任务 6 — 受控恢复、用户 steer 与活动投影
 
-**文件**为 `src/control_api/app.py`、`src/control_api/collaboration.py`、`src/agent/collaboration/presentation.py`、`src/agent/plugin_runtime/run_scope.py`、`src/security/auth.py`、`scripts/export_presentation_contracts.py`、`tests/integration/test_collaboration_restart.py`、`tests/integration/test_collaboration_http.py`。输出生成的 `CollaborationActivity`、`SteerRequest`、`SteerReceipt` 和可辨识错误。窄 Agent HTTP 为 `POST /threads/{thread_id}/collaboration/steer`，请求包含稳定消息 ID 和预期逻辑轮，当前轮可接收时回复已确认；空闲发新线程消息仍用现有官方 Runtime 提交。
+**文件**为 `src/control_api/app.py`、`src/control_api/thread_execution.py`、`src/control_api/subagents.py`、`src/security/thread_execution_contract.py`、`src/agent/params/middleware/run_activity.py`、`src/agent/plugin_runtime/run_scope.py`、`src/security/auth.py`、`scripts/export_presentation_contracts.py`、`scripts/export_plugin_runtime_openapi.py`、`tests/integration/test_collaboration_restart.py`、`tests/integration/test_collaboration_http.py`。输出权威子任务活动记录、`SteerRequest`、`SteerReceipt` 和可辨识错误。窄 Agent HTTP 为 `POST /threads/{thread_id}/execution/steer`，请求包含稳定消息 ID 和预期逻辑轮，当前轮可接收时回复已确认；空闲发新线程消息仍用现有官方 Runtime 提交。
 
 - [ ] RED 覆盖非空闲根输入、预期逻辑轮更新、不可 steer 的独立任务、重复发送、直接子 Thread 写入拒绝。同一活动关联发送者、目标、逻辑轮及提交和消费。Refresh 读取服务端投影，不触发模型。
 - [ ] 用真实 Agent 进程和同一临时状态目录重启，注入入队后未消费、checkpoint 确认丢失、子轮终态未完成投递、审批替代未接续、工具回执未知。验证已确认来信只进入一次，未知工具不重放，失效项目或签名配置明确拒绝。按可验证冻结的授权快照重建原 scope，持久事实只保留标识、版本和可信摘要。重建失败返回准确状态。
-- [ ] 在现有 Agent lifespan 中初始化和关闭 journal、待执行恢复项和终态 outbox。用官方 Read/Run SDK 核对实际 Thread、Run 和 checkpoint。数据在入口确认后进入 HTTP/官方 UI 流投影。把 Python typed source 导出给 Desktop；原生 `commands` 仍承担官方 run.start 与 resume。
+- [ ] 在现有 Agent lifespan 中初始化和关闭任务仓库及其恢复作业。恢复作业从任务仓库读取待续接与待投递记录。用官方 Read/Run SDK 核对实际 Thread、Run 和 checkpoint。从任务仓库的确认事实派生现有子会话 HTTP 详情和官方 UI 活动。把 Python typed source 导出给 Desktop；原生 `commands` 仍承担官方 run.start 与 resume。
 - [ ] 运行 `uv run python -m pytest -q tests/integration/test_collaboration_restart.py tests/integration/test_collaboration_http.py tests/integration/test_workspace_thread_authorization.py` 和完整套件，提交 `Recover collaboration turns and publish authoritative activity` 并推送。
 
 ### 任务 7 — Desktop 主会话续写与子会话可见状态
 
-**文件**为 Desktop `src/lib/agent-server/collaboration-client.ts`、现有生成器及 generated contract、`src/components/MyAssistant.tsx`、`src/components/assistant-ui/elements/composer.tsx`、`src/components/chat/task-presentation.tsx`、`src/components/chat/approval-presentation.tsx`、`src/components/chat/sidepanel/sidepanel-content.tsx`、就近 Jest 和 `tests/e2e/collaboration.spec.ts`。消费任务 6 typed HTTP/事件、官方 Runtime 与已有审批和只读侧栏。
+**文件**为 Desktop `src/lib/plugins/agent-client.ts`、`scripts/generate-plugin-contracts.mjs`、`scripts/generate-presentation-contracts.mjs` 及各自生成契约、`src/components/MyAssistant.tsx`、`src/components/assistant-ui/elements/composer.tsx`、`src/components/chat/task-presentation.tsx`、`src/components/chat/approval-presentation.tsx`、`src/components/chat/sidepanel/sidepanel-content.tsx`、就近 Jest 和 `tests/e2e/collaboration.spec.ts`。消费任务 6 typed HTTP/事件、官方 Runtime 与已有审批和只读侧栏。
 
 - [ ] 写活动中补充、投递失败保留原输入、同一逻辑轮继续、旧卡失效、同屏并发活动相互隔离的 Jest RED。Playwright fixture 用相同来源事件模拟重连和旧卡延迟提交。
 - [ ] Composer 用实际 Thread 和权威逻辑轮发送，失败保留输入并提示具体原因。原侧栏重用渲染；活动行显示派遣、来信、结果与中断；审批卡绑定原 interrupt ID 和失效状态。刷新后恢复真实投影，只接受对应身份的事件。工具合同由 Python typed source 生成并在 HTTP/事件边界验证。
