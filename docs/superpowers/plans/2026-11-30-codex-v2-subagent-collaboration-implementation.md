@@ -6,7 +6,7 @@
 
 **架构**基于已重构的 `apps/backend`。Agent Server 持有团队、收件与准入顺序，LangGraph 持有 Thread、Run、checkpoint 与执行，模型 middleware 接入 Responses 输出项边界。FastAPI 负责业务数据并独立运行。Desktop 沿现有 assistant-ui runtime 提交用户意图、查看事件与审批。
 
-**技术栈**为锁定的 Deep Agents、LangChain、LangGraph、OpenAI Responses SDK、DeepSeek Responses、Python SQLite、Next.js、assistant-ui、Windows Tauri 和标准 MCP。
+**技术栈**为锁定的 Deep Agents、LangChain、LangGraph、OpenAI GPT 的 Responses SDK、Python SQLite、Next.js、assistant-ui、Windows Tauri 和标准 MCP。
 
 **Spec**见[通用子智能体协作](../specs/2026-11-30-codex-v2-subagent-collaboration-design.md)。计划编制时的上游 `main` 是 [39e7013](https://github.com/openai/codex/commit/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c)。实施跨会话时重新核对上游 `main`，把本项使用的源码与测试位置记入执行记录；明确的 OpenDesign 契约以 Spec 为准。
 
@@ -18,7 +18,7 @@
 - 默认每团队 4 个并行 Thread 名额含根。受保护的待审批逻辑轮继续占位。默认等待 30 秒，下限 10 秒，上限 1 小时。规范根路径为 `/root`。协作的身份与队列按 Workspace 和团队隔离。
 - 已确认的项才可触发邮件抢占。原子接纳把消息序号和工具调用先后落在同一事务边界。已接纳调用以原回执结算。旧提议、审批和一次性许可不能跨采样或审批世代重新获得执行资格。
 - 任务 2 计划由现有 `TaskRepository` 承载 SQLite 事务，文件位于 Agent Server 私有状态目录，由 `src/interfaces/langgraph/lifespan.py` 持有和关闭。Team、收件与派发排序进入该应用级存储。LangGraph checkpoint、Run 和消息历史继续走官方接口，执行回执由 ExecutionGate 记录，业务 PostgreSQL 属 FastAPI。以稳定身份核对各 owner 的确认事实。
-- 测试只操作测试 Thread、独立状态目录和隔离 MCP Server。持久测试区分受控重启和生产部署保证，真实 Provider、Windows WebView、Connector 的证据分别记录。
+- 本次验收的真实模型调用只使用当前目录中的 OpenAI GPT。记录主轮、各子轮实际使用的 Model ID 及推理档位，使用启用 GPT 的验收角色。真实审批场景使用现有 `ask_user` 权限配置，以人工确认验证 HITL 和审批替代。确定性 fixture 和仓库全量回归按各自命令运行。测试使用专用 Thread、状态目录和隔离 MCP Server，分别记录 GPT Responses、Windows WebView 和 Connector 证据。
 - 记录每项源码基线、红绿测试、提交及远端验证。根目录文档门禁为 `pwsh -NoProfile -File scripts/check-docs.ps1` 与 `git diff --check`。每个后端代码任务从 `apps/backend` 运行本项 focused pytest 和 `uv run --frozen python -m pytest -q`，涉及业务源码时再按后端规范运行 Ruff/mypy。代码改动后运行 `graphify update .`。每项提交前检查已有暂存与本项 diff，仅提交本项改动，再用 `git push origin HEAD:refs/heads/005-desktop-agent-product` 和 `git ls-remote origin refs/heads/005-desktop-agent-product` 核对远端。
 
 ## 失效与竞争复核
@@ -123,7 +123,7 @@ Desktop 在已有 `agent-client.ts` 扩展 Thread 输入与子会话请求，并
 | 组件 | 所有者与文件 |
 | --- | --- |
 | 身份、路径、收件顺序和原子准入 | 扩展 `src/agent/subagents/collaboration/tasks.py` 的任务类型、`TaskEvent` 与 `TaskRepository`，由 LangGraph lifespan 管理持久资源。 |
-| Provider 输出项、同轮重判 | Agent Server `src/agent/models/factory.py`、`deepseek_responses.py`、新增 `responses_item_stream.py`；同轮重判由 `src/agent/middleware/runtime/model.py` 承接，从现有 middleware factory 挂载。 |
+| Provider 输出项、同轮重判 | Agent Server `src/agent/models/factory.py`、新增 `responses_item_stream.py`；同轮重判由 `src/agent/middleware/runtime/model.py` 承接，从现有 middleware factory 挂载。 |
 | 协作动作与会话生命周期 | 扩展 `src/agent/subagents/collaboration/` 的 `service.py`、`tools.py`、`mentions.py`，在 `src/agent/graphs/assembly.py` 及 `plugin_subagent.py` 接入现有授权与图组装。 |
 | 审批、派发与恢复 | Agent 策略与回执归 `src/agent/approvals/`；提交与恢复归 `src/interfaces/langgraph/approval_resume.py`；角色与工具冻结归 `src/agent/plugins/run_scope.py`。 |
 | 用户补充和可见活动 | 主轮输入归 `src/interfaces/langgraph/routes/thread_execution.py`，子会话读取归 `src/interfaces/langgraph/routes/subagents.py`。活动使用已有 `run_activity.py` 与子任务事件出口。Desktop 沿已有请求客户端、Composer、任务列表和侧栏接入。 |
@@ -170,13 +170,13 @@ Desktop 在已有 `agent-client.ts` 扩展 Thread 输入与子会话请求，并
 - [ ] 实现先订阅再核对的等待，初始快照同轮输入优先，返回值为 `mailbox`、`steered` 或 `timed_out`。被动历史无唤醒。终态邮件直达原直接父会话一次；成功且发起轮有效时独立发活动。非直属发起方只因显式转发或自己的合法输入解除等待。
 - [ ] 运行 `uv run --frozen python -m pytest -q tests/agent/test_collaboration_service.py tests/integration/agent/test_collaboration_lifecycle.py` 和后端完整套件，提交 `Implement native collaboration tools and child lifecycle` 并推送。
 
-### 任务 4 — Provider 项边界与同一逻辑轮重新采样
+### 任务 4 — GPT Responses 项边界与同一逻辑轮重新采样
 
-**文件**为 `src/agent/models/responses_item_stream.py`、`factory.py`、`deepseek_responses.py`、`src/agent/middleware/runtime/model.py`、`src/agent/middleware/factory.py`、`tests/agent/test_collaboration_responses.py`、`tests/integration/agent/test_collaboration_sampling.py`。Provider adapter 产出带 response ID、item ID／index、phase 和 done 状态的 `OutputItemBoundary`；`CollaborationSamplingMiddleware` 用公开 `awrap_model_call`、`ExtendedModelResponse` 和官方消息 reducer 接续同一个模型节点。未加入协作的模型路径继续使用各自现有传输。
+**文件**为 `src/agent/models/responses_item_stream.py`、`factory.py`、`src/agent/middleware/runtime/model.py`、`src/agent/middleware/factory.py`、`tests/agent/test_collaboration_responses.py`、`tests/integration/agent/test_collaboration_sampling.py`。GPT Responses 适配器产出带 response ID、item ID／index、phase 和 done 状态的 `OutputItemBoundary`；`CollaborationSamplingMiddleware` 用公开 `awrap_model_call`、`ExtendedModelResponse` 和官方消息 reducer 接续同一个模型节点。未加入协作的模型路径继续使用各自现有传输。
 
 - [ ] 在 mock SSE fixture 单独控制 item done、响应终态及流收尾。写 `test_item_done_replans_before_response_end`、`test_drain_omitted_item_id_preserves_identity`、`test_final_retained_defers_queue_only_mail`、`test_retryable_and_terminal_provider_outcomes`。在 reasoning、commentary、partial answer 的完整项后接收邮件；delta、工具参数片段、空或显式 final 走 Spec 规则。断开、无确认、内容过滤、终止错误与重试耗尽按各自状态结算。
 - [ ] 用真实 LangChain graph 写 `test_same_run_contains_followup_and_no_stale_dispatch`。最后一个旧调用已被接纳则保留已登记结果；旧响应的未接纳工具 0 次实际执行。收尾中 steer 会在有资格时同轮重开；普通邮件在最终答复后的下一次用户 Run 先由用户输入开始，随后在可接收边界入上下文一次。
-- [ ] 优先通过 OpenAI SDK 的公开 Responses 流对象接收原始事件；DeepSeek 在现有 converter 前读取事件。请求工具 schema 和调用身份沿官方 LangChain binding 转换。用可控的 cancel／close 收束旧响应，沿 task 2 的消息 ID 对账。对已完成工具项写匹配的安全终止结果，半项不构造完整调用。
+- [ ] 通过 OpenAI SDK 的公开 Responses 流对象接收 GPT 原始事件。请求工具 schema 和调用身份沿官方 LangChain binding 转换。用可控的 cancel／close 收束旧响应，沿 task 2 的消息 ID 对账。对已完成工具项写匹配的安全终止结果，半项不构造完整调用。
 - [ ] 运行 `uv run --frozen python -m pytest -q tests/agent/test_collaboration_responses.py tests/agent/test_responses_transport_contract.py tests/integration/agent/test_collaboration_sampling.py` 和后端完整套件，提交 `Steer active sampling at completed response items` 并推送。
 
 ### 任务 5 — 工具派发仲裁与审批替代
@@ -210,7 +210,7 @@ Desktop 在已有 `agent-client.ts` 扩展 Thread 输入与子会话请求，并
 **文件**为 Agent `src/agent/runtime/run_config.py`、`src/agent/graphs/main.py`、`src/agent/graphs/assembly.py`、`src/agent/graphs/knowledge_subagent.py`、`src/agent/graphs/system_prompt/prompt.py`、`src/agent/subagents/collaboration/mentions.py` 及旧通用 control route 的使用方，Desktop 原协作视图接线、生成合约、根 `docs/status.md`、`docs/development/testing.md`、`apps/backend/docs/agent.md` 与 `apps/desktop/docs/architecture.md`。锁定的角色包、知识交付和连接器契约有独立 owner。
 
 - [ ] RED 证明旧通用工具入口和旧 schema 的 pending 无法调度，旧审批和许可无法进入新图；已接纳的外部调用可以按原回执复核。进入发布切换前先结束旧会话在途调度。用新 graph schema metadata 承接新会话，通过官方 Auth 拒绝旧通用轮写入。移除旧通用模型工具、旧写入 API 和仅供旧格式的 UI 适配。当前知识任务的等待与交付还引用部分同名旧工具，切换时逐条核对调用方并接回其专用链路，运行知识任务回归。
-- [ ] 从 `apps/backend` 运行后端 focused/full（含 `tests/integration/agent/test_knowledge_task_roundtrip.py` 和 `tests/integration/api/test_backend_entrypoint.py`）；运行 Desktop full、官方审批兼容和生成契约检查。实际启动 Windows Tauri，使用独立 Agent 状态目录与测试业务环境，验证 FastAPI 和 LangGraph 各自的 readiness，以及子会话定位、刷新、运行中补充、原轮续办、审批替代、中断及终态。真实模型批准路线分别验证 OpenAI 和 DeepSeek 的实际项事件。使用临时 SDK 脚本和隔离标准 MCP Server 记录无副作用调用、需要审批调用、代替后旧调用 0 次及新回执身份。
+- [ ] 从 `apps/backend` 运行后端 focused/full（含 `tests/integration/agent/test_knowledge_task_roundtrip.py` 和 `tests/integration/api/test_backend_entrypoint.py`）；运行 Desktop full、官方审批兼容和生成契约检查。实际启动 Windows Tauri，使用独立 Agent 状态目录与测试业务环境，验证 FastAPI 和 LangGraph 各自的 readiness，以及子会话定位、刷新、运行中补充、原轮续办、审批替代、中断及终态。真实链路里主轮与子轮都使用 OpenAI GPT，核对实际模型 ID、Responses 项结束事件、同轮重判和人工审批。使用临时 SDK 脚本和隔离标准 MCP Server 记录无副作用调用、需要审批调用、代替后旧调用 0 次及新回执身份。
 - [ ] 逐项核对下表。各部署验证分别记录命令、环境和结果。真实 gate 如被权限或凭据阻塞，该项保留未通过，保持新入口发布开关关闭。统一更新长期文档和生成合同，执行文档门禁与最终 diff 审查。
 - [ ] 提交 `Cut over to the V2 collaboration contract`，推送并核对远端。
 
@@ -219,7 +219,7 @@ Desktop 在已有 `agent-client.ts` 扩展 Thread 输入与子会话请求，并
 | Spec 验收 | 主任务 |
 | --- | --- |
 | A1/A11 派遣、寻址、分叉和角色权限 | 1、2、3 |
-| A2/A3/A15/A19 同轮边界、收尾与 Provider | 4；真实验证 8 |
+| A2/A3/A15/A19 同轮边界、收尾与 GPT Responses | 4；真实验证 8 |
 | A4/A21 准入顺序与未知结果 | 2、5 |
 | A5/A6 审批替代和提交竞争 | 5、7 |
 | A7/A8/A9/A14/A16 等待、终态、续派与中断 | 2、3、4 |

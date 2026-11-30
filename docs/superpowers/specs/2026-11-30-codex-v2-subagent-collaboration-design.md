@@ -117,7 +117,7 @@
 
 派遣、任务状态和收件扩展在实际存在的 `src/agent/subagents/collaboration/`；根图的工具接线归 `src/agent/graphs/assembly.py`，通用子图接线归 `src/agent/graphs/plugin_subagent.py`。同轮重判由 `src/agent/middleware/runtime/model.py` 承接，审批与工具准入归 `src/agent/approvals/`，恢复入口归 `src/interfaces/langgraph/approval_resume.py`。主 Thread 的补充指令和子会话读取分别经 `routes/thread_execution.py`、`routes/subagents.py`，Desktop 通过现有 HTTP client 和运行事件消费。根图当前的 `max_concurrency` 是图执行器参数，团队执行额度单独管理。 [图装配](../../../apps/backend/src/agent/graphs/assembly.py) · [Agent 接口](../../../apps/backend/src/interfaces/langgraph/app.py) · [Run 设置](../../../apps/backend/src/agent/runtime/run_config.py)
 
-OpenAI 和 DeepSeek 的 Responses 协议都有 `response.output_item.done`。首版计划验证仓库登记的两条模型接入路径。当前 OpenAI 使用 Responses 模式，DeepSeek 使用自有适配器，后者当前只向上游转换部分事件及整次响应的终态。Provider 层需要保留足以辨识完整项、阶段与可取消范围的信号。某条模型路径实测未达项级边界时，明确记录其能力限制，该路径不能计为首版项级验收通过。具体流式适配、存储原子性和恢复实现由后续计划论证，以公开 extension point 与现有权威存储为基础。 [OpenAI 流式事件](https://developers.openai.com/api/reference/resources/responses/streaming-events#response-output_item-done) · [DeepSeek 流式事件](https://api-docs.deepseek.com/guides/responses_api/#streaming) · [当前模型目录](../../../apps/backend/src/agent/models/catalog.py) · [当前 DeepSeek 适配器](../../../apps/backend/src/agent/models/deepseek_responses.py)
+本次验收的真实模型调用仅使用仓库模型目录中的 OpenAI GPT，主轮、子轮及 API 和 Windows Desktop 的真实模型场景均适用。GPT 接入使用 Responses 协议，适配器须保留 `response.output_item.done`、输出项阶段、身份和响应取消信号。真实审批场景使用现有 `ask_user` 权限配置，人工审批与新指令竞争按 §5 验证。每条验收证据记录实际 Model ID 与推理档位。 [OpenAI 流式事件](https://developers.openai.com/api/reference/resources/responses/streaming-events#response-output_item-done) · [模型目录](../../../apps/backend/src/agent/models/catalog.py) · [审批路由](../../../apps/backend/src/agent/runtime/run_context.py#L82)
 
 仓库目标架构要求区分受控重启恢复与生产持久性保证。首版恢复验收针对新协作契约产生的 Thread、收件位置、逻辑轮与执行记录。 [目标架构](../../architecture/target-architecture.md)
 
@@ -146,7 +146,7 @@ OpenAI 和 DeepSeek 的 Responses 协议都有 `response.output_item.done`。首
 | A7 | 等待与回传 | 两个子任务交错执行，先到的任一结果可唤醒父轮。`wait_agent` 返回唤醒原因，执行循环才消费结果。用户插话和有通知资格的同轮运行时输入可唤醒，被动历史条目无效。父轮空闲时结果入队，由下一轮消费一次。 |
 | A8 | 最终回答与续派 | 已越过最终回答接收边界的普通邮件顺延并保持顺序。启动邮件在新轮准入被延后时保留待启动状态，准入后在原 Thread 只开一轮。`send_message` 单独向空闲目标发信时产生 0 次模型调用。 |
 | A9 | 精确中断与恢复 | 中断请求返回先前状态，另从服务端观测目标轮的实际终态。同团队其余轮继续工作，目标实例可沿原 Thread 续派，已接纳的工具调用按原回执处理。重连和声明范围内的进程恢复保持邮件顺序及单次消费。 |
-| A10 | 跨层验收 | 用可控 SSE、无副作用 MCP 调用及需要审批的 MCP 调用覆盖协作分支。首版启用的每条模型线路提供真实 Provider 的项边界和重判证据。Windows Desktop 验证派遣、来信、审批替代、同轮续办、结果和刷新恢复。用隔离 MCP Connector 核对实际调用次数和执行回执。 |
+| A10 | 跨层验收 | 用可控 SSE、无副作用 MCP 调用及需要审批的 MCP 调用覆盖协作分支。真实模型验收使用 OpenAI GPT，在根轮与子轮核对实际 Responses 项边界和同轮重判。Windows Desktop 使用 GPT 验证派遣、来信、审批替代、同轮续办、结果和刷新恢复。用隔离 MCP Connector 核对实际调用次数和执行回执。 |
 | A11 | 路径、角色和工具暴露 | 验证规范路径、相对解析、完整段匹配、同名并发冲突、ID 越权、角色冻结、空白消息、未知参数和向根续派拒绝。显式请求且有权时进入派遣判断，用户明确禁止后由主智能体自行完成。授权不足、错误路径和无效模型档位各有安全反馈。 |
 | A12 | 派遣半途失败与重试 | 分别在保留地址、创建 Thread、首轮入队、返回确认处注入故障。无已提交的实例时，释放占用。首轮已提交但响应丢失时，按同一意图取回原 ID，实际模型首轮和初始指令分别只发生一次。 |
 | A13 | 全树容量、卸载和恢复 | 根及不同分支用满默认 3 个子额度。验证新启动超额反馈，根轮与已活动子轮可继续，同轮续派和普通入队无需新执行名额。验证已卸载或冷恢复目标的普通收件不触发模型，续派按原 ID 和有效世代接续。 |
@@ -160,7 +160,7 @@ OpenAI 和 DeepSeek 的 Responses 协议都有 `response.output_item.done`。首
 | A21 | 未知执行结果与等价重提 | 旧动作已接纳但回执未知。令模型在同轮重判后以不同调用 ID 提出等价动作，验证先查询原回执或外部系统状态，未查明时没有重复 Connector 调用。达到已知结果后，独立的新动作仍按现有审批策略求值。 |
 | A22 | 重构后的进程与接口归属 | 在统一后端工作目录启动三张 LangGraph 图、Auth 和 HTTP，并核对独立 FastAPI 入口。验证两侧启动配置与状态隔离，既有 graph ID、子会话读取权限和生成契约与当前 owner 一致。 |
 
-进入实现后，按仓库[测试说明](../../development/testing.md)为 Agent Server、Desktop 和实际外部连接逐层记录证据。首版完成结论分别列出确定性测试、真实 Provider、Windows Tauri 与真实 Connector 的执行结果。具体命令、fixture 和故障注入方式由实施计划确定。
+进入实现后，按仓库[测试说明](../../development/testing.md)为 Agent Server、Desktop 和实际外部连接逐层记录证据。首版完成结论分别列出确定性测试、OpenAI GPT 真实模型、Windows Tauri 与真实 Connector 的执行结果。具体命令、fixture 和故障注入方式由实施计划确定。
 
 ## 8. Codex 源码覆盖与 OpenDesign 决策
 
@@ -171,9 +171,9 @@ OpenAI 和 DeepSeek 的 Responses 协议都有 `response.output_item.done`。首
 | 默认路径与可选分支 | 首版采用默认的原生协作工具、项级邮件抢占、普通空闲邮件延迟消费、显式中断及受支持模型的多级委派。显式中断时可选的项级保留、延后抢占、通用自动唤醒、消息板、动态子工具、Code Mode、宿主代理及厂商路由各由自己的开关或宿主条件决定。最新上游对宿主根会话在 durable sleep 中接收注入邮件的唤醒修复属于该宿主分支。 [Codex 默认配置](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/core/src/config/mod.rs#L1493-L1517) · [该宿主分支修复](https://github.com/openai/codex/commit/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c) |
 | 执行权限与审批替代 | OpenDesign 保留原有签名角色与项目授权。在 Codex 同轮收件时序之上，已确认由直属父会话明确续派触发审批替代，并以 ExecutionGate 对受执行许可约束的调用实施准入排序。相应安全错误、回执和审批重新求值属于 OpenDesign 验收。 |
 | 冷恢复 | Codex 的内存邮箱支持本进程卸载后保序，受控挂起专门保护仍待写入的终态结果。OpenDesign 要求已确认邮件在声明的持久化边界可恢复，允许恢复拥有有效原检查点和权限的已中断会话。可恢复性边界以 §6 定义和实测为准。 |
-| 宿主和模型差异 | 通用交互按 V2 默认协作语义验收。OpenDesign 保留自己的项目授权、模型目录与连接方式。项目内实际模型适配器必须提交真实流式证据。Codex 的缓存前缀、传输私有表示、付费服务档位以及内部遥测由对应 Provider 和宿主负责。 |
+| 宿主和模型差异 | 通用交互按 V2 默认协作语义验收。OpenDesign 保留自己的项目授权、模型目录与连接方式。本次提交 OpenAI GPT Responses 的真实流式证据。Codex 的缓存前缀、传输私有表示、付费服务档位以及内部遥测由对应 Provider 和宿主负责。 |
 
-本轮源码对照覆盖工具入口、团队登记、能力和路径、容量、收件、模型输出、运行与撤销、恢复、父子结果路由及可见活动。Provider 可中止性、审批接续和派发排序仍须按 §7 提交实现证据。
+本轮源码对照覆盖工具入口、团队登记、能力和路径、容量、收件、模型输出、运行与撤销、恢复、父子结果路由及可见活动。GPT Responses 可中止性、审批接续和派发排序仍须按 §7 提交实现证据。
 
 ## 9. 实施时的 Codex 源码基准
 
