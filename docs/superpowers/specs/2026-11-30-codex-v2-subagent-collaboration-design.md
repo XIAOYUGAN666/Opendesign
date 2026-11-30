@@ -8,7 +8,7 @@
 
 首版交付独立且可寻址的子会话、双向消息、同轮流式接收、空闲续派、等待、结果回传和指定子轮中断。主智能体追加指令后，子智能体在符合条件的流式项结束时接收来信，沿原 Thread 的同一逻辑轮重新判断。目标轮正在待审批时，经过授权的续派使旧审批卡失效。新调用由当前审批策略独立求值。
 
-本文规定目标行为与验收证据。当前 Agent Server 已有独立子 Thread、任务记录、按指定 Run 等待与审批恢复。当前通用任务的运行中补充通常排到当前子轮完成后，交付经主智能体调用检查或等待工具领取。 [Agent Server 当前架构](../../../apps/backend/agent-server/docs/architecture.md#子智能体会话的持久展示投影) · [当前子任务服务](../../../apps/backend/agent-server/app/agent/plugin_runtime/subagents/service.py)
+本文以 OpenDesign 后端重构提交 `6ffc4b01` 为现状基准。现有 `SubagentService` 通过 LangGraph SDK 管理独立子 Thread 和 Run，`TaskRepository` 在官方 Store 按父 Thread 保存任务、进度与事件，当前额度为每个父 Thread 4 个开放任务。活动或待审批子轮的补充先进入 `followups`，结果通常由父轮检查任务或等待指定 Run 取得。当前通用子图通过签名角色与冻结工具目录执行，根图和子图已有审批与只读会话入口。本 Spec 的团队地址、项级同轮收件、主动结果投递和授权续派替代审批是待实现的行为。 [任务服务](../../../apps/backend/src/agent/subagents/collaboration/service.py) · [任务仓库](../../../apps/backend/src/agent/subagents/collaboration/tasks.py) · [Agent Server 当前架构](../../../apps/backend/docs/agent.md#子智能体会话的持久展示投影)
 
 ## 2. 方案选择
 
@@ -28,7 +28,7 @@
 - 创建时支持空白上下文及经筛选的父历史分叉。分叉带入当前轮可合法共享的业务上下文，权限、审批、收件与执行记录仍归其原 Thread。复用子会话时继续读取该子 Thread 自己的历史。
 - Agent Server 为消息提供稳定身份和接收方顺序。区分服务端已接收、进入接收方上下文和子轮终态。正文进入模型时带有真实发送方以及消息性质。模型重试、前端重连或 Run 恢复只能重放同一已提交记录，并保持消息顺序和上下文去重。邮件与可见活动均由服务端确认。
 
-[Codex 子会话创建](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/core/src/agent/control/spawn.rs#L870-L1039) · [Codex 目标寻址](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/core/src/agent/control/target.rs#L13-L59) · [OpenDesign 子图权限校验](../../../apps/backend/agent-server/app/agent/plugin_runtime/subagents/graph.py) · [项目会话绑定决策](../../architecture/adr/0009-enforce-project-bound-thread-metadata.md)
+[Codex 子会话创建](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/core/src/agent/control/spawn.rs#L870-L1039) · [Codex 目标寻址](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/core/src/agent/control/target.rs#L13-L59) · [OpenDesign 子图权限校验](../../../apps/backend/src/agent/graphs/plugin_subagent.py) · [项目会话绑定决策](../../architecture/adr/0009-enforce-project-bound-thread-metadata.md)
 
 ### 模型可用的协作动作
 
@@ -52,7 +52,7 @@
 - 路径使用 `/root` 作为根，实例名为小写 ASCII 字母、数字或下划线组成的非空单段，`root`、`.` 与 `..` 为保留段。相对目标从调用者路径向下解析，绝对路径和 ID 均在同一团队登记与权限下解析。一个团队里同一路径只能对应一个已占用实例，重复派遣返回冲突。同角色可用不同实例名。列举按完整路径段过滤，例如 `review` 不匹配 `reviewer`。 [Codex 路径校验](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/protocol/src/agent_path.rs#L54-L72) · [名称规则](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/protocol/src/agent_path.rs#L125-L146) · [路径占用](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/core/src/agent/registry.rs#L308-L325)
 - 派遣先校验角色、模型、项目绑定和额度，再保留路径并记录父子关系，随后创建 Thread 和接受首轮指令。只有这几步均获权威确认，才发布已派遣。创建失败、中止或响应丢失时，按同一次派遣意图对账，预留和孤立记录可以收敛。已经接受的子轮使用原 ID，重试不创建第二个实例、首轮或 Connector 调用。 [Codex 启动顺序](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/core/src/agent/control/spawn.rs#L898-L934) · [取消和清理](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/core/src/agent/control/spawn_guard.rs#L71-L120)
 - 分叉默认取派遣时父模型可用历史的快照，对应 Codex 的 `fork_turns=all`。`none` 从首条任务开始，仍带有有效角色指令和项目权限。分叉中的消息带有继承来源，继承的用户文字不能充当子会话的新授权。子图工具目录按子角色重新建立。父会话压缩历史或已完成的引用可以在权限允许时共享，父 Thread 的执行中调用、审批、收件位置和运行控制记录由各自 owner 管理。 [Codex 分叉默认值](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/core/src/tools/handlers/multi_agents_v2/spawn.rs#L201-L237) · [分叉快照与授权来源](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/core/src/agent/history.rs#L381-L505)
-- 模型选取以当前父轮的有效模型和推理档位为基础，已配置的子智能体默认值或授权启动参数可覆盖，签名角色固定的模型与档位最后生效。换模型时按本仓库模型目录校验可用档位。续派和重载读取原子实例的有效设置并重新验证项目、签名角色和权限范围。角色不可用或绑定已换版时，报告对应状态。 [Codex 子模型选择](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/core/src/agent/child_config.rs#L57-L127) · [OpenDesign 子模型选择](../../../apps/backend/agent-server/app/agent/plugin_runtime/subagents/model.py)
+- 模型选取以当前父轮的有效模型和推理档位为基础，已配置的子智能体默认值或授权启动参数可覆盖，签名角色固定的模型与档位最后生效。换模型时按本仓库模型目录校验可用档位。续派和重载读取原子实例的有效设置并重新验证项目、签名角色和权限范围。角色不可用或绑定已换版时，报告对应状态。 [Codex 子模型选择](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/core/src/agent/child_config.rs#L57-L127) · [OpenDesign 子模型选择](../../../apps/backend/src/agent/subagents/collaboration/model.py)
 
 ### 树容量与重新加载
 
@@ -101,7 +101,7 @@
 - 若用户先批准、追加指令随后先于派发被接收，按派发门规则终止旧提议。若调用已获得派发资格，则保留既有回执路径。用户审批提交、来信、重连和恢复并发时，每个被替代的暂停点最多接续一次。部分已派发的批次逐项处理。
 - **审批替代权限**沿用直接委派关系。本 Spec 将触发条件定为直属父会话通过 `followup_task` 明确向正在待审批的子轮发出任务指令，包括父会话转达的用户新指令。服务端按调用身份、父子关系和目标逻辑轮判定。跨同级实例的消息、普通 `send_message`、结果和进度通知在待审批期间排队，在该轮恢复后的常规接收边界消费。用户审批决定通过现有审批入口提交。
 
-这是 OpenDesign 明确采用的审批替代规则。验收以旧卡失效、原逻辑轮继续、旧调用派发数和新调用的权限判定为准。 [现有审批恢复](../../../apps/backend/agent-server/app/agent/plugin_runtime/subagents/service.py) · [工具调用身份](../../../apps/backend/agent-server/app/agent/params/middleware/approval/middleware.py) · [ExecutionGate](../../../apps/backend/agent-server/app/agent/params/middleware/approval/gate.py)
+这是 OpenDesign 明确采用的审批替代规则。验收以旧卡失效、原逻辑轮继续、旧调用派发数和新调用的权限判定为准。 [现有审批恢复](../../../apps/backend/src/agent/subagents/collaboration/service.py) · [HTTP 审批恢复入口](../../../apps/backend/src/interfaces/langgraph/approval_resume.py) · [工具调用身份](../../../apps/backend/src/agent/approvals/middleware.py) · [ExecutionGate](../../../apps/backend/src/agent/approvals/gate.py)
 
 ## 6. 技术边界、恢复与发布切换
 
@@ -113,9 +113,11 @@
 | Business API | 提供现有项目与绑定事实。 |
 | MCP Connector | 执行通过现行权限和准入的调用，提供工具执行结果或 Connector 错误。 |
 
-Agent Server 采用本仓库统一的应用源码目录布局。现有 `apps/backend/agent-server/app/` 直接迁入 `apps/backend/agent-server/src/`，`agent/`、`control_api/`、`security/` 等模块直接放在 `src/` 下，Python 导入使用 `src.*`。派遣、会话、消息与任务状态扩展在现有 `src/agent/plugin_runtime/subagents/`。模型同轮重判接入 `src/agent/params/middleware/runtime/model.py`，工具准入与审批继续落在现有审批代码，主 Thread 输入接入 `src/control_api/thread_execution.py`，子会话和活动沿现有子任务状态、子会话 API 和运行活动出口呈现。`pyproject.toml`、`uv.lock`、`langgraph.json`、测试、脚本及部署资产位于项目根。首个实施任务统一切换源码、导入和启动入口并移除旧 `app/` 目录，然后进入协作功能开发。 [仓库现有 API Server 入口](../../../apps/backend/api-server/src/interfaces/main.py)
+重构后的后端根为 `apps/backend/`。两个进程共用源码、`pyproject.toml`、`uv.lock` 和测试环境。FastAPI 由 `src/interfaces/api/main.py` 启动并持有 Workspace、业务数据和 PostgreSQL；LangGraph 由 `langgraph.json` 加载 `src/agent/graphs/` 的 `agent`、`plugin_subagent`、`knowledge_subagent`，经 `src/interfaces/langgraph/` 提供 Auth、HTTP 扩展和 Agent lifespan。Tauri 从同一工作目录启动两个 loopback 进程，各用其配置、凭据和状态。Agent 对 Workspace 事实的核验走受保护 HTTP。 [ADR 0020](../../architecture/adr/0020-use-one-python-backend-with-two-processes.md) · [LangGraph 配置](../../../apps/backend/langgraph.json)
 
-OpenAI 和 DeepSeek 的 Responses 协议都有 `response.output_item.done`。首版计划验证仓库登记的两条模型接入路径。当前 OpenAI 使用 Responses 模式，DeepSeek 使用自有适配器，后者当前只向上游转换部分事件及整次响应的终态。Provider 层需要保留足以辨识完整项、阶段与可取消范围的信号。某条模型路径实测未达项级边界时，明确记录其能力限制，该路径不能计为首版项级验收通过。具体流式适配、存储原子性和恢复实现由后续计划论证，以公开 extension point 与现有权威存储为基础。 [OpenAI 流式事件](https://developers.openai.com/api/reference/resources/responses/streaming-events#response-output_item-done) · [DeepSeek 流式事件](https://api-docs.deepseek.com/guides/responses_api/#streaming) · [当前模型目录](../../../apps/backend/agent-server/app/agent/params/model/catalog.py) · [当前 DeepSeek 适配器](../../../apps/backend/agent-server/app/agent/params/model/deepseek_responses.py)
+派遣、任务状态和收件扩展在实际存在的 `src/agent/subagents/collaboration/`；根图的工具接线归 `src/agent/graphs/assembly.py`，通用子图接线归 `src/agent/graphs/plugin_subagent.py`。同轮重判由 `src/agent/middleware/runtime/model.py` 承接，审批与工具准入归 `src/agent/approvals/`，恢复入口归 `src/interfaces/langgraph/approval_resume.py`。主 Thread 的补充指令和子会话读取分别经 `routes/thread_execution.py`、`routes/subagents.py`，Desktop 通过现有 HTTP client 和运行事件消费。根图当前的 `max_concurrency` 是图执行器参数，团队执行额度单独管理。 [图装配](../../../apps/backend/src/agent/graphs/assembly.py) · [Agent 接口](../../../apps/backend/src/interfaces/langgraph/app.py) · [Run 设置](../../../apps/backend/src/agent/runtime/run_config.py)
+
+OpenAI 和 DeepSeek 的 Responses 协议都有 `response.output_item.done`。首版计划验证仓库登记的两条模型接入路径。当前 OpenAI 使用 Responses 模式，DeepSeek 使用自有适配器，后者当前只向上游转换部分事件及整次响应的终态。Provider 层需要保留足以辨识完整项、阶段与可取消范围的信号。某条模型路径实测未达项级边界时，明确记录其能力限制，该路径不能计为首版项级验收通过。具体流式适配、存储原子性和恢复实现由后续计划论证，以公开 extension point 与现有权威存储为基础。 [OpenAI 流式事件](https://developers.openai.com/api/reference/resources/responses/streaming-events#response-output_item-done) · [DeepSeek 流式事件](https://api-docs.deepseek.com/guides/responses_api/#streaming) · [当前模型目录](../../../apps/backend/src/agent/models/catalog.py) · [当前 DeepSeek 适配器](../../../apps/backend/src/agent/models/deepseek_responses.py)
 
 仓库目标架构要求区分受控重启恢复与生产持久性保证。首版恢复验收针对新协作契约产生的 Thread、收件位置、逻辑轮与执行记录。 [目标架构](../../architecture/target-architecture.md)
 
@@ -156,7 +158,7 @@ OpenAI 和 DeepSeek 的 Responses 协议都有 `response.output_item.done`。首
 | A19 | 最终回答与同轮重新开放 | 覆盖显式最终阶段的可见、空白和空文本，以及无阶段可见正文。收尾时保留最终回答且仅有普通来信，当前轮终结。下一用户轮先提交用户输入，留存来信进入后续可接收边界。收尾中收到合格插话或工具结果要求继续时，当前轮重新开放收件。 |
 | A20 | 发布切换 | 验证新会话统一使用新工具和状态契约，旧任务、旧续派入口、旧审批与旧许可均不能进入新调度。切换前已接纳的调用仍能按原回执核对，其余旧待派发调用为 0 次。 |
 | A21 | 未知执行结果与等价重提 | 旧动作已接纳但回执未知。令模型在同轮重判后以不同调用 ID 提出等价动作，验证先查询原回执或外部系统状态，未查明时没有重复 Connector 调用。达到已知结果后，独立的新动作仍按现有审批策略求值。 |
-| A22 | Agent Server 源码布局 | 从 Agent Server 项目根使用 `src.*` 导入，实际启动根图、通用子图、知识子图、Auth 与 HTTP。验证现有 launcher、资源定位、生成契约和测试入口都使用直接位于 `src/` 下的模块。 |
+| A22 | 重构后的进程与接口归属 | 在统一后端工作目录启动三张 LangGraph 图、Auth 和 HTTP，并核对独立 FastAPI 入口。验证两侧启动配置与状态隔离，既有 graph ID、子会话读取权限和生成契约与当前 owner 一致。 |
 
 进入实现后，按仓库[测试说明](../../development/testing.md)为 Agent Server、Desktop 和实际外部连接逐层记录证据。首版完成结论分别列出确定性测试、真实 Provider、Windows Tauri 与真实 Connector 的执行结果。具体命令、fixture 和故障注入方式由实施计划确定。
 
