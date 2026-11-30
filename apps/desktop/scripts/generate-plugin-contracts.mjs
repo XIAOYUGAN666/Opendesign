@@ -18,7 +18,7 @@ const outputs = new Map();
 {
   const openapiPath = path.join(
     repositoryRoot,
-    "apps/backend/agent-server/schema/plugin-runtime.openapi.json",
+    "apps/backend/schema/plugin-runtime.openapi.json",
   );
   const agentAst = await openapiTS(pathToFileURL(openapiPath), {
     alphabetize: true,
@@ -31,7 +31,7 @@ const outputs = new Map();
     await readFile(
       path.join(
         repositoryRoot,
-        "apps/backend/agent-server/schema/plugin-runtime.schema.json",
+        "apps/backend/schema/plugin-runtime.schema.json",
       ),
       "utf8",
     ),

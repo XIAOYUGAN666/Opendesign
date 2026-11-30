@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 
 const fixturePath = path.resolve(
   process.cwd(),
-  "../backend/agent-server/tests/fixtures/composer-directives.json",
+  "../backend/tests/fixtures/composer-directives.json",
 );
 const items = [
   { type: "skill", id: "review", label: "方案审查" },

@@ -40,6 +40,7 @@ $requiredDocuments = @(
   "docs/architecture/adr/0017-use-scoped-native-agent-http.md",
   "docs/architecture/adr/0018-use-gated-model-independent-web-tools.md",
   "docs/architecture/adr/0019-use-agent-owned-plugin-runtime.md",
+  "docs/architecture/adr/0020-use-one-python-backend-with-two-processes.md",
   "docs/development/setup.md",
   "docs/development/testing.md",
   "docs/development/troubleshooting.md",
@@ -54,12 +55,12 @@ $requiredDocuments = @(
   "apps/desktop/docs/design-system-components.md",
   "apps/desktop/docs/frontend-engineering.md",
   "apps/desktop/docs/tauri-engineering.md",
-  "apps/backend/agent-server/AGENTS.md",
-  "apps/backend/agent-server/memories/AGENTS.md",
-  "apps/backend/api-server/AGENTS.md",
-  "apps/backend/agent-server/docs/README.md",
-  "apps/backend/agent-server/docs/architecture.md",
-  "apps/backend/agent-server/app/agent/params/README.md"
+  "apps/backend/AGENTS.md",
+  "apps/backend/memories/AGENTS.md",
+
+  "apps/backend/docs/README.md", "apps/backend/docs/api.md",
+  "apps/backend/docs/agent.md",
+  "apps/backend/src/agent/graphs/README.md"
 )
 
 function Get-RepositoryPath {
@@ -103,7 +104,7 @@ function Get-TrackedDesktopGuidanceFiles {
       $normalized -match '^apps/desktop/src/.+\.(?:ts|tsx)$' -or
       $normalized -match '^apps/desktop/tests/.+\.(?:ts|tsx)$' -or
       $normalized -match '^apps/desktop/[^/]+\.(?:js|mjs|ts|json)$' -or
-      $normalized -match '^apps/backend/agent-server/tests/.+\.(?:py|json|ps1)$' -or
+      $normalized -match '^apps/backend/tests/.+\.(?:py|json|ps1)$' -or
       $normalized -match '^scripts/.+\.(?:ps1|md)$'
     if (-not $isGuidanceFile) {
       continue
@@ -153,10 +154,10 @@ foreach ($document in Get-TrackedDesktopGuidanceFiles) {
 $governedDirectories = @(
   "docs",
   "apps/desktop/docs",
-  "apps/backend/agent-server/docs"
+  "apps/backend/docs"
 )
 $explicitNearCodeReadmes = @(
-  "apps/backend/agent-server/app/agent/params/README.md"
+  "apps/backend/src/agent/graphs/README.md"
 )
 $discoveredDocuments = [System.Collections.Generic.List[string]]::new()
 foreach ($directory in $governedDirectories) {

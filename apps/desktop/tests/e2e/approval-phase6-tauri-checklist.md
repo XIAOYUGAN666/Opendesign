@@ -18,7 +18,7 @@
       debug-only `TAURI_TEST_MODE=1` seam 验证 direct temporary child 后，以
       `uv --project <repository-agent-root> ...` 启动，子进程 CWD 保持在临时目录。
       未读取、复制、清空或覆盖
-      `apps/backend/agent-server/.langgraph_api`。
+      `apps/backend/.langgraph_api`。
 - [x] 真实应用通过 `pnpm run tauri dev` 启动 API/Agent/Next；debug
       `tauri-plugin-mcp-bridge` 在 `127.0.0.1:9223` 连接，plugin/server version
       均为 `0.13.0`。bridge 只用于 WebView/窗口/IPC inspection，不是业务 approval

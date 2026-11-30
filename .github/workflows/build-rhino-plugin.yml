@@ -6,15 +6,15 @@ on:
   push:
     paths:
       - .github/workflows/build-rhino-plugin.yml
-      - apps/backend/agent-server/app/agent/plugin_runtime/**
-      - apps/backend/agent-server/tests/integration/test_rhino_release_process.py
-      - apps/backend/agent-server/tests/settings/test_plugin_consumer_workflow.py
+      - apps/backend/app/agent/plugin_runtime/**
+      - apps/backend/tests/integration/agent/test_rhino_release_process.py
+      - apps/backend/tests/settings/test_plugin_consumer_workflow.py
   pull_request:
     paths:
       - .github/workflows/build-rhino-plugin.yml
-      - apps/backend/agent-server/app/agent/plugin_runtime/**
-      - apps/backend/agent-server/tests/integration/test_rhino_release_process.py
-      - apps/backend/agent-server/tests/settings/test_plugin_consumer_workflow.py
+      - apps/backend/app/agent/plugin_runtime/**
+      - apps/backend/tests/integration/agent/test_rhino_release_process.py
+      - apps/backend/tests/settings/test_plugin_consumer_workflow.py
   workflow_dispatch:
 
 permissions:
@@ -53,7 +53,7 @@ jobs:
           version: 0.9.21
           enable-cache: true
           cache-dependency-glob: |
-            main-repository/apps/backend/agent-server/uv.lock
+            main-repository/apps/backend/uv.lock
             official-plugins/plugins/rhino/connector/uv.lock
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
@@ -63,7 +63,7 @@ jobs:
           $plugin = Join-Path $env:GITHUB_WORKSPACE 'official-plugins/plugins/rhino/connector'
           uv sync --project $plugin --frozen --extra test --python (Get-Command python).Source
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          uv sync --project apps/backend/agent-server --frozen --python (Get-Command python).Source
+          uv sync --project apps/backend --frozen --python (Get-Command python).Source
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test the Rhino native Bridge
         working-directory: official-plugins/plugins/rhino
@@ -91,12 +91,12 @@ jobs:
           Expand-Archive -LiteralPath $archive -DestinationPath $portable
           "TEST_RHINO_PORTABLE_ROOT=$portable" >> $env:GITHUB_ENV
       - name: Check consumer workflow input and publication boundaries
-        working-directory: main-repository/apps/backend/agent-server
+        working-directory: main-repository/apps/backend
         run: .venv/Scripts/python.exe -B -m pytest -q tests/settings/test_plugin_consumer_workflow.py
       - name: Run the installed common artifact through standard Agent MCP stdio
-        working-directory: main-repository/apps/backend/agent-server
+        working-directory: main-repository/apps/backend
         run: |
-          .venv/Scripts/python.exe -B -m pytest -q tests/integration/test_rhino_release_process.py
+          .venv/Scripts/python.exe -B -m pytest -q tests/integration/agent/test_rhino_release_process.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify native credential storage and IPC surface
         run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --test plugin_credentials --test minimal_ipc_surface

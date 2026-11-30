@@ -25,3 +25,5 @@ ADR 记录会长期约束系统边界的已接受决策；它们解释“为什�
 | [0019](0019-use-agent-owned-plugin-runtime.md) | Agent Server 管理官方插件，包负责本机软件设置 | Accepted |
 
 只有影响长期职责、协议或数据/状态所有权的决策才新增 ADR。短期实现细节、任务计划和被替代的探索记录应留在 Git 历史。
+
+- [ADR 0020 · 统一 Python 后端并保留两个运行进程](0020-use-one-python-backend-with-two-processes.md)

@@ -1,0 +1,28 @@
+from __future__ import annotations
+
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import BaseModel, ConfigDict, field_validator
+
+from src.agent.models.types import ModelId, ReasoningEffort
+
+
+class AgentRuntimeContext(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    model: ModelId | None = None
+    reasoning_effort: ReasoningEffort | None = None
+    web_access_enabled: bool = False
+    user_time_zone: str | None = None
+
+    @field_validator("user_time_zone")
+    @classmethod
+    def validate_user_time_zone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+
+        try:
+            ZoneInfo(value)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError("user_time_zone must be a valid IANA time zone") from exc
+        return value

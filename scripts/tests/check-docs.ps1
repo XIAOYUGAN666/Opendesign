@@ -55,8 +55,10 @@ $requiredDocuments = @(
   "docs/architecture/adr/0017-use-scoped-native-agent-http.md",
   "docs/architecture/adr/0018-use-gated-model-independent-web-tools.md",
   "docs/development/setup.md", "docs/development/testing.md", "docs/development/troubleshooting.md", "apps/desktop/AGENTS.md", "apps/desktop/README.md", "apps/desktop/src/AGENTS.md", "apps/desktop/src-tauri/AGENTS.md",
-  "apps/desktop/docs/README.md", "apps/desktop/docs/architecture.md", "apps/desktop/docs/design-system.md", "apps/desktop/docs/design-system-foundations.md", "apps/desktop/docs/design-system-components.md", "apps/desktop/docs/frontend-engineering.md", "apps/desktop/docs/tauri-engineering.md", "apps/backend/agent-server/AGENTS.md", "apps/backend/agent-server/memories/AGENTS.md", "apps/backend/api-server/AGENTS.md",
-  "apps/backend/agent-server/docs/README.md", "apps/backend/agent-server/docs/architecture.md", "apps/backend/agent-server/app/agent/params/README.md"
+  "apps/desktop/docs/README.md", "apps/desktop/docs/architecture.md", "apps/desktop/docs/design-system.md", "apps/desktop/docs/design-system-foundations.md", "apps/desktop/docs/design-system-components.md", "apps/desktop/docs/frontend-engineering.md", "apps/desktop/docs/tauri-engineering.md", "apps/backend/AGENTS.md", "apps/backend/memories/AGENTS.md",
+  "docs/architecture/adr/0019-use-agent-owned-plugin-runtime.md",
+  "docs/architecture/adr/0020-use-one-python-backend-with-two-processes.md",
+  "apps/backend/docs/README.md", "apps/backend/docs/api.md", "apps/backend/docs/agent.md", "apps/backend/src/agent/graphs/README.md"
 )
 
 function New-ValidFixture {

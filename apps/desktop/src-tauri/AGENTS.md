@@ -9,7 +9,7 @@
 - `save_knowledge_document(baseId, documentId, versionId)` 只接收 UUID，Native 从受控 loopback API 校验下载合同，原生确认后读取字节，验证长度/SHA 后发布同目录临时文件。目的路径不进入 WebView，取消不报告成功。
 - `pick_knowledge_chunk_image(baseId, documentId, idempotencyKey)` 只选择单个 PNG/JPEG/WEBP，由私有 principal 送 API intake，返回 scoped asset ID。两个命令登记窄权限，不增加 general fs/shell/http。
 
-- Tauri 当前是 window/local permission 与开发态 Agent/API lifecycle host：先启动固定的 `apps/backend/api-server`，再启动固定的 `apps/backend/agent-server`，分别分配/探测 loopback readiness，保留 bounded 脱敏日志，并在退出时回收自己拥有的 process tree。
+- Tauri 当前是 window/local permission 与开发态 Agent/API lifecycle host：从 `apps/backend` 先启动固定 FastAPI 入口，再启动固定 LangGraph Agent Server 入口，分别分配/探测 loopback readiness，保留 bounded 脱敏日志，并在退出时回收自己拥有的 process tree。
 - 插件相关原生命令仅负责在经 Agent 校验的签名槽位写入或清除 Windows Credential Manager。
 - 不拥有 model/tool execution、Agent orchestration、business rule、LangGraph state 或 MCP tool schema。
 - React 不得获得 general shell/process execution。

@@ -2,13 +2,13 @@
 
 最后核实：2026-09-24
 
-命令假定在 Windows PowerShell 中执行。默认完整 Desktop 模式由 Tauri 启动 Next dev、开发态 `apps/backend/agent-server` 与已安装的签名插件 Provider；独立完整浏览器模式需要在另一个终端手工启动 Agent Server，且不具备原生插件生命周期。
+命令假定在 Windows PowerShell 中执行。默认完整 Desktop 模式由 Tauri 启动 Next dev、开发态 `apps/backend` 与已安装的签名插件 Provider；独立完整浏览器模式需要在另一个终端手工启动 Agent Server，且不具备原生插件生命周期。
 
 ## 前置条件
 
 - Windows、Git、PowerShell、Rust toolchain、WebView2。
 - Node.js `>=22`、Corepack、pnpm `11.25.0`。
-- Python 3.12 与 `uv`；每个 Python deployable unit 使用自己的 environment 和 lock。
+- Python 3.12 与 `uv`；FastAPI 与 Agent Server 共同使用 `apps/backend` 的环境和依赖锁，Connector 使用独立环境。
 - 开发 Rhino Provider/native Bridge 时另需 .NET SDK；只有真实 Rhino live acceptance 才需要 Rhino 8 for Windows 及其 bundled Yak。Tauri 不负责启动 Rhino。
 - Docker Desktop 中 operator-managed PostgreSQL 18，loopback `127.0.0.1:5432`；正式 `opendesign` database 只由 Alembic migration 使用，integration test 仅在同一实例创建/删除唯一命名的临时 database。
 - 真实 Agent run 需要 Agent Server 支持的 model credential。纯回答及本地 `/skills`、`/memories` 读取不需要 E2B；第一次 Workspace 目录文件或 shell 工具调用需要有效 `E2B_API_KEY`，并会使用 billable hosted compute。真实 RFEM adapter 需要 RFEM 6 与 Dlubal Python schema。
@@ -27,12 +27,12 @@ Desktop 使用 pnpm 的 isolated linker；不要创建仓库根 Python environme
 
 ### Agent 本地开发运行库修补
 
-初始化脚本在 Agent 的 `uv sync --frozen` 后运行 `scripts.patch_dev_runtime --apply`，仅对锁定的 `langgraph-runtime-inmem==0.34.0` 安装两行写盘登记修补：保留仍存活的空分片，避免临时 state/history reader 替换实际分片的周期写盘登记。脚本校验两个源码文件修改前后完整 SHA-256；版本或源码不匹配时拒绝，不猜测兼容其他版本。依据是[上游问题 #8298](https://github.com/langchain-ai/langgraph/issues/8298)及独立 CLI 回归测试，不改变 checkpoint 格式、审批或 Agent Runtime。
+初始化脚本在统一后端运行 `uv sync --frozen` 后执行 `scripts.patch_dev_runtime --apply`，仅对锁定的 `langgraph-runtime-inmem==0.34.0` 安装两行写盘登记修补：保留仍存活的空分片，避免临时 state/history reader 替换实际分片的周期写盘登记。脚本校验两个源码文件修改前后完整 SHA-256；版本或源码不匹配时拒绝，不猜测兼容其他版本。依据是[上游问题 #8298](https://github.com/langchain-ai/langgraph/issues/8298)及独立 CLI 回归测试，不改变 checkpoint 格式、审批或 Agent Runtime。
 
 单独重装 Agent 环境后，先停止 Desktop、独立 Agent CLI 和使用该环境的测试，再执行：
 
 ```powershell
-cd apps\backend\agent-server
+cd apps\backend
 uv sync --frozen
 .\.venv\Scripts\python.exe -m scripts.patch_dev_runtime --apply
 .\.venv\Scripts\python.exe -m scripts.patch_dev_runtime
@@ -47,17 +47,17 @@ uv sync --frozen
 API 依赖包含锁定的 MarkItDown；生产转换使用本机 Docker Engine 的受限一次性容器。在 API unit 构建固定 image：
 
 ```powershell
-cd apps\backend\api-server
+cd apps\backend
 docker build --target attachments -t attachments-markitdown:0.1.8 .
 ```
 
 启动新版本 API 前按既有部署流程运行 `uv run --frozen alembic upgrade head`，其中 `0007` 新增附件表。验收测试只迁移自己的临时数据库，不对日常数据库执行此命令。Docker/image 不可用时提取失败会保留原件，不回退到 Host 上不受限的解析进程。原件默认上限 50 MiB，每消息 10 个/100 MiB，实际限制由 API Settings 和 `/api/v1/attachments/policy` 提供。
 
-Agent Server 的 `apps/backend/agent-server/.env` 只保存 model、可选 LangSmith 配置及 Agent 私有 E2B 配置：
+Agent Server 的 `apps/backend/.env.agent` 只保存 model、可选 LangSmith 配置及 Agent 私有 E2B 配置：
 
 ```powershell
-cd apps\backend\agent-server
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+cd apps\backend
+if (-not (Test-Path .env.agent)) { Copy-Item agent.env.example .env.agent }
 ```
 
 `E2B_API_KEY` 留在 Agent Server process，不能放入 Desktop `.env*`、Tauri config、Frontend build variable 或 sandbox env。Tauri 当前不读取 launcher `.env`，也不从环境变量接受任意 command、host、port 或 assistant ID。固定开发命令、cwd、loopback host、assistant ID 与 readiness policy 由 Rust source 管理；Frontend 不读取 model/E2B credential。Agent Server URL 与 assistant ID 由 Tauri runtime validation 后交给 `MyAssistantProvider` 中唯一的官方 runtime；`NEXT_PUBLIC_E2E` 与 `NEXT_PUBLIC_E2E_AGENT_SERVER_URL` 只由 Playwright test seam 使用。
@@ -66,16 +66,16 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 
 `NEXT_PUBLIC_BROWSER_DEV=1` 与 `NEXT_PUBLIC_BROWSER_AGENT_SERVER_URL=http://127.0.0.1:2024` 只由 `dev:browser` 注入开发浏览器 bundle。它们是公开、build-time inline 的 loopback 配置，不能保存 model credential；production static export 不设置这两个值。
 
-API Server 的 `apps/backend/api-server/.env` 是本机忽略文件，保存 operator-managed PostgreSQL URL、三个非空且互异的 API principal placeholder、allowed origins 和 data directory placeholder；启用 Knowledge ingestion 时还由该进程独占 `MINERU_TOKEN`、`DASHSCOPE_API_KEY`、北京 `KNOWLEDGE_BAILIAN_WORKSPACE_ID`、loopback `QDRANT_URL` 与可选 `QDRANT_API_KEY`。若本机网络使用显式 HTTP 代理，可另设 `KNOWLEDGE_MINERU_PROXY_URL=http://127.0.0.1:<port>`；它只允许无凭据 loopback origin，并只交给 MinerU API/CDN 的 HTTPX client，不能进入 WebView，也不改变公开 URL downloader 的 `trust_env=False` SSRF 边界。若受控网络的 DNS 返回保留地址，可把通过外部权威 DNS 刚刚核验的最多八个公开 CDN IP 写入 `KNOWLEDGE_MINERU_CDN_ADDRESSES`；下载仍使用 MinerU 官方主机名完成 SNI 与 TLS 证书校验，该短期覆盖必须在地址漂移时重新核验或删除。这些值不得提交、复制进 Desktop/Agent Server 或打印。Tauri development launcher 会覆盖 principals，并把 app-local existing directory 作为 `API_SERVER_DATA_DIR`。手工启动 API 时也必须把该变量指向预先创建的 private directory；它保存 opaque workspace blobs 与 `knowledge` artifacts/cache，不得位于用户 Workspace 内。三项 cloud credential 任一缺失时 catalog 仍可用，但 `/ok` 明确报告 ingestion configuration required，且不会构造 provider clients/worker。worker 与 MinerU 并发由各自 server Settings 控制，Qdrant 写入与 provider 请求边界由实际 adapter policy 控制，WebView 无权修改。示例只保留空值：
+API Server 的 `apps/backend/.env.api` 是本机忽略文件，保存 operator-managed PostgreSQL URL、三个非空且互异的 API principal placeholder、allowed origins 和 data directory placeholder；启用 Knowledge ingestion 时还由该进程独占 `MINERU_TOKEN`、`DASHSCOPE_API_KEY`、北京 `KNOWLEDGE_BAILIAN_WORKSPACE_ID`、loopback `QDRANT_URL` 与可选 `QDRANT_API_KEY`。若本机网络使用显式 HTTP 代理，可另设 `KNOWLEDGE_MINERU_PROXY_URL=http://127.0.0.1:<port>`；它只允许无凭据 loopback origin，并只交给 MinerU API/CDN 的 HTTPX client，不能进入 WebView，也不改变公开 URL downloader 的 `trust_env=False` SSRF 边界。若受控网络的 DNS 返回保留地址，可把通过外部权威 DNS 刚刚核验的最多八个公开 CDN IP 写入 `KNOWLEDGE_MINERU_CDN_ADDRESSES`；下载仍使用 MinerU 官方主机名完成 SNI 与 TLS 证书校验，该短期覆盖必须在地址漂移时重新核验或删除。这些值不得提交、复制进 Desktop/Agent Server 或打印。Tauri development launcher 会覆盖 principals，并把 app-local existing directory 作为 `API_SERVER_DATA_DIR`。手工启动 API 时也必须把该变量指向预先创建的 private directory；它保存 opaque workspace blobs 与 `knowledge` artifacts/cache，不得位于用户 Workspace 内。三项 cloud credential 任一缺失时 catalog 仍可用，但 `/ok` 明确报告 ingestion configuration required，且不会构造 provider clients/worker。worker 与 MinerU 并发由各自 server Settings 控制，Qdrant 写入与 provider 请求边界由实际 adapter policy 控制，WebView 无权修改。示例只保留空值：
 
 ```powershell
-cd apps\backend\api-server
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+cd apps\backend
+if (-not (Test-Path .env.api)) { Copy-Item api.env.example .env.api }
 uv run --frozen alembic upgrade head
 uv run --frozen alembic current
 ```
 
-Tauri 启动 API child 时会为该 app lifetime 覆盖 principal 并传入 app-local data directory；child 仍从本 API workspace 的 `.env` 读取 PostgreSQL URL。只把受限 API URL/agent principal 交给 Agent Server；不要把 `DATABASE_URL`、data directory、Tauri principal 或 raw workspace path 加入 Frontend/Agent 环境或 Tauri config。
+Tauri 启动 API child 时会为该 app lifetime 覆盖 principal 并传入 app-local data directory；child 仍从 `.env.api` 读取 PostgreSQL URL。只把受限 API URL/agent principal 交给 Agent Server；不要把 `DATABASE_URL`、data directory、Tauri principal 或 raw workspace path 加入 Frontend/Agent 环境或 Tauri config。
 
 Knowledge 运行前由 operator 单独启动 loopback Qdrant 1.20+，并把 `QDRANT_URL` 指向该实例。API 先只读探测 server capability，再校验每个全局 generation collection 的 2048/2560 dense spaces、native multilingual BM25 和 exact indexes；未知 schema 拒绝使用，仅带自有 durable preparation marker 的中断创建可以恢复。应用写入限制为 8 MiB/64 points 和两个共享 writer。首次启动或 migration 变更后先在明确的数据归属和 writer 前提下执行 `uv run --frozen alembic upgrade head`，再检查 `/ok` 的 configuration/composition readiness；它不证明具体任务或检索可用。Desktop 不自动 provision PostgreSQL/Qdrant，live tests 只使用唯一自有测试 collection。
 
@@ -115,13 +115,19 @@ Provider、Bridge 和独立构建在 `D:\AI\opendesign-plugins` 中开发。各�
 
 真实 Rhino Bridge 在用户正常启动／重新启动 Rhino 后加载。更新和卸载直接从插件页发起。模型、执行 journal 与未知工程结果不属于开发源码清理范围。验证层级与限制见[测试说明](testing.md)。
 
+## 已有本机状态切换
+
+退出 Desktop 和旧 Agent 进程后，备份旧状态目录、各角色私有配置及其对应的业务数据库和数据目录。保留原备份直到核对完成。将旧业务配置复制为 `.env.api`，可选的业务个人覆盖文件复制为 `.env.api.local`，旧 Agent 配置复制为 `.env.agent`。若任一目标已存在，先核对角色和内容，保护目标中的已有配置。
+
+开发态 checkpoint 由 LangGraph 按工作目录定位。将已停止写入的旧 `.langgraph_api` 副本放到 `apps/backend/.langgraph_api`，保持插件数据与 checkpoint 一起切换。保留原业务数据库和 Tauri data dir。启动后核对已知 Thread、附件与项目绑定，不兼容的 checkpoint 须保留备份并停止对应写入。开放新写入后，先核对新增记录与外部执行回执，再决定回退方式。
+
 ## 独立 Frontend 与 Agent Server
 
 完整的独立浏览器模式需要两个终端，并固定使用 `2024`：
 
 ```powershell
 # 终端 1
-cd (git rev-parse --show-toplevel)\apps\backend\agent-server
+cd (git rev-parse --show-toplevel)\apps\backend
 uv run langgraph dev --config langgraph.json --no-browser --host 127.0.0.1 --port 2024
 ```
 
@@ -145,7 +151,7 @@ pnpm run dev
 独立 Agent Server 诊断：
 
 ```powershell
-cd apps\backend\agent-server
+cd apps\backend
 uv run langgraph dev --config langgraph.json --no-browser --host 127.0.0.1 --port 2024
 ```
 
@@ -184,7 +190,7 @@ pnpm run test:e2e
 API verification：
 
 ```powershell
-cd apps\backend\api-server
+cd apps\backend
 uv run --frozen pytest tests/unit -q
 # API_SERVER_TEST_ADMIN_URL 只在当前 shell 指向 maintenance database；不要写入 .env。
 uv run --frozen pytest tests/integration -q
@@ -193,4 +199,4 @@ uv run --frozen alembic current
 
 ## DeepSeek 联网工具
 
-Agent Server 私有 `.env` 使用 `DEEPSEEK_SEARCH_API_KEY=` 空占位，填写已有的 DeepSeek 官方 Key，可与模型使用同一份，无需另外创建；配置入口可分开。其他主模型也使用此固定搜索配置。搜索默认关闭，前端加号功能区开启后仍按当前审批模式判断。主模型只要求实际所选 provider 的凭据；未配置的自动 reviewer 在真正审查时失败并拒绝执行。
+Agent Server 私有 `.env.agent` 使用 `DEEPSEEK_SEARCH_API_KEY=` 空占位，填写已有的 DeepSeek 官方 Key，可与模型使用同一份，无需另外创建；配置入口可分开。其他主模型也使用此固定搜索配置。搜索默认关闭，前端加号功能区开启后仍按当前审批模式判断。主模型只要求实际所选 provider 的凭据；未配置的自动 reviewer 在真正审查时失败并拒绝执行。

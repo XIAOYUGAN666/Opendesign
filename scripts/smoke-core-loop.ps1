@@ -25,7 +25,7 @@ $env:PYTEST_DEBUG_TEMPROOT = $pytestTmp
 $env:PYTEST_ADDOPTS = "-p no:cacheprovider"
 
 Invoke-Step "agent gate" {
-  Push-Location (Join-Path $root "apps\backend\agent-server")
+  Push-Location (Join-Path $root "apps\backend")
   try {
     uv run python -m pytest tests/agent tests/test_langgraph_config.py -q
   }

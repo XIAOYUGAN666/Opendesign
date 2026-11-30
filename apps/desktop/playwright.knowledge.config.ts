@@ -18,7 +18,7 @@ export default defineConfig({
     {
       command:
         "pwsh -NoProfile -File start_workspace_preflight_e2e.ps1 -KnowledgeFixture",
-      cwd: "../backend/agent-server/tests/fixtures",
+      cwd: "../backend/tests/fixtures",
       url: "http://127.0.0.1:8123/ok",
       reuseExistingServer: false,
       env: { ...process.env, LANGSMITH_TRACING: "false" },

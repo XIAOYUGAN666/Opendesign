@@ -15,7 +15,7 @@ Invoke-WebRequest http://127.0.0.1:2024/ok
 必要时单独启动开发态 Agent Server（这绕过 Tauri，仅用于诊断）：
 
 ```powershell
-cd apps\backend\agent-server
+cd apps\backend
 uv run langgraph dev --config langgraph.json --no-browser --host 127.0.0.1 --port 2024
 ```
 
@@ -58,7 +58,7 @@ pnpm run typecheck
 ## Agent Server persistence 或 lifecycle 问题
 
 ```powershell
-cd apps\backend\agent-server
+cd apps\backend
 uv run python -m pytest -q tests/test_langgraph_config.py tests/integration/test_agent_server_persistence.py
 ```
 

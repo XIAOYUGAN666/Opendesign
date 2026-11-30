@@ -11,16 +11,16 @@ fn api_server_launcher_is_fixed_to_the_audited_uvicorn_command() {
             "run",
             "--frozen",
             "uvicorn",
-            "src.interfaces.main:app",
+            "src.interfaces.api.main:app",
             "--loop",
-            "src.infrastructure.app_factory:uvicorn_selector_event_loop_factory",
+            "src.interfaces.api.lifespan:uvicorn_selector_event_loop_factory",
             "--host",
             "127.0.0.1",
             "--port",
             "8124"
         ]
     );
-    assert!(command.cwd.ends_with("apps/backend/api-server"));
+    assert!(command.cwd.ends_with("apps/backend"));
     assert_eq!(
         sanitize_api_server_log_line("stdout", "Authorization: Bearer secret"),
         "[api-server][stdout] [REDACTED]"

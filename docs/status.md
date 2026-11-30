@@ -1,5 +1,7 @@
 # 当前状态
 
+2026-11-30，Python 后端合并为 **已实现并接通**。FastAPI 业务 API 与 LangGraph Agent Server 从 `apps/backend` 启动，共用源码树、依赖锁和 Python 环境。两套生命周期、权限主体和数据所有权各自保留。隔离副本已核对旧 Thread 的状态、消息及待办，并验证原入口回退。真实 PostgreSQL、Qdrant 索引和 E2B 生命周期通过定向验证。隔离 Windows WebView 已验证原生目录选择、隐藏 Workspace 后重开原 Thread，以及 Agent 进程中止后业务 API 独立可用。显式重试 Agent 后，原历史可继续读取。合成 PDF 经原生 WebView 上传并封存，GPT-6 Luna 读取内容，历史下载与原件字节一致。GPT-6 Luna 结构化知识取证与 DeepSeek Reviewer 另有真实服务验证。生产数据切换按维护步骤单独进行。 [后端架构](../apps/backend/docs/README.md) · [数据切换与回退](development/setup.md#已有本机状态切换)
+
 2026-11-24，插件异步子智能体为**已接通、部分验证**。Windows 原生验证覆盖签名插件角色列表、聊天点名、独立子线程、主聊天审批、空闲父线程和暂停恢复。Agent Server 重启后，原子线程等用户点击「继续会话」才重新显示审批。用户批准后，Grasshopper 构建员在原子线程执行原调用并验证求解结果。真实知识库已验证父 Agent 等待后引用原文，以及追加指令后复用同一子线程。
 
 Rhino 0.1.28 **已在正式市场发布并通过 75 项实机调用验证**。Windows Tauri 从 0.1.21 更新时验证了暂停、重载和继续。GPT-6 Luna 在市场版取得每个工具的成功回执，`agent-desktop` 独立核对了 Rhino 几何与 Grasshopper 画布，设置弹窗中的四个原生命令通过实测。签名候选和正式版的证据分别记录。 [执行记录](superpowers/plans/2026-11-23-rhino-mcp-upstream-parity.md#已验证的执行记录)
@@ -8,19 +10,19 @@ Desktop ADS 基础及现有页面采用为**已实现并接通**：实际 [Found
 
 2026-11-03，插件与技能统一目录为**已实现、部分验证**：共享卡片/筛选/分类、固定返回栏、详情菜单、对应 shimmer 骨架与有界内存缓存已接入现有 provider；官方技能安装/更新使用 Host operation，取消按发布/清理事实结算，新安装默认停用，更新保留偏好。API Key 已配置时留空保存不写/删凭据。自动测试、浏览器与原生证据分别见[目录测试](development/testing.md#插件与技能统一目录)和 [RFEM](../apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md)/[Rhino](../apps/desktop/tests/e2e/rhino-plugin-tauri-checklist.md) checklist。隔离原生已验证官方 RFEM 签名安装／取消清理／默认停用／正常重启、可信技能导入和卸载，以及 WebView 100%／125%／150% zoom；该 zoom 不是 Windows 全局 DPI。已配置 Key 空保存、旧版更新取消的原生分支及当前签名制品真实软件连接仍未验证，不能用 fixture 或历史连接结果替代。
 
-2026-11-02 知识库 UI 与分块修订为**已实现、部分原生验收**：卡片目录、库文档表、主侧栏右侧完整原文/分块双栏，七类管理合同、不可变候选 CAS、目标级 pending、scoped assets/Range、批量结果和窄原生保存已落地，PDF 自动处理替代确认门。证据见[管理服务](../apps/backend/api-server/src/modules/knowledge/service.py)、[修订发布](../apps/backend/api-server/src/modules/knowledge/revisions.py)、[reader](../apps/desktop/src/components/knowledge/reader/document-reader.tsx)及[测试](development/testing.md#知识库管理与分块修订验证)。实际开发知识测试数据已不备份清空并升级到 0010；真实 MinerU/向量存储、修订后检索及 Tauri MCP 的预览/编辑/启停/新增/取消重试/重启恢复已验证。Windows 原生文件选择和保存对话框仍未取得本轮实际操作证据；范围外完整测试失败保留，不能表述为全部验收通过。
+2026-11-02 知识库 UI 与分块修订为**已实现、部分原生验收**：卡片目录、库文档表、主侧栏右侧完整原文/分块双栏，七类管理合同、不可变候选 CAS、目标级 pending、scoped assets/Range、批量结果和窄原生保存已落地，PDF 自动处理替代确认门。证据见[管理服务](../apps/backend/src/modules/knowledge/service.py)、[修订发布](../apps/backend/src/modules/knowledge/revisions.py)、[reader](../apps/desktop/src/components/knowledge/reader/document-reader.tsx)及[测试](development/testing.md#知识库管理与分块修订验证)。实际开发知识测试数据已不备份清空并升级到 0010；真实 MinerU/向量存储、修订后检索及 Tauri MCP 的预览/编辑/启停/新增/取消重试/重启恢复已验证。Windows 原生文件选择和保存对话框仍未取得本轮实际操作证据；范围外完整测试失败保留，不能表述为全部验收通过。
 
 分类工具 UI **已接通**：内置工具在唯一 provider 使用官方 toolkit 注册，同类复用；动态 MCP 与未知工具分别使用专属和通用 Fallback。图标、语义组摘要、运行闪光与手动折叠接入原消息流。实现与浏览器证据见 [toolkit](../apps/desktop/src/components/assistant-ui/elements/tool-ui/toolkit.ts)、[工具活动 E2E](../apps/desktop/tests/e2e/tool-activity.spec.ts)。
 
-真实编辑 diff **已接通，原生联合验收未完成**：受授权操作通过官方 backend 执行一次，前后像进入标准 artifact/checkpoint；冲突、超限和捕获失败不改变原结果。真实 E2B 合成文件验证包含 CRLF、全部替换、连续编辑、外部写入冲突、符号链接和超限拒绝；权限与 checkpoint 另由[集成测试](../apps/backend/agent-server/tests/integration/test_file_change_roundtrip.py)验证。它不证明本机写回或工程软件结果。Windows/RFEM/Rhino 门禁见[原生清单](../apps/desktop/tests/e2e/tool-activity-tauri-checklist.md)。
+真实编辑 diff **已接通，原生联合验收未完成**：受授权操作通过官方 backend 执行一次，前后像进入标准 artifact/checkpoint；冲突、超限和捕获失败不改变原结果。真实 E2B 合成文件验证包含 CRLF、全部替换、连续编辑、外部写入冲突、符号链接和超限拒绝；权限与 checkpoint 另由[集成测试](../apps/backend/tests/integration/agent/test_file_change_roundtrip.py)验证。它不证明本机写回或工程软件结果。Windows/RFEM/Rhino 门禁见[原生清单](../apps/desktop/tests/e2e/tool-activity-tauri-checklist.md)。
 
-2026-10-30，Composer 增加 GPT-6.1 Terra 选择，Agent Server 使用 OpenAI Responses API，并与 GPT-6 Luna 一样支持直接图片/PDF 输入和工具图片输入。当前接线见 [模型目录](../apps/backend/agent-server/app/agent/params/model/catalog.py)和[附件能力](../apps/backend/agent-server/app/attachments/model_capabilities.py)；模型、附件及 Responses 定向测试 47 项、推理流测试 11 项和浏览器模型选择 fixture 通过，全量门禁仍有其他失败。真实 Provider 请求与原生 Tauri WebView 尚未针对 Terra 复验。
+2026-10-30，Composer 增加 GPT-6.1 Terra 选择，Agent Server 使用 OpenAI Responses API，并与 GPT-6 Luna 一样支持直接图片/PDF 输入和工具图片输入。当前接线见 [模型目录](../apps/backend/src/agent/models/catalog.py)和[附件能力](../apps/backend/src/agent/attachments/model_capabilities.py)；模型、附件及 Responses 定向测试 47 项、推理流测试 11 项和浏览器模型选择 fixture 通过，全量门禁仍有其他失败。真实 Provider 请求与原生 Tauri WebView 尚未针对 Terra 复验。
 
 2026-10-30 推理显示回归已修复：DeepSeek 使用官方 SDK Responses 流和 LangChain 官方模型扩展点，直接产出标准 reasoning 内容；GPT 使用官方 ChatOpenAI 并显式请求 detailed 推理摘要，none 仍关闭摘要。主会话和知识子 Agent 使用同一 Responses 参数合同。缓冲模式已移除，Desktop 沿用官方消息转换和 Reasoning 展示。运行中、完成后与刷新回放证据见[测试说明](development/testing.md#responses-与-mcp-工具图片)。
 
 2026-10-30 本次验证：最终 Agent focused `64 passed`；真实 Provider 六项分批通过（Pro 工具参数错误与恢复的完整记录见测试说明）；真实 Provider 浏览器完整链路与工具回归 `10 passed`，验证运行时推理增量、完成后查看及刷新恢复。全量 Agent `1252 passed / 60 skipped / 9 failed`，全量 Desktop Jest `709 passed / 1 failed`，全量格式检查有 12 个既有文件失败；类型、契约、lint 和构建通过。完整范围及真实 Provider gate 记录见[测试说明](development/testing.md#responses-与-mcp-工具图片)。本轮没有 Windows Tauri 原生验收。
 
-2026-10-29 MCP 工具图片路径已实现并通过离线请求契约、LangChain MCP 合成往返、checkpoint、中间件、组件与标准浏览器验证：GPT-6 Luna、DeepSeek Flash/V4 Pro 走 Responses；该次验收中 Luna 与 Flash 向模型交付工具图片。工具图片交付失败保留原工具结果和图像 artifact，经 assistant-ui 官方 ToolFallback 显示错误，并允许 Agent 继续调用后续工具。真实 GPT/DeepSeek Provider、Windows Tauri WebView 与 Rhino 视图识图本轮未执行，不能由 fixture 结果替代；详见[测试说明](development/testing.md#responses-与-mcp-工具图片)和[Agent 架构](../apps/backend/agent-server/docs/architecture.md#聊天附件边界)。
+2026-10-29 MCP 工具图片路径已实现并通过离线请求契约、LangChain MCP 合成往返、checkpoint、中间件、组件与标准浏览器验证：GPT-6 Luna、DeepSeek Flash/V4 Pro 走 Responses；该次验收中 Luna 与 Flash 向模型交付工具图片。工具图片交付失败保留原工具结果和图像 artifact，经 assistant-ui 官方 ToolFallback 显示错误，并允许 Agent 继续调用后续工具。真实 GPT/DeepSeek Provider、Windows Tauri WebView 与 Rhino 视图识图本轮未执行，不能由 fixture 结果替代；详见[测试说明](development/testing.md#responses-与-mcp-工具图片)和[Agent 架构](../apps/backend/docs/agent.md#聊天附件边界)。
 
 2026-10-29 本次验证：Agent Responses/媒体及 MCP focused pytest 更新后为 `60 passed, 1 warning`；`uv lock --check` 通过，live Provider gate 默认 `3 skipped`。全量 Agent pytest 的一次运行为 `1245 passed, 57 skipped, 11 failed`；其中两个失败是本次依赖升级后仍断言旧 `langchain-core`/LangSmith 精确版本，更新断言后在 focused pytest 中验证通过；其余失败涉及 system prompt canary、Composer 引用 fixture、通用子 Agent 断言、skills 虚拟目录及 SDK Store integration，本次媒体路径无失败。Desktop 类型检查、契约生成检查、lint（0 errors / 4 warnings）、静态构建、媒体组件 Jest（4 suites / 43 tests）通过；全量 Jest 为 `106 suites passed, 1 failed`（既有 Conversation layout 缺少 `SidePanelProvider`）。标准 Playwright 全量 `64 passed, 1 skipped, 7 failed`，失败涉及 Artifact 按钮、Composer skill fixture/选择与插件取消提示；最终媒体图片/交付失败用例在标准和 browser-mode 各 `2 passed`。全量 Prettier 检查仍有 12 个文件失败，未格式化无关/起始 dirty 文件。上述确定性证据不包含真实 Provider、Tauri 或 Rhino 验收。
 
@@ -28,7 +30,7 @@ Desktop ADS 基础及现有页面采用为**已实现并接通**：实际 [Found
 
 线程切回性能为**部分达标**：Agent lifespan 复用 HTTPX 与 SDK 连接资源，Thread 展示树共用纯派生、缩窄消息订阅，并修复取消首次 hydration 后切回的读取证明。真实 Windows Tauri 的同模式复测确认耗时下降；生产前端的小线程已低于 150 毫秒，中等线程仍有 Markdown/React 呈现长任务与后续权威核对等待，不能宣称所有已访问线程无加载页。完整产品原生 fixture 的功能、审批、后台更新及取消恢复检查与性能断言分别报告；当前 200 条消息数据集仍未通过 150 毫秒切回目标。
 
-统一线程读取与原生 Agent HTTP 为**已实现并接通**：[唯一 Runtime 内的加载协调](../apps/desktop/src/components/MyAssistant.tsx)、[页面展示](../apps/desktop/src/components/chat/thread-load-view.tsx)、[原生 IO](../apps/desktop/src-tauri/src/agent_server/http_transport.rs) 和 [Agent inspection cache](../apps/backend/agent-server/app/agent/inspection.py) 已进入当前产品路径，并有就近单元与隔离浏览器/原生验证。复用官方保留的已访问 Runtime，不增加消息缓存或常用线程判定；超过 150 毫秒才显示加载页，十秒读取期限与失败重试保持统一。原位重读保留草稿及附件，不取消或重放任务。原生 fixture 的 IO 延迟不等于真实 Agent、完整产品或任意历史数据的切换性能；范围和命令见[原生测试说明](../apps/desktop/tests/native/README.md)及 [ADR 0017](architecture/adr/0017-use-scoped-native-agent-http.md)。
+统一线程读取与原生 Agent HTTP 为**已实现并接通**：[唯一 Runtime 内的加载协调](../apps/desktop/src/components/MyAssistant.tsx)、[页面展示](../apps/desktop/src/components/chat/thread-load-view.tsx)、[原生 IO](../apps/desktop/src-tauri/src/agent_server/http_transport.rs) 和 [Agent inspection cache](../apps/backend/src/agent/runtime/inspection.py) 已进入当前产品路径，并有就近单元与隔离浏览器/原生验证。复用官方保留的已访问 Runtime，不增加消息缓存或常用线程判定；超过 150 毫秒才显示加载页，十秒读取期限与失败重试保持统一。原位重读保留草稿及附件，不取消或重放任务。原生 fixture 的 IO 延迟不等于真实 Agent、完整产品或任意历史数据的切换性能；范围和命令见[原生测试说明](../apps/desktop/tests/native/README.md)及 [ADR 0017](architecture/adr/0017-use-scoped-native-agent-http.md)。
 
 2026-10-20，插件正式发行与市场为**已发布并接通**：经明确批准，官方插件仓库公开 RFEM 0.1.1、Rhino 0.1.15，正式 Marketplace 序号 1 使用发行流程生成的 `published/` 签名视图。两份公开 ZIP 与收据匿名下载、当前 Host 公钥验签及完整制品复验通过；真实 Host 市场刷新固定同一 Git commit，并可重新打开已验证离线缓存。对应源码和四项 CI 见[正式市场提交](https://github.com/XIAOYUGAN666/opendesign-plugins/commit/af517f7007d40622f40f2338194ed1a43b10cd1a)。这项发行证据不替代工程后条件验收，T36 旧实现退役与最终复验已于 2026-10-21 完成（检查限制见下文）；下方带任务编号的测试数字是各阶段历史证据。
 
@@ -36,7 +38,7 @@ Agent Server 插件运行时已接通官方市场。真实 Tauri 验证了 Rhino
 
 插件软件连接已在源码中统一到 Host connector 协调器：插件启动后立即确认，成功后每 120 秒确认一次；临时故障使用有上限的退避，软件未启动、凭据无效等硬条件暂停自动请求，用户点击“重新连接”后再试。列表和详情读取同一 Host 状态，Agent 启用状态不参与软件连接判断。RFEM 新适配器只使用 `Service.get_application_info` 与 `Service.close_connection`；本次 Tauri MCP 操作未向 RFEM 发送任何 API 请求。当前安装的 RFEM 0.1.1 仍不支持 startup v3：点击后 Host 返回“当前插件不支持此操作”，没有证明软件已连接。该源码尚未重建为签名 Stable 制品；Tauri 实机验收仍未完成。
 
-逻辑 Run 冻结与审批结束为**已实现并接通**：[Run scope](../apps/backend/agent-server/app/agent/plugin_runtime/run_scope.py)、[审批 coordinator](../apps/backend/agent-server/app/security/approval_resume.py) 与 [Workspace owner](../apps/backend/api-server/src/modules/workspaces/service.py) 使用原官方 Runtime／SDK。普通配置、权限和 Skills 在下一新逻辑 Run 生效；审批恢复保留原快照。半成功结束、unknown 或 owner 尚未结算时保留引用；实际凭据失效、断连与硬限制不会被快照掩盖。真实软件与 A/B/C、Stop／Respond 联合证据来自 T32–T34，未执行组合仍保留为限制。
+逻辑 Run 冻结与审批结束为**已实现并接通**：[Run scope](../apps/backend/src/agent/plugins/run_scope.py)、[审批 coordinator](../apps/backend/src/interfaces/langgraph/approval_resume.py) 与 [Workspace owner](../apps/backend/src/modules/workspaces/service.py) 使用原官方 Runtime／SDK。普通配置、权限和 Skills 在下一新逻辑 Run 生效；审批恢复保留原快照。半成功结束、unknown 或 owner 尚未结算时保留引用；实际凭据失效、断连与硬限制不会被快照掩盖。真实软件与 A/B/C、Stop／Respond 联合证据来自 T32–T34，未执行组合仍保留为限制。
 
 插件 Skills 为**已实现并接通**：Host 从签名 inventory 提取有界原文件，与本机导入的技能包合并到同一个 Skills snapshot；Agent 冻结来源和 revision，关闭只撤销新任务来源，旧任务资产及引用继续保护。Composer 复用官方 assistant-ui attachment presentation 与唯一运行时；本机技能导入由统一包管理器处理。声明与自动化生命周期证据不等于任意真实模型已选择并执行某个 Skill。
 
@@ -54,13 +56,13 @@ Agent Server 插件运行时已接通官方市场。真实 Tauri 验证了 Rhino
 
 2026-10-24 模型目录更新：当时 Composer 可选 DeepSeek Flash、DeepSeek V4 Pro 与 GPT-6 Luna；Agent Server 当时的目录、默认模型、审批复核、知识研究子 Agent 与附件能力已同步新模型 ID。Agent Server 完整 pytest 为 1299 passed / 54 skipped；Desktop Jest 94 套件/603 测试、typecheck、lint（0 errors / 4 warnings）、format、静态构建通过。标准 Playwright 首轮为 58 passed / 1 skipped / 1 failed，唯一失败是尚未更新的 DeepSeek Flash 文案断言；更新后模型选择场景定向复验 1 passed。Browser-mode Playwright 未能启动应用，Next/Turbopack 的 Google 字体模块解析失败并发生字体下载超时。GPT-6 Luna Responses API 与 DeepSeek 新模型尚未经过真实 Provider 请求或原生 Tauri WebView 复验；历史原生记录不证明新模型路径。
 
-Composer 技能／插件引用现为部分实现：主输入和编辑框已使用官方 Lexical、Trigger Popover、DirectiveText；`/` 只列可用技能，`@` 只列可用插件，引用随原始消息经现有 SDK 发送。Agent 使用官方模型中间件临时追加选择说明，技能继续由官方 `read_file` 读取。实现与边界见 [Frontend 工程规范](../apps/desktop/docs/frontend-engineering.md#composer-引用组合与兼容边界)、[Agent 架构](../apps/backend/agent-server/docs/architecture.md)；专项确定性测试和浏览器 fixture 已接通，真实 Tauri／模型／Provider 路径尚未验收。用户确认保留粘贴后显示 directive 文本的官方行为；完整读屏关联、Markdown 材料保护和大目录虚拟化仍有限制。
+Composer 技能／插件引用现为部分实现：主输入和编辑框已使用官方 Lexical、Trigger Popover、DirectiveText；`/` 只列可用技能，`@` 只列可用插件，引用随原始消息经现有 SDK 发送。Agent 使用官方模型中间件临时追加选择说明，技能继续由官方 `read_file` 读取。实现与边界见 [Frontend 工程规范](../apps/desktop/docs/frontend-engineering.md#composer-引用组合与兼容边界)、[Agent 架构](../apps/backend/docs/agent.md)；专项确定性测试和浏览器 fixture 已接通，真实 Tauri／模型／Provider 路径尚未验收。用户确认保留粘贴后显示 directive 文本的官方行为；完整读屏关联、Markdown 材料保护和大目录虚拟化仍有限制。
 
 引用实施后的新增证据：Jest 93 suites／429 tests、Agent focused 59 项、引用专项 Playwright 4 项通过；50 条内部滚动与高亮可见已实测。typecheck、static export 通过；全量 format 仍有 9 个未改动文件失败。Agent full 为 616 passed／16 failed／15 errors／46 skipped，Windows 子进程与生命周期 fixture 未过；完整 Playwright 首轮 29 passed／7 failed，本功能相关三项已调整并定向复验，原有产物、复制按钮及两个时间线失败仍开放。以下权限线路段落保留该次独立验收记录。
 
 引用接线的首次 full lint 为 17 errors，新增循环依赖两项与测试 require 一项已修正；原有 14 项仍开放，后续重复扫描中止，不能声称 full lint 通过。连接参数修正后，Jest、typecheck 和引用／技能管理页 Playwright 5 项再次通过。
 
-2026-09-27 当前权限线路已改为版本化新运行默认策略与官方 HITL：设置不等待资源回收，旧审批保留冻结上下文；HTTP boundary 校验标准 decisions 和独立 grant_requests，执行前保留硬性禁止、身份/permit/attempt 检查。旧全局 admission/transition、旧审批响应和无版本 action/grant 读取已删除。实现依据见 [Agent 架构](../apps/backend/agent-server/docs/architecture.md) 与 [ADR 0012](architecture/adr/0012-gate-model-tools-with-action-bound-permits.md)。
+2026-09-27 当前权限线路已改为版本化新运行默认策略与官方 HITL：设置不等待资源回收，旧审批保留冻结上下文；HTTP boundary 校验标准 decisions 和独立 grant_requests，执行前保留硬性禁止、身份/permit/attempt 检查。旧全局 admission/transition、旧审批响应和无版本 action/grant 读取已删除。实现依据见 [Agent 架构](../apps/backend/docs/agent.md) 与 [ADR 0012](architecture/adr/0012-gate-model-tools-with-action-bound-permits.md)。
 
 本轮 Desktop Jest 为 91 suites / 422 tests passed，typecheck、契约生成漂移检查、static build、本次修改文件 lint/format、Rust fmt/Clippy/test/check 均通过。Playwright 为 29 passed / 4 failed：审批与权限设置 10 项全部通过，失败在产物区、消息复制按钮及工具时间线。全量 lint 仍有未改动消息/时间线文件的 14 个错误，全量 format check 有 11 个未改动文件失败。Agent 权限/审批 focused 55 项通过。
 
@@ -112,7 +114,7 @@ Agent 广泛定向运行有 547 passed、1 个 Windows 子进程超时；full py
 | Desktop 技能目录与启用                   | 部分实现       | `src-tauri/src/plugins/local_skill_package.rs`、`/plugins/skills`、Agent `skill_runtime.py`、Rust/Agent/Jest                                                                                               | 包级列表、单／多目录本机候选、整包信任、偏好和 Agent 快照有代码及定向测试。官方市场支持签名纯技能包；新流程的真实 Tauri WebView 验收尚未完成。 |
 
 | Windows production packaging | 部分实现 | RFEM frozen private CPython 双构建/独立验证、SBOM、publisher-v1 签名、公开 fixed-HTTPS GitHub Release；Rhino v0.1.2 双构建/独立验证、`rhino-publisher-v1` 签名、[公开固定 HTTPS Release](https://github.com/XIAOYUGAN666/rhino-mcp-releases/releases/tag/plugin-rhino-v0.1.2)、匿名下载摘要复验及 bundled catalog 信任测试 | 发布与匿名复验已通过；Rhino v0.1.2 本机工具操作、更新与完整生命周期证据仍开放；RFEM 的生产与 live 证据不外推到 Rhino |
-| Business API | 已实现并接通 | `apps/backend/api-server/`、Alembic `0006` head、PostgreSQL integration、API/Tauri smoke | 已覆盖 Workspace 与 Phase 3 Workspace sync；user/account/RBAC、Approval Card 仍缺失，permission profile 由 Agent Server 所有 |
+| Business API | 已实现并接通 | `apps/backend/`、Alembic `0006` head、PostgreSQL integration、API/Tauri smoke | 已覆盖 Workspace 与 Phase 3 Workspace sync；user/account/RBAC、Approval Card 仍缺失，permission profile 由 Agent Server 所有 |
 | Knowledge Desktop UI | 已实现、部分验证 | 静态 `/knowledge`、typed client/hooks、文档覆盖状态、原文定位和知识 task 证据卡 | Tauri MCP 已连接新构建并通过原生 picker 提交单份手册。完整问答、撤销呈现与格式族闭环待原生验收 |
 | Knowledge ingestion pipeline | 已实现、部分验证 | source/canonical/generation、云 MinerU/百炼、结构与视觉表示、原子发布/恢复/删除 | 16 个扩展名通过隔离入库矩阵，Tauri MCP 验证格式 policy。真实手册的桌面入库和检索交付待验收 |
 | Knowledge Qdrant index | 部分实现 | 共享文档修订 collection、2048/2560 dense、native multilingual BM25/exact、按文档批量写入和回读 | PostgreSQL 发布目录决定可见修订；真实语料的处理时延须单独验收 |
@@ -128,7 +130,7 @@ Agent 广泛定向运行有 547 passed、1 个 Windows 子进程超时；full py
 
 ## 知识库与知识子智能体（已接通，部分原生验收）
 
-Business API 负责官方 MinerU 入库、结构化切分、文档级编译、Qdrant 索引与发布。正文和文档级产物随处理修订发布，库级产物在后台合并后按来源修订独立发布。PostgreSQL 管理发布范围，原件和锚点按修订回读。Agent Server 的固定知识子智能体通过官方 Qdrant SDK 检索所有已发布知识库，通过原生 `task` 交付结构化 `KnowledgeDelivery`。知识库搜索和检索诊断共用同一检索实现。主聊天显示同一个任务状态，侧栏重用只读聊天渲染并恢复运行和历史。参见 [API 架构](../apps/backend/api-server/docs/architecture.md) 和 [Agent Server 架构](../apps/backend/agent-server/docs/architecture.md)。
+Business API 负责官方 MinerU 入库、结构化切分、文档级编译、Qdrant 索引与发布。正文和文档级产物随处理修订发布，库级产物在后台合并后按来源修订独立发布。PostgreSQL 管理发布范围，原件和锚点按修订回读。Agent Server 的固定知识子智能体通过官方 Qdrant SDK 检索所有已发布知识库，通过原生 `task` 交付结构化 `KnowledgeDelivery`。知识库搜索和检索诊断共用同一检索实现。主聊天显示同一个任务状态，侧栏重用只读聊天渲染并恢复运行和历史。参见 [API 架构](../apps/backend/docs/api.md) 和 [Agent Server 架构](../apps/backend/docs/agent.md)。
 
 三份指定资料已由真实 Windows 应用选择，通过 MinerU、向量服务、PostgreSQL 和 Qdrant 发布。胶合木手册在补齐 MinerU 参考文献块映射后复用原解析归档恢复。已在原生应用看到检索诊断结果、子任务状态更新、侧栏原文引用和重启后的会话恢复。标注页排序、容量测量和端到端验收分别记录在[测试说明](development/testing.md#知识库重构验收)。
 
@@ -187,7 +189,7 @@ Desktop Frontend 使用 Next.js App Router static export、Jest 和 Playwright�
 
 ## Phase 1 Workspace Business vertical slice
 
-`apps/backend/api-server` 现在是独立的 Python 3.12/uv/FastAPI/Alembic deployable unit。它在 operator-managed PostgreSQL 18 上实现 managed Workspace 的 create/list/detail/rename/sort/archive，Tauri-only WorkspaceFolderIntent 的短 TTL、单次消费与跨 principal 隔离，以及 linked Workspace create/relink、不可用 managed Workspace 的恢复迁移、binding version、失联/恢复状态和 Agent runtime-binding validation。Workspace sync owner 提供 immutable base snapshot、按 Workspace/Thread/binding 唯一的 `WorkspaceTask` 与私有 overlay、Thread 内 active run lease、staged WorkspaceChangeSet、conflict export/abandon 与 durable apply journal/recovery；不同 Thread 的更改可并行准备，本机 apply 按触及路径基础 hash 冲突检查。snapshot/changeset bytes 只通过有界 raw-byte route 往返。canonical root、selected raw path 和 private blob root 不进入公开 API、OpenAPI、IPC DTO、普通日志或 Agent Server。
+FastAPI 业务进程使用统一后端的 Python 3.12 环境、uv 锁和 Alembic 版本链。该进程在 operator-managed PostgreSQL 18 上实现 managed Workspace 的 create/list/detail/rename/sort/archive，Tauri-only WorkspaceFolderIntent 的短 TTL、单次消费与跨 principal 隔离，以及 linked Workspace create/relink、不可用 managed Workspace 的恢复迁移、binding version、失联/恢复状态和 Agent runtime-binding validation。Workspace sync owner 提供 immutable base snapshot、按 Workspace/Thread/binding 唯一的 `WorkspaceTask` 与私有 overlay、Thread 内 active run lease、staged WorkspaceChangeSet、conflict export/abandon 与 durable apply journal/recovery；不同 Thread 的更改可并行准备，本机 apply 按触及路径基础 hash 冲突检查。snapshot/changeset bytes 只通过有界 raw-byte route 往返。canonical root、selected raw path 和 private blob root 不进入公开 API、OpenAPI、IPC DTO、普通日志或 Agent Server。
 
 Tauri 在 setup 中先启动 API child，经精确 loopback readiness 成功后把受限 API URL/agent principal 注入 Agent child；Agent ready 后，Tauri 以独立 memory-only runtime principal 调用固定 reconcile route，失败即不发布 ready。API data directory、`DATABASE_URL` 与原始 Workspace path 不跨到 Agent/WebView。`pick_workspace_folder` 仍是仅 Rust 侧调用原生 picker 的窄 command，WebView 只能收到安全 intent summary。
 
@@ -195,7 +197,7 @@ Tauri 在 setup 中先启动 API child，经精确 loopback readiness 成功后�
 
 Phase 2 已完成实现主线：Desktop 通过 public API catalog 选择 Workspace，初始空 Thread 的白色 Composer 下方显示低强调的 `WorkspacePreflightBar`，它只保留项目选择、类型和紧凑恢复操作；对话开始后不再显示项目选择器。managed/linked create 与 relink 由 `components/chat/workspace-*` 组合，Thread adapter 创建/重试时写入并验证不可变 `workspace_id`/`workspace_binding_version`。Workspace picker 使用 Base UI Combobox，只有“新建项目”入口；它保持 catalog 原顺序，选中项只在原位高亮，项目多时列表可滚动，且不会定时关闭。创建 dialog 在提交前以零或一个 folder intent 决定默认位置的 managed create 或 linked create，managed create 需要项目名称，linked create 使用所选文件夹的安全 display name 且不再要求重复输入名称，整个流程不支持多文件夹。New 会将 draft selection 重置为空；inactive、unavailable、stale 或 busy 状态以可访问的中文原因禁用 Send。sidebar 仍投影同一个 assistant-ui Thread store，不创建第二个 history/cache/runtime。
 
-Agent Server 由 Auth hook 强制 Workspace-bound Thread 和 runtime binding；Workspace/binding/profile admission 后，普通回复不等待 E2B。首次工作区工具调用才打开该 Thread 的 task/lease、连接 thread-keyed E2B generation 并同步 Thread overlay。Thread task 提交由 api-server 按逐路径 hash 冲突检查。readiness 只反映当前 Thread 的 binding、busy、冲突或 apply recovery，不将另一 Thread 的内部 E2B 状态泄露到 UI。Tauri 每个 app lifetime 只在受控环境保存五类 memory-only token：API public、Tauri internal、API agent、Agent UI 和 Agent runtime；只有 API public 与 Agent UI token 可通过受控 connection DTO 到达 WebView，token 值和 raw workspace path 不进入文档、日志或 UI。
+Agent Server 由 Auth hook 强制 Workspace-bound Thread 和 runtime binding；Run admission 检查 Workspace、binding、权限配置和 E2B 凭据。普通回复无需创建 E2B sandbox。首次工作区工具调用才打开该 Thread 的 task/lease、连接 thread-keyed E2B generation 并同步 Thread overlay。Thread task 提交由 api-server 按逐路径 hash 冲突检查。readiness 只反映当前 Thread 的 binding、busy、冲突或 apply recovery，不将另一 Thread 的内部 E2B 状态泄露到 UI。Tauri 每个 app lifetime 只在受控环境保存五类 memory-only token：API public、Tauri internal、API agent、Agent UI 和 Agent runtime；只有 API public 与 Agent UI token 可通过受控 connection DTO 到达 WebView，token 值和 raw workspace path 不进入文档、日志或 UI。
 
 ## Phase 3 有界 Workspace 同步与离线 E2B（旧实现基线）
 
@@ -213,7 +215,7 @@ api-server 将本机 Workspace 保持为事实源，并以 Thread overlay 保存
 
 2026-09-24 的后续修复与真实 E2B 验收：联网 Thread task 经当前 session/lifecycle 创建、执行命令后正常完成，即使上层传入 keep-alive 也 kill-confirm；无保留策略时，旧版 `cleanup_required` generation 通过身份核对后回收。离线/联网创建姿态、离线 DNS 禁止、在线 HTTPS、secret 不注入与在线 kill-confirm 另通过现有 live E2B 测试。三条 live 测试均通过，专属 marker 查询无残留。Agent full suite 在独立状态目录为 `644 passed, 46 skipped, 1 warning`；focused suite 首轮 `565 passed, 1 failed`，唯一失败的 Windows 0.2 秒子进程启动竞态单独复跑及全量复跑均通过。测试 API、内存 Store 和测试同步器不能证明真实 PostgreSQL、profile transition、native Tauri 或 production persistence。
 
-2026-09-27 已退役沙箱 schema-v1/v2 兼容 model、读取、回收及旧状态别名；运行时仅接受当前 v3 mapping。审批恢复仅接受当前 v2 冻结上下文及 Task draft/惰性路径，旧驻留实例恢复分支已移除。约束由 [sandbox repository tests](../apps/backend/agent-server/tests/agent/test_workspace_sandbox_repository.py) 和 [approval resume tests](../apps/backend/agent-server/tests/agent/test_workspace_approval_resume.py) 验证。该轮清退时仍采用全局清理/admission；后续已由本页开头的默认策略与官方 HITL 线路替代。 本次最新 Agent focused contract 为 `559 passed`；清退期间 full suite 为 `645 passed, 46 skipped, 3 failed, 4 errors`，失败和错误输出指向测试辅助程序的 Windows 进程树查询 5 秒超时，全量门槛未通过。当前开发环境已清退 10 条 v2 mapping，两个无 ChangeSet/Task 的中断租约经 API service 终止，对应 10 个远端 ID 均确认不存在。重启后的真实 Tauri 完成 `auto_review → full_access → auto_review`，最后 revision 69、transition ready；这只验证无活动任务时的权限切换，不证明工具审批、远端执行或生产持久恢复的完整闭环。
+2026-09-27 已退役沙箱 schema-v1/v2 兼容 model、读取、回收及旧状态别名；运行时仅接受当前 v3 mapping。审批恢复仅接受当前 v2 冻结上下文及 Task draft/惰性路径，旧驻留实例恢复分支已移除。约束由 [sandbox repository tests](../apps/backend/tests/agent/test_workspace_sandbox_repository.py) 和 [approval resume tests](../apps/backend/tests/agent/test_workspace_approval_resume.py) 验证。该轮清退时仍采用全局清理/admission；后续已由本页开头的默认策略与官方 HITL 线路替代。 本次最新 Agent focused contract 为 `559 passed`；清退期间 full suite 为 `645 passed, 46 skipped, 3 failed, 4 errors`，失败和错误输出指向测试辅助程序的 Windows 进程树查询 5 秒超时，全量门槛未通过。当前开发环境已清退 10 条 v2 mapping，两个无 ChangeSet/Task 的中断租约经 API service 终止，对应 10 个远端 ID 均确认不存在。重启后的真实 Tauri 完成 `auto_review → full_access → auto_review`，最后 revision 69、transition ready；这只验证无活动任务时的权限切换，不证明工具审批、远端执行或生产持久恢复的完整闭环。
 
 ## Phase 5 Full Access 与 online E2B
 
@@ -287,9 +289,9 @@ Desktop `typecheck`、Jest（26 suites / 102 tests）、focused ESLint、全量 
 
 ## 子智能体只读侧栏与知识返回协议
 
-2026-11-01，子智能体会话与实际起止时间、complete/error/cancelled 展示事实由 Agent Server 写入官方 Store；Frontend 使用官方 discovery、scoped messages 和 ReadonlyThreadProvider，共享现有聊天 UI。记录按 Thread／logical run／原 AI 消息与 tool-call ID 关联；类型由 Python 导出，UI 只有绑定 Thread 的读取权限。进程重启恢复由 [实际 Server 重启测试](../apps/backend/agent-server/tests/integration/test_subagent_process_restart.py) 覆盖；本地 dev Store 的周期落盘不等同于断电 fsync，真实 Tauri/生产数据库与付费 Provider 仍为独立验收。
+2026-11-01，子智能体会话与实际起止时间、complete/error/cancelled 展示事实由 Agent Server 写入官方 Store；Frontend 使用官方 discovery、scoped messages 和 ReadonlyThreadProvider，共享现有聊天 UI。记录按 Thread／logical run／原 AI 消息与 tool-call ID 关联；类型由 Python 导出，UI 只有绑定 Thread 的读取权限。进程重启恢复由 [实际 Server 重启测试](../apps/backend/tests/integration/agent/test_subagent_process_restart.py) 覆盖；本地 dev Store 的周期落盘不等同于断电 fsync，真实 Tauri/生产数据库与付费 Provider 仍为独立验收。
 
-主聊天按 Thread、父消息和调用 ID 更新原生 task 状态。侧栏复用主聊天渲染，运行中读子图消息，断线续接原 Run，历史来自 Agent Server Store 及 checkpoint。知识交付显示在选定子任务，引用打开对应修订的原件。浏览器夹具验证并发与历史切换，真实 Agent Server 重启用例验证完成、失败和取消的历史。正式知识链路验收见实施计划。 [Desktop 架构](../apps/desktop/docs/architecture.md) · [Agent 架构](../apps/backend/agent-server/docs/architecture.md)
+主聊天按 Thread、父消息和调用 ID 更新原生 task 状态。侧栏复用主聊天渲染，运行中读子图消息，断线续接原 Run，历史来自 Agent Server Store 及 checkpoint。知识交付显示在选定子任务，引用打开对应修订的原件。浏览器夹具验证并发与历史切换，真实 Agent Server 重启用例验证完成、失败和取消的历史。正式知识链路验收见实施计划。 [Desktop 架构](../apps/desktop/docs/architecture.md) · [Agent 架构](../apps/backend/docs/agent.md)
 
 ## DeepSeek 内置联网工具
 
@@ -297,4 +299,4 @@ Desktop `typecheck`、Jest（26 suites / 102 tests）、focused ESLint、全量 
 
 桌面端的联网工具将搜索来源显示为单行图标、标题和网址。超长内容在停留后横向显示。读取卡片和回答中的来源链接优先显示网页标题，缺失时依次使用站点名加路径和完整网址。悬浮卡片展示站点图标、站点名和复制、打开操作，下方按实际字段展示标题与短摘要，摘要过长时在区域内滚动。长摘要只随工具结果交给智能体。站点信息可由同一条回复中地址匹配的搜索结果补充。图标加载失败时显示地球图标。网页正文在限高区域内滚动，按 Markdown、JSON 或纯文本显示，可分别复制网址和本次返回的正文。正文底部列出当前字符范围和总字符数。DeepSeek 返回的 Mintlify 页面配置与正文连在一起时，抓取工具先分离正文，再计算字符范围。
 
-2026-11-07：已实现、部分验证。独立 Search/Fetch、冻结联网意图、现有三档审批和 typed 来源/正文 UI 已接通。确定性本地官方 HTTP/SDK 矩阵、浏览器来源/审批/取消审计及相关界面回归通过。标准 Playwright 全量为 145 passed / 3 failed / 5 skipped，剩余为未改动的引用交互与 Toast 用例，不能声称全量通过。按用户最新要求，收尾仅执行相关测试：Agent 337 passed，Desktop 七套 72 passed；live 组件 3 skipped。此前 Agent 全量为 1575 passed / 69 skipped / 3 setup errors（测试进程树捕获），不算全量通过。真实计费 Provider 和 Windows Tauri 尚未验收；Docker 后续复验因接口不可用未启动。证据：[工具](../apps/backend/agent-server/app/agent/params/tools/web.py)、[真实链路测试](../apps/backend/agent-server/tests/integration/test_web_tools_roundtrip.py)、[UI](../apps/desktop/src/components/assistant-ui/elements/tool-ui/web-read-tool-ui.tsx)、[原生清单](../apps/desktop/tests/e2e/web-search-tauri-checklist.md)。
+2026-11-07：已实现、部分验证。独立 Search/Fetch、冻结联网意图、现有三档审批和 typed 来源/正文 UI 已接通。确定性本地官方 HTTP/SDK 矩阵、浏览器来源/审批/取消审计及相关界面回归通过。标准 Playwright 全量为 145 passed / 3 failed / 5 skipped，剩余为未改动的引用交互与 Toast 用例，不能声称全量通过。按用户最新要求，收尾仅执行相关测试：Agent 337 passed，Desktop 七套 72 passed；live 组件 3 skipped。此前 Agent 全量为 1575 passed / 69 skipped / 3 setup errors（测试进程树捕获），不算全量通过。真实计费 Provider 和 Windows Tauri 尚未验收；Docker 后续复验因接口不可用未启动。证据：[工具](../apps/backend/src/agent/tools/web.py)、[真实链路测试](../apps/backend/tests/integration/agent/test_web_tools_roundtrip.py)、[UI](../apps/desktop/src/components/assistant-ui/elements/tool-ui/web-read-tool-ui.tsx)、[原生清单](../apps/desktop/tests/e2e/web-search-tauri-checklist.md)。

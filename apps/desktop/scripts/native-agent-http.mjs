@@ -57,7 +57,7 @@ process.once("exit", () => {
     rmSync(ownedRoot, {
       recursive: true,
       force: true,
-      maxRetries: 10,
+      maxRetries: 24,
       retryDelay: 100,
     });
   } catch {

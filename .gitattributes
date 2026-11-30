@@ -6,8 +6,8 @@ apps/desktop/src-tauri/resources/plugins/schemas/native-extension-v1.schema.json
 apps/desktop/src-tauri/resources/plugins/schemas/plugin-configuration.schema.json -text
 apps/desktop/src-tauri/resources/plugins/schemas/bridge-control-v2.schema.json -text
 # Agent owner bundles and their private Host mirror have byte-bound identities.
-apps/backend/agent-server/schema/plugin-runtime.openapi.json -text
-apps/backend/agent-server/schema/plugin-runtime.schema.json -text
+apps/backend/schema/plugin-runtime.openapi.json -text
+apps/backend/schema/plugin-runtime.schema.json -text
 apps/desktop/src-tauri/resources/plugins/schemas/agent-control.schema.json -text
 # The Desktop generator compares these exact generated texts on Windows too.
 apps/desktop/src/lib/plugins/generated/host-contract.schema.json text eol=lf
@@ -19,8 +19,8 @@ apps/desktop/src/lib/plugins/generated/agent-contract.schema.json text eol=lf
 apps/desktop/src/lib/agent-server/http-transport-contract.generated.ts text eol=lf
 apps/desktop/src/lib/agent-server/http-transport.schema.generated.json text eol=lf
 # Knowledge contract checks and upstream PDF assets require stable bytes on Windows.
-apps/backend/api-server/schema/knowledge-public.openapi.json text eol=lf
-apps/backend/api-server/schema/knowledge-internal.openapi.json text eol=lf
+apps/backend/schema/knowledge-public.openapi.json text eol=lf
+apps/backend/schema/knowledge-internal.openapi.json text eol=lf
 apps/desktop/src/lib/api-server/knowledge-contract.generated.ts text eol=lf
 apps/desktop/src/lib/api-server/knowledge.schema.generated.json text eol=lf
 apps/desktop/src-tauri/src/knowledge/api_contract_generated.rs text eol=lf
@@ -29,3 +29,10 @@ apps/desktop/public/pdfjs/** -text
 # Preserve verbatim upstream licenses, including their original whitespace.
 apps/desktop/public/pdfjs/**/LICENSE* -whitespace
 apps/desktop/tests/e2e/fixtures/knowledge-source.pdf binary
+# Contract generators compare canonical text across platforms.
+apps/desktop/src/lib/*/attachments-contract.generated.ts text eol=lf
+apps/desktop/src/lib/*/attachments.schema.generated.json text eol=lf
+apps/desktop/src/lib/agent-server/media-result*generated.* text eol=lf
+apps/desktop/src/lib/agent-server/generated/approval-contract.ts text eol=lf
+apps/desktop/src/lib/agent-server/generated/runtime-context.* text eol=lf
+apps/desktop/src/lib/agent-server/generated/web-tool-artifact.* text eol=lf

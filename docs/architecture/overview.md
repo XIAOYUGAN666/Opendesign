@@ -1,6 +1,6 @@
 # 当前架构
 
-知识库文档/分块管理沿 Frontend → API HTTP；原件通过 API scoped asset → Native 保存，手工图片通过 Native → API 私有 intake → public asset ID。Frontend 保留同一个主侧栏/API lifecycle；Business API 管理目录、原件修订、PostgreSQL 发布和 Qdrant 写端。知识子智能体使用官方 SDK 直连 Qdrant 读端，按发布快照检索，再通过定位读取接口回读同版原文。Tauri 管理原生选择、保存和校验传输。合同与验证范围见[API 架构](../../apps/backend/api-server/docs/architecture.md)及 [Desktop 架构](../../apps/desktop/docs/architecture.md)。
+知识库文档/分块管理沿 Frontend → API HTTP；原件通过 API scoped asset → Native 保存，手工图片通过 Native → API 私有 intake → public asset ID。Frontend 保留同一个主侧栏/API lifecycle；Business API 管理目录、原件修订、PostgreSQL 发布和 Qdrant 写端。知识子智能体使用官方 SDK 直连 Qdrant 读端，按发布快照检索，再通过定位读取接口回读同版原文。Tauri 管理原生选择、保存和校验传输。合同与验证范围见[API 架构](../../apps/backend/docs/api.md)及 [Desktop 架构](../../apps/desktop/docs/architecture.md)。
 
 最后核实：2026-09-24
 
@@ -20,7 +20,7 @@ OpenDesign 是由 Desktop Host、api-server、Agent Server 与 MCP Connectors �
 
 跨单元只使用 runtime-validated Tauri IPC、LangGraph SDK/HTTP 与标准 MCP。禁止跨项目 import、私有文件通信、重复 schema 或复制权威 state。
 
-项目目录采用统一身份：UI 文案为“项目”，代码、HTTP、metadata 与数据库为 Workspace。`WorkspaceBinding` 只表示目录绑定。API 的 `isListed` 控制列表展示，Agent 保留原会话绑定与执行权限；Frontend 把未列出目录的会话投影至“未分组”。完整路径展示是受限例外：仅 Tauri principal 的内部 `workspace-display` → `get_workspace_display` IPC → 当前悬浮卡片；不进入普通目录响应、Agent、模型、日志或前端存储。具体文件职责见 [Desktop 架构](../../apps/desktop/docs/architecture.md#项目目录与编辑)、[API 架构](../../apps/backend/api-server/docs/architecture.md#workspace-身份与列表可见性) 与 [Agent 架构](../../apps/backend/agent-server/docs/architecture.md#workspace-身份)。
+项目目录采用统一身份：UI 文案为“项目”，代码、HTTP、metadata 与数据库为 Workspace。`WorkspaceBinding` 只表示目录绑定。API 的 `isListed` 控制列表展示，Agent 保留原会话绑定与执行权限；Frontend 把未列出目录的会话投影至“未分组”。完整路径展示是受限例外：仅 Tauri principal 的内部 `workspace-display` → `get_workspace_display` IPC → 当前悬浮卡片；不进入普通目录响应、Agent、模型、日志或前端存储。具体文件职责见 [Desktop 架构](../../apps/desktop/docs/architecture.md#项目目录与编辑)、[API 架构](../../apps/backend/docs/api.md#workspace-身份与列表可见性) 与 [Agent 架构](../../apps/backend/docs/agent.md#workspace-身份)。
 
 ## Desktop 当前路径
 
@@ -52,7 +52,7 @@ Agent Server ── standard MCP ──> connector
 
 `(chat)` 是 Route Group，`@artifact` 是 Parallel Route slot；它们只组织 composition，不改变公开 `/` URL。`src/app` 只保存 layouts、pages、global CSS 和就近 tests，其他应用代码位于 `src/components`、`src/hooks` 和 `src/lib`。
 
-开发态 bootstrap 顺序是：Tauri `Builder::setup` 先固定启动 `apps/backend/api-server`，在 loopback `/ok` 返回必需的 `ok=true`、`service=api-server`、`schemaVersion=1` 后把经校验的 URL 与 agent principal 注入 Agent Server child；API 失败时 Agent Server 仍可启动，但 Workspace execution fail closed。随后启动 `apps/backend/agent-server` 的固定 `uv run langgraph dev`，优先 `127.0.0.1:2024`、冲突时回退 ephemeral port，并按 LangGraph `/ok` 探测。Agent ready 后，Tauri 使用独立 runtime principal 调用固定 `/workspace-runtime/reconcile`。已启用或被用户显式连接的插件由 Host 校验制品、读取密钥并用匿名管道启动 connector；首次、120 秒周期及手动连接均由同一个 Host 控制器发起，再通过 Host snapshot 发布 Agent 可用性。应用退出按 connector、Agent Server、API Server 顺序清理。
+开发态 bootstrap 顺序是：Tauri `Builder::setup` 从 `apps/backend` 先固定启动 FastAPI，在 loopback `/ok` 返回必需的 `ok=true`、`service=api-server`、`schemaVersion=1` 后把经校验的 URL 与 agent principal 注入 Agent Server child；API 失败时 Agent Server 仍可启动，但 Workspace execution fail closed。随后使用同一 Python 环境启动固定 `python -m langgraph_cli dev`，优先 `127.0.0.1:2024`、冲突时回退 ephemeral port，并按 LangGraph `/ok` 探测。Agent ready 后，Tauri 使用独立 runtime principal 调用固定 `/workspace-runtime/reconcile`。已启用或被用户显式连接的插件由 Host 校验制品、读取密钥并用匿名管道启动 connector；首次、120 秒周期及手动连接均由同一个 Host 控制器发起，再通过 Host snapshot 发布 Agent 可用性。应用退出按 connector、Agent Server、API Server 顺序清理。
 
 ## Frontend 与 lifecycle boundary
 

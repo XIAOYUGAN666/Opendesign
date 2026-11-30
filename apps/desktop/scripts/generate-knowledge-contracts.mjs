@@ -7,7 +7,7 @@ import { InputData, JSONSchemaInput, quicktype } from "quicktype-core";
 import { spawnSync } from "node:child_process";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const schemaRoot = path.join(root, "../backend/api-server/schema");
+const schemaRoot = path.join(root, "../backend/schema");
 const document = JSON.parse(
   await readFile(
     path.join(schemaRoot, "knowledge-public.openapi.json"),
@@ -47,7 +47,7 @@ const search = JSON.parse(
   await readFile(
     path.join(
       root,
-      "../backend/agent-server/schema/knowledge-search.openapi.json",
+      "../backend/schema/knowledge-search.openapi.json",
     ),
     "utf8",
   ),

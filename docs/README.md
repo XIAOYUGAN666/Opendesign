@@ -10,7 +10,7 @@
 | 现在能做什么、成熟度如何、限制是什么？             | [当前状态](status.md)，并追溯其中链接的代码、配置和测试                                                                                                                                                                                    |
 | 运行单元如何通信、状态归谁？                       | [当前架构](architecture/overview.md) 和最近的模块架构文档                                                                                                                                                                                  |
 | 最终系统希望演进成什么结构？                       | [目标架构](architecture/target-architecture.md)，不得把 target 当作当前实现                                                                                                                                                                |
-| 当前 Business API 如何使用、边界和后续目标是什么？ | [当前状态](status.md)、[api-server 架构](../apps/backend/api-server/docs/architecture.md)、[目标 API Server](architecture/target-api-server.md)                                                                                            |
+| 当前 Business API 如何使用、边界和后续目标是什么？ | [当前状态](status.md)、[api-server 架构](../apps/backend/docs/api.md)、[目标 API Server](architecture/target-api-server.md)                                                                                            |
 | 为什么保留一项长期架构边界？                       | [ADR](architecture/adr/README.md)                                                                                                                                                                                                          |
 | 如何安装、运行、验证和排障？                       | [开发环境](development/setup.md)、[测试](development/testing.md)、[故障排查](development/troubleshooting.md)                                                                                                                               |
 | 接下来要解决什么结果？                             | [路线图](roadmap.md)                                                                                                                                                                                                                       |
@@ -37,11 +37,11 @@
 | 模块          | 入口与架构                                                                                                                                                                                                                                                                                                                                    |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Desktop Host  | [Desktop README](../apps/desktop/README.md)、[Desktop 文档入口](../apps/desktop/docs/README.md)、[Desktop 架构](../apps/desktop/docs/architecture.md)、[Frontend 工程规范](../apps/desktop/docs/frontend-engineering.md)、[Tauri 工程规范](../apps/desktop/docs/tauri-engineering.md)、[Design System](../apps/desktop/docs/design-system.md) |
-| Agent Server  | [Agent Server 入口](../apps/backend/agent-server/docs/README.md)、[Agent Server 架构](../apps/backend/agent-server/docs/architecture.md)、[参数适配说明](../apps/backend/agent-server/app/agent/params/README.md)                                                                                                                             |
-| Business API  | [api-server 架构](../apps/backend/api-server/docs/architecture.md)、[api-server 范围规则](../apps/backend/api-server/AGENTS.md)                                                                                                                                                                                                               |
+| Agent Server  | [Agent Server 入口](../apps/backend/docs/README.md)、[Agent Server 架构](../apps/backend/docs/agent.md)、[参数适配说明](../apps/backend/src/agent/graphs/README.md)                                                                                                                             |
+| Business API  | [api-server 架构](../apps/backend/docs/api.md)、[api-server 范围规则](../apps/backend/AGENTS.md)                                                                                                                                                                                                               |
 | MCP Providers | [Provider 入口](architecture/plugin-delivery.md)、[Provider 架构](architecture/plugin-delivery.md)、[RFEM Provider](https://github.com/XIAOYUGAN666/opendesign-plugins/tree/main/plugins/dlubal-rfem)                                                                                                                                                        |
 
-模块编辑规则位于对应目录：[Desktop](../apps/desktop/AGENTS.md)、[Frontend](../apps/desktop/src/AGENTS.md)、[Tauri](../apps/desktop/src-tauri/AGENTS.md)、[Agent Server](../apps/backend/agent-server/AGENTS.md)、[api-server](../apps/backend/api-server/AGENTS.md) 和 [Plugin Providers](architecture/plugin-delivery.md)。
+模块编辑规则位于对应目录：[Desktop](../apps/desktop/AGENTS.md)、[Frontend](../apps/desktop/src/AGENTS.md)、[Tauri](../apps/desktop/src-tauri/AGENTS.md)、[Agent Server](../apps/backend/AGENTS.md)、[api-server](../apps/backend/AGENTS.md) 和 [Plugin Providers](architecture/plugin-delivery.md)。
 
 ## 文件路径索引
 
@@ -82,7 +82,7 @@
 - [apps/desktop/docs/design-system-components.md](../apps/desktop/docs/design-system-components.md)
 - [apps/desktop/docs/frontend-engineering.md](../apps/desktop/docs/frontend-engineering.md)
 - [apps/desktop/docs/tauri-engineering.md](../apps/desktop/docs/tauri-engineering.md)
-- [apps/backend/api-server/docs/architecture.md](../apps/backend/api-server/docs/architecture.md)
+- [apps/backend/docs/architecture.md](../apps/backend/docs/api.md)
 
 - [docs/architecture/adr/0016-use-local-chat-attachments.md](architecture/adr/0016-use-local-chat-attachments.md)
 - [docs/architecture/adr/0017-use-scoped-native-agent-http.md](architecture/adr/0017-use-scoped-native-agent-http.md)
@@ -129,3 +129,4 @@ Git 保存历史。应从工作树删除过时、重复和已完成的任务文�
 
 - [docs/architecture/adr/0018-use-gated-model-independent-web-tools.md](architecture/adr/0018-use-gated-model-independent-web-tools.md)
 - [docs/architecture/adr/0019-use-agent-owned-plugin-runtime.md](architecture/adr/0019-use-agent-owned-plugin-runtime.md)
+- [docs/architecture/adr/0020-use-one-python-backend-with-two-processes.md](architecture/adr/0020-use-one-python-backend-with-two-processes.md)

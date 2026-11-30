@@ -51,7 +51,7 @@ function Assert-NoLegacyMainline {
     ("provider" + "_runtime")
   )
   $paths = @(
-    "apps\backend\agent-server",
+    "apps\backend",
     "apps\desktop\src",
     "apps\desktop\src-tauri\src",
     "apps\desktop\src-tauri\tests",
@@ -88,7 +88,7 @@ Invoke-Step "documentation governance" {
 }
 
 Invoke-Step "agent-server" {
-  Push-Location (Join-Path $root "apps\backend\agent-server")
+  Push-Location (Join-Path $root "apps\backend")
   try {
     uv run python -m pytest -q
     Assert-LastNativeCommand "agent-server pytest"

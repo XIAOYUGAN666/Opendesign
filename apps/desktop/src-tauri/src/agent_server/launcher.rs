@@ -147,7 +147,6 @@ fn default_agent_server_cwd() -> PathBuf {
         .join("..")
         .join("apps")
         .join("backend")
-        .join("agent-server")
 }
 
 fn development_test_mode_enabled() -> bool {

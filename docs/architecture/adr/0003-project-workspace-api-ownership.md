@@ -8,7 +8,7 @@ Project catalog、Workspace 绑定、本机私有路径、snapshot、write lease
 
 ## Decision
 
-未来独立 `apps/backend/api-server` 是 Project 与 Workspace aggregate 的唯一权威 owner。
+未来独立 `apps/backend` 是 Project 与 Workspace aggregate 的唯一权威 owner。
 
 - api-server 拥有 Project catalog、一个 active primary WorkspaceBinding、canonical local root、snapshot、WorkspaceRunLease、changeset、conflict detection 与 recoverable apply journal。
 - Desktop 只经 public business HTTP API 读取安全 display data；Tauri 经窄、typed IPC 接收目录选择，并把 raw path 直接提交给受信任的 api-server internal endpoint。
@@ -44,7 +44,7 @@ Project catalog、Workspace 绑定、本机私有路径、snapshot、write lease
 - [Current status](../../status.md)
 - [Testing contract](../../development/testing.md)
 
-兼容性门禁证明所需官方边界可用；`apps/backend/api-server` 仍未实现，本 ADR 不构成生产能力声明。
+兼容性门禁证明所需官方边界可用；`apps/backend` 仍未实现，本 ADR 不构成生产能力声明。
 
 ## Status
 

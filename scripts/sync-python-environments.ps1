@@ -7,10 +7,10 @@ $ErrorActionPreference = "Stop"
 
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
 
-$devAgent = Join-Path $root "apps\backend\agent-server\.venv"
+$backendEnvironment = Join-Path $root "apps\backend\.venv"
 
 $allowedVenvs = @(
-    $devAgent
+    $backendEnvironment
 ) | ForEach-Object {
     [System.IO.Path]::GetFullPath($_).TrimEnd('\')
 }
@@ -103,11 +103,11 @@ function Sync-UvProject {
     }
 }
 
-New-UvVenv -Path $devAgent -Prompt "agent-server"
-Sync-UvProject -ProjectPath (Join-Path $root "apps\backend\agent-server")
-if ($LASTEXITCODE -ne 0) { throw "Agent Server dependency sync failed" }
-Invoke-InDirectory -Path (Join-Path $root "apps\backend\agent-server") -Script {
-    & (Join-Path $devAgent "Scripts\python.exe") -m scripts.patch_dev_runtime --apply
+New-UvVenv -Path $backendEnvironment -Prompt "backend"
+Sync-UvProject -ProjectPath (Join-Path $root "apps\backend")
+if ($LASTEXITCODE -ne 0) { throw "Backend dependency sync failed" }
+Invoke-InDirectory -Path (Join-Path $root "apps\backend") -Script {
+    & (Join-Path $backendEnvironment "Scripts\python.exe") -m scripts.patch_dev_runtime --apply
     if ($LASTEXITCODE -ne 0) { throw "Agent Server dev runtime backport failed" }
 }
 

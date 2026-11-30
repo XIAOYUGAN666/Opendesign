@@ -1,6 +1,6 @@
 # 测试
 
-知识检索重构的原生契约有两项独立证据。API Server 的 `tests/compatibility/knowledge/test_qdrant_query_contract.py` 使用 `RUN_KNOWLEDGE_QDRANT_LIVE=1` 和 `KNOWLEDGE_TEST_QDRANT_URL` 指向临时 Qdrant 1.20 服务，检验中文全文、分库 IDF、混合融合、分组与分页。Agent Server 的 `tests/integration/test_knowledge_native_contract.py` 验证原生 `task` 的关联与结构化回传；显式设置 `RUN_KNOWLEDGE_RESEARCHER_LUNA_LIVE_TESTS=1` 后追加真实 Luna 合成工具与原生输出探针。临时 Qdrant v1.20.0 通过查询探针，Luna 通过工具与 `ProviderStrategy` 共用探针，原生任务夹具通过 `ToolStrategy` 回传探针。两项都用合成数据，和实际资料端到端验收分别记录。
+知识检索重构的原生契约有两项独立证据。API Server 的 `tests/compatibility/knowledge/test_qdrant_query_contract.py` 使用 `RUN_KNOWLEDGE_QDRANT_LIVE=1` 和 `KNOWLEDGE_TEST_QDRANT_URL` 指向临时 Qdrant 1.20 服务，检验中文全文、分库 IDF、混合融合、分组与分页。Agent Server 的 `tests/integration/agent/test_knowledge_native_contract.py` 验证原生 `task` 的关联与结构化回传；显式设置 `RUN_KNOWLEDGE_RESEARCHER_LUNA_LIVE_TESTS=1` 后追加真实 Luna 合成工具与原生输出探针。临时 Qdrant v1.20.0 通过查询探针，Luna 通过工具与 `ProviderStrategy` 共用探针，原生任务夹具通过 `ToolStrategy` 回传探针。两项都用合成数据，和实际资料端到端验收分别记录。
 
 ## 知识库重构验收
 
@@ -102,7 +102,7 @@ Agent Server 设置 `RUN_KNOWLEDGE_CAPACITY=1` 和临时的 `KNOWLEDGE_TEST_QDRA
 
 ## 知识库管理与分块修订验证
 
-MinerU 解析契约在 API Server 运行 `uv run --frozen pytest tests/unit/modules/knowledge/test_mineru_artifact_contract.py -q`，覆盖所有支持扩展名、主要产物选择、HTML 原件片段对齐、PDF 坐标、标题层级和分段媒体归属。Windows 长路径验证走正在使用的官方批量提交接口。入库恢复和实际解析接线另由临时 PostgreSQL 的知识入库集成测试覆盖。
+MinerU 解析契约在 API Server 运行 `uv run --frozen pytest tests/unit/knowledge/test_mineru_artifact_contract.py -q`，覆盖所有支持扩展名、主要产物选择、HTML 原件片段对齐、PDF 坐标、标题层级和分段媒体归属。Windows 长路径验证走正在使用的官方批量提交接口。入库恢复和实际解析接线另由临时 PostgreSQL 的知识入库集成测试覆盖。
 
 API `uv run --frozen python scripts/export_knowledge_openapi.py --check` 与 Desktop `pnpm run check:knowledge-contracts` 检查同源合同。分类/修订/资产 tests 位于 API `tests/unit/modules/knowledge`、`tests/integration/knowledge`，只操作临时 PostgreSQL/artifact/vector double。DDL 为 0010；开发清理工具默认 dry-run，`--execute` 只清理已核定 knowledge 数据、不备份，保护 Workspace、附件及外部原件。
 
@@ -132,7 +132,7 @@ PDF.js 固定为 6.4.299，worker、CMaps、字体和 WASM 从同一安装版本
 
 Desktop 的 `tests/e2e/tool-activity.spec.ts` 覆盖 15 类展开、原审批/媒体、刷新 diff、浅深主题和窄窗口；`tool-ui/__tests__/` 使用真实官方 Runtime 验证 toolkit、只读继承和工具组状态。可在 Desktop 目录用 `pnpm exec playwright test --config playwright.responses.config.ts tests/e2e/tool-activity.spec.ts` 使用现有 Webpack 配置；`E2E_FRONTEND_PORT` 可避开日常端口，夹具 8123/8124 仍需串行独占。deterministic diff 样本不证明真实捕获。
 
-Agent 的 `tests/integration/test_file_change_roundtrip.py` 验证原门禁、执行一次和 checkpoint；`tests/live/test_file_change_capture.py` 使用真实 E2B，只写一次性 sandbox 合成文件并 finally kill，不触碰本机工程或 RFEM/Rhino。默认跳过；显式设置 `RUN_FILE_CHANGE_CAPTURE_LIVE=1` 并按既有 live 环境加载 E2B 凭据后运行 `uv run python -m pytest -q tests/live/test_file_change_capture.py`。不把凭据写进日志。浏览器与 E2B gate 不能代替 [Windows 原生验收](../../apps/desktop/tests/e2e/tool-activity-tauri-checklist.md)。
+Agent 的 `tests/integration/agent/test_file_change_roundtrip.py` 验证原门禁、执行一次和 checkpoint；`tests/live/test_file_change_capture.py` 使用真实 E2B，只写一次性 sandbox 合成文件并 finally kill，不触碰本机工程或 RFEM/Rhino。默认跳过；显式设置 `RUN_FILE_CHANGE_CAPTURE_LIVE=1` 并按既有 live 环境加载 E2B 凭据后运行 `uv run python -m pytest -q tests/live/test_file_change_capture.py`。不把凭据写进日志。浏览器与 E2B gate 不能代替 [Windows 原生验收](../../apps/desktop/tests/e2e/tool-activity-tauri-checklist.md)。
 
 最后核实：2026-10-30
 
@@ -152,10 +152,10 @@ $env:E2E_FRONTEND_PORT = "3018"
 uv run --project ../backend/agent-server --env-file ../backend/agent-server/.env pwsh -NoProfile -Command 'pnpm exec playwright test --config playwright.responses.config.ts'
 ```
 
-Agent Server 从 `apps/backend/agent-server` 运行 Responses/媒体契约和 MCP/checkpoint 集成：
+Agent Server 从 `apps/backend` 运行 Responses/媒体契约和 MCP/checkpoint 集成：
 
 ```powershell
-uv run python -m pytest -q tests/agent/test_models.py tests/agent/test_responses_transport_contract.py tests/agent/test_media_limits.py tests/agent/test_media_results.py tests/agent/test_tool_media_middleware.py tests/agent/test_media_checkpoint.py tests/integration/test_mcp_media_roundtrip.py
+uv run python -m pytest -q tests/agent/test_models.py tests/agent/test_responses_transport_contract.py tests/agent/test_media_limits.py tests/agent/test_media_results.py tests/agent/test_tool_media_middleware.py tests/agent/test_media_checkpoint.py tests/integration/agent/test_mcp_media_roundtrip.py
 ```
 
 Desktop 从 `apps/desktop` 运行共享 ToolFallback、TaskCard、Run Activity 与任务呈现 Jest；检查 Agent 生成的 artifact schema/type 是否漂移，并运行工具活动浏览器测试：
@@ -200,7 +200,7 @@ pnpm exec playwright test tests/e2e/tool-activity.spec.ts
 
 ### 项目目录编辑与 Workspace 身份
 
-Frontend 的 Workspace catalog、selection、projection、client 与编辑组件使用就近 Jest；`tests/e2e/workspace-editing.spec.ts` 与 `workspace-preflight.spec.ts` 验证真实浏览器中的菜单悬停/键盘、失败重试、移除后的未分组、刷新和已有会话继续发送。API focused 为 `tests/integration/test_workspaces_api.py`、`test_workspace_migrations.py`、`test_workspace_runtime_binding.py`、`test_workspace_snapshot_service.py` 与 `knowledge/test_knowledge_migrations.py`，使用独立临时 PostgreSQL；覆盖旧库升级、重复升级、同目录 ID、名称边界、保留文件、binding 与 Tauri-only 路径权限。
+Frontend 的 Workspace catalog、selection、projection、client 与编辑组件使用就近 Jest；`tests/e2e/workspace-editing.spec.ts` 与 `workspace-preflight.spec.ts` 验证真实浏览器中的菜单悬停/键盘、失败重试、移除后的未分组、刷新和已有会话继续发送。API focused 为 `tests/integration/workspaces/test_workspaces_api.py`、`test_workspace_migrations.py`、`test_workspace_runtime_binding.py`、`test_workspace_snapshot_service.py` 与 `knowledge/test_knowledge_migrations.py`，使用独立临时 PostgreSQL；覆盖旧库升级、重复升级、同目录 ID、名称边界、保留文件、binding 与 Tauri-only 路径权限。
 
 2026-09-27 实测：Frontend 全量 Jest 97 套件 / 444 项、生产构建、typecheck、附件/审批生成检查及 Workspace focused lint/format 通过；浏览器专项 3 项通过。Rust 全量 test、fmt 与 Clippy 通过。Agent focused 577 项通过，full 首轮 628 passed / 16 failed / 16 errors / 49 skipped，修正第三方 LangSmith 名称后相关检查通过，复跑 8 个生命周期集成项仍在 Windows `Get-CimInstance` 五秒超时处失败。API full 首轮 532 passed / 16 failed / 16 skipped；命名相关历史 schema 与目录变量问题已修正，最后上述 PostgreSQL focused 10 项全部通过。完整 suite 仍有原有同步 fixture（relativePath、stage enum、租约假设）、共享测试库连接耗尽及 knowledge route 依赖 55432 的失败；mypy 仍报告 `service.py` 的可空 sandbox generation 类型问题。全量 Frontend lint 另有消息/时间线的 14 个错误，format 仍有其他文件未通过，不宣称全仓通过。
 
@@ -230,12 +230,12 @@ pnpm run test:e2e
 pnpm run test:e2e:browser
 ```
 
-插件与技能目录的定向门禁使用 `pnpm test -- --runInBand src/components/plugins`、`pnpm run check:plugin-contracts` 和 Agent Server 的 `uv run --frozen python -m pytest -q tests/integration/test_local_plugin_runtime.py`。原生验收在 Windows 从桌面目录运行 `pnpm tauri dev --no-watch`，用 Tauri MCP 打开插件页、安装官方签名包并从聊天调用工具。通过 `/mcp` 读取当前聊天状态。暖态开关测量在真实 WebView 上从提交设置请求计时到解析 Agent Server 保存回执，安装、冷启动及聊天调用分别取证。原生 RFEM Service 与 WebView 重连后的工具审批结果见 [RFEM 验收清单](../../apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md)。
+插件与技能目录的定向门禁使用 `pnpm test -- --runInBand src/components/plugins`、`pnpm run check:plugin-contracts` 和 Agent Server 的 `uv run --frozen python -m pytest -q tests/integration/agent/test_local_plugin_runtime.py`。原生验收在 Windows 从桌面目录运行 `pnpm tauri dev --no-watch`，用 Tauri MCP 打开插件页、安装官方签名包并从聊天调用工具。通过 `/mcp` 读取当前聊天状态。暖态开关测量在真实 WebView 上从提交设置请求计时到解析 Agent Server 保存回执，安装、冷启动及聊天调用分别取证。原生 RFEM Service 与 WebView 重连后的工具审批结果见 [RFEM 验收清单](../../apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md)。
 
-MCP 工具发现、目录刷新和审批的回归从 `apps/backend/agent-server` 执行。
+MCP 工具发现、目录刷新和审批的回归从 `apps/backend` 执行。
 
 ```powershell
-uv run --frozen python -m pytest -q tests/integration/test_plugin_runtime_discovery.py tests/integration/test_mcp_catalog_cache.py tests/agent/test_dynamic_plugin_approval.py
+uv run --frozen python -m pytest -q tests/integration/agent/test_plugin_runtime_discovery.py tests/integration/agent/test_mcp_catalog_cache.py tests/agent/test_dynamic_plugin_approval.py
 ```
 
 回归使用真实 stdio 测试连接器和确定性模型，覆盖同轮冷启动发现、审批恢复、目录变更、断线、参数完整性及过期调用拒绝。原生验收使用实际模型和签名插件，在测试文档从普通消息发起操作，经现有审批后读取工程软件状态，验证实际后条件。
@@ -256,7 +256,7 @@ uv run --frozen python -m pytest -q tests/integration/test_plugin_runtime_discov
 2026-10-12 实施验收：Frontend 全量 Jest 93 套件 / 449 项、类型、生成检查与构建通过；实际 Server 私有图像/候选发布门禁已执行，原生 CompiledSubAgent 后端全量 733 passed / 49 skipped，并发 Server 10 项通过。公开 SDK 低层复现仍保留“消息数应为 2”的 assertion，但它不是产品根因证明；先核查原生 SubAgent/CompiledSubAgent、真实 discovery/selectors、官方 part.messages、原版与应用 TaskGroup 以及 DOM。浏览器按真实工具名称检查 args/result/error 与刷新记录，不硬编码 1 tool call；运行中验收由测试驱动控制合成 HTTP 业务响应，不能放慢 SSE 掩盖消息回退。当前 graph schema 为 agent-sources-20261012，服务器严格准入保留；前端版本常量及旧版只读 UI 于 2026-10-13 退役。实际浏览器、原生、真实模型结果见[联合验收清单](../../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)，失败门禁不能被 focused Jest 替代。
 
 ```powershell
-cd apps\backend\agent-server
+cd apps\backend
 uv run python -m pytest -q tests/agent/test_chain_of_thought_fixture.py
 cd ..\..\desktop
 pnpm exec jest --runInBand --runTestsByPath src/components/chat/__tests__/run-activity-presentation.test.tsx src/components/chat/__tests__/task-presentation.test.tsx src/components/chat/__tests__/source-presentation.test.tsx src/components/chat/__tests__/approval-presentation.test.tsx
@@ -280,21 +280,21 @@ fixture Playwright 只证明 part partition、刷新 hydration、单一 approval
 
 ## Agent Server
 
-统一插件的确定性 discovery 测试使用独立插件源码仓库的内部 fixture。默认源码位于同级 `opendesign-plugins/tests/fixtures/fixture-engineering`；先在其中的 `provider/` 运行 `uv sync --frozen --extra test --extra build`，再执行下列 Agent 命令。fixture 自己维护环境与锁；Agent 测试只通过受控 subprocess 和标准 MCP 观察自包含 staged 制品，不 import Provider 包。`MANAGED_PLUGIN_FIXTURE_SOURCE` 可指定测试源码根，`MANAGED_PLUGIN_FIXTURE_STAGED` 可指定已构建的测试制品。缺少源码或独立环境属于测试准备失败，不能作为行为红灯。
+统一插件的确定性 discovery 测试使用独立插件源码仓库的内部 fixture。默认源码位于同级 `opendesign-plugins/tests/fixtures/fixture-engineering`；先在其中的 `connector/` 运行 `uv sync --frozen --extra test --extra build`，再执行下列 Agent 命令。fixture 自己维护环境与锁；Agent 测试只通过受控 subprocess 和标准 MCP 观察自包含 staged 制品，不 import Provider 包。`MANAGED_PLUGIN_FIXTURE_SOURCE` 可指定测试源码根，`MANAGED_PLUGIN_FIXTURE_STAGED` 可指定已构建的测试制品。缺少源码或独立环境属于测试准备失败，不能作为行为红灯。
 
 该 fixture 使用真实 MCP 声明和 Windows embedded CPython；首次构建需要下载并校验锁定的 runtime／Windows wheels。metadata 模式拒绝全部调用，execution 只操作隔离的合成文件。它不连接 RFEM／Rhino、不产生模型或 E2B 调用，也不替代真实工程后条件验收；已安装主程序不依赖这个测试源码路径。
 
 ```powershell
-cd apps\backend\agent-server
+cd apps\backend
 uv run python -m pytest -q tests/agent tests/test_langgraph_config.py tests/settings
 uv run python -m pytest -q
 ```
 
-`tests/agent/test_todos.py` 通过真实 Deep Agents 默认 Todo middleware、应用 runtime tool selector 和确定性 model 验证 `write_todos` 的状态流、整表替换、checkpoint 与官方输入/输出 schema。`tests/integration/test_agent_server_persistence.py` 启动标准 LangGraph CLI，创建 thread、执行消息、停止并重启 server，再检查 server-owned messages 和 todos。它证明 Agent Server persistence contract；Frontend 的会话切换与刷新由对应 Playwright 用例单独验证。
+`tests/agent/test_todos.py` 通过真实 Deep Agents 默认 Todo middleware、应用 runtime tool selector 和确定性 model 验证 `write_todos` 的状态流、整表替换、checkpoint 与官方输入/输出 schema。`tests/integration/agent/test_agent_server_persistence.py` 启动标准 LangGraph CLI，创建 thread、执行消息、停止并重启 server，再检查 server-owned messages 和 todos。它证明 Agent Server persistence contract；Frontend 的会话切换与刷新由对应 Playwright 用例单独验证。
 
 `tests/test_langgraph_config.py` 还锁定主 Agent Server 的 browser-development CORS：唯一允许来源是 `http://localhost:3000`，credentials 关闭，且不允许 `https://example.com` 或 `Origin: null`。
 
-Phase 3 deterministic integration 位于 `tests/integration/test_workspace_bound_run.py`、`test_workspace_runtime_recovery.py` 及相邻 contract tests。它通过 test-owned HTTP stack 验证 immutable snapshot、Thread task/overlay、不同 Thread 在同一 Workspace 下独立执行、no-op 与 add/modify/delete、冲突 export/abandon、cancel/partial transfer、Agent crash、API journal recovery、relink invalidation、credential/provider unavailable、zero secret/path exposure 和后台 exact-generation cleanup。迁移/并发/崩溃 gate 的 PostgreSQL 实测仍需独立运行，fake service 不替代数据库证据。
+Phase 3 deterministic integration 位于 `tests/integration/agent/test_workspace_bound_run.py`、`test_workspace_runtime_recovery.py` 及相邻 contract tests。它通过 test-owned HTTP stack 验证 immutable snapshot、Thread task/overlay、不同 Thread 在同一 Workspace 下独立执行、no-op 与 add/modify/delete、冲突 export/abandon、cancel/partial transfer、Agent crash、API journal recovery、relink invalidation、credential/provider unavailable、zero secret/path exposure 和后台 exact-generation cleanup。迁移/并发/崩溃 gate 的 PostgreSQL 实测仍需独立运行，fake service 不替代数据库证据。
 
 ### Thread-scoped sandbox lifecycle（2026-09-24）
 
@@ -306,7 +306,7 @@ Agent focused control/recovery suite 验证所选 Thread 的 readiness、纯聊�
 
 ### Phase 6 approval resume（已完成：受控生命周期边界）
 
-从 `apps/backend/agent-server` 运行
+从 `apps/backend` 运行
 `pwsh -NoProfile -File tests/support/run_phase6_database_tests.ps1`，runner 创建随机命名、
 带专用 owner label 的一次性 PostgreSQL 容器；HTTP 测试另建独立数据库、临时 API data
 与 provider 代用品状态。不得指定日常数据库。默认 pytest 未提供隔离数据库时跳过这些
@@ -357,7 +357,7 @@ crash-durability guarantee。
 `tests/live/test_e2b_workspace_execution.py` 默认跳过；只有 `RUN_E2B_LIVE_TESTS=1` 与调用进程中的 `E2B_API_KEY` 同时存在时才创建真实 hosted resource。它验证 `secure=true`、creation-time internet deny、无 injected env、官方 `AsyncE2BSandbox` upload/download/execute、逐字节 hash、DNS/HTTP deny、secret absence、connect/is_running/kill 和 owner-specific finally cleanup。不要打印 key、账户信息、sandbox ID 或 Workspace 内容。
 
 ```powershell
-cd apps\backend\agent-server
+cd apps\backend
 $env:RUN_E2B_LIVE_TESTS = "1"
 uv run python -m pytest -q -m live_e2b tests/live/test_e2b_workspace_execution.py
 Remove-Item Env:RUN_E2B_LIVE_TESTS
@@ -373,7 +373,7 @@ Remove-Item Env:RUN_E2B_LIVE_TESTS
 creation marker，且把测试实例的超时限制为 300 秒。
 
 ```powershell
-cd apps\backend\agent-server
+cd apps\backend
 $env:RUN_E2B_LIVE_TESTS = "1"
 try {
   uv run --env-file .env --frozen python -m pytest -q -m live_e2b tests/live/test_task_sandbox_lifecycle.py
@@ -390,7 +390,7 @@ generation rotation；每个用例在 `finally` 中清理，只查询自己的 m
 创建资源；不要打印 key、账户信息、sandbox ID、raw path 或 Workspace 内容。
 
 ```powershell
-cd apps\backend\agent-server
+cd apps\backend
 $env:RUN_E2B_LIVE_TESTS = "1"
 $env:RUN_E2B_ONLINE_LIVE_TESTS = "1"
 uv run --frozen python -m pytest -q -m "live_e2b or live_e2b_online" tests/live/test_e2b_workspace_execution.py tests/live/test_e2b_permission_gate.py tests/live/test_e2b_online_generation.py
@@ -403,7 +403,7 @@ Remove-Item Env:RUN_E2B_LIVE_TESTS
 `tests/live/test_e2b_sandbox.py` 默认跳过，绝不创建远程 sandbox。它只使用调用环境中已有的 `E2B_API_KEY`；不得把 key、sandbox 内环境值或用户 Workspace 内容打印到测试输出。真实 E2B 运行会产生 hosted compute 费用，运行前应在 E2B dashboard 核对当前账户、额度、并发和最长运行时间；完成后确认本轮 `phase0-compatibility` sandbox 均已清理。
 
 ```powershell
-cd apps\backend\agent-server
+cd apps\backend
 uv run pytest tests\live\test_e2b_sandbox.py -q # 默认 SKIP
 
 $env:RUN_E2B_LIVE_TESTS = "1" # 仅在 E2B_API_KEY 已存在时设置
@@ -473,7 +473,7 @@ McNeel 当前文档推荐 Rhino 8 Windows multi-target `net48;net8.0`；Rhino 9 
 ## api-server Phase 1
 
 ```powershell
-cd apps\backend\api-server
+cd apps\backend
 uv run --frozen pytest tests/unit -q
 # 仅当前 shell：maintenance database，例如 .../postgres；绝不写入 .env。
 $env:API_SERVER_TEST_ADMIN_URL = '<maintenance PostgreSQL URL>'
@@ -499,7 +499,7 @@ uv lock --check
 真实 integration 只在同一 PostgreSQL 18 instance 创建/删除唯一 `api_server_test_*` database，不能对正式 `opendesign` database 做测试迁移或测试写入。真实 Tauri-owned child smoke 是显式 opt-in：先迁移正式 database，再运行完整 test path，随后核对并删除该 smoke 创建的唯一 short-lived intent；不得按宽泛名称删除任何 user record。
 
 ```powershell
-cd apps\backend\api-server
+cd apps\backend
 uv run --frozen alembic upgrade head
 cd ..\..\desktop\src-tauri
 $env:API_SERVER_LIVE_SMOKE = '1'
@@ -577,7 +577,7 @@ API `uv run --frozen pytest -q tests/evaluation/knowledge_retrieval` 默认使�
 
 ### 子智能体历史与进程重启回归
 
-在 `apps/backend/agent-server` 运行 `uv run python -m pytest -q tests/integration/test_subagent_process_restart.py tests/agent/test_task_sessions.py tests/agent/test_task_session_auth.py tests/agent/test_run_activity.py`。集成测试使用独立临时目录与动态 loopback port，实际停止第一个 Agent Server 并启动第二个进程，比较成功／失败／取消后的原始时间、状态及任务提示、工具消息和最终答案。模型和工具均为确定性 fixture，无付费模型调用。dev runtime 落盘等待与断电持久性不是同一验证。
+在 `apps/backend` 运行 `uv run python -m pytest -q tests/integration/agent/test_subagent_process_restart.py tests/agent/test_task_sessions.py tests/agent/test_task_session_auth.py tests/agent/test_run_activity.py`。集成测试使用独立临时目录与动态 loopback port，实际停止第一个 Agent Server 并启动第二个进程，比较成功／失败／取消后的原始时间、状态及任务提示、工具消息和最终答案。模型和工具均为确定性 fixture，无付费模型调用。dev runtime 落盘等待与断电持久性不是同一验证。
 
 Desktop 对应 focused tests 为 `task-index.test.tsx`、`scoped-task-read.test.tsx`、`task-presentation.test.tsx` 和 `run-activity-presentation.test.tsx`；`subagent-sidebar.spec.ts` 覆盖只读展示、刷新、跨轮次及并发调用隔离。浏览器刷新不能替代上述 Server 进程重启回归。
 
@@ -591,7 +591,7 @@ Desktop 对应 focused tests 为 `task-index.test.tsx`、`scoped-task-read.test.
 
 同日原生补验从 API Server 本地 `.env` 的 loopback PostgreSQL 配置在 helper 内存中派生 maintenance 连接，仅创建、迁移及删除独立 `api_server_test_<uuid>`；未使用业务库。以独立 app identifier/data 启动真实 API/Agent 和当前生产静态导出，完成官方 RFEM 0.1.3（171,802,422 bytes）的取消清理、完整签名安装、默认停用、正常退出／重启不重放，以及 Windows picker 的取消、静态技能预览／显式信任／启停／卸载。导入和卸载未刷新共享目录的原生反例补为两项 RED→GREEN；对应组件／lifecycle focused Jest 36 passed。生产前端重新构建，native helper 使用相对 `frontendDist` 指向该次自有静态输出，不能误用旧 `out/`。只执行官方 WebView zoom 的 100%／125%／150%（无横向溢出），未改变系统 DPI。Key presence 未配置，且 slot 不按 app identifier 隔离，故不写假 Key；配置后空保存、旧版跨版本更新取消、硬杀和真实工程连接仍按各自 checklist 保留限制。
 
-Windows Agent 测试进程的 loopback 端口由 [test helper](../../apps/backend/agent-server/tests/support/agent_server_process.py)选择：只读查询当前 TCP dynamic／excluded ranges，排除这些候选并使用 exclusive bind／listen 探测，避开出站临时端口和已有 listener。CLI 仍只接受端口号，探测关闭到子进程 bind 之间不保证原子交接；真实 bind／readiness 失败继续直接暴露，不通过自动重启、放宽超时或修改 Windows 设置掩盖。跨平台及 Windows 分支验证见[端口测试](../../apps/backend/agent-server/tests/settings/test_agent_server_process_ports.py)。
+Windows Agent 测试进程的 loopback 端口由 [test helper](../../apps/backend/tests/support/agent_server_process.py)选择：只读查询当前 TCP dynamic／excluded ranges，排除这些候选并使用 exclusive bind／listen 探测，避开出站临时端口和已有 listener。CLI 仍只接受端口号，探测关闭到子进程 bind 之间不保证原子交接；真实 bind／readiness 失败继续直接暴露，不通过自动重启、放宽超时或修改 Windows 设置掩盖。跨平台及 Windows 分支验证见[端口测试](../../apps/backend/tests/settings/test_agent_server_process_ports.py)。
 
 ## 内置联网 Search/Fetch
 

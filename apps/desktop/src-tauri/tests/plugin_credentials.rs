@@ -16,12 +16,12 @@ fn disposable_slot_can_be_saved_and_cleared() {
     let package = format!("test-{}", uuid::Uuid::new_v4());
     let value = zeroize::Zeroizing::new(b"test credential".to_vec());
     let saved = credentials::write_slot("test", &package, "key", value);
-    let agent = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../backend/agent-server");
+    let agent = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../backend");
     let read = std::process::Command::new(agent.join(".venv/Scripts/python.exe"))
         .current_dir(&agent)
         .args([
             "-c",
-            "import sys; from app.agent.plugin_runtime.mcp.credentials import read_slot; assert read_slot('test', sys.argv[1], 'key') == b'test credential'",
+            "import sys; from src.agent.plugins.mcp.credentials import read_slot; assert read_slot('test', sys.argv[1], 'key') == b'test credential'",
             &package,
         ])
         .status();

@@ -45,9 +45,9 @@ pub fn development_api_server_command(port: u16) -> ApiServerCommand {
             "run",
             "--frozen",
             "uvicorn",
-            "src.interfaces.main:app",
+            "src.interfaces.api.main:app",
             "--loop",
-            "src.infrastructure.app_factory:uvicorn_selector_event_loop_factory",
+            "src.interfaces.api.lifespan:uvicorn_selector_event_loop_factory",
             "--host",
             "127.0.0.1",
             "--port",
@@ -67,7 +67,6 @@ fn default_api_server_cwd() -> PathBuf {
         .join("..")
         .join("apps")
         .join("backend")
-        .join("api-server")
 }
 
 pub(crate) trait ApiServerChild: Send + 'static {

@@ -27,7 +27,7 @@ export default defineConfig({
   webServer: [
     {
       command: "pwsh -NoProfile -File start_workspace_execution_e2e.ps1",
-      cwd: "../backend/agent-server/tests/fixtures",
+      cwd: "../backend/tests/fixtures",
       url: "http://127.0.0.1:8123/ok",
       reuseExistingServer: false,
       env: { ...process.env, LANGSMITH_TRACING: "false" },

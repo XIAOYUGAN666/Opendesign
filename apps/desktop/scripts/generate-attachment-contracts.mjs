@@ -11,7 +11,7 @@ for (const [unit, schema] of [
 ]) {
   const document = JSON.parse(
     await readFile(
-      path.join(root, `../backend/${unit}/schema/${schema}.openapi.json`),
+      path.join(root, `../backend/schema/${schema}.openapi.json`),
       "utf8",
     ),
   );

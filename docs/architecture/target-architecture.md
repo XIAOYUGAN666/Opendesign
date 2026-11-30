@@ -68,7 +68,7 @@ Phase 0B 接受了以下长期边界，当前实现成熟度见[当前状态](..
 - [ADR 0006](adr/0006-use-an-application-global-permission-profile.md)：三档 permission profile 是 Agent Server-owned application-global record；`once` 与 Thread grant 仍受 action、Thread、Workspace、binding、sandbox generation 和 policy revision 限制。
 - [ADR 0012](adr/0012-gate-model-tools-with-action-bound-permits.md)：所有模型可见 action 在 Agent Server 经 canonical normalization、hard deny、policy、durable permit 和 execution-attempt claim 后才可交给真实 tool/Provider；Tauri 只代理固定 profile control route，Frontend 只呈现 authority mirror。
 
-当前 `apps/backend/api-server` 已实现并接入当前 Workspace path；Phase 4–6 的 application-global profile、permit gate、Full Access online generation 与 Approval Card/user resume 已有实现和分层验证。Thread-scoped E2B lifecycle 的 deterministic tests 已通过，但真实 PostgreSQL、当前 E2B Template/policy 和 Tauri acceptance 未完成；生产 MCP/RFEM execution 仍按各自证据分级。ADR 0012 的真实 provider/WebView evidence 仍以[当前状态](../status.md)为准。
+当前 `apps/backend` 已实现并接入当前 Workspace path；Phase 4–6 的 application-global profile、permit gate、Full Access online generation 与 Approval Card/user resume 已有实现和分层验证。Thread-scoped E2B lifecycle 的 deterministic tests 已通过，但真实 PostgreSQL、当前 E2B Template/policy 和 Tauri acceptance 未完成；生产 MCP/RFEM execution 仍按各自证据分级。ADR 0012 的真实 provider/WebView evidence 仍以[当前状态](../status.md)为准。
 
 [ADR 0009](adr/0009-enforce-project-bound-thread-metadata.md) 接受了 Phase 2 的
 Workspace-bound Thread 方向：api-server 继续拥有 Workspace/binding validation，Agent

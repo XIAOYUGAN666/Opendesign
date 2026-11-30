@@ -6,7 +6,7 @@ import { compile } from "json-schema-to-typescript";
 import { format } from "prettier";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const agent = path.resolve(root, "../backend/agent-server");
+const agent = path.resolve(root, "../backend");
 const schema = JSON.parse(
   execFileSync(
     process.platform === "win32" ? "uv.exe" : "uv",

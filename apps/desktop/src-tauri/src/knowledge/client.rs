@@ -251,7 +251,11 @@ impl KnowledgeIntakeClient for LocalKnowledgeIntakeClient {
                         })
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let request = VersionedLocalFileIngestionRequest { idempotency_key, files, replace_document_id };
+            let request = VersionedLocalFileIngestionRequest {
+                idempotency_key,
+                files,
+                replace_document_id,
+            };
             let url = format!(
                 "{endpoint}/api/internal/v1/knowledge-bases/{knowledge_base_id}/document-intakes"
             );

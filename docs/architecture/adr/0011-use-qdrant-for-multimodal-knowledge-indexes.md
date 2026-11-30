@@ -36,7 +36,7 @@ OpenDesign 的 application-global 知识库需要同时保存可审计的业务�
 
 - [全局知识库与多模态摄取 Spec](../../superpowers/specs/2026-09-09-knowledge-base-ingestion-design.md)
 - [目标 api-server 架构](../target-api-server.md)
-- [api-server 架构](../../../apps/backend/api-server/docs/architecture.md)
+- [api-server 架构](../../../apps/backend/docs/api.md)
 
 本 ADR 接受存储与所有权边界；它不证明 knowledge module、Qdrant collection、provider integration 或检索已经实现。
 

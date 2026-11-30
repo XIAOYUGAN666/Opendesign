@@ -1,12 +1,12 @@
 # 目标 api-server 架构
 
-状态：目标形态与已实现的 Phase 1/3 Workspace slice。<code>apps/backend/api-server</code> 已实现 Workspace、唯一 primary WorkspaceBinding、短期 FolderIntent、principal separation、snapshot/ChangeSet 与 Thread workspace-task/overlay contract；真实 PostgreSQL migration、并发提交和故障恢复成熟度以代码、configuration、[当前状态](../status.md)与新近测试为准。
+状态：目标形态与已实现的 Phase 1/3 Workspace slice。<code>apps/backend</code> 已实现 Workspace、唯一 primary WorkspaceBinding、短期 FolderIntent、principal separation、snapshot/ChangeSet 与 Thread workspace-task/overlay contract；真实 PostgreSQL migration、并发提交和故障恢复成熟度以代码、configuration、[当前状态](../status.md)与新近测试为准。
 
 最后复核：2026-09-24
 
 ## 职责
 
-Knowledge 管理 slice 包含库顺序、文档元数据/启停、分块修订、批量逐项结果、完整预览和原件资格。API 拥有 PostgreSQL 版本、私有不可变资产及 Qdrant 写入。兼容索引配置共享集合，正文、元数据和知识编译产物按记录类型发布。Provider 准备不持文档长锁，最终短事务 CAS 发布。PDF 分段结果映射回原件页；实际能力以[API 架构](../../apps/backend/api-server/docs/architecture.md)和[当前状态](../status.md)为准。
+Knowledge 管理 slice 包含库顺序、文档元数据/启停、分块修订、批量逐项结果、完整预览和原件资格。API 拥有 PostgreSQL 版本、私有不可变资产及 Qdrant 写入。兼容索引配置共享集合，正文、元数据和知识编译产物按记录类型发布。Provider 准备不持文档长锁，最终短事务 CAS 发布。PDF 分段结果映射回原件页；实际能力以[API 架构](../../apps/backend/docs/api.md)和[当前状态](../status.md)为准。
 
 api-server 是独立的本地 FastAPI business API，拥有 OpenDesign business data、business rule、business database、authentication、authorization、admin、cache、rate limit 与 async business task。
 
@@ -43,10 +43,10 @@ Desktop 通过 public typed API 管理目录、任务和原件，由 Tauri 的�
 
 这些是 Phase 0B 接受的目标决策。Phase 1/3 已将 Workspace、唯一 primary WorkspaceBinding、短期 WorkspaceFolderIntent、snapshot、Thread task/overlay、Thread 内 lease、ChangeSet 与 apply journal 接入 api-server；该实现仍需通过真实 PostgreSQL migration、并发提交及 crash recovery gate。admin、cache、rate limit 与通用业务 task queue 仍属后续目标。
 
-## 独立项目边界
+## 后端共用的依赖与进程边界
 
 ```text
-apps/backend/api-server/
+apps/backend/
 ├── pyproject.toml
 ├── uv.lock
 ├── Dockerfile
@@ -69,7 +69,7 @@ apps/backend/api-server/
     └── integration/
 ```
 
-configuration、dependency、migration、script、environment 与 test 全部留在该 workspace 内，不提升到 <code>apps/backend</code>。不得与 Agent Server 或 Provider 共享 Python package、lock、<code>.venv</code>、database 或 environment file。Python 使用仓库政策版本 3.12.10，并由 uv 管理。
+FastAPI 与 Agent Server 共同使用 <code>apps/backend</code> 的 Python 3.12.10、uv manifest、依赖锁和开发环境。独立进程保有各自的配置、权限和数据。业务 PostgreSQL 只由 FastAPI 访问，Agent checkpoint 由 Agent Server 管理。
 
 Dockerfile 使用 multi-stage build，至少区分 dependency export、base environment、development/production runtime 与 migration task。
 
@@ -88,7 +88,7 @@ interfaces -> modules -> infrastructure
 
 ## interfaces
 
-- <code>src/interfaces/main.py</code> 是 FastAPI application entry；<code>infrastructure/app_factory.py</code> 提供 Windows Psycopg 所需的 Uvicorn Selector event-loop factory，避免 child 使用 Proactor loop。
+- <code>src/interfaces/api/main.py</code> 是 FastAPI application entry；<code>interfaces/api/lifespan.py</code> 提供 Windows Psycopg 所需的 Uvicorn Selector event-loop factory，避免 child 使用 Proactor loop。
 - <code>src/interfaces/api/**init**.py</code> 挂载 <code>/api</code>。
 - <code>src/interfaces/api/v1/**init**.py</code> 挂载 <code>/v1</code> 并聚合各 module router；只有 aggregator 知道所有 business router。
 - <code>src/interfaces/admin/</code> 负责 SQLAdmin，包括 initialize.py、auth.py、mixins.py 与 views/；admin authentication/view 不混入 business module。
@@ -97,9 +97,9 @@ interfaces -> modules -> infrastructure
 
 默认核心组合是 FastAPI、Pydantic、Pydantic Settings、SQLAlchemy、Alembic、PostgreSQL、FastCRUD、crudauth、SQLAdmin、Redis/Memcached、Taskiq、Docker、uv、Ruff、mypy、pytest 与 Testcontainers。替换或删除其中结构性组成需要正式架构决策；实现时仍须核实各 library 的当前兼容版本和官方 API。Phase 1 已由 [ADR 0008](adr/0008-use-operator-managed-postgresql-for-phase-1.md) 记录一项受限例外：开发和 integration verification 使用 operator-managed local PostgreSQL 18 的独立临时 database，不使用 Testcontainers。
 
-- <code>infrastructure/app_factory.py</code> 构建 FastAPI app。
+- <code>interfaces/api/lifespan.py</code> 构建 FastAPI app。
 - <code>infrastructure/middleware.py</code> 组装 CORS、GZip、cache 与 security header 等通用 middleware。
-- <code>infrastructure/config/</code> 以 Pydantic Settings 从 .env 加载 configuration，按 DatabaseSettings、CacheSettings、AuthSettings 等关注点分组，并由 cached <code>get_settings()</code> 提供 Settings。
+- <code>infrastructure/config/</code> 以 Pydantic Settings 从 `.env.api` 加载 configuration，按 DatabaseSettings、CacheSettings、AuthSettings 等关注点分组，并由 cached <code>get_settings()</code> 提供 Settings。
 - <code>infrastructure/database/</code> 拥有 SQLAlchemy engine、session、Base model 与 database dependency。
 - <code>infrastructure/auth/</code> 拥有 crudauth composition root、OAuth、current/optional/superuser dependency、authentication route 与 HTTP exception；authentication 是结构性 infrastructure，不放 modules/auth。
 - <code>infrastructure/cache/</code> 提供 Redis/Memcached backend 与 decorator。
@@ -198,5 +198,5 @@ uv run alembic upgrade head
 1. 重新核实 product need 和 business data boundary。
 2. 阅读本文与[目标架构](target-architecture.md)。
 3. 根据当时官方文档核实 dependency compatibility，不凭旧版本记忆实现。
-4. 阅读 <code>apps/backend/api-server/AGENTS.md</code> 并保持独立 lock/environment/database boundary。
+4. 阅读 <code>apps/backend/AGENTS.md</code> 并保持进程配置、权限和数据 owner 边界。
 5. 在[当前状态](../status.md)只把有真实 code、configuration 和 executable verification 的能力从“未实现”移出。

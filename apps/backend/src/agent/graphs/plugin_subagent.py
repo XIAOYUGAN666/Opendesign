@@ -1,0 +1,129 @@
+"""Role-scoped child graph. All launch authority comes from the parent task record."""
+
+import logging
+from contextlib import asynccontextmanager
+from uuid import UUID
+
+from langchain.agents import create_agent
+from langchain.agents.middleware import AgentMiddleware
+from langchain_core.runnables import RunnableConfig
+from langgraph_sdk.runtime import ServerRuntime
+
+from src.agent.runtime.context import AgentRuntimeContext
+from src.agent.approvals.factory import create_approval_middleware
+from src.agent.approvals.state import ApprovalMiddlewareState
+from src.agent.middleware.runtime.model import create_runtime_model_middleware, project_mcp_tool_schemas
+from src.agent.middleware.tool_media import ToolMediaMiddleware
+from src.agent.models import create_model_param, load_model_environment
+from src.agent.runtime.run_context import EffectiveRunContext, reviewer_route_for_profile
+from src.agent.workspace.api_client import get_runtime_binding
+from src.agent.workspace.sandbox.lifecycle import network_mode_for_profile
+
+from src.agent.plugins.composition import get_plugin_runtime_composition
+from src.agent.plugins.package.installed import installed_metadata
+from src.agent.subagents.collaboration.tasks import SERVER_LIFETIME, TaskRepository
+
+logger = logging.getLogger(__name__)
+
+
+class ChildContext(AgentRuntimeContext):
+    parent_thread_id: str | None = None
+    dispatch_id: str | None = None
+
+
+class ChildAuthorityMiddleware(AgentMiddleware):
+    state_schema = ApprovalMiddlewareState
+
+    def __init__(self, effective: EffectiveRunContext | None):
+        self.effective = effective
+
+    async def abefore_agent(self, state, runtime):
+        if self.effective is None:
+            return None
+        return {"effective_run_context": self.effective.storage_value()}
+
+
+def _graph(environment, *, instructions="", effective=None, catalog=None):
+    return create_agent(
+        model=create_model_param(model_environment=environment),
+        tools=[],
+        system_prompt=instructions,
+        context_schema=ChildContext,
+        middleware=[
+            ChildAuthorityMiddleware(effective),
+            create_runtime_model_middleware(environment, logger),
+            create_approval_middleware(registry_service=catalog, model_environment=environment, logger=logger),
+            ToolMediaMiddleware(environment),
+            project_mcp_tool_schemas,
+        ],
+    )
+
+
+def _role_for_task(task):
+    runtime = get_plugin_runtime_composition().local_runtime
+    if runtime is None or task.installation_id is None:
+        raise PermissionError("subagentUnavailable")
+    package_id = task.role_id.split("@", 1)[0]
+    package = runtime.operations.current(package_id)
+    if (
+        package is None or package.release.revoked or package.release.version != task.package_version
+        or package.installation_id != task.installation_id
+        or runtime.installed.read_available(package.release) != package
+    ):
+        raise PermissionError("subagentUnavailable")
+    role = next(
+        (role for role in installed_metadata(runtime.layout, package).roles if role.name == task.role_name),
+        None,
+    )
+    if role is None:
+        raise PermissionError("subagentUnavailable")
+    return role
+
+
+@asynccontextmanager
+async def plugin_subagent(config: RunnableConfig, runtime: ServerRuntime):
+    from src.agent.plugins.run_scope import borrow_logical_catalog, capture_logical_scope
+
+    environment = load_model_environment()
+    if runtime.execution_runtime is None:
+        yield _graph(environment)
+        return
+    task = await authorized_task(config, runtime)
+    role = _role_for_task(task)
+    limits = {(tool.connector, tool.name): tool.schema_digest for tool in task.allowed_tools}
+    scope = await capture_logical_scope(
+        task.id, task.id, tool_limit=limits,
+        plugin_references=(task.role_id.split(":", 1)[0],),
+    )
+    effective = EffectiveRunContext(
+        web_access_enabled=False, thread_id=task.id, logical_run_id=task.id,
+        workspace_id=task.workspace_id, workspace_binding_version=task.workspace_binding_version,
+        permission_profile=task.permission_profile, permission_profile_revision=task.permission_profile_revision,
+        sandbox_network_mode=network_mode_for_profile(task.permission_profile),
+        reviewer_route=reviewer_route_for_profile(task.permission_profile), plugin_scope_ref=scope.reference,
+    )
+    async with borrow_logical_catalog(scope) as catalog:
+        yield _graph(environment, instructions=role.instructions, effective=effective, catalog=catalog)
+
+
+async def authorized_task(config: RunnableConfig, runtime: ServerRuntime):
+    context = ChildContext.model_validate(runtime.execution_runtime.context)
+    try:
+        task_id = UUID(str(config["configurable"]["thread_id"]))
+        parent = UUID(str(context.parent_thread_id))
+        dispatch_id = UUID(str(context.dispatch_id))
+    except (KeyError, TypeError, ValueError):
+        raise PermissionError("subagentUnavailable") from None
+    if parent == task_id:
+        raise PermissionError("subagentUnavailable")
+    task = await TaskRepository(runtime.store).read(parent, task_id)
+    if (
+        task is None or task.dispatch_id != dispatch_id or task.status not in {"starting", "running"}
+        or task.server_lifetime != SERVER_LIFETIME
+        or context.web_access_enabled or (context.model, context.reasoning_effort) != (task.model, task.reasoning_effort)
+    ):
+        raise PermissionError("subagentUnavailable")
+    binding = await get_runtime_binding(task.workspace_id, task.workspace_binding_version)
+    if binding.workspace_id != task.workspace_id or binding.workspace_binding_version != task.workspace_binding_version:
+        raise PermissionError("subagentUnavailable")
+    return task

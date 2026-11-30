@@ -100,7 +100,7 @@ Trusted local MCP client (npx -y @hypothesi/tauri-mcp-server) ── localhost W
 
 `next.config.mjs` 使用 `output: "export"` 与 `images.unoptimized: true`。Tauri development URL 是 `http://localhost:3000`，production `frontendDist` 是 `../out`；当前不运行 Next Node server，因此不使用依赖服务器 runtime 的 route handler、server action、middleware 或运行时图片优化。
 
-Tauri application setup 在每个 Desktop process lifetime 中启动一次 `apps/backend/api-server` 的固定 Uvicorn child，`/ok` 返回必需的 `ok=true`、`service=api-server`、`schemaVersion=1` 后把 loopback API URL 与受限 agent principal 注入随后启动的 Agent Server；API Server 启动失败时仍会启动 Agent child，依赖 API Server 的状态同步失败时 Desktop 保持未就绪。API data directory、database URL、Tauri internal principal 和原始路径不会进入 Agent Server 或 WebView。Agent Server 直接运行仓库 `.venv` 的 `python -m langgraph_cli dev`（仓库环境内的官方 `langgraph dev` 入口），由 Tauri 持有 CLI 进程树并传入官方 `--no-reload`，避免插件包解压时写入的 Python 文件触发 Agent 重启。Windows MCP SDK 启动子进程时会同步解析可执行文件，桌面开发启动使用官方 `--allow-blocking` 允许该 SDK 路径；目录写入、归档下载写盘和签名验证在工作线程执行。修改 Agent 源码后重启桌面端，已保存数据仍由原持久层读取。优先 loopback port `2024`，被占用时回退到 OS 分配的 loopback ephemeral port，并按 LangGraph `/ok` 返回必需的 `ok=true`。Agent ready 后，Tauri 用独立 runtime principal 调用固定 reconcile route；只有 readiness 与 reconcile 都成功才发布 ready。退出时先给 Agent 最多三十秒完成优雅 persistence shutdown，失败时报告并回收进程树，最后清理 API。React mount/refresh 只订阅状态，不触发正常启动；只有用户明确点击重试时才调用 retry。对话页遇到 Agent 状态同步失败且 API Server 失败时，经两个现有 lifecycle client 依次重试 API Server 和 Agent Server，API 重试成功后才提交 Agent 重试。
+Tauri application setup 在每个 Desktop process lifetime 中启动一次 `apps/backend` 的固定 Uvicorn child，`/ok` 返回必需的 `ok=true`、`service=api-server`、`schemaVersion=1` 后把 loopback API URL 与受限 agent principal 注入随后启动的 Agent Server；API Server 启动失败时仍会启动 Agent child，依赖 API Server 的状态同步失败时 Desktop 保持未就绪。API data directory、database URL、Tauri internal principal 和原始路径不会进入 Agent Server 或 WebView。Agent Server 直接运行仓库 `.venv` 的 `python -m langgraph_cli dev`（仓库环境内的官方 `langgraph dev` 入口），由 Tauri 持有 CLI 进程树并传入官方 `--no-reload`，避免插件包解压时写入的 Python 文件触发 Agent 重启。Windows MCP SDK 启动子进程时会同步解析可执行文件，桌面开发启动使用官方 `--allow-blocking` 允许该 SDK 路径；目录写入、归档下载写盘和签名验证在工作线程执行。修改 Agent 源码后重启桌面端，已保存数据仍由原持久层读取。优先 loopback port `2024`，被占用时回退到 OS 分配的 loopback ephemeral port，并按 LangGraph `/ok` 返回必需的 `ok=true`。Agent ready 后，Tauri 用独立 runtime principal 调用固定 reconcile route；只有 readiness 与 reconcile 都成功才发布 ready。退出时先给 Agent 最多三十秒完成优雅 persistence shutdown，失败时报告并回收进程树，最后清理 API。React mount/refresh 只订阅状态，不触发正常启动；只有用户明确点击重试时才调用 retry。对话页遇到 Agent 状态同步失败且 API Server 失败时，经两个现有 lifecycle client 依次重试 API Server 和 Agent Server，API 重试成功后才提交 Agent 重试。
 
 ## App Router 组合
 
@@ -159,7 +159,7 @@ persistence/lifecycle 验收，不由 Phase 6 的受控重启证据代替。
 上述 2026-09 的重启记录是历史证据。当前冻结 Workspace scope 是进程内能力，
 普通页面刷新可重新读取精确 pending；整个 Agent 进程重启后缺失 scope 时，旧
 pending 可读但恢复必须拒绝，不能重建最新 scope 或代替原上下文。当前边界以
-[Agent 架构](../../backend/agent-server/docs/architecture.md)为准。
+[Agent 架构](../../backend/docs/agent.md)为准。
 
 单 interrupt 的 `respond` 显式传入当前公开 `interruptId`，因此 SDK 网络重试耗尽后
 再次提交不依赖已被清空的隐式 target；服务器仍对当前 checkpoint 做完整校验。
