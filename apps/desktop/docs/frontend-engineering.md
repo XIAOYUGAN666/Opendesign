@@ -318,7 +318,6 @@ Prettier 的唯一配置入口是 Desktop 根 `.prettierrc.json`；保留当前�
 
 工具失败详情使用现有 `ToolFallbackError`。React LangChain runtime 传递同一次调用的错误状态与 artifact。前端校验 Agent Server 导出的错误契约，再以纯文本显示保留的错误原文和换行。执行结果未知使用独立提示，缺少错误 artifact 时沿已有工具结果和运行状态展示路径。
 
-
 权限选择器修改新运行的默认策略，已运行/待审批任务保留冻结权限。Hook 对首次读取、refresh 和 mutation 统一使用 request generation，保存中刷新等待同一 mutation；失败后读取权威 `{record}`，不保留全局资源恢复状态。读回成功可发送并显示保存未确认提示，读回失败提供重新读取。
 
 审批使用官方 HITL envelope 与 `approve/reject`；Python wire 经官方 SDK 映射为 `actionRequests/reviewConfigs` 后交给 UI parser，本对话允许通过独立 `grant_requests` 请求服务端签发。安全展示和权限记录类型由 `pnpm generate:approval-contracts` 从 Agent Python/官方依赖生成；`pnpm check:approval-contracts` 检查漂移。旧应用审批协议不再解析。

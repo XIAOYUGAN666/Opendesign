@@ -1,5 +1,32 @@
 # Dlubal RFEM native plugin acceptance
 
+## 2026-11-26 RFEM 0.2.4 审批分类复验
+
+- 三项真实查询补齐 MCP 只读标记。定向 stdio 断言在 0.2.3 失败，修复后通过。归档 `tools/list` 保持原八项工具，五项只读，三项写入权限下询问。`run_rfem_script` 保留原审批。角色说明要求主线程等待已委派任务完成，交付以子线程实际回执为准。RFEM Connector 224 项通过、1 项跳过，Ruff 通过。 [修复源码](https://github.com/XIAOYUGAN666/opendesign-plugins/commit/c58b7e5e1a88a88a00b2860a72bcbed1c21450d7)
+- 发行序号 12，市场序号 18。归档 170,124,738 字节，SHA-256 为 `fbe8402c7a272244e97c117a5bc1776383437818aba80681f0ed345e3704f2b5`。生产验包与签名审阅通过。GitHub 大文件连接有重试，公开 Range 分段重新下载后完整拼接并校验同一长度和摘要。OpenDesign 生产市场读取验证了提交中的 Agent 快照、签名视图和 RFEM 版本，其他包保持原字节。 [正式 Release](https://github.com/XIAOYUGAN666/opendesign-plugins/releases/tag/plugin-dlubal-rfem-v0.2.4) · [市场提交](https://github.com/XIAOYUGAN666/opendesign-plugins/commit/1deb4f419e9de24334cc5ce81199080c5a14ac14) · [候选签名](https://github.com/XIAOYUGAN666/opendesign-plugins/actions/runs/45818147062) · [市场审阅](https://github.com/XIAOYUGAN666/opendesign-plugins/actions/runs/45818540285)
+- 本机通过「刷新市场」和「更新最新版本」从 0.2.3 更新到 0.2.4。下载中断后使用原操作的「继续」，完成校验和准备。插件保持启用，UI 显示五项只读、三项写入工具和 `rfem-analyst`。最终复核地址 `127.0.0.1:9000`、Key 已配置且输入框为空，设置区无内嵌连接验证提示。 [正式市场 CI](https://github.com/XIAOYUGAN666/opendesign-plugins/actions/runs/45820746865)
+- 原生 Tauri 使用 `gpt-6-luna · medium` 点名及委派，核对八项实际子线程调用。`health_check`、`get_rfem_application_info`、`inspect_rfem_api`、`get_rfem_execution` 和 `read_rfem_results` 在「写入询问」下无需审批。新模型写入获批后 `succeeded`，随后的子线程运行显示通用失败，原执行日志确认写入完成。以同一模型 GUID `a0e071be-3aba-484b-8244-4d25d0660510` 续验脚本和计算，无重放写入；两项各获批一次。支座 1 指向节点 1、工况 LC1 已求解，`read_rfem_results` 返回节点 2 的 `u_z = -1.9811999663943425e-05 m`。
+- 写入、脚本和计算的执行 ID 分别为 `d4eb8a09-9d13-419b-ad05-5f13591d0368`、`0ab67243-be7e-406c-bf6f-e729dc588b87`、`6ae8471c-e41a-4af3-bd2c-2cb4017f8abc`。拒绝的写入 `68463624-268d-4d66-82f2-2e747b479fb7` 在审批前后均没有进入执行记录，RFEM 无该测试模型。无保存关闭获批测试梁，独立复核 RFEM 模型列表为空。删除本轮测试对话并恢复原「自动」审批。保留实际安装、凭据和工程执行审计。
+
+## 2026-11-26 RFEM 0.2.3 源码验收
+
+- Dlubal MCP 1.0.28 对新模型输入逐项调用 `create_object`，并将执行查询中的 `failed` 作为 MCP 工具错误。RFEM 6.16.0005 新模型实测预置节点支座 1–5、荷载工况 1 和静力分析设置 1–3。连接器现用 SDK 更新新建模型中同类型、同编号的预置对象，子智能体沿用原八项工具及现有审批。 [Dlubal MCP 1.0.28 源码](https://pypi.org/project/dlubal-mcp/1.0.28/#files)
+- 使用现有 Windows 凭据、官方 SDK 2.16.5 和连接器源码复验。原执行 `897a9afa-08be-465a-b0d5-658c16166891` 查询成功并返回 `failed` 和模型 GUID。SDK 对 `GL24h_Truss_7200` 的实机只读检查确认有 4 个节点、5 根杆件、5 项未分配节点的支座定义，尚无计算结果。
+- `python -B scripts/build_artifact.py plugins/dlubal-rfem --release-sequence 11` 生成并独立验证候选。使用归档内运行时与实际 RFEM 逐项运行八个工具。`write_rfem_model` 写入一次性悬臂梁，`run_rfem_script` 回读支座 1 指向节点 1，`calculate_rfem_model` 确认求解，`read_rfem_results` 返回 LC1 节点 2 的 `u_z = -1.9811999663943425e-05 m`。测试模型无保存关闭，RFEM 模型清单与测试前一致。这是连接器实机证据。
+- 插件仓库根测试 120 项通过。RFEM Connector 224 项通过、1 项跳过，Ruff 通过。额外执行全包 mypy 在当前提交与 0.2.2 基线均报同样 16 项问题。Agent Server 插件运行时及子智能体定向 45 项通过，Desktop 配置和目录定向 11 项通过。 [RFEM 修改源码](https://github.com/XIAOYUGAN666/opendesign-plugins/commit/88ab8e6085548f25ab5a25f8b12df1c0be503bd9)
+- `release-plugin.yml` 的 `sign-draft` 和 `sign-market-update` 成功。正式 ZIP SHA-256 为 `ef386b7e19693ffaf2795efc6e54928eb25e66af39f7a7d933405e6a6b5ed230`，归档 170,124,638 字节。生产公钥验包、匿名重新下载和签名回执逐字节核对通过。正式市场序号 17 的 Agent 快照、签名视图和公开归档同一提交复核，Rhino 和 Dlubal Rhino 回执与视图保持一致。 [正式 Release](https://github.com/XIAOYUGAN666/opendesign-plugins/releases/tag/plugin-dlubal-rfem-v0.2.3) · [市场提交](https://github.com/XIAOYUGAN666/opendesign-plugins/commit/5c8fb04b123c27bf60d0bc029b7b98e17c90892b) · [候选签名](https://github.com/XIAOYUGAN666/opendesign-plugins/actions/runs/45812278401) · [市场审阅](https://github.com/XIAOYUGAN666/opendesign-plugins/actions/runs/45812504222)
+- 原生 Windows Tauri 从市场更新到 0.2.3，保留 `127.0.0.1:9000`、已配置凭据和启用状态。真实 `gpt-6-luna · medium` 点名和委派均建立 `rfem-analyst` 子线程，八个工具都有成功回执。原失败状态读取成功，受控脚本确认支座 1 实际分配给节点 1。测试梁写入 `a3c4afbe-5678-4401-a4c5-36d5b6cf6c7f`、脚本 `1ef44eb4-9613-4f67-9bcf-7199668db33a`、计算 `751ffeb5-457b-4727-baea-6a80d617b76d` 均在连接器执行记录显示 `succeeded` 并绑定同一模型。结果是 LC1 节点 2 的 `u_z = -1.9811999663943425e-05 m`。随后独立用 SDK 无保存关闭测试梁并读取空模型列表。
+- 「写入询问」首次验收暴露 `health_check`、`inspect_rfem_api` 和 `read_rfem_results` 缺少只读标记，产生额外审批。主线程在等待期间一度重复查询，另一次在子线程完成前报告等待中。后续候选保持现有八工具，补齐三项声明并在角色说明中明确委派的调用与等待责任。
+
+## 2026-11-26 RFEM 0.2.2 与 rfem-analyst 正式市场验收
+
+- 候选源码提交为 `7556a14b4575d9ab62df24d550d06a6c3367552d`，RFEM 发行序号为 10。独立发行验包启动归档内的本机 stdio Server 并确认八项工具。OpenDesign 按候选 ZIP 的文件清单读取 `rfem-analyst`，核对 `model: inherit`、八项 `rfem` 工具和文件摘要。 [候选源码](https://github.com/XIAOYUGAN666/opendesign-plugins/commit/7556a14b4575d9ab62df24d550d06a6c3367552d)
+- RFEM Connector 全量 221 项通过、1 项跳过，Ruff 和 mypy 通过。Agent Server 子智能体合同与异步任务定向 17 项通过。本机插件仓库根测试运行 120 项，Windows 测试进程恢复环境时丢失空的 Git 配置值，导致 4 项错误、2 项失败。独立重跑受影响的合同与签名模块共 15 项通过。远端根测试和 RFEM Connector 检查通过。Rhino 首轮 CI 有一项子进程正常退出断言失败，本机定向复测及远端重跑均通过。 [远端检查](https://github.com/XIAOYUGAN666/opendesign-plugins/actions/runs/45666949436)
+- 用户批准后，正式发布 `0.2.2`，匿名下载复核 ZIP 和签名回执。归档 SHA-256 为 `47dd41d7e99cda71de95be4ef3aafcbea5e00c8803fb7b2d56f0c82a9df56f66`。OpenDesign 生产信任配置验证了市场序号 16 的两个签名快照和视图文件，其余包的发布回执及视图字节保持一致。 [正式 Release](https://github.com/XIAOYUGAN666/opendesign-plugins/releases/tag/plugin-dlubal-rfem-v0.2.2) · [市场提交](https://github.com/XIAOYUGAN666/opendesign-plugins/commit/3c1976d29f0840d7b8a1fde9eef0617fdea6074f)
+- 本机 Tauri 从正式市场更新 `0.2.1` 至 `0.2.2`，保留 `127.0.0.1:9000` 和已配置凭据。插件详情及 `@` 列表显示 `rfem-analyst`。点名和普通委派均启动了真实 `gpt-6-luna · medium` 子线程，但子线程报告工具不可见。主会话的健康检查和 Node 声明读取成功。RFEM `6.16.0005` 已监听端口 9000，应用信息调用返回 `UNAUTHENTICATED`。本次未创建或修改任何模型。
+- 本机 Agent Server 已有进程以 `--no-reload` 启动。子线程冷启动修复已在源码加入对所属连接器的有界等待，保留冻结工具清单，相关定向测试 33 项通过，Agent Server 全量 1312 项通过、67 项跳过。原生复测需要加载修复后的 Agent Server，工程验收还需 RFEM 接受现有许可对应的 API Key。测试对话已通过原生界面删除，发布临时文件已从工作目录移入回收站。
+- 使用 Windows 中已保存的最新凭据和已安装的官方 SDK 做独立只读对照。RFEM 可达时，服务返回 `UNAUTHENTICATED`，原始原因是当前公司的 Free 计划在 11 月已使用 588 次请求，超过 500 次额度。`0.2.2` 将 SDK 包装后的拒绝显示为通用连接失败。连接器源码已区分额度耗尽、访问受限和一般认证拒绝，修复尚未进入签名版本。桌面设置诊断改为当前弹窗的短时通知，关闭后不会保留在插件详情页。
+
 ## 2026-11-24 RFEM 0.2.1 正式市场与实机验收
 
 使用用户授权的临时 RFEM API Key，通过 0.2.0 源码的标准本机 stdio 入口连接真正的 RFEM 6.16.0005.287 与 SDK 2.16.5。八项工具全部完成调用。类型化写入生成一次性模型，RFEM 确认计算成功，脚本按显式模型 GUID 回读截面、材料、构件、支座、荷载与工况。原执行 ID 查询返回成功，`read_rfem_results` 返回 LC901 的节点 2 位移 `u_z = -0.199835404753685 m`。一次性模型已无保存关闭并核对不在模型清单中。
@@ -45,12 +72,12 @@
 
 在同一台 Windows 机器上，使用真实 debug Tauri WebView2、已安装的 RFEM 插件、实际 Agent 和 Host IPC。计时从 WebView 发出写请求到 IPC 返回；初始状态读、独立读回和冷启动不计入。每个方向记录一笔暖态样本：
 
-| 开关 | 修改前 | 修改后 |
-| --- | ---: | ---: |
-| RFEM 插件关闭 | 27.46 秒 | 4.01 秒 |
-| RFEM 插件开启 | 33.86 秒 | 11.30 秒 |
-| `rfem-workflow` 关闭 | 33.12 秒 | 3.15 秒 |
-| `rfem-workflow` 开启 | 31.19 秒 | 2.75 秒 |
+| 开关                 |   修改前 |   修改后 |
+| -------------------- | -------: | -------: |
+| RFEM 插件关闭        | 27.46 秒 |  4.01 秒 |
+| RFEM 插件开启        | 33.86 秒 | 11.30 秒 |
+| `rfem-workflow` 关闭 | 33.12 秒 |  3.15 秒 |
+| `rfem-workflow` 开启 | 31.19 秒 |  2.75 秒 |
 
 修改后两笔插件请求都复用了 Agent 已确认的安装元数据。关闭的 Agent 快照请求约 41 毫秒，开启约 1.20 秒；开启的单次就绪检查约 0.89 秒，在后台执行，开关不返回完整插件详情。独立读取 Agent 技能状态，关闭时目标技能退出清单，恢复时返回 `enabled=true, synced=true`；宿主设置与该轮起点一致。工具预览在关闭后仍可读，不作为工具准入依据。未安装、更新或卸载包，未调用任何工程工具。本次不覆盖纯技能包开关的原生耗时或生产安装包。
 

@@ -1,6 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PluginConfigurationPanel } from "@/components/plugins/plugins/plugin-configuration-panel";
+import { toast } from "@/components/ui/toast";
 import type { PluginClient } from "@/lib/plugins/client";
 import { parsePluginSettingsActions } from "@/lib/plugins/agent-client";
 import type {
@@ -233,17 +234,19 @@ it("saves a secret without connecting, verifying or exposing its value", async (
   expect(consumed).not.toHaveBeenCalled();
 });
 
-it("shows a signed plugin's successful diagnostic in the settings dialog", async () => {
+it("shows the diagnostic once as a notification scoped to the settings dialog", async () => {
   const user = userEvent.setup();
   const { client } = host();
+  const add = jest.spyOn(toast, "add").mockReturnValue("diagnostic-notice");
+  const close = jest.spyOn(toast, "close").mockImplementation(() => {});
   client.getConfiguration.mockResolvedValue({
     ...configuration,
     diagnosticsAvailable: true,
     secretSlots: [{ ...slot, configured: true }],
   });
   const diagnose = jest.fn(async () => ({
-    type: "completed" as const,
-    message: "Service 查询成功。",
+    type: "failed" as const,
+    message: "RFEM API Service 连接未通过验证。",
   }));
   render(
     <PluginConfigurationPanel
@@ -257,9 +260,57 @@ it("shows a signed plugin's successful diagnostic in the settings dialog", async
     await screen.findByRole("button", { name: /Dlubal API Key/ }),
   );
   await user.click(screen.getByRole("button", { name: "保存" }));
-  expect(await screen.findByText("Service 查询成功。")).toBeVisible();
+  await waitFor(() =>
+    expect(add).toHaveBeenCalledWith({
+      title: "RFEM API Service 连接未通过验证。",
+      type: "error",
+    }),
+  );
+  expect(
+    screen.queryByText("RFEM API Service 连接未通过验证。"),
+  ).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "取消" }));
+  expect(close).toHaveBeenCalledWith("diagnostic-notice");
   expect(diagnose).toHaveBeenCalledWith(plugin.packageId);
   expect(client.setSecret).not.toHaveBeenCalled();
+  add.mockRestore();
+  close.mockRestore();
+});
+
+it("ignores diagnostics that complete after settings has closed", async () => {
+  const user = userEvent.setup();
+  const { client } = host();
+  client.getConfiguration.mockResolvedValue({
+    ...configuration,
+    diagnosticsAvailable: true,
+    secretSlots: [{ ...slot, configured: true }],
+  });
+  let settle!: (result: { type: "failed"; message: string }) => void;
+  const diagnostic = new Promise<{ type: "failed"; message: string }>(
+    (resolve) => {
+      settle = resolve;
+    },
+  );
+  const diagnose = jest.fn(() => diagnostic);
+  const add = jest.spyOn(toast, "add");
+  render(
+    <PluginConfigurationPanel
+      plugin={plugin}
+      client={{ ...client, diagnose } as unknown as PluginClient}
+      initialIntent={null}
+      onInitialIntentConsumed={jest.fn()}
+    />,
+  );
+  await user.click(
+    await screen.findByRole("button", { name: /Dlubal API Key/ }),
+  );
+  await user.click(screen.getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(diagnose).toHaveBeenCalledTimes(1));
+  await user.click(screen.getByRole("button", { name: "取消" }));
+  await act(async () => settle({ type: "failed", message: "迟到的诊断" }));
+  expect(add).not.toHaveBeenCalled();
+  expect(screen.queryByText("迟到的诊断")).not.toBeInTheDocument();
+  add.mockRestore();
 });
 
 it("reloads the settings capability after an update even when preference revision is unchanged", async () => {

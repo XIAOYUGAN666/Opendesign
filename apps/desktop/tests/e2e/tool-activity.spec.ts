@@ -453,7 +453,10 @@ test("renders all classified tool details and preserves captured diff after relo
   await expect(page.getByText(finalAnswer, { exact: true })).toBeVisible({
     timeout: 20000,
   });
-  await trigger(page).click();
+  await expect(chain(page)).toHaveAttribute("data-status", "complete");
+  if ((await trigger(page).getAttribute("aria-expanded")) === "false")
+    await trigger(page).click();
+  await expect(trigger(page)).toHaveAttribute("aria-expanded", "true");
   for (const group of await chain(page)
     .locator('[data-slot="tool-group-trigger"]')
     .all()) {
@@ -467,10 +470,27 @@ test("renders all classified tool details and preserves captured diff after relo
     firstGroup.locator('[data-slot="tool-group-trigger"]'),
   ).toHaveCSS("height", "32px");
   const childRows = firstGroup.locator('[data-slot="tool-fallback-trigger"]');
-  const firstRowBox = await childRows.nth(0).boundingBox();
-  const secondRowBox = await childRows.nth(1).boundingBox();
-  expect(secondRowBox!.y - firstRowBox!.y).toBe(32);
+  await expect
+    .poll(() =>
+      childRows.evaluateAll((rows) => {
+        const first = rows[0].getBoundingClientRect();
+        const second = rows[1].getBoundingClientRect();
+        return [first.height, second.height, second.y - first.y];
+      }),
+    )
+    .toEqual([32, 32, 32]);
   for (let i = 0; i < 15; i++) {
+    if (i === 12) {
+      const task = chain(page).locator(
+        '[data-slot="delegation-call"][data-tool-call-id="ui-call-12"]',
+      );
+      await expect(task).toHaveCount(1);
+      await expect(task).toHaveAttribute("data-task-state", "complete");
+      await expect(
+        task.locator('[data-slot="tool-fallback-trigger"]'),
+      ).toContainText("knowledge-researcher");
+      continue;
+    }
     const call = chain(page).locator(
       `[data-slot="tool-fallback-root"][data-tool-call-id="ui-call-${i}"]`,
     );
@@ -525,8 +545,7 @@ test("renders all classified tool details and preserves captured diff after relo
     .getByRole("navigation", { name: "主导航" })
     .getByRole("button", { name: "验证分类工具UI", exact: true })
     .click();
-  await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
-  await trigger(page).click();
+  await expect(trigger(page)).toHaveAttribute("aria-expanded", "true");
   const groups = chain(page).locator('[data-slot="tool-group-trigger"]');
   for (const group of await groups.all())
     if ((await group.getAttribute("aria-expanded")) === "false")

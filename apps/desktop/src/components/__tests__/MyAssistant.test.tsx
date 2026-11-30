@@ -491,7 +491,9 @@ describe("MyAssistant", () => {
       threads: {
         ...newThreadAuiState.threads,
         mainThreadId: "thread-b",
-        threadItems: [{ ...newThreadAuiState.threads.threadItems[0], id: "thread-b" }],
+        threadItems: [
+          { ...newThreadAuiState.threads.threadItems[0], id: "thread-b" },
+        ],
       },
     };
     view.rerender(
@@ -795,7 +797,9 @@ jest.mock("@/components/plugins/plugins/plugin-runtime-provider", () => ({
   }),
 }));
 jest.mock("@/lib/plugins/agent-client", () => ({
-  createPluginSessionClient: () => ({ subscribeMcp: jest.fn(async () => undefined) }),
+  createPluginSessionClient: () => ({
+    subscribeMcp: jest.fn(async () => undefined),
+  }),
   createPluginAgentClient: () => ({
     tools: mockGetTools,
     endTask: mockEndTask,
@@ -828,13 +832,29 @@ describe("composer catalog projection", () => {
   });
   it("offers enabled installed plugins without discovering tools in the picker", () => {
     mockSkills.entries = [true, false].map((enabled, i) => ({
-      id: `skill-${i}`, name: `Skill ${i}`, description: "test", synced: true, enabled,
+      id: `skill-${i}`,
+      name: `Skill ${i}`,
+      description: "test",
+      synced: true,
+      enabled,
     }));
-    mockPluginState = { phase: "ready", plugins: [plugin(1), {...catalog[0]!, enabled: true}] };
-    const { result, rerender } = renderHook(() => useComposerReferenceItems(connection));
-    expect(result.current.skillItems?.map((item) => item.id)).toEqual(["skill-0"]);
-    expect(result.current.pluginItems?.map((item) => item.id)).toEqual(["rhino"]);
-    mockPluginState = { phase: "ready", plugins: [{ ...plugin(2), enabled: false }] };
+    mockPluginState = {
+      phase: "ready",
+      plugins: [plugin(1), { ...catalog[0]!, enabled: true }],
+    };
+    const { result, rerender } = renderHook(() =>
+      useComposerReferenceItems(connection),
+    );
+    expect(result.current.skillItems?.map((item) => item.id)).toEqual([
+      "skill-0",
+    ]);
+    expect(result.current.pluginItems?.map((item) => item.id)).toEqual([
+      "rhino",
+    ]);
+    mockPluginState = {
+      phase: "ready",
+      plugins: [{ ...plugin(2), enabled: false }],
+    };
     rerender();
     expect(result.current.pluginItems).toEqual([]);
     expect(mockGetTools).not.toHaveBeenCalled();

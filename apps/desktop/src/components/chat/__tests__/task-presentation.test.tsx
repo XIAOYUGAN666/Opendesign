@@ -1,5 +1,11 @@
 import { createContext, useContext } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   AssistantRuntimeProvider,
   MessagePrimitive,
@@ -367,76 +373,118 @@ jest.mock("@assistant-ui/react-langchain", () => ({
   useLangChainStream: () => mockTaskStream,
 }));
 describe("native task delegation summary", () => {
-  it("opens the existing task row when an in-progress exchange arrives", async () => {
-    const threadId = crypto.randomUUID();
-    const call = {
-      ...task("async", undefined, undefined),
-      toolName: "start_async_task",
-    };
-    const messages = [parent([call])];
-    const record = {
-      id: crypto.randomUUID(),
-      toolCallId: "async",
-      roleName: "knowledge-researcher",
-      taskName: "核验表格",
-      startedAt: "2026-11-25T12:00:00Z",
-      status: "running",
-      events: [
-        { action: "started", time: "2026-11-25T12:00:00Z", text: "核对原文。" },
-      ],
-    };
-    mockTaskList.mockResolvedValue({ tasks: [record], paused: false });
-    const initial = {
-      id: "parent",
-      tool_calls: [{ name: call.toolName, id: call.toolCallId }],
-    };
-    mockTaskStream = { threadId, messages: [initial] };
-    const connection = {
-      agentServerUrl: "http://localhost:2024",
-      assistantId: "agent",
-      uiAccessToken: "fixture",
-    } as const;
-    try {
-      const view = render(
-        <Scope connection={connection} messages={messages} />,
-      );
-      const row = await screen.findByText("核验表格");
-      expect(row.closest("details")?.open).toBe(false);
-      mockTaskList.mockResolvedValue({
-        tasks: [
+  it.each(["knowledge-researcher", "model-builder", "custom-reviewer"])(
+    "shows generic exchanges for %s using the shared tool trigger",
+    async (roleName) => {
+      const threadId = crypto.randomUUID();
+      const call = {
+        ...task("async", undefined, undefined),
+        toolName: "start_async_task",
+      };
+      const messages = [parent([call])];
+      const record = {
+        id: crypto.randomUUID(),
+        toolCallId: "async",
+        roleName,
+        taskName: "核验表格",
+        startedAt: "2026-11-25T12:00:00Z",
+        status: "running",
+        events: [
           {
-            ...record,
-            events: [
-              ...record.events,
-              {
-                action: "updated",
-                time: "2026-11-25T12:00:01Z",
-                text: "请核对表注。",
-              },
-              {
-                action: "reviewing",
-                time: "2026-11-25T12:00:02Z",
-                text: "正在核查单位。",
-              },
-            ],
+            action: "started",
+            time: "2026-11-25T12:00:00Z",
+            text: "核对原文。",
           },
         ],
-        paused: false,
-      });
-      mockTaskStream = { threadId, messages: [initial, { id: "another" }] };
-      view.rerender(<Scope connection={connection} messages={messages} />);
-      await waitFor(() => expect(row.closest("details")?.open).toBe(true));
-      expect(
-        screen.getByRole("list", { name: "子智能体任务往来" }),
-      ).toHaveTextContent("请核对表注。");
-      expect(screen.getByText("正在核查单位。")).toBeVisible();
-      expect(
-        view.container.querySelectorAll('[data-slot="delegation-call"]'),
-      ).toHaveLength(1);
-    } finally {
-      mockTaskStream = undefined;
-    }
-  });
+      };
+      mockTaskList.mockResolvedValue({ tasks: [record], paused: false });
+      const initial = {
+        id: "parent",
+        tool_calls: [{ name: call.toolName, id: call.toolCallId }],
+      };
+      mockTaskStream = { threadId, messages: [initial] };
+      const connection = {
+        agentServerUrl: "http://localhost:2024",
+        assistantId: "agent",
+        uiAccessToken: "fixture",
+      } as const;
+      try {
+        const view = render(
+          <Scope connection={connection} messages={messages} />,
+        );
+        const row = await screen.findByRole("button", {
+          name: new RegExp(roleName + "，运行中"),
+        });
+        expect(row).toHaveAttribute("aria-expanded", "false");
+        expect(row).toHaveAttribute("data-slot", "tool-fallback-trigger");
+        expect(row).not.toHaveTextContent("运行中");
+        expect(
+          row.querySelector('[data-slot="tool-fallback-activity-spinner"]'),
+        ).toBeInTheDocument();
+        expect(
+          row.querySelector('[data-slot="tool-fallback-duration"]'),
+        ).not.toBeInTheDocument();
+        expect(screen.queryByText("核验表格")).not.toBeInTheDocument();
+        mockTaskList.mockResolvedValue({
+          tasks: [
+            {
+              ...record,
+              events: [
+                ...record.events,
+                {
+                  action: "updated",
+                  time: "2026-11-25T12:00:01Z",
+                  text: "请核对表注。",
+                },
+                {
+                  action: "reviewing",
+                  time: "2026-11-25T12:00:02Z",
+                  text: "正在核查单位。",
+                },
+              ],
+            },
+          ],
+          paused: false,
+        });
+        mockTaskStream = { threadId, messages: [initial, { id: "another" }] };
+        view.rerender(<Scope connection={connection} messages={messages} />);
+        await waitFor(() =>
+          expect(row).toHaveAttribute("aria-expanded", "true"),
+        );
+        const exchanges = screen.getByRole("list", {
+          name: "子智能体任务往来",
+        });
+        expect(exchanges).not.toHaveTextContent("请核对表注。");
+        expect(exchanges).not.toHaveTextContent("正在核查单位。");
+        expect(exchanges.querySelector("time")).not.toBeInTheDocument();
+        const sent = within(exchanges).getByRole("listitem", {
+          name: "主智能体向子智能体发送任务",
+        });
+        expect(within(sent).getByText("发送任务")).toBeVisible();
+        expect(
+          sent.querySelectorAll('[data-slot="handoff-agent"]'),
+        ).toHaveLength(2);
+        expect(
+          within(exchanges).getByRole("listitem", {
+            name: "主智能体向子智能体补充消息",
+          }),
+        ).toBeVisible();
+        expect(within(exchanges).getByText("检查结果")).toBeVisible();
+        const eye = screen.getByRole("button", {
+          name: "查看 " + roleName + " 的子会话",
+        });
+        expect(row).not.toContainElement(eye);
+        expect(eye.closest('[data-slot="delegation-call"]')).toBe(
+          row.closest('[data-slot="delegation-call"]'),
+        );
+        expect(
+          view.container.querySelectorAll('[data-slot="delegation-call"]'),
+        ).toHaveLength(1);
+      } finally {
+        mockTaskStream = undefined;
+      }
+    },
+  );
   it("keeps each delegation compact without leaking child history or JSON", () => {
     render(
       <Scope
@@ -452,7 +500,7 @@ describe("native task delegation summary", () => {
       />,
     );
     expect(screen.getByText("same-agent")).toBeVisible();
-    expect(screen.getByText("call-a")).toBeVisible();
+    expect(screen.queryByText("call-a")).not.toBeInTheDocument();
     expect(screen.queryByText(/调用子智能体 ·/)).not.toBeInTheDocument();
     expect(screen.queryByText("private child history")).not.toBeInTheDocument();
     expect(screen.queryByText(/long-hash/)).not.toBeInTheDocument();
@@ -480,7 +528,7 @@ describe("native task delegation summary", () => {
     );
     const row = view.container.querySelector('[data-slot="delegation-call"]');
     expect(row).toHaveTextContent("knowledge-researcher");
-    expect(row).toHaveTextContent("核验胶合木层板要求");
+    expect(row).not.toHaveTextContent("核验胶合木层板要求");
     expect(row).toHaveAttribute("data-task-state", "running");
     expect(row).not.toHaveTextContent(/调用子智能体 ·/);
   });

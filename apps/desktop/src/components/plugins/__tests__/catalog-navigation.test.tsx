@@ -28,6 +28,8 @@ it("labels the plugin and skill views and has no running filter", () => {
 });
 it("keeps installation in the official directory and does not offer skill upload", () => {
   render(<CatalogHeader {...props} kind="skill" />);
-  expect(screen.queryByRole("button", { name: "添加" })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "添加" }),
+  ).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "刷新市场" })).toBeVisible();
 });

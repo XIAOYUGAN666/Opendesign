@@ -290,15 +290,20 @@ it("places the report timestamp after the exact child answer before a later inst
     error: undefined,
   };
   const view = render(<Scope input={input} messages={messages} />);
-  expect(screen.queryByText("已回传给主智能体")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("list", { name: "子智能体回传" }),
+  ).not.toBeInTheDocument();
   view.rerender(
     <Scope
       input={{ ...input, delegatedReports: [{ time, messageId: "result" }] }}
       messages={messages}
     />,
   );
-  const report = screen.getByText("已回传给主智能体").parentElement!;
-  expect(report.querySelector("time")).toHaveAttribute("datetime", time);
+  const report = screen.getByRole("list", { name: "子智能体回传" });
+  expect(report.querySelector("time")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("listitem", { name: "子智能体向主智能体返回结果" }),
+  ).toBeInTheDocument();
   expect(
     screen.getByText("Checked table").compareDocumentPosition(report),
   ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -958,7 +963,8 @@ describe("authoritative root activity composition", () => {
     expect(screen.getAllByText("public thought")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: /inspect/ }));
     expect(screen.getAllByText("ordinary result")).toHaveLength(1);
-    const task = screen.getByText("independent task");
+    const task = screen.getByRole("button", { name: "子智能体" });
+    expect(screen.queryByText("independent task")).not.toBeInTheDocument();
     const tools = screen.getByRole("button", { name: /使用了工具.*1 个工具/ });
     expect(task).toBeVisible();
     expect(task.closest('[data-slot="run-activity"]')).toBe(

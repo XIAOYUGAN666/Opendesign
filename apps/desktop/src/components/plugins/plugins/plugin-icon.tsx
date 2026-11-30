@@ -35,8 +35,8 @@ export function PluginIcon({
     (resolvedTheme === "dark" ? ui?.assets[`${role}Dark`] : undefined) ??
     ui?.assets[role] ??
     (role === "composerIcon"
-      ? (resolvedTheme === "dark" ? ui?.assets.logoDark : undefined) ??
-        ui?.assets.logo
+      ? ((resolvedTheme === "dark" ? ui?.assets.logoDark : undefined) ??
+        ui?.assets.logo)
       : undefined);
   const key =
     plugin && ui && asset

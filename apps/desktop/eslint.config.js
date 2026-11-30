@@ -59,6 +59,7 @@ export default defineConfig([
     "Legacy-src/**",
     "node_modules/**",
     "out/**",
+    "output/**",
     "src-tauri/target/**",
     ".playwright-cli/**",
     // assistant-ui registry output is upstream-owned and stays byte-aligned

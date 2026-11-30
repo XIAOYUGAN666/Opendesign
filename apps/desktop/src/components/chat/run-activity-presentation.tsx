@@ -1139,7 +1139,7 @@ export const RootAssistantMessage = memo(function RootAssistantMessage({
         <Segment />
       </SegmentContext.Provider>
       {reports?.map((report) => (
-        <DelegatedReportNotice time={report.time} key={report.time} />
+        <DelegatedReportNotice key={report.time} />
       ))}
     </AssistantMessageShell>
   );

@@ -154,6 +154,8 @@ function ToolFallbackTrigger({
   isError,
   icon: TypeIcon,
   title,
+  titleSuffix,
+  showDuration = true,
   stateLabel,
   liveRunning,
   className,
@@ -164,6 +166,8 @@ function ToolFallbackTrigger({
   isError?: boolean;
   icon?: LucideIcon;
   title?: string;
+  titleSuffix?: React.ReactNode;
+  showDuration?: boolean;
   stateLabel?: string;
   liveRunning?: boolean;
 }) {
@@ -224,6 +228,7 @@ function ToolFallbackTrigger({
           </>
         )}
       </span>
+      {titleSuffix}
       {showActivitySpinner ? (
         <LoaderIcon
           data-slot="tool-fallback-activity-spinner"
@@ -235,7 +240,7 @@ function ToolFallbackTrigger({
           {stateLabel}
         </span>
       )}
-      <ToolFallbackDuration />
+      {showDuration && <ToolFallbackDuration />}
       <ChevronDownIcon
         data-slot="tool-fallback-trigger-chevron"
         className={cn(

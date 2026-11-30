@@ -45,10 +45,7 @@ const outputs = [
 ];
 const search = JSON.parse(
   await readFile(
-    path.join(
-      root,
-      "../backend/schema/knowledge-search.openapi.json",
-    ),
+    path.join(root, "../backend/schema/knowledge-search.openapi.json"),
     "utf8",
   ),
 );

@@ -3,6 +3,7 @@ pnpm-lock.yaml
 dist
 .next
 out
+output
 src-tauri
 .playwright-cli
 playwright-report

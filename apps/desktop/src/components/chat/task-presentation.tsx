@@ -37,7 +37,12 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
-import { Bot, ChevronDown, Eye } from "lucide-react";
+import { ArrowRight, Bot, ChevronDown, Eye } from "lucide-react";
+import {
+  ToolFallbackContent,
+  ToolFallbackRoot,
+  ToolFallbackTrigger,
+} from "@/components/assistant-ui/elements/tool-fallback.aui";
 import {
   createSubagentClient,
   subagentApprovalInterrupts,
@@ -437,36 +442,15 @@ export type DelegatedReport = Pick<
   "time" | "messageId"
 >;
 
-const exchangeClock = new Intl.DateTimeFormat("zh-CN", {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hour12: false,
-});
-
-function ExchangeTime({ time }: { time?: string }) {
-  if (!time) return null;
-  const instant = new Date(time);
-  if (!Number.isFinite(instant.getTime())) return null;
-  return (
-    <time
-      dateTime={time}
-      title={instant.toLocaleString()}
-      className="tabular-nums"
-    >
-      {exchangeClock.format(instant)}
-    </time>
-  );
-}
-
-export function DelegatedReportNotice({ time }: { time?: string }) {
+export function DelegatedReportNotice() {
   return (
     <div
       data-slot="subagent-report"
-      className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"
+      className="mt-2 text-xs text-muted-foreground"
     >
-      <span>已回传给主智能体</span>
-      <ExchangeTime time={time} />
+      <ul aria-label="子智能体回传">
+        <TaskExchange action="reported" />
+      </ul>
     </div>
   );
 }
@@ -756,16 +740,11 @@ export function TaskToolUI(
   const role = props.args.role_id ?? props.args.subagent_type;
   const name =
     entry?.name ?? (typeof role === "string" && role ? role : "子智能体");
-  const taskName = props.args.task_name ?? props.args.description;
   return (
     <DelegatedTaskRow
       entry={entry}
       toolCallId={props.toolCallId}
       name={name}
-      description={
-        entry?.description ??
-        (typeof taskName === "string" ? taskName : undefined)
-      }
       label={label}
       state={
         terminal ??
@@ -779,37 +758,85 @@ export function isDelegationTool(name: string) {
   return name === "task" || name === "start_async_task";
 }
 
-const actionLabels = {
-  started: "主智能体委派任务",
-  queued: "主智能体追加指令",
-  updated: "主智能体发送指令",
-  reviewing: "子智能体复核交付",
-  waiting: "子智能体请求审批",
-  paused: "已暂停",
-  continued: "已继续",
-  completed: "子智能体已整理结果",
-  reported: "已回传给主智能体",
-  failed: "运行失败",
-  cancelled: "已取消",
-};
+const taskActions = {
+  started: { label: "发送任务", from: "主智能体", to: "子智能体" },
+  queued: { label: "补充消息", from: "主智能体", to: "子智能体" },
+  updated: { label: "补充消息", from: "主智能体", to: "子智能体" },
+  reviewing: { label: "检查结果", from: "子智能体" },
+  waiting: { label: "请求审批", from: "子智能体", to: "主智能体" },
+  paused: { label: "暂停任务", from: "主智能体", to: "子智能体" },
+  continued: { label: "继续任务", from: "主智能体", to: "子智能体" },
+  completed: { label: "准备结果", from: "子智能体" },
+  reported: { label: "返回结果", from: "子智能体", to: "主智能体" },
+  failed: { label: "执行失败", from: "子智能体" },
+  cancelled: { label: "取消任务", from: "主智能体", to: "子智能体" },
+} as const;
+
+function TaskExchange({
+  action,
+  name = "子智能体",
+}: {
+  action: keyof typeof taskActions;
+  name?: string;
+}) {
+  const event = taskActions[action];
+  const to = "to" in event ? event.to : undefined;
+  const endpoint = (agent: string) => (
+    <span
+      data-slot="handoff-agent"
+      title={agent === "子智能体" ? name : agent}
+      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap"
+    >
+      <Bot aria-hidden="true" className="size-3.5 shrink-0" />
+      <span>{agent}</span>
+    </span>
+  );
+  return (
+    <li
+      aria-label={
+        to
+          ? `${event.from}向${to}${event.label}`
+          : `${event.from}${event.label}`
+      }
+      className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 py-1 text-xs text-muted-foreground"
+    >
+      {endpoint(event.from)}
+      {to ? (
+        <>
+          <span
+            data-slot="handoff-direction"
+            className="flex w-28 shrink-0 flex-col items-center gap-1"
+          >
+            <span className="text-[11px] leading-4">{event.label}</span>
+            <span aria-hidden="true" className="relative my-1 w-full border-t">
+              <ArrowRight className="absolute -top-[6.5px] -right-0.5 size-3" />
+            </span>
+          </span>
+          {endpoint(to)}
+        </>
+      ) : (
+        <span className={action === "failed" ? "text-destructive" : undefined}>
+          {event.label}
+        </span>
+      )}
+    </li>
+  );
+}
 
 function DelegatedTaskRow({
   entry,
   toolCallId,
   name,
-  description,
   label,
   state,
 }: {
   entry?: Entry;
   toolCallId: string;
   name: string;
-  description?: string;
   label: string;
   state: string;
 }) {
   const events = entry?.delegated?.events;
-  const disclosure = useRef<HTMLDetailsElement>(null);
   const latestExchange = events?.findLast(
     (event) =>
       event.action === "queued" ||
@@ -817,85 +844,66 @@ function DelegatedTaskRow({
       event.action === "reviewing" ||
       event.action === "reported",
   )?.time;
-  useEffect(() => {
-    if (latestExchange && disclosure.current) disclosure.current.open = true;
-  }, [latestExchange]);
-  const rowClass =
-    "flex min-h-8 min-w-0 flex-1 items-center gap-2 px-1 py-1 text-sm";
-  const row = (
-    <>
-      <Bot
-        aria-hidden="true"
-        className="size-4 shrink-0 text-muted-foreground"
-      />
-      <span className="min-w-0 flex-1">
-        <RoleTitle
-          name={name}
-          source={
-            entry?.delegated
-              ? (entry.delegated.sourceName ?? "内置")
-              : undefined
-          }
-        >
-          {!!events?.length && (
-            <ChevronDown
-              aria-hidden="true"
-              className="size-3 shrink-0 -rotate-90 text-muted-foreground opacity-0 transition-transform duration-(--animation-duration) ease-out group-open/task-disclosure:rotate-0 group-hover/task-row:opacity-100 group-focus-visible/task-trigger:opacity-100 motion-reduce:transition-none"
-            />
-          )}
-        </RoleTitle>
-        {description && (
-          <span className="block truncate text-xs text-muted-foreground">
-            {description}
-          </span>
-        )}
-      </span>
-      {label && (
-        <span className="shrink-0 text-xs text-muted-foreground">{label}</span>
-      )}
-    </>
-  );
+  const [disclosure, setDisclosure] = useState<{
+    exchange?: string;
+    open: boolean;
+  }>({ open: false });
+  const open =
+    disclosure.open ||
+    !!(latestExchange && latestExchange !== disclosure.exchange);
+  const source = entry?.delegated
+    ? (entry.delegated.sourceName ?? "内置")
+    : undefined;
   return (
     <div
-      className="group/task-row flex items-start gap-1 rounded-md px-1"
+      className="group/task-row flex min-w-0 items-start gap-1 rounded-md px-1"
       data-slot="delegation-call"
       data-tool-call-id={toolCallId}
       data-task-state={state}
     >
-      {events?.length ? (
-        <details
-          ref={disclosure}
-          className="group/task-disclosure min-w-0 flex-1"
-        >
-          <summary
-            className={`${rowClass} group/task-trigger cursor-pointer list-none [&::-webkit-details-marker]:hidden`}
-          >
-            {row}
-          </summary>
-          <ul
-            aria-label="子智能体任务往来"
-            className="ml-3 space-y-2 border-l py-1 pl-4 text-xs text-muted-foreground"
-          >
-            {events.map((event, i) => (
-              <li key={`${event.time}:${i}`}>
-                <div className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-medium text-foreground">
-                    {actionLabels[event.action]}
-                  </span>
-                  <ExchangeTime time={event.time} />
-                </div>
-                {event.text && (
-                  <p className="mt-0.5 max-h-44 overflow-y-auto whitespace-pre-wrap wrap-anywhere">
-                    {event.text}
-                  </p>
-                )}
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : (
-        <div className={rowClass}>{row}</div>
-      )}
+      <ToolFallbackRoot
+        className="min-w-0 flex-1"
+        open={open}
+        onOpenChange={(open) =>
+          setDisclosure({ exchange: latestExchange, open })
+        }
+      >
+        <ToolFallbackTrigger
+          toolName="task"
+          title={name}
+          aria-label={label ? `${name}，${label}` : name}
+          titleSuffix={
+            source ? (
+              <span className="shrink-0 rounded-full border px-1.5 text-[10px] text-muted-foreground">
+                {source}
+              </span>
+            ) : undefined
+          }
+          icon={Bot}
+          stateLabel={label}
+          liveRunning={state === "running"}
+          isError={state === "error"}
+          showDuration={false}
+          disabled={!events?.length}
+          className={`min-h-8 px-1 text-sm disabled:cursor-default ${!events?.length ? "[&_[data-slot=tool-fallback-trigger-chevron]]:hidden" : ""}`}
+        />
+        {!!events?.length && (
+          <ToolFallbackContent>
+            <ul
+              aria-label="子智能体任务往来"
+              className="ml-3 space-y-1 border-l py-1 pl-4"
+            >
+              {events.map((event, i) => (
+                <TaskExchange
+                  key={`${event.time}:${i}`}
+                  action={event.action}
+                  name={name}
+                />
+              ))}
+            </ul>
+          </ToolFallbackContent>
+        )}
+      </ToolFallbackRoot>
       {entry && <TaskOpenButton entry={entry} />}
     </div>
   );

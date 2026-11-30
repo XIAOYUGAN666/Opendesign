@@ -4,14 +4,10 @@ const skills = [
   { id: "package-0000000000000000--example-0", name: "示例技能" },
   { id: "package-0000000000000000--example-1", name: "Fixture 1" },
 ];
-const digest = `sha256:${"0".repeat(64)}`;
 
 test("adjacent plugin and skill references can be selected and sent", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("skill-e2e-catalog-size", "50"),
-  );
   const submissions: unknown[] = [];
   page.on("request", (request) => {
     if (
@@ -21,7 +17,7 @@ test("adjacent plugin and skill references can be selected and sent", async ({
       submissions.push(request.postDataJSON());
     }
   });
-  await page.route("**/skill-runtime/status", (route) =>
+  await page.route("**/plugin-runtime/skills", (route) =>
     route.fulfill({
       headers: {
         "access-control-allow-origin": "*",
@@ -29,69 +25,18 @@ test("adjacent plugin and skill references can be selected and sent", async ({
         "access-control-allow-methods": "GET, OPTIONS",
       },
       json: {
-        schemaVersion: 1,
-        revision: 1,
-        hostGeneration: "fixture",
-        hostRevision: 1,
-        skills: skills.map(({ id }) => ({
+        configurationVersion: 1,
+        skills: skills.map(({ id, name }) => ({
           id,
-          digest,
-          synced: true,
+          pluginId: "rhino@official",
+          title: name,
+          description: "Fixture skill",
           enabled: true,
+          packageEnabled: true,
         })),
       },
     }),
   );
-  await page.route("**/plugin-runtime/packages/*/*", (route) => {
-    const url = new URL(route.request().url());
-    const packageId = url.pathname.split("/")[3];
-    const identity = {
-      packageId,
-      sourceIdentity: "github:XIAOYUGAN666/opendesign-plugins",
-    };
-    const semanticFingerprint = `sha256:${"b".repeat(64)}`;
-    return route.fulfill({
-      headers: {
-        "access-control-allow-origin": "*",
-        "access-control-allow-headers": "authorization,content-type",
-        "access-control-allow-methods": "GET, OPTIONS",
-      },
-      json: url.pathname.endsWith("/tools")
-        ? {
-            schemaVersion: 2,
-            identity,
-            revision: 1,
-            activeThreadIds: [],
-            toolCatalogDigest: digest,
-            tools: [
-              {
-                name: "fixture_tool",
-                semanticFingerprint,
-                title: null,
-                description: "fixture",
-                inputSchema: { type: "object", properties: {} },
-                outputSchema: null,
-                annotations: null,
-                execution: null,
-                icons: null,
-                _meta: null,
-              },
-            ],
-          }
-        : {
-            schemaVersion: 2,
-            identity,
-            revision: 1,
-            tools: [
-              {
-                nativeToolName: "fixture_tool",
-                semanticFingerprint,
-                permission: "ask",
-              },
-            ],
-          },
-    });
-  });
   await page.goto("/");
   await expect(page.getByRole("textbox", { name: "消息输入框" })).toBeVisible();
   await page.waitForFunction(() =>

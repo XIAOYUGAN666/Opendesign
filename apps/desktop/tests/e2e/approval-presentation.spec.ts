@@ -107,7 +107,7 @@ test("a request transport failure belongs to the transcript rather than the comp
   await start(page, "transport failure owner");
   const error = page.locator('[data-slot="run-request-error"]');
   await expect(error).toBeVisible({ timeout: 30000 });
-  await expect(error).toContainText("工程结果未知时不要重复操作");
+  await expect(error).toHaveText("运行失败。请确认任务状态后再试。");
   expect(
     await error.evaluate(
       (node) => node.closest('[data-slot="aui_message-group"]') !== null,
@@ -304,7 +304,9 @@ test("failed response transport keeps a pending approval retryable", async ({
   await page.getByRole("button", { name: "拒绝", exact: true }).click();
   // The SDK retries transport failures internally before rejecting respond().
   await expect(
-    page.getByRole("alert").filter({ hasText: "审批提交失败" }),
+    page
+      .getByRole("region", { name: "Notifications" })
+      .getByText("审批提交失败", { exact: true }),
   ).toBeVisible({ timeout: 45000 });
   await expect(page.getByRole("textbox", { name: "消息输入框" })).toHaveCount(
     0,

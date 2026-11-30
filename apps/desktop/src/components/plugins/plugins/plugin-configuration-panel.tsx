@@ -223,6 +223,16 @@ function ConfigurationContent({
   >({});
   const [localOpen, setLocalOpen] = useState(false);
   const open = controlledOpen ?? localOpen;
+  const diagnosticNotice = useRef<{ toastId?: string } | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const current: { toastId?: string } = {};
+    diagnosticNotice.current = current;
+    return () => {
+      diagnosticNotice.current = null;
+      if (current.toastId) toast.close(current.toastId);
+    };
+  }, [open, client]);
   const setOpen = useCallback(
     (value: boolean) => {
       setLocalOpen(value);
@@ -410,6 +420,11 @@ function ConfigurationContent({
   };
   const saveSecrets = () => {
     const entered = { ...secrets };
+    const feedback = diagnosticNotice.current;
+    if (feedback?.toastId) {
+      toast.close(feedback.toastId);
+      feedback.toastId = undefined;
+    }
     setSecrets({});
     if (
       !slots ||
@@ -453,14 +468,6 @@ function ConfigurationContent({
         )
       )
         throw { category: "missingSecret" };
-      if (valid(captured)) {
-        setNotice("设置已保存");
-        toast.add({
-          title: "设置已保存",
-          type: "success",
-          timeout: undefined,
-        });
-      }
       if (
         valid(captured) &&
         current.configuration.diagnosticsAvailable &&
@@ -469,13 +476,23 @@ function ConfigurationContent({
         const diagnostic = await client
           .diagnose(plugin.packageId)
           .catch(() => null);
-        if (valid(captured) && diagnostic?.message) {
-          setNotice(diagnostic.message);
-        } else if (valid(captured) && diagnostic?.type === "failed") {
-          setNotice("设置已保存。插件暂时无法完成本机准备。");
-        } else if (valid(captured) && !diagnostic) {
-          setNotice("设置已保存，暂时无法读取本机诊断。");
+        if (
+          valid(captured) &&
+          feedback &&
+          feedback === diagnosticNotice.current
+        ) {
+          feedback.toastId = toast.add({
+            title:
+              diagnostic?.message ??
+              (diagnostic?.type === "completed"
+                ? "设置已保存"
+                : "设置已保存，暂时无法完成本机诊断。"),
+            type: diagnostic?.type === "completed" ? "success" : "error",
+          });
         }
+      } else if (valid(captured)) {
+        setNotice("设置已保存");
+        toast.add({ title: "设置已保存", type: "success" });
       }
     }, "save").finally(() => {
       for (const key of Object.keys(entered)) entered[key] = "";
@@ -710,11 +727,6 @@ function ConfigurationContent({
             : `${credentialsConfigured ? "更换" : "设置"} ${credentialLabel}`}
         </Button>
       )}
-      {notice && !open ? (
-        <p role="status" className="text-body text-muted-foreground">
-          {notice}
-        </p>
-      ) : null}
       <Dialog
         open={open}
         onOpenChange={(value) => {

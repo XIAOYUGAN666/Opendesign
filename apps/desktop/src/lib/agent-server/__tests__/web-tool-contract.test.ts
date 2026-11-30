@@ -28,11 +28,23 @@ it("test_only_new_artifact_is_accepted", () => {
 
 it("validates generated field bounds without coercion or mutation", () => {
   const row = {
-    title: "a", url: "https://example.org/", snippet: "short",
-    summary: "b".repeat(1501), content: "", date: null, site_name: null,
-    site_icon: null, rerank_score: 2.4, authority: 3,
+    title: "a",
+    url: "https://example.org/",
+    snippet: "short",
+    summary: "b".repeat(1501),
+    content: "",
+    date: null,
+    site_name: null,
+    site_icon: null,
+    rerank_score: 2.4,
+    authority: 3,
   };
-  expect(parseWebReadArtifact({ ...artifact, result: { ...artifact.result, results: [row] } })).toBeDefined();
+  expect(
+    parseWebReadArtifact({
+      ...artifact,
+      result: { ...artifact.result, results: [row] },
+    }),
+  ).toBeDefined();
   for (const result of [
     { ...artifact.result, query: "a".repeat(129) },
     {
@@ -41,9 +53,7 @@ it("validates generated field bounds without coercion or mutation", () => {
     },
     {
       ...artifact.result,
-      results: [
-        { ...row, authority: 5 },
-      ],
+      results: [{ ...row, authority: 5 }],
     },
   ])
     expect(parseWebReadArtifact({ ...artifact, result })).toBeUndefined();
