@@ -12,7 +12,9 @@
 
 2026-12-01 使用本机日常 Windows Tauri、PostgreSQL、Agent 状态目录及已配置的 E2B 复验。FastAPI 和 LangGraph 均就绪，新建普通验收项目后，GPT-6 Luna 在真实 E2B 对项目根目录的只读 `ls` 成功。真实 Rhino 8 的官方连接器返回空白文档状态。主会话补充指令后，原子 Thread 和逻辑轮改提 `get_document_summary`。按原 Run ID 提交旧 `get_selected_objects_info` 审批返回 `409 approvalSuperseded`。旧调用零次准入，新调用一次准入并通过原生审批卡返回成功结果。两个只读工具的临时审批偏好已经恢复，未更改 Rhino 文档。刷新后恢复同一子会话，在原 Thread 续派并确认指定轮中断。根轮另有完整推理项、唯一补充指令及第二次采样后的指定答案作为同轮重判证据。主、子真实模型均为 GPT-6 Luna。
 
-本机日常入口已启用 V2。旧版会话的写入探测返回 `409 GRAPH_SCHEMA_VERSION_UNSUPPORTED`。重启前发现两条早于当时进程启动、仍标为运行中的旧记录，均无待审批卡。重启后其 ID 仍可在本机 checkpoint 文件中检出，公开状态与 Run 读取返回 404，原执行结果尚未逐条对账。全局默认切换尚未放行。
+旧版会话的写入探测返回 `409 GRAPH_SCHEMA_VERSION_UNSUPPORTED`。用户随后确认已删除两条历史遗留记录。切换时核对两条记录的 Thread 读取均为 404，当前无运行中的会话，唯一标记为中断的历史会话没有后续节点或待审批项。
+
+去除旧启用开关后，日常 Windows Tauri 沿用原 PostgreSQL、Agent 状态目录和已配置的 E2B 重启。常规启动创建新 Thread 并派遣实际使用 GPT-6 Luna 的子智能体。真实 E2B 的只读 `ls` 成功。旧 Rhino 只读提议晚到审批返回 `409 approvalSuperseded`，原子逻辑轮内旧调用零次准入、新调用一次准入并返回成功结果。原主轮的补充指令只进入一次。另一轮在完整推理项之后重新采样，返回补充指令指定的正文。验收期间临时变更的两个 Rhino 工具审批偏好已恢复。
 
 ## 知识库重构验收
 

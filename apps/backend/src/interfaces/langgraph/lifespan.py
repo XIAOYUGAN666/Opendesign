@@ -77,15 +77,14 @@ async def lifespan(app: Starlette) -> AsyncIterator[None]:
                 if os.environ.get("E2B_API_KEY", "").strip():
                     reconciler_task = asyncio.create_task(_sandbox_reconciler_loop(policy))
                 app.state.sandbox_reconciler_task = reconciler_task
-                if os.environ.get("AGENT_COLLABORATION_V2") == "1":
-                    from src.agent.subagents.collaboration.service import child_client
+                from src.agent.subagents.collaboration.service import child_client
 
-                    async with child_client() as client:
-                        journal_path = state_dir / "collaboration.sqlite3"
-                        journal = TaskRepository(client.store, coordination_path=journal_path)
-                        await journal.initialize_coordination()
-                    TaskRepository.configure(journal_path)
-                    collaboration_worker = asyncio.create_task(_run_collaboration_reconciler())
+                journal_path = state_dir / "collaboration.sqlite3"
+                async with child_client() as client:
+                    journal = TaskRepository(client.store, coordination_path=journal_path)
+                    await journal.initialize_coordination()
+                TaskRepository.configure(journal_path)
+                collaboration_worker = asyncio.create_task(_run_collaboration_reconciler())
                 await get_inspection_graph()
                 yield
             finally:

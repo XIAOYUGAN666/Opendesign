@@ -4,6 +4,8 @@ import json
 import shutil
 from pathlib import Path
 
+from pytest import MonkeyPatch
+
 from src.agent.workspace.sandbox.owner_lock import (
     AgentSandboxOwnerLock,
     AgentSandboxOwnerLockError,
@@ -18,8 +20,9 @@ FIXTURE_ROOT = AGENT_SERVER_ROOT / "tests" / "fixtures"
 
 
 def test_langgraph_runtime_lifespan_owns_its_persistent_state_directory(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: MonkeyPatch,
 ) -> None:
+    monkeypatch.delenv("AGENT_COLLABORATION_V2", raising=False)
     application = tmp_path / "application"
     stage_fixture_application(
         application,
@@ -60,6 +63,7 @@ def test_langgraph_runtime_lifespan_owns_its_persistent_state_directory(
         },
     ):
         assert (state_dir / "agent-runtime-owner.lock").is_file()
+        assert (state_dir / "collaboration.sqlite3").is_file()
         try:
             second_owner = AgentSandboxOwnerLock.acquire(state_dir)
         except AgentSandboxOwnerLockError as error:
