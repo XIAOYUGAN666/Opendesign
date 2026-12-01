@@ -1,5 +1,6 @@
 """One LangChain graph invocation replans before any superseded tool executes."""
 
+import asyncio
 import json
 from uuid import uuid4
 
@@ -12,7 +13,7 @@ from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.store.memory import InMemoryStore
 
-from src.agent.middleware.runtime.model import CollaborationSamplingMiddleware
+from src.agent.middleware.runtime.model import CollaborationSamplingMiddleware, RootPauseMiddleware
 from src.agent.models.responses_item_stream import ProviderStreamFailed
 from src.agent.subagents.collaboration.tasks import MailboxMessage, MessageKind, TaskRepository
 from tests.fixtures.responses.wire import response_for_request
@@ -88,6 +89,64 @@ async def test_same_run_contains_followup_and_no_stale_dispatch(tmp_path):
     assert [m.text for m in state["messages"]].count("Use the new value") == 1
     assert state["messages"][-1].text == "Done"
     assert (await repository.assign_pending(turn)).entries == ()
+
+
+@pytest.mark.parametrize("supplement", [False, True])
+async def test_root_pause_continues_the_same_run(tmp_path, supplement):
+    repository = TaskRepository(InMemoryStore(), coordination_path=tmp_path / "journal")
+    await repository.initialize_coordination()
+    root = await repository.register_team(uuid4(), uuid4(), 1)
+    physical_id = uuid4()
+    turn = await repository.track_root_run(root, uuid4(), physical_id, steerable=True)
+    requests = []
+    executed = []
+
+    @tool
+    async def capture(value: str):
+        """Record a proposed value."""
+        executed.append(value)
+        return "recorded"
+
+    async def provider(request):
+        requests.append(json.loads(request.content))
+        if len(requests) == 1:
+            assert await repository.set_root_pause(turn, physical_id, True) == "pausing"
+            data = response(
+                "resp_paused",
+                call("fc_old", "call_old", "old") if supplement
+                else text("msg_progress", "commentary", "Paused here"),
+            )
+        else:
+            data = response("resp_done", text("msg_done", "final_answer", "Done"))
+        return response_for_request(request, data)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(provider)) as client:
+        model = ChatOpenAI(
+            model="gpt-6-luna", api_key="fixture-only", http_async_client=client,
+            use_responses_api=True, output_version="responses/v1", max_retries=0,
+        )
+        graph = create_agent(model, [capture], middleware=[
+            RootPauseMiddleware(repository, turn),
+            CollaborationSamplingMiddleware(repository, turn, pausable=True),
+        ])
+        config = {"configurable": {"thread_id": str(root.thread_id), "run_id": str(physical_id)}}
+        async with asyncio.timeout(5), asyncio.TaskGroup() as group:
+            run = group.create_task(graph.ainvoke({"messages": [HumanMessage("Start")]}, config=config))
+            while await repository.root_pause_state(turn) != "paused":
+                await asyncio.sleep(0.01)
+            assert not run.done() and len(requests) == 1
+            assert await repository.active_root_runs() == ((turn, physical_id),)
+            if supplement:
+                await repository.enqueue_steer(root, turn, uuid4(), "Use the updated requirement")
+            else:
+                assert await repository.set_root_pause(turn, physical_id, False) == "running"
+            state = await run
+
+    assert len(requests) == 2
+    assert executed == []
+    assert ("Use the updated requirement" in str(requests[1]["input"])) == supplement
+    assert state["messages"][-1].text == "Done"
+    assert await repository.active_root_runs() == ()
 
 
 async def test_final_retained_defers_mail_until_eligible_next_round(tmp_path):

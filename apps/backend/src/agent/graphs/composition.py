@@ -14,6 +14,8 @@ from src.agent.models import ModelEnvironment, load_model_environment
 from src.agent.runtime.run_context import EffectiveRunContext
 from src.agent.runtime.run_config import normalize_run_config
 from src.agent.plugins.catalog import PluginToolCatalog
+from src.agent.middleware.runtime.model import RootPauseMiddleware
+from src.agent.subagents.collaboration.tasks import TaskRepository, TurnKey
 
 
 def build_agent_graph(
@@ -27,6 +29,7 @@ def build_agent_graph(
     plugin_catalog: PluginToolCatalog | None = None,
     plugin_roles: tuple = (),
     collaboration_repository=None,
+    root_pause_repository: TaskRepository | None = None,
     skills_root: Path | None = None,
     skills_sources: tuple[str, ...] | None = None,
     attachment_backend: BackendProtocol | None = None,
@@ -47,11 +50,17 @@ def build_agent_graph(
         plugin_catalog=plugin_catalog,
         plugin_roles=plugin_roles,
         collaboration_repository=collaboration_repository,
+        root_pause_repository=root_pause_repository,
         skills_root=skills_root,
         skills_sources=skills_sources,
         attachment_backend=attachment_backend,
         attachment_middleware=attachment_middleware,
     )
+    if root_pause_repository is not None and effective_run_context is not None:
+        params["middleware"].insert(0, RootPauseMiddleware(
+            root_pause_repository,
+            TurnKey(effective_run_context.thread_id, effective_run_context.logical_run_id),
+        ))
     if workspace_session is not None:
         params["middleware"] = [
             *params["middleware"],

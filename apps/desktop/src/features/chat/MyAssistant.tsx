@@ -31,6 +31,11 @@ import {
 import { ThreadLoadingContext } from "@/features/chat/components/thread-loading-context";
 import { ThreadLoadBoundary } from "@/features/chat/components/thread-load-view";
 import { useEndTaskRecovery } from "@/features/chat/hooks/use-end-task-recovery";
+import { useRootPause } from "@/features/chat/hooks/use-root-pause";
+import {
+  ComposerRunControlContext,
+  type ComposerRunControls,
+} from "@/components/assistant-ui/elements/composer";
 import {
   hasSuccessfulThreadRefetch,
   useThreadRefetch,
@@ -87,7 +92,6 @@ import {
   type ThreadComponents,
   type ThreadProps,
   type ComposerWebAccessState,
-  ComposerCancelButton,
 } from "@/components/assistant-ui/elements/thread.aui";
 import { toast } from "@/components/ui/toast";
 import { CreateWorkspaceDialog } from "@/features/workspaces/components/create-workspace-dialog";
@@ -1142,17 +1146,12 @@ export async function cancelActiveAgentRun(
   }
 }
 
-function AgentRunCancel() {
-  const { state } = useAgentServerRuntime();
-  const connection = state.phase === "ready" ? state.connection : undefined;
-  const stream = useLangChainStream();
+function useAgentRunCancel(
+  connection: AgentServerConnection | undefined,
+  threadId: string | undefined,
+  stream: ReturnType<typeof useLangChainStream>,
+): NonNullable<ComposerRunControls["cancellation"]> {
   const controller = stream?.[STREAM_CONTROLLER];
-  const threadId = useAuiState(
-    (snapshot) =>
-      snapshot.threads.threadItems.find(
-        (item) => item.id === snapshot.threads.mainThreadId,
-      )?.remoteId,
-  );
   const client = useMemo(
     () =>
       connection
@@ -1169,49 +1168,53 @@ function AgentRunCancel() {
   const pending = useRef<AbortController | null>(null);
   const [stopping, setStopping] = useState(false);
   useEffect(() => () => pending.current?.abort(), [connection, threadId]);
-  return (
-    <ComposerCancelButton
-      disabled={stopping || !client || !threadId}
-      aria-busy={stopping}
-      onClick={(event) => {
-        event.preventDefault();
-        if (
-          pending.current ||
-          !client ||
-          !threadId ||
-          controller?.rootStore.getSnapshot().threadId !== threadId
-        )
-          return;
-        const abort = new AbortController();
-        pending.current = abort;
-        setStopping(true);
-        const timer = setTimeout(() => abort.abort("timeout"), 15_000);
-        void (async () => {
-          try {
-            // The installed v2 SDK does not retain the physical Run ID after
-            // input.respond. Read the authoritative active Run before stopping
-            // the official runtime; never infer cancellation from local idle.
-            await cancelActiveAgentRun(client.runs, threadId, abort.signal);
-            if (
-              !abort.signal.aborted &&
-              controller.rootStore.getSnapshot().threadId === threadId
-            )
-              await stream?.stop({ cancel: false });
-          } catch {
-            if (!abort.signal.aborted || abort.signal.reason === "timeout")
-              toast.add({
-                title: "停止请求未确认",
-                description: "请稍后重试。",
-                type: "error",
-              });
-          } finally {
-            clearTimeout(timer);
-            if (pending.current === abort) pending.current = null;
-            setStopping(false);
-          }
-        })();
-      }}
-    />
+  const onCancel = useCallback<
+    NonNullable<ComposerRunControls["cancellation"]>["onCancel"]
+  >(
+    (event) => {
+      event.preventDefault();
+      if (
+        pending.current ||
+        !client ||
+        !threadId ||
+        controller?.rootStore.getSnapshot().threadId !== threadId
+      )
+        return;
+      const abort = new AbortController();
+      pending.current = abort;
+      setStopping(true);
+      const timer = setTimeout(() => abort.abort("timeout"), 15_000);
+      void (async () => {
+        try {
+          // The installed v2 SDK does not retain the physical Run ID after
+          // input.respond. Read the authoritative active Run before stopping
+          // the official runtime; never infer cancellation from local idle.
+          await cancelActiveAgentRun(client.runs, threadId, abort.signal);
+          if (
+            !abort.signal.aborted &&
+            controller.rootStore.getSnapshot().threadId === threadId
+          )
+            await stream?.stop({ cancel: false });
+        } catch {
+          if (!abort.signal.aborted || abort.signal.reason === "timeout")
+            toast.add({
+              title: "停止请求未确认",
+              description: "请稍后重试。",
+              type: "error",
+            });
+        } finally {
+          clearTimeout(timer);
+          if (pending.current === abort) pending.current = null;
+          setStopping(false);
+        }
+      })();
+    },
+    [client, controller, stream, threadId],
+  );
+  const disabled = stopping || !client || !threadId;
+  return useMemo(
+    () => ({ pending: stopping, disabled, onCancel }),
+    [disabled, onCancel, stopping],
   );
 }
 
@@ -1225,10 +1228,61 @@ export function MyAssistant() {
     () => getOwnedApprovalToolCallIds(rawInterrupts, messages),
     [rawInterrupts, messages],
   );
+  const { state: agentState, retry: retryAgent } = useAgentServerRuntime();
+  const agentConnection =
+    agentState.phase === "ready" ? agentState.connection : undefined;
+  const activeRemoteThread = useAuiState(
+    (state) =>
+      state.threads.threadItems.find(
+        (item) => item.id === state.threads.mainThreadId,
+      )?.remoteId,
+  );
+  const stream = useLangChainStream();
+  const running = useAuiState((state) => state.thread.isRunning);
+  const ui = useLangChainState<readonly unknown[]>("ui", EMPTY_RUN_UI);
+  const activeRootRun = useMemo(() => {
+    if (
+      !running ||
+      !activeRemoteThread ||
+      stream?.threadId !== activeRemoteThread
+    )
+      return undefined;
+    for (const value of [...ui].reverse()) {
+      if (!value || typeof value !== "object") continue;
+      const item = value as { name?: unknown; props?: unknown };
+      if (item.name !== "run_activity") continue;
+      const run = parseRunActivityRecord(item.props);
+      if (
+        run?.recordKind === "run" &&
+        run.threadId === activeRemoteThread &&
+        !run.taskToolCallId
+      )
+        return run.terminal ? undefined : run;
+    }
+  }, [activeRemoteThread, running, stream?.threadId, ui]);
+  const { control: rootPause, onSupplementAccepted } = useRootPause(
+    agentConnection,
+    activeRemoteThread,
+    activeRootRun?.canPause ? activeRootRun.logicalRunId : undefined,
+    activeRootRun?.canPause ? activeRootRun.transportRunId : undefined,
+  );
+  const composerCancellation = useAgentRunCancel(
+    agentConnection,
+    activeRemoteThread,
+    stream,
+  );
+  const composerRunControls = useMemo<ComposerRunControls>(
+    () => ({
+      pause: rootPause,
+      cancellation: activeRootRun
+        ? composerCancellation
+        : { ...composerCancellation, disabled: true },
+    }),
+    [activeRootRun, composerCancellation, rootPause],
+  );
   const components = useMemo<ThreadComponents>(
     () => ({
       ...WORKSPACE_THREAD_COMPONENTS,
-      ComposerCancel: AgentRunCancel,
       AssistantMessageProps: {
         disclosure,
         contentComponents: WORKSPACE_CONTENT_COMPONENTS,
@@ -1247,35 +1301,9 @@ export function MyAssistant() {
   );
   const { api, catalog, client } = useWorkspaceRuntime();
   const { state: apiState, retry: retryApi } = api;
-  const { state: agentState, retry: retryAgent } = useAgentServerRuntime();
-  const agentConnection =
-    agentState.phase === "ready" ? agentState.connection : undefined;
-  const activeRemoteThread = useAuiState(
-    (state) =>
-      state.threads.threadItems.find(
-        (item) => item.id === state.threads.mainThreadId,
-      )?.remoteId,
-  );
-  const stream = useLangChainStream();
-  const ui = useLangChainState<readonly unknown[]>("ui", EMPTY_RUN_UI);
-  const currentSteerTurn = useMemo(() => {
-    if (!activeRemoteThread || stream?.threadId !== activeRemoteThread)
-      return undefined;
-    for (const value of [...ui].reverse()) {
-      if (!value || typeof value !== "object") continue;
-      const item = value as { name?: unknown; props?: unknown };
-      if (item.name !== "run_activity") continue;
-      const run = parseRunActivityRecord(item.props);
-      if (
-        run?.recordKind === "run" &&
-        run.threadId === activeRemoteThread &&
-        !run.taskToolCallId
-      ) {
-        return run.canSteer && !run.terminal ? run.logicalRunId : undefined;
-      }
-    }
-    return undefined;
-  }, [activeRemoteThread, stream?.threadId, ui]);
+  const currentSteerTurn = activeRootRun?.canSteer
+    ? activeRootRun.logicalRunId
+    : undefined;
   const steerTarget = useMemo<ComposerSteerTarget | undefined>(() => {
     if (!agentConnection || !activeRemoteThread || !currentSteerTurn)
       return undefined;
@@ -1283,8 +1311,8 @@ export function MyAssistant() {
     return {
       threadId: activeRemoteThread,
       logicalTurnId: currentSteerTurn,
-      send: (messageId, text, signal) =>
-        send(
+      send: async (messageId, text, signal) => {
+        await send(
           activeRemoteThread,
           {
             expectedLogicalTurnId: currentSteerTurn,
@@ -1292,9 +1320,16 @@ export function MyAssistant() {
             text,
           },
           signal,
-        ),
+        );
+        if (!signal.aborted) onSupplementAccepted();
+      },
     };
-  }, [agentConnection, activeRemoteThread, currentSteerTurn]);
+  }, [
+    agentConnection,
+    activeRemoteThread,
+    currentSteerTurn,
+    onSupplementAccepted,
+  ]);
   useEffect(() => {
     if (!agentConnection || !activeRemoteThread) return;
     const client = createPluginSessionClient(agentConnection);
@@ -1444,23 +1479,27 @@ export function MyAssistant() {
     <>
       <WorkspaceComposerFooterContext.Provider value={workspaceComposerFooter}>
         <ThreadLoadBoundary>
-          <ChatTranscript
-            disclosure={disclosure}
-            externallyOwnedToolCallIds={ownedToolCallIds}
-            {...references}
-            mcpConnection={agentConnection}
-            mcpThreadId={activeRemoteThread}
-            modelSelection={modelSelection}
-            webAccess={webAccess}
-            components={components}
-            sendDisabledReason={sendGate.allowed ? undefined : sendGate.reason}
-            steerTarget={steerTarget}
-            steerDisabledReason={
-              sendGate.allowed || sendGate.reasonCode === "WORKSPACE_BUSY"
-                ? undefined
-                : sendGate.reason
-            }
-          />
+          <ComposerRunControlContext.Provider value={composerRunControls}>
+            <ChatTranscript
+              disclosure={disclosure}
+              externallyOwnedToolCallIds={ownedToolCallIds}
+              {...references}
+              mcpConnection={agentConnection}
+              mcpThreadId={activeRemoteThread}
+              modelSelection={modelSelection}
+              webAccess={webAccess}
+              components={components}
+              sendDisabledReason={
+                sendGate.allowed ? undefined : sendGate.reason
+              }
+              steerTarget={steerTarget}
+              steerDisabledReason={
+                sendGate.allowed || sendGate.reasonCode === "WORKSPACE_BUSY"
+                  ? undefined
+                  : sendGate.reason
+              }
+            />
+          </ComposerRunControlContext.Provider>
         </ThreadLoadBoundary>
       </WorkspaceComposerFooterContext.Provider>
       <CreateWorkspaceDialog

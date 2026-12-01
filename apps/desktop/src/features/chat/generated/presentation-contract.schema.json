@@ -1637,6 +1637,11 @@
           "default": null,
           "title": "Branchcheckpointid"
         },
+        "canPause": {
+          "anyOf": [{ "type": "boolean" }, { "type": "null" }],
+          "default": null,
+          "title": "Canpause"
+        },
         "canSteer": {
           "anyOf": [{ "type": "boolean" }, { "type": "null" }],
           "default": null,

@@ -246,6 +246,8 @@ Agent Server 用 SQLite 协调库登记团队、规范路径、逻辑轮、消�
 
 Agent Server 默认启用通用协作，并在应用生命周期中初始化协调库、运行恢复作业。新版 graph schema 限制旧 Thread 的写入，旧通用工具和 pause/continue 写入路由已经移除。旧 Thread 历史按授权读取。 [测试说明](../../../docs/development/testing.md#通用协作-v2-验收)
 
+根 Composer 的手动暂停通过 `/threads/{thread_id}/execution/{logical_turn_id}/pause` 管理。服务端核对项目绑定、逻辑轮和活动 LangGraph Run，在模型的安全边界或当前工具批次完成后的下一模型步骤确认暂停。原 Run 在 Agent Server 内等待，点击继续释放同一 Run。接收可用补充指令时，补充入队与解除暂停在同一事务内完成。已派发的独立子任务保留自身生命周期。此暂停依附于活动 Run，受原 Run 超时和进程生命周期约束。
+
 ### 子智能体会话的持久展示投影
 
 独立子线程由 `app/agent/plugin_runtime/subagents/` 负责。签名包角色入口冻结名称、安装版本及获准 Connector 工具身份，子图重新核对项目绑定、角色安装和工具版本。进程内 SDK 调用使用独立上下文，受限公开请求仍经过原有 Auth。父 Thread 的关联、任务状态及事件保存在官方 Store，详细对话由子 Thread 的 checkpoint 提供。知识调查运行中，内层模型及工具消息按子任务和 dispatch 写入只读展示投影，现有详情端点可在外层检查点提交前读出。终态由子 Run 确认，完成后从 checkpoint 读取完整会话及结构化引用，清理临时投影。审批提交按父项目与子 Thread、Run、interrupt 逐一绑定。

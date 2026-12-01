@@ -63,6 +63,17 @@ class EndTaskStateV1(ExactModel):
         return self
 
 
+class RootPauseRequest(ExactModel):
+    transportRunId: OperationId
+    paused: bool
+
+
+class RootPauseState(ExactModel):
+    threadId: OperationId
+    logicalTurnId: OperationId
+    state: Literal["running", "pausing", "paused"]
+
+
 class SteerRequest(ExactModel):
     messageId: OperationId
     expectedLogicalTurnId: OperationId

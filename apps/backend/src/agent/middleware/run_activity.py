@@ -75,6 +75,7 @@ class ActivityIdentity(BaseModel):
 
 
 class RunSummaryRecord(ActivityIdentity):
+    can_pause: bool | None = None
     can_steer: bool | None = None
     record_kind: Literal["run"] = "run"
     started_at: AwareDatetime
@@ -118,11 +119,13 @@ class RunActivityMiddleware(AgentMiddleware):
         scope: Literal["root", "task"] = "root",
         plugin_catalog: PluginToolCatalog | RunPluginCatalog | None = None,
         collaboration_repository=None,
+        can_pause_root: bool = False,
     ):
         self.context = effective_run_context
         self.scope = scope
         self.plugin_catalog = plugin_catalog
         self.collaboration_repository = collaboration_repository
+        self.can_pause_root = can_pause_root
 
     def tool_displays(self, calls) -> tuple[MCPToolDisplay, ...]:
         if self.plugin_catalog is None:
@@ -323,6 +326,8 @@ class RunActivityMiddleware(AgentMiddleware):
             await capture_task_messages(state.get("messages", []))
         record = self._run(state, runtime, create=True)
         if record is not None:
+            if self.can_pause_root and self.scope == "root" and not record.task_tool_call_id:
+                record = record.model_copy(update={"can_pause": True})
             if self.collaboration_repository is not None:
                 from src.agent.subagents.collaboration.tasks import TurnKey
 
@@ -380,6 +385,7 @@ class RunActivityMiddleware(AgentMiddleware):
                 record.model_copy(
                     update={
                         "terminal": "complete",
+                        "can_pause": None,
                         "can_steer": None,
                         "terminal_at": datetime.now(timezone.utc),
                     }

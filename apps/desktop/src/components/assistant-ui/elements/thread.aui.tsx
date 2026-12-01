@@ -23,7 +23,7 @@ import {
 } from "@/features/attachments/hooks/use-chat-attachment-adapter";
 import { useAttachmentResource } from "@/features/attachments/hooks/use-attachment-resource";
 import { ComposerTriggerPopover } from "./composer-trigger-popover.aui";
-import { ComposerLayoutContext, ComposerSend } from "./composer";
+import { ComposerLayoutContext, ComposerRunControlContext, ComposerSend } from "./composer";
 import { createDirectiveText } from "./directive-text.aui";
 
 import {
@@ -110,6 +110,7 @@ import {
   GlobeIcon,
   PaperclipIcon,
   PencilIcon,
+  PlayIcon,
   PlusIcon,
   SquareIcon,
 } from "lucide-react";
@@ -153,7 +154,6 @@ export type ThreadComponents = {
   TranscriptFooterProps?: object;
   ComposerActionBarLeading?: ComponentType | undefined;
   ComposerContextUsage?: ComponentType | undefined;
-  ComposerCancel?: ComponentType | undefined;
   ViewportFooterInteraction?: ElementType | undefined;
   ViewportFooterInteractionProps?: object;
   TaskGroup?: ComponentType<{ group: ThreadGroupPart }>;
@@ -807,7 +807,9 @@ const Composer: FC<
   const aui = useAui();
   const running = useAuiState((state) => state.thread.isRunning);
   const { compact, waiting } = useContext(ComposerLayoutContext);
+  const { cancellation, pause } = useContext(ComposerRunControlContext);
   const steer = useComposerSteer(steerTarget, steerDisabledReason);
+  const canSteer = running && steerTarget && !pause?.pending && !cancellation?.pending;
   const model = modelSelection?.selection.model;
   const reasoningEffort = modelSelection?.selection.reasoningEffort;
   const webEnabled = webAccess?.enabled;
@@ -836,7 +838,7 @@ const Composer: FC<
               event.preventDefault();
             } else if (running) {
               event.preventDefault();
-              steer.submit();
+              if (canSteer) steer.submit();
             } else if (sendDisabledReason) event.preventDefault();
           }}
           className={cn(
@@ -878,7 +880,7 @@ const Composer: FC<
               aria-label="消息输入框"
               onInputCapture={steer.markEdited}
             >
-              {running && steerTarget && !waiting ? (
+              {canSteer && !waiting ? (
                 <SteerEnter onSubmit={steer.submit} />
               ) : null}
             </LexicalComposerInput>
@@ -888,7 +890,8 @@ const Composer: FC<
               sendDisabledReason={sendDisabledReason}
               actionBarLeading={actionBarLeading}
               contextUsage={contextUsage}
-              steer={running && steerTarget && !waiting ? steer : undefined}
+              running={running}
+              steer={canSteer && steer.showAction ? steer : undefined}
             />
             {!waiting && running && (steer.message || (steerTarget && steer.reason)) ? (
               <p role="status" className={compact && !steer.message ? "sr-only" : "col-span-full px-1 text-xs text-muted-foreground"}>
@@ -924,6 +927,7 @@ const ComposerAction: FC<{
   sendDisabledReason?: string;
   actionBarLeading?: ComponentType;
   contextUsage?: ComponentType | undefined;
+  running: boolean;
   steer?: ReturnType<typeof useComposerSteer>;
 }> = ({
   modelSelection,
@@ -931,11 +935,12 @@ const ComposerAction: FC<{
   sendDisabledReason,
   actionBarLeading: ActionBarLeading,
   contextUsage: ContextUsage,
+  running,
   steer,
 }) => {
   const canSend = useAuiState((s) => s.composer.canSend);
   const { compact, waiting } = useContext(ComposerLayoutContext);
-  const { ComposerCancel = ComposerCancelButton } = useContext(ThreadComponentsContext);
+  const { cancellation, pause } = useContext(ComposerRunControlContext);
   return (
     <div className={cn(
       "aui-composer-action-wrapper",
@@ -976,7 +981,45 @@ const ComposerAction: FC<{
             </ComposerPrimitive.StopDictation>
           </AuiIf>
         </AuiIf>
-        {!waiting && <AuiIf condition={(s) => !s.thread.isRunning}>
+        {waiting ? (
+          <ComposerSend
+            streaming
+            idle={false}
+            aria-label="结束任务"
+            disabled={waiting.stopping || !waiting.onStop}
+            title="结束任务"
+            onClick={waiting.onStop}
+          />
+        ) : steer ? (
+          <ComposerSend
+            type="submit"
+            aria-label="补充指令"
+            aria-busy={steer.pending}
+            title="补充指令"
+            streaming={false}
+            idle={!steer.canSubmit}
+            disabled={!steer.canSubmit}
+          />
+        ) : running ? (
+          pause ? (
+            <button
+              type="button"
+              aria-label={pause.paused ? "继续任务" : "暂停任务"}
+              aria-busy={pause.pending}
+              disabled={pause.disabled}
+              className={cn(inkButton, "grid size-8 place-items-center rounded-full")}
+              onClick={pause.toggle}
+            >
+              {pause.paused ? <PlayIcon className="size-3 fill-current" /> : <SquareIcon className="size-3 fill-current" />}
+            </button>
+          ) : (
+            <ComposerCancelButton
+              disabled={cancellation?.disabled}
+              aria-busy={cancellation?.pending}
+              onClick={cancellation?.onCancel}
+            />
+          )
+        ) : (
           <ComposerPrimitive.Send
             aria-label="发送消息"
             aria-describedby={
@@ -990,30 +1033,6 @@ const ComposerAction: FC<{
               />
             }
           />
-        </AuiIf>}
-        {steer && (
-          <ComposerSend
-            type="submit"
-            aria-label="补充指令"
-            title={steer.reason ?? "补充指令"}
-            streaming={false}
-            idle={!steer.canSubmit}
-            disabled={!steer.canSubmit}
-          />
-        )}
-        {waiting ? (
-          <ComposerSend
-            streaming
-            idle={false}
-            aria-label="结束任务"
-            disabled={waiting.stopping || !waiting.onStop}
-            title="结束任务"
-            onClick={waiting.onStop}
-          />
-        ) : (
-          <AuiIf condition={(s) => s.thread.isRunning}>
-            <ComposerCancel />
-          </AuiIf>
         )}
       </div>
       {sendDisabledReason ? (
@@ -1025,7 +1044,7 @@ const ComposerAction: FC<{
   );
 };
 
-export const ComposerCancelButton: FC<
+const ComposerCancelButton: FC<
   ComponentProps<typeof ComposerPrimitive.Cancel>
 > = (props) => (
   <ComposerPrimitive.Cancel

@@ -164,6 +164,7 @@ def create_middleware_param(
     workspace_scope: object | None = None,
     effective_run_context: EffectiveRunContext | None = None,
     collaboration_repository=None,
+    can_pause_root: bool = False,
 ) -> list:
     approval = create_approval_middleware(
         registry_service=plugin_catalog,
@@ -176,6 +177,7 @@ def create_middleware_param(
         RunActivityMiddleware(
             effective_run_context=effective_run_context, plugin_catalog=plugin_catalog,
             collaboration_repository=collaboration_repository,
+            can_pause_root=can_pause_root,
         ),
         TodoListMiddleware(),
         create_runtime_tool_selection_middleware(effective_run_context),
@@ -204,5 +206,7 @@ def create_middleware_param(
         from src.agent.subagents.collaboration.tasks import TurnKey
 
         turn = TurnKey(effective_run_context.thread_id, effective_run_context.logical_run_id)
-        middleware.append(CollaborationSamplingMiddleware(collaboration_repository, turn))
+        middleware.append(CollaborationSamplingMiddleware(
+            collaboration_repository, turn, pausable=can_pause_root,
+        ))
     return middleware

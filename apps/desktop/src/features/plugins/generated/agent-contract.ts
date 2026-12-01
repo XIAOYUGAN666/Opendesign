@@ -886,6 +886,70 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/threads/{thread_id}/execution/{logical_turn_id}/pause": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly logical_turn_id: string;
+          readonly thread_id: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody?: never;
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["RootPauseState"];
+          };
+        };
+      };
+    };
+    readonly put?: never;
+    readonly post: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly logical_turn_id: string;
+          readonly thread_id: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody: {
+        readonly content: {
+          readonly "application/json": components["schemas"]["RootPauseRequest"];
+        };
+      };
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["RootPauseState"];
+          };
+        };
+      };
+    };
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/threads/{thread_id}/execution/end": {
     readonly parameters: {
       readonly query?: never;
@@ -1846,6 +1910,25 @@ export interface components {
     readonly RoleOptions: {
       /** Roles */
       readonly roles: readonly components["schemas"]["RoleOption"][];
+    };
+    /** RootPauseRequest */
+    readonly RootPauseRequest: {
+      /** Paused */
+      readonly paused: boolean;
+      /** Transportrunid */
+      readonly transportRunId: string;
+    };
+    /** RootPauseState */
+    readonly RootPauseState: {
+      /** Logicalturnid */
+      readonly logicalTurnId: string;
+      /**
+       * State
+       * @enum {string}
+       */
+      readonly state: "running" | "pausing" | "paused";
+      /** Threadid */
+      readonly threadId: string;
     };
     /** Runid */
     readonly RunId: string;

@@ -1852,6 +1852,57 @@
         "title": "RoleOptions",
         "type": "object"
       },
+      "RootPauseRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "paused": {
+            "title": "Paused",
+            "type": "boolean"
+          },
+          "transportRunId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Transportrunid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transportRunId",
+          "paused"
+        ],
+        "title": "RootPauseRequest",
+        "type": "object"
+      },
+      "RootPauseState": {
+        "additionalProperties": false,
+        "properties": {
+          "logicalTurnId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Logicalturnid",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "pausing",
+              "paused"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "threadId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Threadid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId",
+          "logicalTurnId",
+          "state"
+        ],
+        "title": "RootPauseState",
+        "type": "object"
+      },
       "RunId": {
         "maxLength": 128,
         "minLength": 1,
@@ -4228,6 +4279,92 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SteerOutput"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "uiBearer": []
+          }
+        ]
+      }
+    },
+    "/threads/{thread_id}/execution/{logical_turn_id}/pause": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "logical_turn_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RootPauseState"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "uiBearer": []
+          }
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "logical_turn_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RootPauseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RootPauseState"
                 }
               }
             },

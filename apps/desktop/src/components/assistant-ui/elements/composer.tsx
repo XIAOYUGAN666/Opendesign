@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, type ComponentProps, useMemo } from "react";
+import { createContext, type ComponentProps, type MouseEventHandler, useMemo } from "react";
 import {
   ArrowUpIcon,
   CheckIcon,
@@ -34,6 +34,22 @@ export const ComposerLayoutContext = createContext<{
   compact: boolean;
   waiting?: { stopping: boolean; onStop?: (() => void) | undefined } | undefined;
 }>({ compact: false });
+
+export type ComposerRunControls = {
+  cancellation?: {
+    pending: boolean;
+    disabled: boolean;
+    onCancel: MouseEventHandler<HTMLButtonElement>;
+  } | undefined;
+  pause?: {
+    pending: boolean;
+    disabled: boolean;
+    paused: boolean;
+    toggle: () => void;
+  } | undefined;
+};
+
+export const ComposerRunControlContext = createContext<ComposerRunControls>({});
 
 export interface ComposerAttachment {
   name: string;

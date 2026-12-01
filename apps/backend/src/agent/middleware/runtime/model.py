@@ -17,7 +17,7 @@ from langchain.agents.middleware import (
 )
 from langchain.agents.middleware.types import ExtendedModelResponse
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableBinding
 from langchain_core.runnables.config import ensure_config, set_config_context
 from langchain_core.tools import BaseTool
@@ -122,15 +122,38 @@ class CollaborationSamplingState(AgentState):
     collaboration_stream_error: NotRequired[str | None]
 
 
+async def wait_for_root_resume(repository: TaskRepository, turn: TurnKey) -> None:
+    if await repository.root_pause_state(turn, reach_boundary=True) != "paused":
+        return
+    while await repository.root_pause_state(turn) == "paused":
+        await asyncio.sleep(0.25)
+
+
+class RootPauseMiddleware(AgentMiddleware):
+    """Gate the model step before sampling and before handing work to tools."""
+
+    def __init__(self, repository: TaskRepository, turn: TurnKey):
+        self.repository = repository
+        self.turn = turn
+
+    async def awrap_model_call(self, request, handler):
+        # Earlier tool batches have already settled before this model step.
+        await wait_for_root_resume(self.repository, self.turn)
+        response = await handler(request)
+        await wait_for_root_resume(self.repository, self.turn)
+        return response
+
+
 class CollaborationSamplingMiddleware(AgentMiddleware):
     """Drain eligible mail at completed item boundaries within the active graph turn."""
 
     state_schema = CollaborationSamplingState
 
-    def __init__(self, repository: TaskRepository, turn: TurnKey, *, retries: int = 2):
+    def __init__(self, repository: TaskRepository, turn: TurnKey, *, retries: int = 2, pausable: bool = False):
         self.repository = repository
         self.turn = turn
         self.retries = retries
+        self.pausable = pausable
 
     async def _ack(self, messages, ui=()):
         sequences = tuple(
@@ -181,13 +204,16 @@ class CollaborationSamplingMiddleware(AgentMiddleware):
             if point.final_answer:
                 await self.repository.mark_answer_seen(self.turn)
                 return False
-            return point.can_receive and await self.repository.has_pending_after(self.turn, cursor)
+            return point.can_receive and (
+                await self.repository.has_pending_after(self.turn, cursor)
+                or (self.pausable and await self.repository.root_pause_state(self.turn) in {"pausing", "paused"})
+            )
 
         adapted = observe_responses_items(request.model, observe)
         if adapted is None:
             return await handler(request)
         await self._ack(request.state["messages"], request.state.get("ui", ()))
-        if await self.repository.sampling_started(self.turn):
+        if await self.repository.sampling_started(self.turn) or await self.repository.has_steer(self.turn):
             cursor = await self._append_mail(proposed)
 
         while True:
@@ -203,6 +229,8 @@ class CollaborationSamplingMiddleware(AgentMiddleware):
                     produced = stopped_response(interrupted.output, preserve_final=True)
                     return ModelResponse(result=[*proposed, *produced])
                 proposed.extend(stopped_response(interrupted.output))
+                if self.pausable:
+                    await wait_for_root_resume(self.repository, self.turn)
                 cursor = await self._append_mail(proposed, after=cursor)
             except (ProviderStreamFailed, httpx.TransportError, openai.APIConnectionError) as error:
                 failed += 1
@@ -218,7 +246,26 @@ class CollaborationSamplingMiddleware(AgentMiddleware):
                     )
                 cursor = await self._append_mail(proposed, after=cursor)
             else:
+                if self.pausable:
+                    await wait_for_root_resume(self.repository, self.turn)
                 messages = [self._verified_proposal(message, completed_calls, sample.generation) for message in response.result]
+                # A pause can be reached after a completed tool proposal. A
+                # supplement received there must be handled before the graph
+                # can route that proposal to approval or to a tool.
+                if self.pausable and await self.repository.has_same_turn_input(self.turn, cursor):
+                    for message in messages:
+                        proposed.append(message)
+                        if isinstance(message, AIMessage):
+                            proposed.extend(
+                                ToolMessage(
+                                    tool_call_id=call["id"],
+                                    content="Superseded before execution.",
+                                    status="error",
+                                )
+                                for call in message.tool_calls if call.get("id")
+                            )
+                    cursor = await self._append_mail(proposed, after=cursor)
+                    continue
                 if not any(isinstance(message, AIMessage) and message.tool_calls for message in messages):
                     closed = await self.repository.finish_uncontinued_sampling(self.turn)
                     if not closed:

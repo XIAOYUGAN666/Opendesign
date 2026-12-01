@@ -3,16 +3,24 @@ from __future__ import annotations
 import json
 from uuid import UUID
 
+import httpx
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from src.interfaces.langgraph.thread_execution_contract import (
-    EndTaskRequestV1, EndTaskResultV1, EndTaskStateV1, SteerInput, SteerReceipt,
-    UserInputSteerReceipt, UserInputSteerRequest,
-)
 from src.agent.subagents.collaboration.tasks import SteerError
 from src.interfaces.langgraph.routes.plugin_management.common import _body, authorize
+from src.interfaces.langgraph.thread_execution_contract import (
+    EndTaskRequestV1,
+    EndTaskResultV1,
+    EndTaskStateV1,
+    RootPauseRequest,
+    RootPauseState,
+    SteerInput,
+    SteerReceipt,
+    UserInputSteerReceipt,
+    UserInputSteerRequest,
+)
 
 
 async def end_task(request: Request) -> JSONResponse:
@@ -90,6 +98,54 @@ async def end_task_state(request: Request) -> JSONResponse:
         )
 
 
+async def root_pause(request: Request) -> JSONResponse:
+    if (denied := authorize(request, "ui")) is not None:
+        return denied
+    from src.agent.plugins.errors import PluginRuntimeError
+    from src.agent.subagents.collaboration.service import child_client
+    from src.agent.subagents.collaboration.tasks import TaskRepository, TurnKey
+    from src.interfaces.langgraph.auth import (
+        _bound_thread_metadata,
+        _require_execution_version,
+        _revalidate_binding,
+    )
+
+    try:
+        raw_thread = request.path_params["thread_id"]
+        raw_turn = request.path_params["logical_turn_id"]
+        thread, logical_id = UUID(raw_thread), UUID(raw_turn)
+        if str(thread) != raw_thread or str(logical_id) != raw_turn:
+            raise ValueError("invalidRequest")
+        metadata, binding = await _bound_thread_metadata(thread)
+        _require_execution_version(metadata)
+        await _revalidate_binding(binding)
+        turn = TurnKey(thread, logical_id)
+        async with child_client() as client:
+            repository = TaskRepository.configured(client.store)
+            if repository is None:
+                state = None
+            elif request.method == "POST":
+                value = await _body(request, RootPauseRequest)
+                run = await client.runs.get(raw_thread, value.transportRunId)
+                state = (
+                    await repository.set_root_pause(turn, UUID(value.transportRunId), value.paused)
+                    if run.get("status") == "running" else None
+                )
+            else:
+                state = await repository.root_pause_state(turn)
+        if state is None:
+            return JSONResponse({"error": {"category": "pauseUnavailable"}}, 409)
+        return JSONResponse(RootPauseState(
+            threadId=raw_thread, logicalTurnId=raw_turn, state=state,
+        ).model_dump(mode="json"))
+    except ValueError:
+        return JSONResponse({"error": {"category": "invalidRequest"}}, 422)
+    except PluginRuntimeError as error:
+        return JSONResponse({"error": {"category": error.category}}, 409)
+    except (httpx.HTTPError, TimeoutError):
+        return JSONResponse({"error": {"category": "pauseUnavailable"}}, 409)
+
+
 async def steer(request: Request) -> JSONResponse:
     if (denied := authorize(request, "ui")) is not None:
         return denied
@@ -161,6 +217,7 @@ async def _user_input_reply_body(thread, logical_run, value):
 
 
 routes = [
+    Route("/threads/{thread_id}/execution/{logical_turn_id}/pause", root_pause, methods=["GET", "POST"]),
     Route("/threads/{thread_id}/execution/steer", steer, methods=["POST"]),
     Route("/threads/{thread_id}/execution/end", end_task, methods=["POST"]),
     Route("/threads/{thread_id}/execution/end", end_task_state, methods=["GET"]),

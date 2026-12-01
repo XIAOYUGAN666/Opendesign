@@ -24,13 +24,14 @@ from src.interfaces.langgraph.routes.subagents import (
     routes as subagent_routes,
 )
 from src.interfaces.langgraph.thread_execution_contract import (
-    EndTaskRequestV1, EndTaskResultV1, EndTaskStateV1, SteerInput, SteerOutput,
+    EndTaskRequestV1, EndTaskResultV1, EndTaskStateV1, RootPauseRequest, RootPauseState, SteerInput, SteerOutput,
 )
 
 PACKAGE = "/plugin-runtime/packages/{pluginId}"
 OPERATION = "/plugin-runtime/operations/{operationId}"
 THREAD_MCP = "/plugin-runtime/threads/{threadId}/mcp"
 THREAD_EXECUTION = "/threads/{thread_id}/execution/end"
+ROOT_PAUSE = "/threads/{thread_id}/execution/{logical_turn_id}/pause"
 SUBAGENTS = "/threads/{threadId}/subagents"
 
 TYPED = {
@@ -47,6 +48,8 @@ TYPED = {
     ("GET", THREAD_MCP): (None, ThreadMcpState),
     ("POST", THREAD_EXECUTION): (EndTaskRequestV1, EndTaskResultV1),
     ("GET", THREAD_EXECUTION): (None, EndTaskStateV1),
+    ("GET", ROOT_PAUSE): (None, RootPauseState),
+    ("POST", ROOT_PAUSE): (RootPauseRequest, RootPauseState),
     ("POST", "/threads/{thread_id}/execution/steer"): (SteerInput, SteerOutput),
     ("GET", SUBAGENTS): (None, SubagentList),
     ("GET", "/subagent-roles"): (None, RoleOptions),

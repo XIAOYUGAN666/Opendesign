@@ -176,6 +176,12 @@ CREATE TABLE IF NOT EXISTS turns (
     PRIMARY KEY (thread_id, logical_id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_turn ON turns(thread_id) WHERE active = 1;
+CREATE TABLE IF NOT EXISTS root_pauses (
+    thread_id TEXT NOT NULL, logical_id TEXT NOT NULL,
+    reached INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (thread_id, logical_id),
+    FOREIGN KEY (thread_id, logical_id) REFERENCES turns(thread_id, logical_id)
+);
 CREATE TABLE IF NOT EXISTS launches (
     thread_id TEXT NOT NULL, logical_id TEXT NOT NULL, run_id TEXT, status TEXT NOT NULL,
     input_sequences TEXT NOT NULL, initiator TEXT, parent_turn_id TEXT, root_turn_id TEXT,
@@ -646,6 +652,7 @@ class TaskRepository:
     @staticmethod
     def _finalize(db: sqlite3.Connection, turn: TurnKey) -> None:
         keys = (str(turn.thread_id), str(turn.logical_turn_id))
+        db.execute("DELETE FROM root_pauses WHERE thread_id = ? AND logical_id = ?", keys)
         db.execute("UPDATE turns SET active = 0 WHERE thread_id = ? AND logical_id = ?", keys)
         db.execute(
             "UPDATE mailbox SET assigned_turn = NULL WHERE recipient = ? AND assigned_turn = ? AND consumed = 0",
@@ -1256,7 +1263,13 @@ class TaskRepository:
                 raise SteerError("steerStaleTurn")
             if not active["steerable"]:
                 raise SteerError("steerUnavailable")
-            return self._enqueue(db, message)
+            result = self._enqueue(db, message)
+            if kind is MessageKind.STEER:
+                db.execute(
+                    "DELETE FROM root_pauses WHERE thread_id = ? AND logical_id = ?",
+                    (str(turn.thread_id), str(turn.logical_turn_id)),
+                )
+            return result
 
         return await self._transaction(receive)
 
@@ -1277,11 +1290,13 @@ class TaskRepository:
                 raise PermissionError("Agent is unavailable")
             thread_id = str(root.thread_id)
             active = db.execute(
-                "SELECT logical_id FROM turns WHERE thread_id = ? AND active = 1", (thread_id,),
+                "SELECT logical_id, physical_id FROM turns WHERE thread_id = ? AND active = 1", (thread_id,),
             ).fetchone()
             if active is not None and active["logical_id"] != str(logical_id):
                 raise SteerError("rootTurnAlreadyActive")
             keys = (thread_id, str(logical_id))
+            if active is not None and active["physical_id"] != str(physical_id):
+                db.execute("DELETE FROM root_pauses WHERE thread_id = ? AND logical_id = ?", keys)
             db.execute(
                 "INSERT INTO turns (thread_id, logical_id, active, physical_id, steerable) "
                 "VALUES (?, ?, 1, ?, ?) ON CONFLICT(thread_id, logical_id) DO UPDATE "
@@ -1302,6 +1317,59 @@ class TaskRepository:
             return tuple((TurnKey(UUID(row["thread_id"]), UUID(row["logical_id"])), UUID(row["physical_id"])) for row in rows)
 
         return await self._transaction(scan)
+
+    async def root_pause_state(
+        self, turn: TurnKey, *, reach_boundary: bool = False,
+    ) -> Literal["running", "pausing", "paused"] | None:
+        keys = (str(turn.thread_id), str(turn.logical_turn_id))
+
+        def read(db):
+            if reach_boundary:
+                db.execute(
+                    "UPDATE root_pauses SET reached = 1 WHERE thread_id = ? AND logical_id = ? AND reached = 0",
+                    keys,
+                )
+            row = db.execute(
+                "SELECT root_pauses.reached FROM turns "
+                "JOIN agents ON agents.thread_id = turns.thread_id "
+                "LEFT JOIN root_pauses ON root_pauses.thread_id = turns.thread_id "
+                "AND root_pauses.logical_id = turns.logical_id "
+                "WHERE turns.thread_id = ? AND turns.logical_id = ? AND turns.active = 1 "
+                "AND turns.physical_id IS NOT NULL AND agents.parent_id IS NULL",
+                keys,
+            ).fetchone()
+            if row is None:
+                return None
+            if row[0] is None:
+                return "running"
+            return "paused" if row[0] else "pausing"
+
+        return await self._transaction(read)
+
+    async def set_root_pause(
+        self, turn: TurnKey, physical_id: UUID, paused: bool,
+    ) -> Literal["running", "pausing", "paused"] | None:
+        keys = (str(turn.thread_id), str(turn.logical_turn_id))
+
+        def set_pause(db):
+            active = db.execute(
+                "SELECT 1 FROM turns JOIN agents ON agents.thread_id = turns.thread_id "
+                "WHERE turns.thread_id = ? AND logical_id = ? AND physical_id = ? "
+                "AND active = 1 AND agents.parent_id IS NULL",
+                (*keys, str(physical_id)),
+            ).fetchone()
+            if active is None:
+                return None
+            if not paused:
+                db.execute("DELETE FROM root_pauses WHERE thread_id = ? AND logical_id = ?", keys)
+                return "running"
+            db.execute("INSERT OR IGNORE INTO root_pauses (thread_id, logical_id) VALUES (?, ?)", keys)
+            reached = db.execute(
+                "SELECT reached FROM root_pauses WHERE thread_id = ? AND logical_id = ?", keys,
+            ).fetchone()[0]
+            return "paused" if reached else "pausing"
+
+        return await self._transaction(set_pause)
 
     async def can_steer(self, turn: TurnKey) -> bool:
         def lookup(db):

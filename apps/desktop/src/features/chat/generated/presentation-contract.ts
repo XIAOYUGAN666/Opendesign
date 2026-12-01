@@ -59,6 +59,7 @@ export type Threadid1 = string;
 export type Logicalrunid1 = string;
 export type Transportrunid = string;
 export type Branchcheckpointid = string | null;
+export type Canpause = boolean | null;
 export type Cansteer = boolean | null;
 export type Recordkind = "run";
 export type Startedat = string;
@@ -620,6 +621,7 @@ export interface RunSummaryRecord {
   logicalRunId: Logicalrunid1;
   transportRunId: Transportrunid;
   branchCheckpointId?: Branchcheckpointid;
+  canPause?: Canpause;
   canSteer?: Cansteer;
   recordKind?: Recordkind;
   startedAt: Startedat;

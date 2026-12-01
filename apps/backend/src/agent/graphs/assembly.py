@@ -63,6 +63,7 @@ def assemble_agent_params(
     attachment_middleware: object | None = None,
     effective_run_context: EffectiveRunContext | None = None,
     collaboration_repository: TaskRepository | None = None,
+    root_pause_repository: TaskRepository | None = None,
 ) -> dict[str, Any]:
     plugin_catalog = (
         plugin_catalog if plugin_catalog is not None else PluginToolCatalog()
@@ -125,6 +126,7 @@ def assemble_agent_params(
                 effective_run_context=effective_run_context,
                 plugin_catalog=plugin_catalog,
                 collaboration_repository=collaboration_repository,
+                can_pause_root=root_pause_repository is not None,
             ),
             RoleMentionMiddleware(roles, effective_run_context),
             *([attachment_middleware] if attachment_middleware is not None else []),

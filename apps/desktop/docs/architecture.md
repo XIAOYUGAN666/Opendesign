@@ -130,7 +130,7 @@ Tauri application setup 在每个 Desktop process lifetime 中启动一次 `apps
 
 主子往来行左列固定显示主智能体，右列显示子智能体角色名，箭头指向实际接收方。智能体路径只用于判断方向。准备结果等子会话活动显示在右列。
 
-收到服务端当前根轮的 `canSteer` 后，主 Composer 可以提交运行中补充。请求以 Thread、逻辑轮及消息 ID 去重。确认回执只清除已提交版本，连接变化、迟到回执和提交失败保留草稿。委派审批与可补充的根 Composer 同时可用。失效提示按服务端提供的 interrupt ID 更新。停止生成使用官方 SDK 中断当前根 Run。
+收到服务端当前根轮的 `canSteer` 后，主 Composer 可以提交补充指令。请求以 Thread、逻辑轮及消息 ID 去重。确认回执只清除已提交版本，连接变化、迟到回执和提交失败保留草稿。委派审批与可补充的根 Composer 同时可用。失效提示按服务端提供的 interrupt ID 更新。声明 `canPause` 的根轮在同一按钮位置呈现暂停、继续和补充，以 Agent Server 的安全边界回执确认暂停。继续保留逻辑轮和运行身份，暂停期间接收新补充时由服务端继续原轮。旧运行的停止动作使用官方 SDK。
 
 子代理使用 assistant-ui LangChain runtime 的 subagent/subgraph discovery 和 view，在同一父 AI 消息活动区显示“知识库研究员 · 子代理”卡片；它与工具步骤相邻，但语义仍是独立子代理，不以通用 handoff 元素替代真实 graph 状态。2026-09-16 原生隔离手册单题观察到该卡片完成及父 AI 最终答案，[E3] 引用卡来自手册 PDF 第 24 页；Frontend 不自行映射 E 编号或构造页码。开发态权威 activity 完成边界缺失而 assistant-ui 消息流停止时，展示停止无期限计时并标注“状态未确认”，不将没有 completion 的运行显示为已结束；首次审批状态自读超时及重启后会话回放仍需另行验证。
 

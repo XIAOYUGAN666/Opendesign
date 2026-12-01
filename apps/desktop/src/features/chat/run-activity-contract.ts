@@ -81,13 +81,22 @@ export function parseRunActivityRecord(
   const allowed = [
     ...base,
     ...(item.recordKind === "run"
-      ? ["startedAt", "terminal", "terminalAt", "userMessageId", "canSteer"]
+      ? [
+          "startedAt",
+          "terminal",
+          "terminalAt",
+          "userMessageId",
+          "canSteer",
+          "canPause",
+        ]
       : ["sourceMessageId", "classification", "toolDisplays"]),
   ];
   if (Object.keys(item).some((key) => !allowed.includes(key))) return undefined;
   if (item.recordKind === "run") {
     if (!timestamp(item.startedAt)) return undefined;
     if (item.canSteer != null && typeof item.canSteer !== "boolean")
+      return undefined;
+    if (item.canPause != null && typeof item.canPause !== "boolean")
       return undefined;
     if (
       item.userMessageId != null &&

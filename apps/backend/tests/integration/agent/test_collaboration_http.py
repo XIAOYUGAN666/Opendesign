@@ -1,7 +1,11 @@
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
 from uuid import uuid4
 
+import httpx
 import pytest
 from langgraph.store.memory import InMemoryStore
+from starlette.applications import Starlette
 
 from src.agent.subagents.collaboration.tasks import (
     MailboxMessage,
@@ -9,6 +13,60 @@ from src.agent.subagents.collaboration.tasks import (
     SteerError,
     TaskRepository,
 )
+
+
+async def test_root_pause_route_binds_both_run_identities(tmp_path, monkeypatch):
+    from src.agent.subagents.collaboration import service
+    from src.interfaces.langgraph import auth
+    from src.interfaces.langgraph.routes.thread_execution import routes
+
+    store = InMemoryStore()
+    repository = TaskRepository(store, coordination_path=tmp_path / "root-pause.sqlite")
+    await repository.initialize_coordination()
+    root = await repository.register_team(uuid4(), uuid4(), 1)
+    physical = uuid4()
+    turn = await repository.track_root_run(root, uuid4(), physical, steerable=True)
+
+    async def bound(thread_id):
+        assert thread_id == root.thread_id
+        return {}, "binding"
+
+    async def revalidate(binding):
+        assert binding == "binding"
+
+    async def get_run(thread_id, run_id):
+        assert thread_id == str(root.thread_id)
+        return {"status": "running"}
+
+    @asynccontextmanager
+    async def client():
+        yield SimpleNamespace(store=store, runs=SimpleNamespace(get=get_run))
+
+    monkeypatch.setenv("AGENT_SERVER_URL", "http://127.0.0.1:8123")
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "fixture-ui-token")
+    monkeypatch.setattr(auth, "_bound_thread_metadata", bound)
+    monkeypatch.setattr(auth, "_revalidate_binding", revalidate)
+    monkeypatch.setattr(auth, "_require_execution_version", lambda value: None)
+    monkeypatch.setattr(service, "child_client", client)
+    monkeypatch.setattr(TaskRepository, "configured", classmethod(lambda cls, store: repository))
+    path = f"/threads/{root.thread_id}/execution/{turn.logical_turn_id}/pause"
+    headers = {"Authorization": "Bearer fixture-ui-token"}
+    transport = httpx.ASGITransport(app=Starlette(routes=routes))
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8123") as http:
+        unauthorized = await http.get(path, headers={"Authorization": "Bearer invalid"})
+        assert unauthorized.status_code == 403
+        stale = await http.post(path, headers=headers, json={"transportRunId": str(uuid4()), "paused": True})
+        assert stale.status_code == 409
+        command = {"transportRunId": str(physical), "paused": True}
+        requested = await http.post(path, headers=headers, json=command)
+        assert requested.json() == {
+            "threadId": str(root.thread_id), "logicalTurnId": str(turn.logical_turn_id), "state": "pausing",
+        }
+        assert await repository.root_pause_state(turn, reach_boundary=True) == "paused"
+        assert (await http.get(path, headers=headers)).json()["state"] == "paused"
+        resumed = await http.post(path, headers=headers, json={**command, "paused": False})
+        assert resumed.json()["state"] == "running"
+        assert await repository.active_root_runs() == ((turn, physical),)
 
 
 async def test_steer_is_bound_to_the_current_root_and_retry_is_idempotent(tmp_path):

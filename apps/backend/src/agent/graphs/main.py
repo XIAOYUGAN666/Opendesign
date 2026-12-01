@@ -249,6 +249,7 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
                     effective_run_context=execution.effective_run_context,
                     plugin_catalog=plugin_catalog,
                     plugin_roles=scope.roles,
+                    **({"root_pause_repository": journal} if journal is not None else {}),
                     **({"collaboration_repository": journal} if journal is not None and supports_collaboration else {}),
                     skills_root=scope.skills.root,
                     skills_sources=scope.skills.discovery_sources,

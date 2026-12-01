@@ -118,11 +118,14 @@ export function useComposerSteer(
       });
   }, [aui, reason, target]);
 
+  const hasSupplement = Boolean(draft.trim()) && !reason;
   return {
-    canSubmit: Boolean(draft.trim()) && !reason && !pending,
+    canSubmit: hasSupplement && !pending,
     markEdited,
     message,
+    pending,
     reason,
+    showAction: hasSupplement || pending,
     submit,
   };
 }

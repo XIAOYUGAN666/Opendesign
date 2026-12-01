@@ -7,6 +7,7 @@ export type EndTaskRequest = components["schemas"]["EndTaskRequestV1"];
 export type EndTaskResult = components["schemas"]["EndTaskResultV1"];
 export type EndTaskState = components["schemas"]["EndTaskStateV1"];
 export type SteerRequest = components["schemas"]["SteerRequest"];
+export type RootPauseStatus = components["schemas"]["RootPauseState"]["state"];
 const ajv = new Ajv2020({ strict: true });
 ajv.addFormat("password", true);
 ajv.addFormat("uuid", /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu);
@@ -100,6 +101,7 @@ export function createPluginRequest(
             "steerStaleTurn",
             "steerUnavailable",
             "steerMessageConflict",
+            "pauseUnavailable",
             "questionStale",
             "approvalSuperseded",
             "approvalStale",
@@ -134,6 +136,36 @@ export function createSteerClient(connection: AgentServerConnection) {
       result.messageId !== value.messageId
     )
       throw failure("contractViolation");
+  };
+}
+
+export function createRootPauseClient(
+  connection: AgentServerConnection,
+  threadId: string,
+  logicalTurnId: string,
+) {
+  const request = createPluginRequest(connection);
+  const path = `/threads/${encodeURIComponent(threadId)}/execution/${encodeURIComponent(logicalTurnId)}/pause`;
+  return async (
+    signal: AbortSignal,
+    value?: components["schemas"]["RootPauseRequest"],
+  ) => {
+    const result = parse<components["schemas"]["RootPauseState"]>(
+      "RootPauseState",
+      await request(
+        path,
+        value
+          ? {
+              method: "POST",
+              body: JSON.stringify(value),
+              signal,
+            }
+          : { signal },
+      ),
+    );
+    if (result.threadId !== threadId || result.logicalTurnId !== logicalTurnId)
+      throw failure("contractViolation");
+    return result.state;
   };
 }
 

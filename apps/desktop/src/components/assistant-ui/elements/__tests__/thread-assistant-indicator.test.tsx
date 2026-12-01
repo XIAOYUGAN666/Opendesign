@@ -260,6 +260,32 @@ it("switches the existing composer to one row and retains its toolbar", () => {
   expect(shell).toHaveAttribute("data-layout", "expanded");
 });
 
+it("gives a text supplement the same action position as stopping generation", () => {
+  const composer = (
+    <Thread
+      autoFocus={false}
+      steerTarget={{ threadId: "thread", logicalTurnId: "turn", send: jest.fn() }}
+    />
+  );
+  mockState.thread.isRunning = true;
+  const view = render(composer);
+  const stop = () => screen.queryByRole("button", { name: "停止生成" });
+  const supplement = () => screen.queryByRole("button", { name: "补充指令" });
+  expect(stop()).toBeVisible();
+  expect(supplement()).not.toBeInTheDocument();
+
+  mockState.composer.text = "继续复核";
+  view.rerender(React.cloneElement(composer));
+  expect(supplement()).toBeEnabled();
+  expect(stop()).not.toBeInTheDocument();
+
+  mockState.composer.text = "  ";
+  view.rerender(React.cloneElement(composer));
+  expect(stop()).toBeVisible();
+  expect(supplement()).not.toBeInTheDocument();
+  mockState.composer.text = "";
+});
+
 // These tests cover message presentation; real Lexical interaction is covered in Playwright.
 jest.mock("@assistant-ui/react-lexical", () => ({ LexicalComposerInput: () => null }));
 jest.mock("@/components/assistant-ui/elements/composer-trigger-popover.aui", () => ({ ComposerTriggerPopover: () => null }));

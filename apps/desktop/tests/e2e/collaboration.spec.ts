@@ -36,13 +36,22 @@ test("sends a supplement from the active root composer and retains edits made be
   await page.getByRole("option", { name: "GPT-6 Luna" }).click();
   await page.keyboard.press("Escape");
   const input = page.getByRole("textbox", { name: "消息输入框" });
-  await input.fill("协作浏览器测试");
+  await input.fill("协作浏览器测试 验证流式最终回答");
   await page.getByRole("button", { name: "发送消息" }).click();
   const supplement = page.getByRole("button", { name: "补充指令" });
-  await expect(supplement).toBeVisible();
+  const stop = page.getByRole("button", { name: "停止生成" });
+  await expect(stop).toBeVisible();
+  await expect(supplement).toHaveCount(0);
+  const actionPosition = await stop.boundingBox();
+  expect(actionPosition).not.toBeNull();
   await input.fill("按新方向继续");
+  await expect(supplement).toBeEnabled();
+  await expect(stop).toHaveCount(0);
+  expect(await supplement.boundingBox()).toEqual(actionPosition);
   await input.press("Enter");
   await expect.poll(() => sent.length).toBe(1);
+  await expect(supplement).toBeDisabled();
+  await expect(stop).toHaveCount(0);
   await input.fill("保留这条草稿");
   const request = sent[0];
   const match = new URL(inFlight!.request().url()).pathname.match(
@@ -59,6 +68,10 @@ test("sends a supplement from the active root composer and retains edits made be
     },
   });
   await expect(input).toHaveText("保留这条草稿");
+  await expect(supplement).toBeEnabled();
+  await input.fill("");
+  await expect(stop).toBeVisible();
+  await expect(supplement).toHaveCount(0);
   expect(sent).toHaveLength(1);
   expect(errors).toEqual([]);
 });
@@ -180,6 +193,93 @@ test("keeps the root composer beside a delegated approval and removes a replaced
   await expect(approval).toHaveCount(0);
 });
 
+test("pauses and continues the same task from the single composer action", async ({
+  page,
+}) => {
+  let state: "running" | "pausing" | "paused" = "running";
+  let logicalTurnId: string | undefined;
+  let transportRunId: string | undefined;
+  const changes: boolean[] = [];
+  const supplements: SteerRequest[] = [];
+  await page.route(
+    /\/threads\/[^/]+\/execution\/[^/]+\/pause$/u,
+    async (route) => {
+      const [, threadId, turn] = new URL(route.request().url()).pathname.match(
+        /\/threads\/([^/]+)\/execution\/([^/]+)\/pause$/u,
+      )!;
+      const method = route.request().method();
+      if (method === "OPTIONS")
+        return route.fulfill({ status: 204, headers: cors });
+      if (method === "POST") {
+        const request = route.request().postDataJSON() as {
+          paused: boolean;
+          transportRunId: string;
+        };
+        logicalTurnId ??= turn;
+        transportRunId ??= request.transportRunId;
+        expect(turn).toBe(logicalTurnId);
+        expect(request.transportRunId).toBe(transportRunId);
+        changes.push(request.paused);
+        state = request.paused ? "pausing" : "running";
+      } else if (state === "pausing") {
+        state = "paused";
+      }
+      return route.fulfill({
+        headers: cors,
+        json: { threadId, logicalTurnId: turn, state },
+      });
+    },
+  );
+  await page.route("**/execution/steer", async (route) => {
+    if (route.request().method() === "OPTIONS")
+      return route.fulfill({ status: 204, headers: cors });
+    const threadId = new URL(route.request().url()).pathname.split("/")[2];
+    const request = route.request().postDataJSON() as SteerRequest;
+    supplements.push(request);
+    state = "running";
+    return route.fulfill({
+      headers: cors,
+      json: {
+        threadId,
+        logicalTurnId,
+        messageId: request.messageId,
+        status: "accepted",
+      },
+    });
+  });
+  await page.goto("/");
+  await page
+    .getByRole("combobox", { name: /^(选择项目|浏览器项目)$/u })
+    .click();
+  await page.getByRole("option", { name: "浏览器项目", exact: true }).click();
+  const input = page.getByRole("textbox", { name: "消息输入框" });
+  await input.fill("协作浏览器测试 暂停 验证流式最终回答");
+  await page.getByRole("button", { name: "发送消息" }).click();
+  const pause = page.getByRole("button", { name: "暂停任务" });
+  const resume = page.getByRole("button", { name: "继续任务" });
+  const supplement = page.getByRole("button", { name: "补充指令" });
+  await expect(pause).toBeEnabled();
+  const position = await pause.boundingBox();
+  await pause.click();
+  await expect(resume).toBeEnabled();
+  await expect(pause).toHaveCount(0);
+  expect(await resume.boundingBox()).toEqual(position);
+  await resume.click();
+  await expect(pause).toBeEnabled();
+  await pause.click();
+  await expect(resume).toBeEnabled();
+  await input.fill("继续原任务，优先复核");
+  await expect(supplement).toBeEnabled();
+  await expect(resume).toHaveCount(0);
+  expect(await supplement.boundingBox()).toEqual(position);
+  await supplement.click();
+  await expect(pause).toBeEnabled();
+  expect(changes).toEqual([true, false, true]);
+  expect(supplements).toMatchObject([
+    { expectedLogicalTurnId: logicalTurnId, text: "继续原任务，优先复核" },
+  ]);
+});
+
 test("preserves the pending draft on a lost connection and uses the same message identity on retry", async ({
   page,
 }) => {
@@ -219,8 +319,8 @@ test("preserves the pending draft on a lost connection and uses the same message
   await input.fill("协作浏览器测试 网络");
   await page.getByRole("button", { name: "发送消息" }).click();
   const supplement = page.getByRole("button", { name: "补充指令" });
-  await expect(supplement).toBeVisible();
   await input.fill("恢复后继续");
+  await expect(supplement).toBeEnabled();
   await supplement.click();
   await expect(page.getByText(/草稿已保留/u)).toBeVisible();
   await expect(input).toHaveText("恢复后继续");
