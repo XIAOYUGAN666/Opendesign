@@ -4,7 +4,7 @@
 
 **目标**是在 OpenDesign 实现 Codex V2 默认通用协作，从可寻址派遣、同轮来信与重判到审批替代、结果投递和恢复。
 
-**架构**基于已重构的 `apps/backend`。Agent Server 持有团队、收件与准入顺序，LangGraph 持有 Thread、Run、checkpoint 与执行，模型 middleware 接入 Responses 输出项边界。FastAPI 负责业务数据并独立运行。Desktop 沿现有 assistant-ui runtime 提交用户意图、查看事件与审批。
+**架构**基于已重构的 `apps/backend` 与 Desktop `features/`。Agent Server 持有团队、收件与准入顺序，LangGraph 持有 Thread、Run、checkpoint 与执行，模型 middleware 接入 Responses 输出项边界。FastAPI 负责业务数据并独立运行。Desktop 沿现有 assistant-ui runtime 提交用户意图、查看事件与审批。
 
 **技术栈**为锁定的 Deep Agents、LangChain、LangGraph、OpenAI GPT 的 Responses SDK、Python SQLite、Next.js、assistant-ui、Windows Tauri 和标准 MCP。
 
@@ -13,6 +13,7 @@
 ## 全局约束
 
 - 以当前后端重构提交 `6ffc4b01` 为 OpenDesign 代码基线。FastAPI 和 LangGraph 共用 `apps/backend` 的源码、环境和依赖锁，由 Tauri 分别启动，使用 `.env.api` 与 `.env.agent`、各自的凭据与状态。协作 RPC 属于 LangGraph HTTP，Agent 读取业务事实走受保护 HTTP。 [ADR 0020](../../architecture/adr/0020-use-one-python-backend-with-two-processes.md)
+- Desktop 以重构提交 `849d6c0a` 为源码基线。App Router 只组合路由和并行插槽，`features/chat` 拥有唯一 Runtime 及聊天状态投影，`lib/backend` 拥有连接和传输。 [Desktop 架构](../../../apps/desktop/docs/architecture.md)
 - 在现有 checkout 串行执行，逐项验证、提交和普通 fast-forward 推送。执行过程及最终审查都由当前执行者完成。记录起始 Git 状态。已有作者改动逐文件保留；同文件有重叠时检查基准、工作区和暂存的三个版本，只暂存本项 hunks。部分暂存后用暂存版本的临时文件快照独立验证其依赖，快照用于验证。
 - 运行、恢复、投递和 UI 契约直接采用新版。发布只在完整链路通过时启用；发布切换前按 Spec 收束旧轮与失效审批。本次计划中的中间提交都可以按现有入口运行，新入口在任务 8 统一切换。
 - 默认每团队 4 个并行 Thread 名额含根。受保护的待审批逻辑轮继续占位。默认等待 30 秒，下限 10 秒，上限 1 小时。规范根路径为 `/root`。协作的身份与队列按 Workspace 和团队隔离。
@@ -27,6 +28,7 @@
 - 存储或 checkpoint 的确认丢失时，重放稳定消息身份，避免漏读或两次入模。任务 2、6。
 - 同一批工具已有部分接纳时，先发生的执行保留回执，未接纳调用进入重判。任务 2、5。
 - 旧审批提交晚于授权续派时，即使来自重连的客户端也不能派发；已接纳但未知的等价副作用必须先核对原回执。任务 5。
+- 旧 Thread 的补充、审批或子会话详情读回晚于用户切换时，只原样保留旧草稿或原记录，新 Thread 无状态污染。任务 7。
 - 最终回答已经在收尾缓冲区时，以最终答复和合法同轮输入共同决定后续，普通来信不单独重开正在收尾的轮。任务 4。
 
 ## 涉及的项目目录
@@ -84,37 +86,49 @@ apps/backend/
 ### Desktop 与仓库文档
 
 ```text
-D:/AI/Opendesign/
-├── apps/desktop/
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── MyAssistant.tsx
-│   │   │   ├── assistant-ui/elements/composer.tsx
-│   │   │   └── chat/
-│   │   │       ├── task-presentation.tsx
-│   │   │       ├── run-activity-presentation.tsx
-│   │   │       ├── approval-presentation.tsx
-│   │   │       └── sidepanel/sidepanel-content.tsx
-│   │   └── lib/
-│   │       ├── agent-server/
-│   │       │   └── generated/
-│   │       │       ├── presentation-contract.ts
-│   │       │       └── presentation-contract.schema.json
-│   │       └── plugins/
-│   │           ├── agent-client.ts
-│   │           └── generated/agent-contract.ts
-│   ├── scripts/generate-presentation-contracts.mjs
-│   ├── tests/e2e/collaboration.spec.ts
-│   └── src-tauri/src/agent_server/launcher.rs
-└── docs/
-    ├── status.md
-    ├── development/testing.md
-    └── superpowers/
-        ├── specs/2026-11-30-codex-v2-subagent-collaboration-design.md
-        └── plans/2026-11-30-codex-v2-subagent-collaboration-implementation.md
+apps/desktop/
+├── src/
+│   ├── app/(chat)/
+│   │   ├── layout.tsx / page.tsx / default.tsx
+│   │   └── @sidepanel/                首页侧栏插槽及空回退
+│   ├── features/
+│   │   ├── chat/
+│   │   │   ├── MyAssistant.tsx        唯一 Runtime、主 Thread 与连接
+│   │   │   ├── threads/thread-list-adapter.ts
+│   │   │   ├── hooks/use-thread-refetch.ts
+│   │   │   ├── components/
+│   │   │   │   ├── chat-layout.tsx / chat-page.tsx
+│   │   │   │   ├── task-presentation.tsx
+│   │   │   │   ├── run-activity-presentation.tsx
+│   │   │   │   ├── approval-presentation.tsx
+│   │   │   │   └── sidepanel/
+│   │   │   │       ├── sidepanel-context.tsx
+│   │   │   │       ├── sidepanel-header.tsx
+│   │   │   │       └── sidepanel-content.tsx
+│   │   │   └── generated/             审批和活动契约
+│   │   └── plugins/
+│   │       ├── agent-client.ts         现有子会话、审批与 Thread 控制 HTTP
+│   │       └── generated/agent-contract.ts
+│   ├── components/assistant-ui/elements/
+│   │   ├── thread.aui.tsx              主 Composer、编辑 Composer 与工具展示
+│   │   └── composer.tsx                共享输入控件
+│   └── lib/backend/
+│       ├── lifecycle/                  连接状态与恢复
+│       └── transport/http-transport.ts 原生 Agent HTTP fetch
+├── scripts/
+│   ├── generate-plugin-contracts.mjs
+│   ├── generate-presentation-contracts.mjs
+│   ├── generate-approval-contracts.mjs
+│   └── generate-agent-http-contract.mjs
+├── tests/e2e/collaboration.spec.ts      计划新增
+└── src-tauri/src/backend/
+    ├── lifecycle.rs
+    └── agent/
+        ├── launcher.rs
+        └── http_transport.rs
 ```
 
-Desktop 在已有 `agent-client.ts` 扩展 Thread 输入与子会话请求，并新增端到端用例。呈现和 HTTP 契约由 Agent Server 的权威类型生成。现有聊天组件和通用子会话请求入口参与接线与切换。Tauri launcher 负责原生启动验收，Business API 与独立 MCP Connector 继续提供现有合同。
+`(chat)` 路由把主区和 `@sidepanel` 交给 `ChatLayout`；功能组件及选中身份归 `features/chat`。主 Composer 的发送条件在官方 Thread Element 中接入，复用 `MyAssistant.tsx` 的官方 Runtime。Agent HTTP 扩展现有客户端并经连接级 fetch 传输。运行事件、审批和 HTTP 类型由后端导出，IPC DTO 由 Rust 导出。长期文档更新落在 `docs/status.md`、`docs/development/testing.md`、`apps/backend/docs/agent.md` 和 Desktop 架构。 [Desktop 前端职责](../../../apps/desktop/docs/frontend-engineering.md) · [现有原生传输](../../../apps/desktop/src/lib/backend/transport/http-transport.ts)
 
 ## 文件与职责
 
@@ -126,21 +140,22 @@ Desktop 在已有 `agent-client.ts` 扩展 Thread 输入与子会话请求，并
 | Provider 输出项、同轮重判 | Agent Server `src/agent/models/factory.py`、新增 `responses_item_stream.py`；同轮重判由 `src/agent/middleware/runtime/model.py` 承接，从现有 middleware factory 挂载。 |
 | 协作动作与会话生命周期 | 扩展 `src/agent/subagents/collaboration/` 的 `service.py`、`tools.py`、`mentions.py`，在 `src/agent/graphs/assembly.py` 及 `plugin_subagent.py` 接入现有授权与图组装。 |
 | 审批、派发与恢复 | Agent 策略与回执归 `src/agent/approvals/`；提交与恢复归 `src/interfaces/langgraph/approval_resume.py`；角色与工具冻结归 `src/agent/plugins/run_scope.py`。 |
-| 用户补充和可见活动 | 主轮输入归 `src/interfaces/langgraph/routes/thread_execution.py`，子会话读取归 `src/interfaces/langgraph/routes/subagents.py`。活动使用已有 `run_activity.py` 与子任务事件出口。Desktop 沿已有请求客户端、Composer、任务列表和侧栏接入。 |
+| 用户补充和可见活动 | 主轮输入归 `src/interfaces/langgraph/routes/thread_execution.py`，子会话读取归 `src/interfaces/langgraph/routes/subagents.py`。活动使用已有 `run_activity.py` 与子任务事件出口。Desktop 复用 `features/chat` 投影与 `features/plugins/agent-client.ts`，通过 `lib/backend/transport/http-transport.ts` 传输。 |
 | 产品现状与验证 | `docs/status.md`、`docs/development/testing.md`、`apps/backend/docs/agent.md` 与 Desktop 架构。上线任务才更新可用状态。 |
 
 ## 实施任务
 
 ### 任务 0 — 重构基线复核
 
-布局重构已在 `6ffc4b01` 完成。编制本版时，后端冻结依赖锁检查、Agent HTTP 导出检查、Desktop 插件与呈现契约检查通过。后端定向回归为 47 项通过，覆盖 LangGraph 配置、现有通用任务、角色与工具合同、执行门、Responses 传输、Agent 状态目录独占和 FastAPI 入口隔离。实施开始时复跑并记录本次基线。
+后端布局重构基线 `6ffc4b01` 的定向回归为 47 项通过，覆盖 LangGraph 配置、通用任务、角色和工具合同、执行门、Responses 传输、Agent 状态目录独占及 FastAPI 入口。Desktop 基线 `849d6c0a` 的 typecheck、11 套定向 Jest（204 项）与插件 HTTP、呈现、审批和原生传输契约检查通过。定向测试覆盖路由插槽、官方 Runtime、活动、子会话读取、委派审批及 HTTP transport。实施开始时复跑基线。
 
-**入口**为 `apps/backend/langgraph.json`、`src/interfaces/langgraph/auth.py`、`app.py`、`lifespan.py`、`src/interfaces/api/main.py`、`tests/test_langgraph_config.py`、`tests/integration/agent/test_agent_server_owner_lock.py` 与 `tests/integration/api/test_backend_entrypoint.py`。
+**后端入口**为 `apps/backend/langgraph.json`、`src/interfaces/langgraph/auth.py`、`app.py`、`lifespan.py`、`src/interfaces/api/main.py`、`tests/test_langgraph_config.py`、`tests/integration/agent/test_agent_server_owner_lock.py` 与 `tests/integration/api/test_backend_entrypoint.py`。
 
 - [ ] 在 `apps/backend` 运行 `uv lock --check` 和 `uv run --frozen python -m pytest -q tests/test_langgraph_config.py tests/integration/agent/test_agent_server_owner_lock.py tests/integration/api/test_backend_entrypoint.py`。核对现有 `agent`、`plugin_subagent`、`knowledge_subagent`、Auth 和 HTTP 注册，验证 Agent Server 的状态目录锁和 FastAPI 独立入口。
 - [ ] 在 `apps/backend` 运行 `uv run --frozen python -m scripts.export_plugin_runtime_openapi --check`，在 `apps/desktop` 运行 `pnpm run check:plugin-contracts` 和 `node scripts/generate-presentation-contracts.mjs --check`。生成入口使用统一后端目录，Agent HTTP 和呈现各有权威类型。
 - [ ] 核对基线仍是每父 Thread 限额与目标 Run 领取结果。保留 `tests/agent/test_async_plugin_tasks.py` 的当前行为证据，后续用新契约测试替换预期发生变化的断言。根图 `max_concurrency` 继续限制图执行器，团队容量由任务 2 独立承担。
-- [ ] 记录基线 SHA、验证命令与结果；原生两进程启动、恢复和知识回归在任务 8 再验收。
+- [ ] 复跑前端 typecheck、聊天路由和 `features/chat` 定向 Jest。检查 `pnpm run check:approval-contracts`、`pnpm run check:agent-http-contracts`，核对 Rust 传输 schema 与后端业务 HTTP schema 的输出路径和 owner。
+- [ ] 记录后端 `6ffc4b01` 和 Desktop `849d6c0a` 基线、验证命令与结果；原生两进程启动、恢复和知识回归在任务 8 再验收。
 
 ### 任务 1 — 规范路径与协作身份
 
@@ -197,20 +212,22 @@ Desktop 在已有 `agent-client.ts` 扩展 Thread 输入与子会话请求，并
 - [ ] 在现有 Agent lifespan 中初始化和关闭任务仓库及其恢复作业。恢复作业从任务仓库读取待续接与待投递记录。用官方 Read/Run SDK 核对实际 Thread、Run 和 checkpoint。从任务仓库的确认事实派生现有子会话 HTTP 详情和官方 UI 活动。把 Python typed source 导出给 Desktop；原生 `commands` 仍承担官方 run.start 与 resume。
 - [ ] 运行 `uv run --frozen python -m pytest -q tests/integration/agent/test_collaboration_restart.py tests/integration/agent/test_collaboration_http.py tests/integration/agent/test_workspace_thread_authorization.py` 和后端完整套件，提交 `Recover collaboration turns and publish authoritative activity` 并推送。
 
-### 任务 7 — Desktop 主会话续写与子会话可见状态
+### 任务 7 — Desktop 主会话续写、审批与子会话呈现
 
-**文件**为 Desktop `src/lib/plugins/agent-client.ts`、`scripts/generate-plugin-contracts.mjs`、`scripts/generate-presentation-contracts.mjs` 及各自生成契约、`src/components/MyAssistant.tsx`、`src/components/assistant-ui/elements/composer.tsx`、`src/components/chat/task-presentation.tsx`、`src/components/chat/approval-presentation.tsx`、`src/components/chat/sidepanel/sidepanel-content.tsx`、就近 Jest 和 `tests/e2e/collaboration.spec.ts`。消费任务 6 typed HTTP/事件、官方 Runtime 与已有审批和只读侧栏。
+**文件**为 Desktop `src/features/chat/MyAssistant.tsx`、`src/components/assistant-ui/elements/thread.aui.tsx`、`src/features/chat/components/{task-presentation,run-activity-presentation,approval-presentation}.tsx`、`src/features/chat/components/sidepanel/{sidepanel-context,sidepanel-content}.tsx`、`src/features/plugins/agent-client.ts`、对应生成契约与就近 Jest。新增 `tests/e2e/collaboration.spec.ts`。消费任务 6 的 `POST /threads/{thread_id}/execution/steer`、官方 UI 事件、子会话详情和审批身份。
 
-- [ ] 写活动中补充、投递失败保留原输入、同一逻辑轮继续、旧卡失效、同屏并发活动相互隔离的 Jest RED。Playwright fixture 用相同来源事件模拟重连和旧卡延迟提交。
-- [ ] Composer 用实际 Thread 和权威逻辑轮发送，失败保留输入并提示具体原因。原侧栏重用渲染；活动行显示派遣、来信、结果与中断；审批卡绑定原 interrupt ID 和失效状态。刷新后恢复真实投影，只接受对应身份的事件。工具合同由 Python typed source 生成并在 HTTP/事件边界验证。
-- [ ] 运行 `pnpm run typecheck`、`pnpm test`、`pnpm run lint`、`pnpm run format:check`、`pnpm run build`、`pnpm exec playwright test tests/e2e/collaboration.spec.ts`、`pnpm run test:compatibility:approval`，提交 `Present live collaboration in the desktop chat` 并推送。
+- [ ] 测试主 Composer 的提交。活动根轮经现有客户端只提交一次 steer，使用权威逻辑轮 ID；空闲根轮仍由官方 Composer 开新轮，即使子轮在后台运行。委派审批可见且根轮允许新输入时，主 Composer 仍能提交指令。根轮已变化、当前无法接收、连接切换或响应迟到时，保留原草稿。服务端确认后只清理已提交的草稿版本，保留发送期间新增的输入。键盘 Enter 与按钮使用同一提交判断，沿用 Workspace send gate 和 IME 行为。
+- [ ] 从 `MyAssistant` 的现有 Runtime 和服务端活动读取实际远端 Thread、当前逻辑轮及连接。把运行中提交接到原 `thread.aui.tsx` 的主 Composer，保持编辑历史消息与停止动作各自的官方入口。文本、附件和引用按现有输入契约处理，无法完整提交时保留草稿并显示原因。运行中补充只走受控 Agent HTTP，沿现有连接级 fetch；停止目标和补充指令采用不同动作。
+- [ ] 测试并实现事件及审批对账。子任务选择由 `SidePanelProvider` 按连接和父 Thread 绑定，通用子会话详情匹配稳定实例、逻辑轮和服务端事件 ID。根审批从官方 interrupt 读取，子审批沿 `DelegatedApprovals` 的授权详情及提交入口。调整待审组合以保留符合资格的主轮输入，审批和补充各自提交。旧审批失效只取服务端确认，迟到结果、读取失败与历史重放不误改其他审批和会话。侧栏复用 `ScopedTaskMessages` 和只读 transcript。
+- [ ] 增加 Playwright 用例覆盖主聊天普通发送和运行中补充、待审批替代、切换主 Thread／子实例、断线刷新、可见侧栏回到正确实例及静态插槽回退。以同源合同 fixture 驱动确定性事件，在浏览器记录 console、窄窗与键盘交互。Windows WebView 的 GPT 链路在任务 8 验收。
+- [ ] 从 `apps/desktop` 运行定向 Jest（`thread.aui.test.tsx`、`MyAssistant.test.tsx`、`task-presentation.test.tsx`、`run-activity-presentation.test.tsx`、`approval-presentation.test.tsx`、`scoped-task-read.test.tsx` 和 HTTP client／transport）、`pnpm run typecheck`、`pnpm test`、`pnpm run lint`、`pnpm run format:check`、`pnpm run build`、`pnpm exec playwright test tests/e2e/collaboration.spec.ts` 及 `pnpm run test:compatibility:approval`。提交 `Present live collaboration in the desktop chat` 并推送。
 
 ### 任务 8 — 单一契约切换和真实验收
 
 **文件**为 Agent `src/agent/runtime/run_config.py`、`src/agent/graphs/main.py`、`src/agent/graphs/assembly.py`、`src/agent/graphs/knowledge_subagent.py`、`src/agent/graphs/system_prompt/prompt.py`、`src/agent/subagents/collaboration/mentions.py` 及旧通用 control route 的使用方，Desktop 原协作视图接线、生成合约、根 `docs/status.md`、`docs/development/testing.md`、`apps/backend/docs/agent.md` 与 `apps/desktop/docs/architecture.md`。锁定的角色包、知识交付和连接器契约有独立 owner。
 
-- [ ] RED 证明旧通用工具入口和旧 schema 的 pending 无法调度，旧审批和许可无法进入新图；已接纳的外部调用可以按原回执复核。进入发布切换前先结束旧会话在途调度。用新 graph schema metadata 承接新会话，通过官方 Auth 拒绝旧通用轮写入。移除旧通用模型工具、旧写入 API 和仅供旧格式的 UI 适配。当前知识任务的等待与交付还引用部分同名旧工具，切换时逐条核对调用方并接回其专用链路，运行知识任务回归。
-- [ ] 从 `apps/backend` 运行后端 focused/full（含 `tests/integration/agent/test_knowledge_task_roundtrip.py` 和 `tests/integration/api/test_backend_entrypoint.py`）；运行 Desktop full、官方审批兼容和生成契约检查。实际启动 Windows Tauri，使用独立 Agent 状态目录与测试业务环境，验证 FastAPI 和 LangGraph 各自的 readiness，以及子会话定位、刷新、运行中补充、原轮续办、审批替代、中断及终态。真实链路里主轮与子轮都使用 OpenAI GPT，核对实际模型 ID、Responses 项结束事件、同轮重判和人工审批。使用临时 SDK 脚本和隔离标准 MCP Server 记录无副作用调用、需要审批调用、代替后旧调用 0 次及新回执身份。
+- [ ] RED 证明旧通用工具入口和旧 schema 的 pending 无法调度，旧审批和许可无法进入新图；已接纳的外部调用可以按原回执复核。进入发布切换前先结束旧会话在途调度。用新 graph schema metadata 承接新会话，通过官方 Auth 拒绝旧通用轮写入。移除旧通用模型工具、旧写入 API 和仅供旧格式的 UI 适配。当前知识任务的等待与交付还引用部分同名旧工具，切换时逐条核对调用方并接回其专用链路。核对新位置的 `isDelegationTool`、运行活动分组、委派审批和旧 pause／continue 入口依赖，运行知识交付和只读侧栏回归。
+- [ ] 从 `apps/backend` 运行后端 focused/full（含 `tests/integration/agent/test_knowledge_task_roundtrip.py` 和 `tests/integration/api/test_backend_entrypoint.py`）；运行 Desktop 全量检查、`pnpm run test:e2e`、官方审批兼容、四类生成契约检查和 `pnpm run test:native:agent-http`。原生 transport fixture 独立验证连接切换、SSE 与请求取消。实际启动 Windows Tauri，使用独立 Agent 状态目录与测试业务环境，验证 FastAPI 和 LangGraph 各自的 readiness，以及子会话定位、刷新、运行中补充、原轮续办、审批替代、中断及终态。在 Composer 显式选择 OpenAI GPT，使用有效模型为 GPT 的验收角色。对真实主轮与子轮核对实际模型 ID、Responses 项结束事件、同轮重判和人工审批。使用临时 SDK 脚本和隔离标准 MCP Server 记录无副作用调用、需要审批调用、代替后旧调用 0 次及新回执身份。
 - [ ] 逐项核对下表。各部署验证分别记录命令、环境和结果。真实 gate 如被权限或凭据阻塞，该项保留未通过，保持新入口发布开关关闭。统一更新长期文档和生成合同，执行文档门禁与最终 diff 审查。
 - [ ] 提交 `Cut over to the V2 collaboration contract`，推送并核对远端。
 
@@ -225,6 +242,6 @@ Desktop 在已有 `agent-client.ts` 扩展 Thread 输入与子会话请求，并
 | A7/A8/A9/A14/A16 等待、终态、续派与中断 | 2、3、4 |
 | A12/A13 启动半途故障、容量与卸载 | 2、3、6 |
 | A17 存储故障与恢复 | 2、5、6 |
-| A18 Desktop 指定会话与服务端输入校验 | 6、7、8 |
+| A18 官方 Runtime、主轮提交、侧栏身份与审批 | 6、7、8 |
 | A10/A20 跨层验证与发布切换 | 7、8 |
 | A22 统一后端的双进程入口与隔离 | 0、8 |

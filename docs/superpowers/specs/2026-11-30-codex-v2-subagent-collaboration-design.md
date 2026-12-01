@@ -10,6 +10,8 @@
 
 本文以 OpenDesign 后端重构提交 `6ffc4b01` 为现状基准。现有 `SubagentService` 通过 LangGraph SDK 管理独立子 Thread 和 Run，`TaskRepository` 在官方 Store 按父 Thread 保存任务、进度与事件，当前额度为每个父 Thread 4 个开放任务。活动或待审批子轮的补充先进入 `followups`，结果通常由父轮检查任务或等待指定 Run 取得。当前通用子图通过签名角色与冻结工具目录执行，根图和子图已有审批与只读会话入口。本 Spec 的团队地址、项级同轮收件、主动结果投递和授权续派替代审批是待实现的行为。 [任务服务](../../../apps/backend/src/agent/subagents/collaboration/service.py) · [任务仓库](../../../apps/backend/src/agent/subagents/collaboration/tasks.py) · [Agent Server 当前架构](../../../apps/backend/docs/agent.md#子智能体会话的持久展示投影)
 
+Desktop 基线为 `849d6c0a`。`features/chat/MyAssistant.tsx` 使用单一 `useStreamRuntime` 接入官方 LangGraph SDK；首页 `(chat)` 由 `ChatLayout` 组合主区与 `@sidepanel`。当前 `thread.aui.tsx` 的普通发送受根轮运行与活动子任务状态控制；子会话由现有 `TaskPresentationProvider`、`SidePanelProvider` 与 `ScopedTaskMessages` 按选中范围读取和回连。根审批来自官方 interrupt，委派审批从子会话详情按实际 Run 核对；现有委派审批在待审时占用 Composer 区。运行中提交 steer 与服务端确认的审批失效呈现属于本 Spec 的目标。 [当前 Runtime](../../../apps/desktop/src/features/chat/MyAssistant.tsx#L854) · [当前 Composer](../../../apps/desktop/src/components/assistant-ui/elements/thread.aui.tsx#L913) · [当前委派审批](../../../apps/desktop/src/features/chat/components/approval-presentation.tsx#L438)
+
 ## 2. 方案选择
 
 | 方案 | 行为与代价 |
@@ -108,14 +110,16 @@
 | 层 | 责任 |
 | --- | --- |
 | Agent Server | 拥有团队和实例寻址、收件、逻辑轮、checkpoint 接续、派发排序、审批替代及状态事件。通过 LangChain middleware 和模型适配器接入执行边界，通过 LangGraph SDK/HTTP 创建、停止或恢复 Run。 |
-| Desktop Frontend | 允许用户在协作运行中从主聊天补充指令，按原会话身份交给主智能体。呈现子会话、收件状态、审批失效及回执。使用现有 assistant-ui 和服务端事件。前端投影随权威记录恢复，审批权限由服务端确认。 |
-| Tauri Core | 提供现有原生传输及生命周期能力。 |
+| Desktop Frontend | `features/chat` 接收主聊天输入、呈现活动及审批。`(chat)` 与 `@sidepanel` 组合主会话和子会话；运行、投递与审批事实取自官方 Runtime 与服务端投影。 |
+| Tauri Core | `src-tauri/src/backend` 承载两个后端进程的生命周期及绑定当前连接的原生 Agent HTTP。 |
 | Business API | 提供现有项目与绑定事实。 |
 | MCP Connector | 执行通过现行权限和准入的调用，提供工具执行结果或 Connector 错误。 |
 
 重构后的后端根为 `apps/backend/`。两个进程共用源码、`pyproject.toml`、`uv.lock` 和测试环境。FastAPI 由 `src/interfaces/api/main.py` 启动并持有 Workspace、业务数据和 PostgreSQL；LangGraph 由 `langgraph.json` 加载 `src/agent/graphs/` 的 `agent`、`plugin_subagent`、`knowledge_subagent`，经 `src/interfaces/langgraph/` 提供 Auth、HTTP 扩展和 Agent lifespan。Tauri 从同一工作目录启动两个 loopback 进程，各用其配置、凭据和状态。Agent 对 Workspace 事实的核验走受保护 HTTP。 [ADR 0020](../../architecture/adr/0020-use-one-python-backend-with-two-processes.md) · [LangGraph 配置](../../../apps/backend/langgraph.json)
 
 派遣、任务状态和收件扩展在实际存在的 `src/agent/subagents/collaboration/`；根图的工具接线归 `src/agent/graphs/assembly.py`，通用子图接线归 `src/agent/graphs/plugin_subagent.py`。同轮重判由 `src/agent/middleware/runtime/model.py` 承接，审批与工具准入归 `src/agent/approvals/`，恢复入口归 `src/interfaces/langgraph/approval_resume.py`。主 Thread 的补充指令和子会话读取分别经 `routes/thread_execution.py`、`routes/subagents.py`，Desktop 通过现有 HTTP client 和运行事件消费。根图当前的 `max_concurrency` 是图执行器参数，团队执行额度单独管理。 [图装配](../../../apps/backend/src/agent/graphs/assembly.py) · [Agent 接口](../../../apps/backend/src/interfaces/langgraph/app.py) · [Run 设置](../../../apps/backend/src/agent/runtime/run_config.py)
+
+Desktop 通过 `features/chat` 的唯一 Runtime 和现有 Agent client 提交意图。空闲根轮沿官方 Composer 发起新的用户轮，活动子轮的状态不能替代根轮状态。活动根轮经任务输入的受控 HTTP 提交 steer，发送目标取当前远端 Thread 与服务端确认的逻辑轮。连接、目标轮、当前草稿版本及投递结果一起核对；失败或无法完整提交时保留草稿。已有 Workspace 发送门、官方输入键位与审批入口参与接线。子审批显示期间，主轮仍按服务端资格接收用户指令，审批提交继续校验原 interrupt 身份。Windows 客户端经 `lib/backend/transport/http-transport.ts` 与 Tauri 的 `backend/agent/http_transport.rs` 复用当前连接。HTTP 和运行活动 schema 由 Agent 导出，Rust 导出的 schema 描述原生传输。 [Desktop 架构](../../../apps/desktop/docs/architecture.md) · [原生 HTTP ADR](../../architecture/adr/0017-use-scoped-native-agent-http.md)
 
 本次验收的真实模型调用仅使用仓库模型目录中的 OpenAI GPT，主轮、子轮及 API 和 Windows Desktop 的真实模型场景均适用。GPT 接入使用 Responses 协议，适配器须保留 `response.output_item.done`、输出项阶段、身份和响应取消信号。真实审批场景使用现有 `ask_user` 权限配置，人工审批与新指令竞争按 §5 验证。每条验收证据记录实际 Model ID 与推理档位。 [OpenAI 流式事件](https://developers.openai.com/api/reference/resources/responses/streaming-events#response-output_item-done) · [模型目录](../../../apps/backend/src/agent/models/catalog.py) · [审批路由](../../../apps/backend/src/agent/runtime/run_context.py#L82)
 
@@ -127,7 +131,7 @@
 - 到达只表示 Agent Server 已提交邮件，进入上下文只表示收件位置已经可恢复地推进，最终报告用子轮终态作依据。通过稳定消息 ID 与检查点对账，保证重试时同一逻辑历史里只有一份已提交邮件。分别验证接受后未消费、消费写入时中断、子轮已终态但未投递、回执已记而确认丢失等窗口。根轮取消时保留已有可恢复邮件和结果。受控进程退出后按已声明的存储能力恢复。有未确认的持久化写入时暴露未确认状态并核对原记录。
 - 可保留历史的子会话卸载后继续可读。暂停会话、停止指定子轮、Agent Server 受控退出和用户重启是不同动作。服务端退出过程中收束正在接受的派遣、等待和结果写入。对已有签名的项目或资源发生撤销、运行绑定变更、版本失效等情况，重启后先核验原执行权威和回执，再允许新的工具动作。
 - 首版发布直接切换到新的通用协作入口、工具契约与运行状态。切换前停止接受旧任务，结束在途旧轮，撤销尚未使用的旧审批与许可。已接纳的调用通过执行回执独立核对。旧任务及其 checkpoint 不进入新调度器，旧工具和旧事件不在新契约中提供适配。本 Spec 只规定运行切换，历史数据的清理不属于发布步骤。
-- Desktop 对齐按任务实例定位的活动与会话查看。子线程展现只读过程，补充任务经主会话或受信的协作入口投给已寻址实例。Agent Server 也约束直接向子 Thread 提交用户输入，避免绕过父会话及项目边界。已派遣、已交互、中断与完成各自使用服务端确认的活动事件。只有收到消费确认时才显示来信已进入本轮。刷新和断链恢复会合并服务器事件与历史条目，并区分从发起活动进入子会话和主会话继续输入。服务端保留目标不存在、目标不可访问、容量不足、角色或模型不可用、审批已失效、投递未确认和执行结果未确认等含义。 [Codex 子 Thread 输入权限](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/app-server/src/request_processors/thread_input.rs#L8-L36)
+- Desktop 在现有子任务索引和侧栏选择上，按连接、父 Thread、子实例和实际轮关联服务端活动。侧栏复用只读 transcript，直接输入由 Agent Server 拒绝，授权的子审批使用既有委派入口。已派遣、已交互、中断、完成和审批失效使用服务端确认，来信已进入本轮需有消费确认。刷新、断线或切换选择后，只关联对应身份的历史与在途事件，过期审批提交返回明确失效。 [Codex 子 Thread 输入权限](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/app-server/src/request_processors/thread_input.rs#L8-L36)
 
 [Codex 终态结果写入确认](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/core/src/session/mod.rs#L4986-L5071) · [Codex 挂起时补存终态结果](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/core/src/agent/control/runtime.rs#L389-L483) · [Codex 活动事件](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/codex-rs/app-server-protocol/src/protocol/v2/item.rs#L1357-L1370)
 
@@ -154,11 +158,11 @@
 | A15 | 已在途工具、重连与 Provider 收尾 | 可恢复断线、正常终态先到、无收尾确认、内容过滤重试或收尾中用户插话时，已确认项保留，未派发旧调用为 0，来信同轮进入一次。另注入终止错误和重试耗尽，验证当前轮按错误终结、待消费来信仍可接收、已派发调用有原回执。 |
 | A16 | 多级结果路由及状态 | 由祖先或同级实例续派非直属实例，成功时核对发起轮活动与原父会话结果邮件分别到达，发起方仅收到活动时不会被其唤醒，显式转交后可唤醒。验证无共同发起轮、空正文成功、失败、中断及已卸载状态。列举不隐式启动模型，中断自己和根被拒绝。 |
 | A17 | 新契约的存储故障与恢复 | 验证运行世代变化和失效权限，覆盖收件已接受但未消费、消费确认丢失、终态暂未投递以及回执未确定时的受控重启。按存储实际证明的恢复范围报告结果。 |
-| A18 | 桌面明确选中对象 | 主轮运行中可补充指令。预期轮变化或当前任务不可 steer 时，服务端返回未送达，界面保留输入。子会话可查看来信、原审批失效和续办轨迹，直接向受控子 Thread 提交用户输入被拒绝。刷新、回放和并发运行保持各自实例的来源与状态。 |
+| A18 | Desktop 运行中补充与选中身份 | 活动根轮补充指令沿原 Thread；只有后台子轮活动时，空闲根仍可发起新轮。子审批显示期间验证符合资格的主 Composer 仍可输入并提交。目标轮变化、不允许 steer 或切换连接时，失败反馈留在原目标并保留草稿。子会话侧栏可查看来信、审批失效和续办，直接向受控子 Thread 写入被拒绝。刷新、断链和并发切换后，活动、审批和草稿仍关联各自真实身份。 |
 | A19 | 最终回答与同轮重新开放 | 覆盖显式最终阶段的可见、空白和空文本，以及无阶段可见正文。收尾时保留最终回答且仅有普通来信，当前轮终结。下一用户轮先提交用户输入，留存来信进入后续可接收边界。收尾中收到合格插话或工具结果要求继续时，当前轮重新开放收件。 |
 | A20 | 发布切换 | 验证新会话统一使用新工具和状态契约，旧任务、旧续派入口、旧审批与旧许可均不能进入新调度。切换前已接纳的调用仍能按原回执核对，其余旧待派发调用为 0 次。 |
 | A21 | 未知执行结果与等价重提 | 旧动作已接纳但回执未知。令模型在同轮重判后以不同调用 ID 提出等价动作，验证先查询原回执或外部系统状态，未查明时没有重复 Connector 调用。达到已知结果后，独立的新动作仍按现有审批策略求值。 |
-| A22 | 重构后的进程与接口归属 | 在统一后端工作目录启动三张 LangGraph 图、Auth 和 HTTP，并核对独立 FastAPI 入口。验证两侧启动配置与状态隔离，既有 graph ID、子会话读取权限和生成契约与当前 owner 一致。 |
+| A22 | 重构后的进程与接口归属 | 在统一后端工作目录启动三张 LangGraph 图、Auth 和 HTTP，并核对独立 FastAPI 入口。验证两侧启动配置与状态隔离，既有 graph ID、子会话读取权限和生成契约与当前 owner 一致；Desktop 静态入口、侧栏回退与原生传输继续按重构后的路径工作。 |
 
 进入实现后，按仓库[测试说明](../../development/testing.md)为 Agent Server、Desktop 和实际外部连接逐层记录证据。首版完成结论分别列出确定性测试、OpenAI GPT 真实模型、Windows Tauri 与真实 Connector 的执行结果。具体命令、fixture 和故障注入方式由实施计划确定。
 
