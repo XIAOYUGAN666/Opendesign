@@ -151,11 +151,13 @@ apps/desktop/
 
 **后端入口**为 `apps/backend/langgraph.json`、`src/interfaces/langgraph/auth.py`、`app.py`、`lifespan.py`、`src/interfaces/api/main.py`、`tests/test_langgraph_config.py`、`tests/integration/agent/test_agent_server_owner_lock.py` 与 `tests/integration/api/test_backend_entrypoint.py`。
 
-- [ ] 在 `apps/backend` 运行 `uv lock --check` 和 `uv run --frozen python -m pytest -q tests/test_langgraph_config.py tests/integration/agent/test_agent_server_owner_lock.py tests/integration/api/test_backend_entrypoint.py`。核对现有 `agent`、`plugin_subagent`、`knowledge_subagent`、Auth 和 HTTP 注册，验证 Agent Server 的状态目录锁和 FastAPI 独立入口。
-- [ ] 在 `apps/backend` 运行 `uv run --frozen python -m scripts.export_plugin_runtime_openapi --check`，在 `apps/desktop` 运行 `pnpm run check:plugin-contracts` 和 `node scripts/generate-presentation-contracts.mjs --check`。生成入口使用统一后端目录，Agent HTTP 和呈现各有权威类型。
-- [ ] 核对基线仍是每父 Thread 限额与目标 Run 领取结果。保留 `tests/agent/test_async_plugin_tasks.py` 的当前行为证据，后续用新契约测试替换预期发生变化的断言。根图 `max_concurrency` 继续限制图执行器，团队容量由任务 2 独立承担。
-- [ ] 复跑前端 typecheck、聊天路由和 `features/chat` 定向 Jest。检查 `pnpm run check:approval-contracts`、`pnpm run check:agent-http-contracts`，核对 Rust 传输 schema 与后端业务 HTTP schema 的输出路径和 owner。
-- [ ] 记录后端 `6ffc4b01` 和 Desktop `849d6c0a` 基线、验证命令与结果；原生两进程启动、恢复和知识回归在任务 8 再验收。
+- [x] 在 `apps/backend` 运行 `uv lock --check` 和 `uv run --frozen python -m pytest -q tests/test_langgraph_config.py tests/integration/agent/test_agent_server_owner_lock.py tests/integration/api/test_backend_entrypoint.py`。核对现有 `agent`、`plugin_subagent`、`knowledge_subagent`、Auth 和 HTTP 注册，验证 Agent Server 的状态目录锁和 FastAPI 独立入口。
+- [x] 在 `apps/backend` 运行 `uv run --frozen python -m scripts.export_plugin_runtime_openapi --check`，在 `apps/desktop` 运行 `pnpm run check:plugin-contracts` 和 `node scripts/generate-presentation-contracts.mjs --check`。生成入口使用统一后端目录，Agent HTTP 和呈现各有权威类型。
+- [x] 核对基线仍是每父 Thread 限额与目标 Run 领取结果。保留 `tests/agent/test_async_plugin_tasks.py` 的当前行为证据，后续用新契约测试替换预期发生变化的断言。根图 `max_concurrency` 继续限制图执行器，团队容量由任务 2 独立承担。
+- [x] 复跑前端 typecheck、聊天路由和 `features/chat` 定向 Jest。检查 `pnpm run check:approval-contracts`、`pnpm run check:agent-http-contracts`，核对 Rust 传输 schema 与后端业务 HTTP schema 的输出路径和 owner。
+- [x] 记录后端 `6ffc4b01` 和 Desktop `849d6c0a` 基线、验证命令与结果；原生两进程启动、恢复和知识回归在任务 8 再验收。
+
+执行基线 83e728d8。后端 17 项、Desktop 11 套 204 项通过，依赖锁、typecheck、Agent HTTP 导出与四类前端生成契约检查通过。实施期 Codex 源码核对固定在 8c04e2529c7793ab55d4d29457f2aef3fbdb4125。
 
 ### 任务 1 — 规范路径与协作身份
 
