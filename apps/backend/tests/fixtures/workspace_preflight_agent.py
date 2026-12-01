@@ -471,6 +471,7 @@ def _fixture_run(state: ChatState, *, create=False):
     if prior and not create:
         return RunSummaryRecord.model_validate(prior["props"]).model_copy(update={"transport_run_id": transport_id})
     return RunSummaryRecord(thread_id=thread_id, logical_run_id=transport_id, transport_run_id=transport_id, started_at=datetime.now(timezone.utc),
+                            can_steer=True if "协作浏览器测试" in _prompt(state) else None,
                             user_message_id=next((message.id for message in reversed(state.get("messages", [])) if isinstance(message, HumanMessage) and message.id), None)) if create else None
 
 
@@ -499,7 +500,7 @@ def fixture_finish(state: ChatState):
     result = fault_node(state)  # An exception cannot publish a successful terminal.
     record = _fixture_run(state)
     if record and "无结束记录" not in _prompt(state):
-        terminal = record.model_copy(update={"terminal": "complete", "terminal_at": datetime.now(timezone.utc)})
+        terminal = record.model_copy(update={"terminal": "complete", "terminal_at": datetime.now(timezone.utc), "can_steer": None})
         push_ui_message("run_activity", terminal.model_dump(mode="json", by_alias=True, exclude_none=True), id=f"run:{record.thread_id}:{record.logical_run_id}")
     return result
 

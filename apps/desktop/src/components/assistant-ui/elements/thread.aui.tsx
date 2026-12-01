@@ -8,7 +8,10 @@ import {
 import { PluginReferenceIcon } from "@/features/plugins/components/plugins/plugin-icon";
 import { ComposerPackageMenus } from "@/features/plugins/components/composer-package-menus";
 import { ThreadMcpStatus } from "@/features/chat/components/thread-mcp-status";
-import { useTaskIndex, isDelegatedActive } from "@/features/chat/components/task-presentation";
+import { useTaskIndex } from "@/features/chat/components/task-presentation";
+import { useComposerSteer, type ComposerSteerTarget } from "@/features/chat/hooks/use-composer-steer";
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { COMMAND_PRIORITY_NORMAL, KEY_ENTER_COMMAND } from "lexical";
 import { createSubagentClient } from "@/features/plugins/agent-client";
 import type { AgentServerConnection } from "@/lib/backend/lifecycle/agent-server-contract";
 import {
@@ -185,6 +188,8 @@ export type ThreadProps = ReferenceProps & {
   modelSelection?: ComposerModelSelectionState | undefined;
   webAccess?: ComposerWebAccessState | undefined;
   sendDisabledReason?: string | undefined;
+  steerTarget?: ComposerSteerTarget;
+  steerDisabledReason?: string;
 };
 
 export type ComposerWebAccessState = {
@@ -331,6 +336,8 @@ export const Thread: FC<ThreadProps> = ({
   modelSelection,
   webAccess,
   sendDisabledReason,
+  steerTarget,
+  steerDisabledReason,
   ...references
 }) => {
   const isEmpty = useAuiState((s) => s.thread.isEmpty);
@@ -346,6 +353,8 @@ export const Thread: FC<ThreadProps> = ({
           modelSelection={modelSelection}
           webAccess={webAccess}
           sendDisabledReason={sendDisabledReason}
+          steerTarget={steerTarget}
+          steerDisabledReason={steerDisabledReason}
         />
       </ThreadComponentsContext.Provider>
     </ReadOnlyContext.Provider>
@@ -360,6 +369,8 @@ const ThreadRoot: FC<
     modelSelection?: ComposerModelSelectionState;
     webAccess?: ComposerWebAccessState;
     sendDisabledReason?: string;
+    steerTarget?: ComposerSteerTarget;
+    steerDisabledReason?: string;
   }
 > = ({
   isEmpty,
@@ -368,6 +379,8 @@ const ThreadRoot: FC<
   modelSelection,
   webAccess,
   sendDisabledReason,
+  steerTarget,
+  steerDisabledReason,
   ...references
 }) => {
   const readOnly = useThreadReadOnly();
@@ -525,6 +538,8 @@ const ThreadRoot: FC<
                       modelSelection={modelSelection}
                       webAccess={webAccess}
                       sendDisabledReason={sendDisabledReason}
+                      steerTarget={steerTarget}
+                      steerDisabledReason={steerDisabledReason}
                       actionBarLeading={ComposerActionBarLeading}
                       contextUsage={ComposerContextUsage}
                       footer={ComposerFooterComponent}
@@ -542,6 +557,8 @@ const ThreadRoot: FC<
                         modelSelection={modelSelection}
                         webAccess={webAccess}
                         sendDisabledReason={sendDisabledReason}
+                        steerTarget={steerTarget}
+                        steerDisabledReason={steerDisabledReason}
                         actionBarLeading={ComposerActionBarLeading}
                         contextUsage={ComposerContextUsage}
                       />
@@ -769,6 +786,8 @@ const Composer: FC<
     modelSelection?: ComposerModelSelectionState;
     webAccess?: ComposerWebAccessState;
     sendDisabledReason?: string;
+    steerTarget?: ComposerSteerTarget;
+    steerDisabledReason?: string;
     actionBarLeading?: ComponentType;
     contextUsage?: ComponentType | undefined;
     footer?: ComponentType;
@@ -778,6 +797,8 @@ const Composer: FC<
   modelSelection,
   webAccess,
   sendDisabledReason,
+  steerTarget,
+  steerDisabledReason,
   actionBarLeading,
   contextUsage,
   footer: Footer,
@@ -786,6 +807,8 @@ const Composer: FC<
   const captureAttachmentInput = useCaptureAttachmentInput();
   const pasteAttachmentInput = usePasteAttachmentInput();
   const aui = useAui();
+  const running = useAuiState((state) => state.thread.isRunning);
+  const steer = useComposerSteer(steerTarget, steerDisabledReason);
   const model = modelSelection?.selection.model;
   const reasoningEffort = modelSelection?.selection.reasoningEffort;
   const webEnabled = webAccess?.enabled;
@@ -809,7 +832,10 @@ const Composer: FC<
         <ReferenceTriggers {...references} />
         <ComposerPrimitive.Root
           onSubmit={(event) => {
-            if (sendDisabledReason) event.preventDefault();
+            if (running) {
+              event.preventDefault();
+              steer.submit();
+            } else if (sendDisabledReason) event.preventDefault();
           }}
           className={cn(
             paper,
@@ -834,18 +860,27 @@ const Composer: FC<
               placeholder="请输入消息…"
               className={LEXICAL_INPUT_CLASS}
               directiveChip={ReferenceChip}
-              submitMode={sendDisabledReason ? "none" : "enter"}
+              submitMode={running || sendDisabledReason ? "none" : "enter"}
               autoFocus={autoFocus}
               enterKeyHint="send"
               aria-label="消息输入框"
-            />
+              onInputCapture={steer.markEdited}
+            >
+              {running && steerTarget ? <SteerEnter onSubmit={steer.submit} /> : null}
+            </LexicalComposerInput>
             <ComposerAction
               modelSelection={modelSelection}
               webAccess={webAccess}
               sendDisabledReason={sendDisabledReason}
               actionBarLeading={actionBarLeading}
               contextUsage={contextUsage}
+              steer={running && steerTarget ? steer : undefined}
             />
+            {running && (steer.message || (steerTarget && steer.reason)) ? (
+              <p role="status" className="px-1 text-xs text-muted-foreground">
+                {steer.message ?? steer.reason}
+              </p>
+            ) : null}
           </ComposerPrimitive.AttachmentDropzone>
         </ComposerPrimitive.Root>
       </ComposerPrimitive.Unstable_TriggerPopoverRoot>
@@ -854,24 +889,38 @@ const Composer: FC<
   );
 };
 
+function SteerEnter({ onSubmit }: { onSubmit: () => void }) {
+  const [editor] = useLexicalComposerContext();
+  const submit = useEffectEvent(onSubmit);
+  useEffect(
+    () => editor.registerCommand(KEY_ENTER_COMMAND, (event) => {
+      if (!event || event.isComposing || editor.isComposing() || event.shiftKey || event.ctrlKey || event.metaKey) return false;
+      event.preventDefault();
+      submit();
+      return true;
+    }, COMMAND_PRIORITY_NORMAL),
+    [editor],
+  );
+  return null;
+}
+
 const ComposerAction: FC<{
   modelSelection?: ComposerModelSelectionState;
   webAccess?: ComposerWebAccessState;
   sendDisabledReason?: string;
   actionBarLeading?: ComponentType;
   contextUsage?: ComponentType | undefined;
+  steer?: ReturnType<typeof useComposerSteer>;
 }> = ({
   modelSelection,
   webAccess,
   sendDisabledReason,
   actionBarLeading: ActionBarLeading,
   contextUsage: ContextUsage,
+  steer,
 }) => {
   const canSend = useAuiState((s) => s.composer.canSend);
   const taskIndex = useTaskIndex();
-  const activeChild = taskIndex.entries.some(({ delegated }) =>
-    delegated && isDelegatedActive(delegated.status),
-  );
   const { ComposerCancel = ComposerCancelButton } = useContext(ThreadComponentsContext);
   return (
     <div className="aui-composer-action-wrapper relative flex min-w-0 items-center gap-2">
@@ -911,7 +960,7 @@ const ComposerAction: FC<{
           </AuiIf>
         </AuiIf>
         {taskIndex.paused && <ResumeSubagentSession />}
-        {!taskIndex.paused && !activeChild && <AuiIf condition={(s) => !s.thread.isRunning}>
+        {!taskIndex.paused && <AuiIf condition={(s) => !s.thread.isRunning}>
           <ComposerPrimitive.Send
             aria-label="发送消息"
             aria-describedby={
@@ -926,7 +975,17 @@ const ComposerAction: FC<{
             }
           />
         </AuiIf>}
-        {!taskIndex.paused && <AuiIf condition={(s) => s.thread.isRunning || activeChild}>
+        {steer && (
+          <ComposerSend
+            type="submit"
+            aria-label="补充指令"
+            title={steer.reason ?? "补充指令"}
+            streaming={false}
+            idle={!steer.canSubmit}
+            disabled={!steer.canSubmit}
+          />
+        )}
+        {!taskIndex.paused && <AuiIf condition={(s) => s.thread.isRunning}>
           <ComposerCancel />
         </AuiIf>}
       </div>

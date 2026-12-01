@@ -40,10 +40,12 @@ import { usePluginRuntime } from "@/features/plugins/components/plugins/plugin-r
 import {
   createPluginAgentClient,
   createPluginSessionClient,
+  createSteerClient,
 } from "@/features/plugins/agent-client";
 import {
   useStreamRuntime,
   useLangChainInterrupts,
+  useLangChainState,
   useLangChainStream,
 } from "@assistant-ui/react-langchain";
 import {
@@ -140,6 +142,10 @@ import {
   type WorkspaceRuntimeClient,
 } from "@/features/workspaces/workspace-runtime-client";
 import { createBrowserWorkspaceFixturePicker } from "@/features/workspaces/browser-workspace-fixture";
+import { parseRunActivityRecord } from "@/features/chat/run-activity-contract";
+import type { ComposerSteerTarget } from "@/features/chat/hooks/use-composer-steer";
+
+const EMPTY_RUN_UI: readonly unknown[] = [];
 
 const toolUIConfig = AuiConfig({
   tools: Tools({ toolkit: createToolUIToolkit({ TaskToolUI, TodoToolUI }) }),
@@ -1245,6 +1251,45 @@ export function MyAssistant() {
         (item) => item.id === state.threads.mainThreadId,
       )?.remoteId,
   );
+  const stream = useLangChainStream();
+  const ui = useLangChainState<readonly unknown[]>("ui", EMPTY_RUN_UI);
+  const currentSteerTurn = useMemo(() => {
+    if (!activeRemoteThread || stream?.threadId !== activeRemoteThread)
+      return undefined;
+    for (const value of [...ui].reverse()) {
+      if (!value || typeof value !== "object") continue;
+      const item = value as { name?: unknown; props?: unknown };
+      if (item.name !== "run_activity") continue;
+      const run = parseRunActivityRecord(item.props);
+      if (
+        run?.recordKind === "run" &&
+        run.threadId === activeRemoteThread &&
+        !run.taskToolCallId
+      ) {
+        return run.canSteer && !run.terminal ? run.logicalRunId : undefined;
+      }
+    }
+    return undefined;
+  }, [activeRemoteThread, stream?.threadId, ui]);
+  const steerTarget = useMemo<ComposerSteerTarget | undefined>(() => {
+    if (!agentConnection || !activeRemoteThread || !currentSteerTurn)
+      return undefined;
+    const send = createSteerClient(agentConnection);
+    return {
+      threadId: activeRemoteThread,
+      logicalTurnId: currentSteerTurn,
+      send: (messageId, text, signal) =>
+        send(
+          activeRemoteThread,
+          {
+            expectedLogicalTurnId: currentSteerTurn,
+            messageId,
+            text,
+          },
+          signal,
+        ),
+    };
+  }, [agentConnection, activeRemoteThread, currentSteerTurn]);
   useEffect(() => {
     if (!agentConnection || !activeRemoteThread) return;
     const client = createPluginSessionClient(agentConnection);
@@ -1404,6 +1449,12 @@ export function MyAssistant() {
             webAccess={webAccess}
             components={components}
             sendDisabledReason={sendGate.allowed ? undefined : sendGate.reason}
+            steerTarget={steerTarget}
+            steerDisabledReason={
+              sendGate.allowed || sendGate.reasonCode === "WORKSPACE_BUSY"
+                ? undefined
+                : sendGate.reason
+            }
           />
         </ThreadLoadBoundary>
       </WorkspaceComposerFooterContext.Provider>

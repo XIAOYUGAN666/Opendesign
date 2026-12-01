@@ -23,7 +23,7 @@ const mockState = {
     status: { type: "running" },
     parts: [] as MessagePart[],
   },
-  composer: { dictation: null },
+  composer: { text: "", attachments: [], dictation: null },
 };
 
 function mockContainer({

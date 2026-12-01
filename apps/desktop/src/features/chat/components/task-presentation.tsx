@@ -254,6 +254,7 @@ export function TaskPresentationProvider({
     threadId: string;
     client: SubagentClient;
     tasks: readonly components["schemas"]["SubagentView"][];
+    completionActivity: readonly components["schemas"]["TaskEvent"][];
     paused: boolean;
   }>();
   const [asyncRevision, refreshAsync] = useState(0);
@@ -271,6 +272,7 @@ export function TaskPresentationProvider({
           threadId,
           client,
           tasks: result.tasks,
+          completionActivity: result.completionActivity ?? [],
           paused: result.paused,
         });
         again ||= result.tasks.some((task) => isDelegatedActive(task.status));
@@ -367,6 +369,19 @@ export function TaskPresentationProvider({
         ? (delegated?.tasks ?? [])
         : [];
     const entries = tasks.map((task) => {
+      const completions = delegated!.completionActivity.filter(
+        (event) => event.sourceAgentPath === task.agentPath,
+      );
+      const known = new Set(task.events.map(({ eventId }) => eventId));
+      const projectedTask = completions.length
+        ? {
+            ...task,
+            events: [
+              ...task.events,
+              ...completions.filter(({ eventId }) => !known.has(eventId)),
+            ],
+          }
+        : task;
       const parent = stream?.messages.find(
         (message) =>
           "tool_calls" in message &&
@@ -374,7 +389,7 @@ export function TaskPresentationProvider({
           message.tool_calls.some((call) => call.id === task.toolCallId),
       );
       return {
-        delegated: task,
+        delegated: projectedTask,
         name: task.roleName,
         description: task.taskName,
         selection: {
@@ -724,7 +739,8 @@ export function TaskToolUI(
     (props.isError || delivery?.outcome === "failed" ? "error" : undefined) ??
     (props.status.type === "incomplete" && props.status.reason === "cancelled"
       ? "cancelled"
-      : props.toolName !== "start_async_task" && props.result !== undefined
+      : !["start_async_task", "spawn_agent"].includes(props.toolName) &&
+          props.result !== undefined
         ? "complete"
         : taskTerminal(entry));
   const running = entry?.delegated
@@ -755,7 +771,9 @@ export function TaskToolUI(
 }
 
 export function isDelegationTool(name: string) {
-  return name === "task" || name === "start_async_task";
+  return (
+    name === "task" || name === "start_async_task" || name === "spawn_agent"
+  );
 }
 
 const taskActions = {
@@ -776,12 +794,17 @@ const taskActions = {
 function TaskExchange({
   action,
   name = "子智能体",
+  source,
+  target,
 }: {
   action: keyof typeof taskActions;
   name?: string;
+  source?: string | null;
+  target?: string | null;
 }) {
   const event = taskActions[action];
-  const to = "to" in event ? event.to : undefined;
+  const from = source ?? event.from;
+  const to = target ?? ("to" in event ? event.to : undefined);
   const endpoint = (agent: string) => (
     <span
       data-slot="handoff-agent"
@@ -794,14 +817,10 @@ function TaskExchange({
   );
   return (
     <li
-      aria-label={
-        to
-          ? `${event.from}向${to}${event.label}`
-          : `${event.from}${event.label}`
-      }
+      aria-label={to ? `${from}向${to}${event.label}` : `${from}${event.label}`}
       className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 py-1 text-xs text-muted-foreground"
     >
-      {endpoint(event.from)}
+      {endpoint(from)}
       {to ? (
         <>
           <span
@@ -896,9 +915,11 @@ function DelegatedTaskRow({
             >
               {events.map((event, i) => (
                 <TaskExchange
-                  key={`${event.time}:${i}`}
+                  key={event.eventId ?? `${event.time}:${i}`}
                   action={event.action}
                   name={name}
+                  source={event.sourceAgentPath}
+                  target={event.targetAgentPath}
                 />
               ))}
             </ul>
@@ -1064,20 +1085,28 @@ function DelegatedTaskTranscript({
   children: ComponentProps<typeof ScopedTaskMessages>["children"];
 }) {
   const task = entry.delegated!;
-  const { id, status, runId } = task;
+  const { id, status, runId, logicalTurnId } = task;
   const [detail, setDetail] =
     useState<components["schemas"]["SubagentDetail"]>();
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
-  const currentDetail = detail?.task.runId === runId ? detail : undefined;
+  const currentDetail =
+    detail?.task.runId === runId &&
+    detail?.task.id === id &&
+    (detail?.task.logicalTurnId ?? null) === (logicalTurnId ?? null)
+      ? detail
+      : undefined;
   const currentTask = currentDetail?.task ?? task;
   const latestEvents =
     task.events.length >= currentTask.events.length
       ? task.events
       : currentTask.events;
   const reports = useMemo(
-    () => latestEvents.filter((event) => event.action === "reported"),
-    [latestEvents],
+    () =>
+      logicalTurnId
+        ? []
+        : latestEvents.filter((event) => event.action === "reported"),
+    [latestEvents, logicalTurnId],
   );
   const detailStatus = currentTask.status;
   const running = isDelegatedActive(detailStatus);
@@ -1087,9 +1116,15 @@ function DelegatedTaskTranscript({
     async function read() {
       try {
         const next = await client.detail(parent, id, controller.signal);
-        if (controller.signal.aborted || next.task.id !== id) return;
-        setDetail(next);
-        setFailed(false);
+        if (controller.signal.aborted) return;
+        if (
+          next.task.id === id &&
+          next.task.runId === runId &&
+          (next.task.logicalTurnId ?? null) === (logicalTurnId ?? null)
+        ) {
+          setDetail(next);
+          setFailed(false);
+        }
       } catch {
         if (!controller.signal.aborted) setFailed(true);
       }
@@ -1100,15 +1135,20 @@ function DelegatedTaskTranscript({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [client, id, parent, revision, running, runId, status]);
+  }, [client, id, logicalTurnId, parent, revision, running, runId, status]);
   const presentation = useMemo(
     () =>
-      delegatedTranscriptPresentation(
-        currentTask,
-        latestEvents,
-        (currentDetail?.messages ?? []) as DelegatedMessage[],
-      ),
-    [currentTask, latestEvents, currentDetail?.messages],
+      logicalTurnId && currentDetail
+        ? {
+            messages: (currentDetail.messages ?? []) as DelegatedMessage[],
+            ui: currentDetail.ui ?? [],
+          }
+        : delegatedTranscriptPresentation(
+            currentTask,
+            latestEvents,
+            (currentDetail?.messages ?? []) as DelegatedMessage[],
+          ),
+    [currentTask, currentDetail, latestEvents, logicalTurnId],
   );
   const converted = useExternalMessageConverter({
     messages: presentation.messages as LangChainBaseMessage[],

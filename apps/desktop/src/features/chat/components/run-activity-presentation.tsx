@@ -569,6 +569,7 @@ const activityGroups = groupPartByType({
   reasoning: ["group-reasoning"],
   "tool-call:task": ["group-task"],
   "tool-call:start_async_task": ["group-task"],
+  "tool-call:spawn_agent": ["group-task"],
   "tool-call": ["group-tool"],
   "standalone-tool-call": [],
 });

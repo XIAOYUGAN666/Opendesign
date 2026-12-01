@@ -18,7 +18,7 @@ let mockState = {
     capabilities: { attachments: false, dictation: false },
   },
   threads: { isLoading: false },
-  composer: { dictation: null },
+  composer: { dictation: null, text: "", attachments: [] },
   message: {
     role: "assistant" as const,
     composer: { isEditing: false },
@@ -349,7 +349,7 @@ describe("Thread generic composition", () => {
         capabilities: { attachments: false, dictation: false },
       },
       threads: { isLoading: false },
-      composer: { dictation: null },
+      composer: { dictation: null, text: "", attachments: [] },
       message: {
         role: "assistant",
         composer: { isEditing: false },

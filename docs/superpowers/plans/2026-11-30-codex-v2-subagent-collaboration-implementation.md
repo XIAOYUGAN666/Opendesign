@@ -230,11 +230,13 @@ apps/desktop/
 
 **文件**为 Desktop `src/features/chat/MyAssistant.tsx`、`src/components/assistant-ui/elements/thread.aui.tsx`、`src/features/chat/components/{task-presentation,run-activity-presentation,approval-presentation}.tsx`、`src/features/chat/components/sidepanel/{sidepanel-context,sidepanel-content}.tsx`、`src/features/plugins/agent-client.ts`、对应生成契约与就近 Jest。新增 `tests/e2e/collaboration.spec.ts`。消费任务 6 的 `POST /threads/{thread_id}/execution/steer`、官方 UI 事件、子会话详情和审批身份。
 
-- [ ] 测试主 Composer 的提交。活动根轮经现有客户端只提交一次 steer，使用权威逻辑轮 ID；空闲根轮仍由官方 Composer 开新轮，即使子轮在后台运行。委派审批可见且根轮允许新输入时，主 Composer 仍能提交指令。根轮已变化、当前无法接收、连接切换或响应迟到时，保留原草稿。服务端确认后只清理已提交的草稿版本，保留发送期间新增的输入。键盘 Enter 与按钮使用同一提交判断，沿用 Workspace send gate 和 IME 行为。
-- [ ] 从 `MyAssistant` 的现有 Runtime 和服务端活动读取实际远端 Thread、当前逻辑轮及连接。把运行中提交接到原 `thread.aui.tsx` 的主 Composer，保持编辑历史消息与停止动作各自的官方入口。文本、附件和引用按现有输入契约处理，无法完整提交时保留草稿并显示原因。运行中补充只走受控 Agent HTTP，沿现有连接级 fetch；停止目标和补充指令采用不同动作。
-- [ ] 测试并实现事件及审批对账。子任务选择由 `SidePanelProvider` 按连接和父 Thread 绑定，通用子会话详情匹配稳定实例、逻辑轮和服务端事件 ID。根审批从官方 interrupt 读取，子审批沿 `DelegatedApprovals` 的授权详情及提交入口。调整待审组合以保留符合资格的主轮输入，审批和补充各自提交。旧审批失效只取服务端确认，迟到结果、读取失败与历史重放不误改其他审批和会话。侧栏复用 `ScopedTaskMessages` 和只读 transcript。
-- [ ] 增加 Playwright 用例覆盖主聊天普通发送和运行中补充、待审批替代、切换主 Thread／子实例、断线刷新、可见侧栏回到正确实例及静态插槽回退。以同源合同 fixture 驱动确定性事件，在浏览器记录 console、窄窗与键盘交互。Windows WebView 的 GPT 链路在任务 8 验收。
-- [ ] 从 `apps/desktop` 运行定向 Jest（`thread.aui.test.tsx`、`MyAssistant.test.tsx`、`task-presentation.test.tsx`、`run-activity-presentation.test.tsx`、`approval-presentation.test.tsx`、`scoped-task-read.test.tsx` 和 HTTP client／transport）、`pnpm run typecheck`、`pnpm test`、`pnpm run lint`、`pnpm run format:check`、`pnpm run build`、`pnpm exec playwright test tests/e2e/collaboration.spec.ts` 及 `pnpm run test:compatibility:approval`。提交 `Present live collaboration in the desktop chat` 并推送。
+- [x] 测试主 Composer 的提交。活动根轮经现有客户端只提交一次 steer，使用权威逻辑轮 ID；空闲根轮仍由官方 Composer 开新轮，即使子轮在后台运行。委派审批可见且根轮允许新输入时，主 Composer 仍能提交指令。根轮已变化、当前无法接收、连接切换或响应迟到时，保留原草稿。服务端确认后只清理已提交的草稿版本，保留发送期间新增的输入。键盘 Enter 与按钮使用同一提交判断，沿用 Workspace send gate 和 IME 行为。
+- [x] 从 `MyAssistant` 的现有 Runtime 和服务端活动读取实际远端 Thread、当前逻辑轮及连接。把运行中提交接到原 `thread.aui.tsx` 的主 Composer，保持编辑历史消息与停止动作各自的官方入口。文本、附件和引用按现有输入契约处理，无法完整提交时保留草稿并显示原因。运行中补充只走受控 Agent HTTP，沿现有连接级 fetch；停止目标和补充指令采用不同动作。
+- [x] 测试并实现事件及审批对账。子任务选择由 `SidePanelProvider` 按连接和父 Thread 绑定，通用子会话详情匹配稳定实例、逻辑轮和服务端事件 ID。根审批从官方 interrupt 读取，子审批沿 `DelegatedApprovals` 的授权详情及提交入口。调整待审组合以保留符合资格的主轮输入，审批和补充各自提交。旧审批失效只取服务端确认，迟到结果、读取失败与历史重放不误改其他审批和会话。侧栏复用 `ScopedTaskMessages` 和只读 transcript。
+- [x] 增加 Playwright 用例覆盖主聊天普通发送和运行中补充、待审批替代、切换主 Thread／子实例、断线刷新、可见侧栏回到正确实例及静态插槽回退。以同源合同 fixture 驱动确定性事件，在浏览器记录 console、窄窗与键盘交互。Windows WebView 的 GPT 链路在任务 8 验收。
+- [x] 从 `apps/desktop` 运行定向 Jest（`thread.aui.test.tsx`、`MyAssistant.test.tsx`、`task-presentation.test.tsx`、`run-activity-presentation.test.tsx`、`approval-presentation.test.tsx`、`scoped-task-read.test.tsx` 和 HTTP client／transport）、`pnpm run typecheck`、`pnpm test`、`pnpm run lint`、`pnpm run format:check`、`pnpm run build`、`pnpm exec playwright test tests/e2e/collaboration.spec.ts` 及 `pnpm run test:compatibility:approval`。提交 `Present live collaboration in the desktop chat` 并推送。
+
+验证记录。Jest 全量 139 个套件、921 项通过，类型检查、lint（仅已有警告）、格式检查和生产构建通过。协作 Playwright 3 项通过，覆盖 Enter、审批替代、待确认草稿、断线重试和窄窗；Thread／实例隔离由 Jest 与现有侧栏回归覆盖，静态插槽走现有就近测试。官方审批兼容 6 项通过。Windows WebView 的真实模型验收归任务 8。
 
 ### 任务 8 — 单一契约切换和真实验收
 

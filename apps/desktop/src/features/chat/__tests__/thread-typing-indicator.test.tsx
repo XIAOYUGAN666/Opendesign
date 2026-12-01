@@ -21,7 +21,7 @@ const mockAssistantState = {
     ] as TestMessage[],
   },
   threads: { isLoading: false, mainThreadId: "thread-a" },
-  composer: { dictation: null },
+  composer: { text: "", attachments: [], dictation: null },
 };
 
 let mockTodos: unknown;

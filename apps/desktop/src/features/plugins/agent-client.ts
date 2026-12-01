@@ -6,6 +6,7 @@ import type { components } from "./generated/agent-contract";
 export type EndTaskRequest = components["schemas"]["EndTaskRequestV1"];
 export type EndTaskResult = components["schemas"]["EndTaskResultV1"];
 export type EndTaskState = components["schemas"]["EndTaskStateV1"];
+export type SteerRequest = components["schemas"]["SteerRequest"];
 const ajv = new Ajv2020({ strict: true });
 ajv.addFormat("password", true);
 ajv.addFormat("uuid", /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu);
@@ -96,6 +97,11 @@ export function createPluginRequest(
             "configurationConflict",
             "pluginOperationInProgress",
             "marketplaceNotPublished",
+            "steerStaleTurn",
+            "steerUnavailable",
+            "steerMessageConflict",
+            "approvalSuperseded",
+            "approvalStale",
           ].includes(category)
         )
           throw failure(category);
@@ -104,6 +110,29 @@ export function createPluginRequest(
       throw failure("agentUnavailable");
     }
     return readJson(response);
+  };
+}
+
+export function createSteerClient(connection: AgentServerConnection) {
+  const request = createPluginRequest(connection);
+  return async (threadId: string, value: SteerRequest, signal: AbortSignal) => {
+    const result = parse<components["schemas"]["SteerReceipt"]>(
+      "SteerReceipt",
+      await request(
+        `/threads/${encodeURIComponent(threadId)}/execution/steer`,
+        {
+          method: "POST",
+          body: JSON.stringify(value),
+          signal,
+        },
+      ),
+    );
+    if (
+      result.threadId !== threadId ||
+      result.logicalTurnId !== value.expectedLogicalTurnId ||
+      result.messageId !== value.messageId
+    )
+      throw failure("contractViolation");
   };
 }
 

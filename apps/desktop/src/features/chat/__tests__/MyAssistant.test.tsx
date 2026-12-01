@@ -259,6 +259,7 @@ jest.mock("@/features/chat/threads/thread-list-adapter", () => ({
 
 jest.mock("@assistant-ui/react-langchain", () => ({
   useStreamRuntime: (options: unknown) => mockUseStreamRuntime(options),
+  useLangChainState: (_key: string, fallback: unknown) => fallback,
   useLangChainStream: () => ({
     [STREAM_CONTROLLER]: mockStreamController,
     threadId: mockStreamThreadId,

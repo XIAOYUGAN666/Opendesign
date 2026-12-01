@@ -446,6 +446,7 @@ export function DelegatedApprovals({ children }: PropsWithChildren) {
           {
             id: delegated.id,
             run: delegated.runId,
+            logicalTurnId: delegated.logicalTurnId,
             label: `${delegated.roleName} · ${delegated.taskName}`,
           },
         ]
@@ -455,6 +456,7 @@ export function DelegatedApprovals({ children }: PropsWithChildren) {
   const [recovered, setRecovered] = useState<{
     key: string;
     parent: string;
+    client: NonNullable<ReturnType<typeof useTaskIndex>["client"]>;
     details: readonly {
       id: string;
       run: string;
@@ -476,16 +478,26 @@ export function DelegatedApprovals({ children }: PropsWithChildren) {
             target.id,
             controller.signal,
           );
-          const interrupts =
-            detail.task.runId === target.run
-              ? parseCurrentInterrupts(subagentApprovalInterrupts(detail))
+          if (
+            detail.task.id !== target.id ||
+            detail.task.runId !== target.run ||
+            (detail.task.logicalTurnId ?? null) !==
+              (target.logicalTurnId ?? null)
+          )
+            return null;
+          const interrupts = parseCurrentInterrupts(
+            subagentApprovalInterrupts(detail),
+          );
+          return interrupts?.length
+            ? { ...target, interrupts }
+            : detail.task.supersededInterruptIds?.length
+              ? { ...target, interrupts: [] }
               : null;
-          return interrupts?.length ? { ...target, interrupts } : null;
         }),
       ).catch(() => null);
       if (controller.signal.aborted) return;
       if (details && details.every((detail) => detail !== null)) {
-        setRecovered({ key, parent, details });
+        setRecovered({ key, parent, client, details });
       } else {
         refresh?.();
         timer = setTimeout(read, 1200);
@@ -498,33 +510,58 @@ export function DelegatedApprovals({ children }: PropsWithChildren) {
     };
   }, [client, key, parent, refresh]);
   if (rootPending || !waiting.length || !parent || !client) return children;
-  if (recovered?.key !== key || recovered.parent !== parent)
-    return <ApprovalLoading />;
+  if (
+    recovered?.key !== key ||
+    recovered.parent !== parent ||
+    recovered.client !== client
+  )
+    return (
+      <>
+        <ApprovalLoading />
+        {children}
+      </>
+    );
   return (
-    <div className="flex max-h-[60vh] flex-col gap-3 overflow-auto">
-      {recovered.details.map((task) => (
-        <ApprovalChoices
-          key={`${task.id}:${task.run}`}
-          sourceLabel={task.label}
-          interrupts={task.interrupts}
-          submitResponses={async (responses) => {
-            await client.approve(parent, task.id, {
-              runId: task.run,
-              responses: Object.fromEntries(
-                Object.entries(responses).map(([id, response]) => [
-                  id,
-                  {
-                    ...response,
-                    grant_requests: response.grant_requests ?? [],
-                  },
-                ]),
-              ),
-            });
-            refresh?.();
-          }}
-        />
-      ))}
-    </div>
+    <>
+      <div className="flex max-h-[40vh] flex-col gap-3 overflow-auto">
+        {recovered.details.map((task) =>
+          task.interrupts.length ? (
+            <ApprovalChoices
+              key={`${task.id}:${task.run}`}
+              sourceLabel={task.label}
+              interrupts={task.interrupts}
+              submitResponses={async (responses) => {
+                try {
+                  await client.approve(parent, task.id, {
+                    runId: task.run,
+                    responses: Object.fromEntries(
+                      Object.entries(responses).map(([id, response]) => [
+                        id,
+                        {
+                          ...response,
+                          grant_requests: response.grant_requests ?? [],
+                        },
+                      ]),
+                    ),
+                  });
+                } finally {
+                  refresh?.();
+                }
+              }}
+            />
+          ) : (
+            <p
+              key={`${task.id}:${task.run}`}
+              role="status"
+              className="text-xs text-muted-foreground"
+            >
+              {task.label}的审批已被新指令替代。
+            </p>
+          ),
+        )}
+      </div>
+      {children}
+    </>
   );
 }
 
@@ -543,14 +580,16 @@ function ApprovalChoices({
 }) {
   const panelRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    if (visible) panelRef.current?.focus({ preventScroll: true });
-  }, [visible]);
+    if (visible && !submitResponses)
+      panelRef.current?.focus({ preventScroll: true });
+  }, [visible, submitResponses]);
   const respond = useLangChainRespond();
   const respondAll = useLangChainRespondAll();
   const [selections, setSelections] = useState<
     ReadonlyMap<string, ApprovalOptionId>
   >(new Map());
   const [pending, setPending] = useState(false);
+  const [superseded, setSuperseded] = useState(false);
   const submitted = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -601,8 +640,17 @@ function ApprovalChoices({
         await respondAll(responses);
       }
       // Request completion is not execution evidence: runtime removal owns dismissal.
-    } catch {
+    } catch (error: unknown) {
       if (!mounted.current) return;
+      if (
+        error &&
+        typeof error === "object" &&
+        "category" in error &&
+        error.category === "approvalSuperseded"
+      ) {
+        setSuperseded(true);
+        return;
+      }
       submitted.current = false;
       setPending(false);
       if (submitResponses) setSelections(new Map());
@@ -622,6 +670,12 @@ function ApprovalChoices({
     if (next.size === total) void submit(next);
   }
   if (!visible) return null;
+  if (superseded)
+    return (
+      <p role="status" className="text-xs text-muted-foreground">
+        审批已被新指令替代。
+      </p>
+    );
   return (
     <section
       ref={panelRef}

@@ -87,7 +87,8 @@ export function parseRunActivityRecord(
   if (Object.keys(item).some((key) => !allowed.includes(key))) return undefined;
   if (item.recordKind === "run") {
     if (!timestamp(item.startedAt)) return undefined;
-    if (item.canSteer != null && typeof item.canSteer !== "boolean") return undefined;
+    if (item.canSteer != null && typeof item.canSteer !== "boolean")
+      return undefined;
     if (
       item.userMessageId != null &&
       (typeof item.userMessageId !== "string" ||
