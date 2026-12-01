@@ -1,4 +1,9 @@
 "use client";
+import {
+  UserInputDraftsContext,
+  UserInputPresentation,
+  type UserInputDrafts,
+} from "./components/user-input-presentation";
 import { createToolUIToolkit } from "@/components/assistant-ui/elements/tool-ui/toolkit";
 import { TodoToolUI } from "@/components/assistant-ui/elements/tool-ui/plan-tool-ui";
 import { TaskToolUI } from "@/features/chat/components/task-presentation";
@@ -100,6 +105,7 @@ import {
 } from "@/features/workspaces/runtime";
 import { useApiServerRuntime } from "@/lib/backend/lifecycle/api-server-provider";
 import { PermissionProfileSelector } from "@/features/permissions/components/permission-profile-selector";
+import { ComposerLayoutContext } from "@/components/assistant-ui/elements/composer";
 import {
   WorkspacePreflightBar,
   type WorkspacePreflightBarProps,
@@ -211,10 +217,12 @@ function WorkspaceComposerFooter() {
 }
 
 function PermissionProfileComposerAction() {
+  const { compact } = useContext(ComposerLayoutContext);
   const { state, setProfile, retry } = useApplicationPermissionProfileRuntime();
   return (
     <PermissionProfileSelector
       state={state}
+      iconOnly={compact}
       onSelect={setProfile}
       onRetry={retry}
     />
@@ -223,12 +231,18 @@ function PermissionProfileComposerAction() {
 
 function ActivityFooter(props: PropsWithChildren) {
   const taskRuntime = useContext(ApprovalTaskRuntimeContext);
+  const { state } = useAgentServerRuntime();
   return (
-    <DelegatedApprovals>
-      <ApprovalPresentation taskRuntime={taskRuntime}>
-        {props.children}
-      </ApprovalPresentation>
-    </DelegatedApprovals>
+    <UserInputPresentation
+      connection={state.phase === "ready" ? state.connection : undefined}
+      refresh={taskRuntime?.refresh}
+    >
+      <DelegatedApprovals>
+        <ApprovalPresentation taskRuntime={taskRuntime}>
+          {props.children}
+        </ApprovalPresentation>
+      </DelegatedApprovals>
+    </UserInputPresentation>
   );
 }
 const WORKSPACE_CONTENT_COMPONENTS = {};
@@ -864,6 +878,7 @@ function ReadyAssistantRuntime({
     unstable_threadListAdapter: threadListAdapter,
     adapters: { attachments: attachmentController?.adapter },
   });
+  const [userInputDrafts] = useState<UserInputDrafts>(() => new Map());
   const taskRuntime = useMemo<ApprovalTaskRuntime>(() => {
     const client = createPluginAgentClient(connection);
     return {
@@ -900,7 +915,9 @@ function ReadyAssistantRuntime({
                     listStatus={listStatus}
                     runtime={runtime}
                   >
-                    {children}
+                    <UserInputDraftsContext.Provider value={userInputDrafts}>
+                      {children}
+                    </UserInputDraftsContext.Provider>
                   </AssistantThreadListStatusProvider>
                 </AgentModelSelectionProvider>
               </WorkspaceExecutionRuntimeProvider>

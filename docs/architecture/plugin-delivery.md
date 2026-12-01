@@ -36,4 +36,4 @@ Agent Server 在同一次偏好写入中保存连接器审批策略并清除其�
 
 ## 验证
 
-设计决策见 [ADR 0019](adr/0019-use-agent-owned-plugin-runtime.md)，测试实况和正式市场状态见[当前状态](../status.md)与[实施计划](../superpowers/plans/2026-11-14-codex-style-plugin-runtime.md)。独立包回归、真实 Tauri WebView、真实软件工具调用及正式市场分发分别记录。
+设计决策见 [ADR 0019](adr/0019-use-agent-owned-plugin-runtime.md)，测试实况和正式市场状态见[当前状态](../status.md)与[实施计划](https://github.com/XIAOYUGAN666/Opendesign/blob/0e52981b257d09407c97ff9e038227abf64cf095/docs/superpowers/plans/2026-11-14-codex-style-plugin-runtime.md)。独立包回归、真实 Tauri WebView、真实软件工具调用及正式市场分发分别记录。

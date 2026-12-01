@@ -42,7 +42,7 @@
 - 测试结束后清除了这次写入的 Windows 临时凭据，正常退出本次启动的应用，移除了隔离数据库、测试数据和临时制品。
 - 120 秒边界和原 ID 查询由真实 stdio 与受控服务证明。SDK 跨版本保留、安装失败和 Agent 维护竞争由受控测试覆盖。未在真实 RFEM 计算期间制造断线，也未实际升级 RFEM 或触发系统级中断。
 
-2026-11-24 确认本轮验收收尾。120 秒边界回执、长任务中断与恢复、版本变更全流程和工具细分场景免于追加验证。上文与下方历史记录保留各次测试的原始覆盖范围。 [Spec 验收结论](../../../../docs/superpowers/specs/2026-11-23-dlubal-official-mcp-integration-design.md#8-复核结论与实现验收)
+2026-11-24 确认本轮验收收尾。120 秒边界回执、长任务中断与恢复、版本变更全流程和工具细分场景免于追加验证。上文与下方历史记录保留各次测试的原始覆盖范围。 [Spec 验收结论](https://github.com/XIAOYUGAN666/Opendesign/blob/0e52981b257d09407c97ff9e038227abf64cf095/docs/superpowers/specs/2026-11-23-dlubal-official-mcp-integration-design.md#8-复核结论与实现验收)
 
 ## 2026-11-24 RFEM 0.2.0 候选
 

@@ -122,7 +122,7 @@ fail-closed owner。它也要求 deterministic PostgreSQL/fake-provider、opt-in
 - [ADR 0005](0005-use-workspace-snapshots-and-changesets.md)
 - [ADR 0007](0007-use-scoped-local-api-principals.md)
 - [ADR 0009](0009-enforce-project-bound-thread-metadata.md)
-- [Phase 3 implementation plan](../../superpowers/plans/2026-09-10-project-workspace-e2b-offline-execution-phase-3.md)
+- [Phase 3 implementation plan](https://github.com/XIAOYUGAN666/Opendesign/blob/0e52981b257d09407c97ff9e038227abf64cf095/docs/superpowers/plans/2026-09-10-project-workspace-e2b-offline-execution-phase-3.md)
 
 Task 1 of the Phase 3 plan characterizes the supported factory/runtime interfaces
 in an isolated fixture. It is not evidence of production Workspace or E2B

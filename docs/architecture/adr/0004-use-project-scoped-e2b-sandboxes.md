@@ -46,7 +46,7 @@ E2B 是 v1 唯一文件与 shell execution provider，并由 Agent Server 编排
 
 ## Evidence
 
-- [Phase 0B compatibility closure](../../superpowers/plans/2026-09-09-project-workspace-sandbox-approval-phase-0b-compatibility-closure.md)
+- [Phase 0B compatibility closure](https://github.com/XIAOYUGAN666/Opendesign/blob/0e52981b257d09407c97ff9e038227abf64cf095/docs/superpowers/plans/2026-09-09-project-workspace-sandbox-approval-phase-0b-compatibility-closure.md)
 - [E2B live testing contract](../../development/testing.md#e2b-hosted-compatibility显式-opt-in)
 - [Current status](../../status.md)
 

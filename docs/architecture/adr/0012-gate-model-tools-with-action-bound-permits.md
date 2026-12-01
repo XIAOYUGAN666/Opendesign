@@ -76,7 +76,7 @@ permission gate。
 - [ADR 0004](0004-use-project-scoped-e2b-sandboxes.md)
 - [ADR 0006](0006-use-an-application-global-permission-profile.md)
 - [ADR 0010](0010-use-bounded-workspace-sync-and-offline-e2b-runs.md)
-- [Phase 4 implementation plan](../../superpowers/plans/2026-09-11-project-permission-profile-approval-execution-gate-phase-4.md)
+- [Phase 4 implementation plan](https://github.com/XIAOYUGAN666/Opendesign/blob/0e52981b257d09407c97ff9e038227abf64cf095/docs/superpowers/plans/2026-09-11-project-permission-profile-approval-execution-gate-phase-4.md)
 
 This ADR accepts the boundary and does not itself prove a Phase 4 runtime
 implementation, a connected Approval Card, online generation or MCP/RFEM

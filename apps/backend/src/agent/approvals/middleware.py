@@ -30,6 +30,7 @@ from src.agent.approvals.interrupts import (
     build_approval_action,
 )
 from src.agent.approvals.normalizer import ActionNormalizer
+from src.agent.tools.user_input_contract import USER_INPUT_TOOLS
 from src.agent.approvals.policy import PermissionPolicy
 from src.agent.approvals.presentation import safe_display_for
 from src.agent.approvals.web_dispatch import bind_web_dispatch, handoff_web_dispatch_tool
@@ -790,7 +791,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         tool_call = request.tool_call
         if not isinstance(tool_call, dict):
             return _safe_tool_error({}, "PERMISSION_REVIEW_REQUIRED")
-        if tool_call.get("name") in KNOWLEDGE_TASK_TOOL_NAMES | COLLABORATION_TOOL_NAMES and request.tool is None:
+        if tool_call.get("name") in KNOWLEDGE_TASK_TOOL_NAMES | COLLABORATION_TOOL_NAMES | USER_INPUT_TOOLS and request.tool is None:
             return _safe_tool_error(tool_call, "ACTION_UNREGISTERED")
         effective = self._effective(request.state)
         if effective is None:

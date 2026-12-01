@@ -19,6 +19,7 @@ from src.agent.approvals.types import (
     canonical_hash,
 )
 from src.agent.tools.errors import ToolErrorArtifactV1
+from src.agent.tools.user_input_contract import WAIT_TOOL
 
 ATTEMPT_NAMESPACE = ("approval", "execution-attempts")
 
@@ -207,7 +208,14 @@ class ExecutionGate:
                     admitted = await journal.admit_tool(
                         sample, identity.tool_call_id, action_key=action_key, receipt_identity=receipt,
                     )
-            if admitted != "admitted":
+            # LangGraph starts the waiting tool again to return the interrupt response.
+            resuming_wait = (
+                admitted == "already_admitted"
+                and action.kind == "internal"
+                and action.tool_name == WAIT_TOOL
+                and action_key is None
+            )
+            if admitted != "admitted" and not resuming_wait:
                 reason = "TOOL_SUPERSEDED" if admitted == "superseded" else "EXECUTION_RESULT_UNKNOWN"
                 self._audit.record(identity=identity, route="deny", status="blocked", reason_code=reason)
                 raise ExecutionGateError(reason)

@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from src.agent.approvals.interrupts import ApprovalInterruptPayload
 from src.agent.runtime.run_context import EffectiveRunContext
+from src.agent.tools.user_input_contract import USER_INPUT_UI, UserInputPromptV1
 from src.agent.workspace.environment import PermissionProfileControlEnvironment
 from src.agent.workspace.workspace_draft import DraftReference
 
@@ -28,7 +29,7 @@ class ApprovalStateError(RuntimeError):
 @dataclass(frozen=True, slots=True)
 class PendingApprovalInterrupt:
     interrupt_id: str
-    payload: ApprovalInterruptPayload
+    payload: ApprovalInterruptPayload | UserInputPromptV1
 
 
 @dataclass(frozen=True, slots=True)
@@ -362,8 +363,18 @@ class ApprovalStateClient:
             ):
                 raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE")
             try:
-                interrupt = ApprovalInterruptPayload.model_validate(value.get("value"))
-            except ValidationError as error:
+                wire = value.get("value")
+                if isinstance(wire, dict) and wire.get("kind") == USER_INPUT_UI:
+                    interrupt = UserInputPromptV1.model_validate(wire)
+                    if (
+                        len(raw_interrupts) != 1 or interrupt.mode != "blocking"
+                        or interrupt.threadId != thread_id
+                        or interrupt.logicalRunId != effective.logical_run_id
+                    ):
+                        raise ValueError("invalid question interrupt")
+                else:
+                    interrupt = ApprovalInterruptPayload.model_validate(wire)
+            except ValueError as error:
                 raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE") from error
             seen_ids.add(interrupt_id)
             interrupts.append(PendingApprovalInterrupt(interrupt_id, interrupt))

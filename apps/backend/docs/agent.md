@@ -95,6 +95,12 @@ Task overlay stage 请求同时携带当前 session 的 `leaseId` 与原任务�
 
 以上审批恢复还要求原逻辑配置 scope 仍存在于当前 Agent 进程。页面刷新或重新打开 Thread 不销毁该 scope；关闭 Desktop／重启 Agent 后，即使 checkpoint 仍能读取，缺失的 opaque scope 也按当前合同拒绝恢复，不重新捕获最新配置代替原授权。早期 Phase 6 的受控重启记录是当时实现的历史证据，不能替代当前 scope 边界。同步 durability 也不能证明断电时文件已落盘；生产 PostgreSQL persistence、多 worker CAS 和未知外部软件结果的恢复仍是独立门禁。
 
+## 主动提问
+
+项目主会话可调用 `request_user_input` 等待下一步所需的回答。需要保留项目更改时先封存当前 Task draft，再用 LangGraph `interrupt` 发布题目。`input.respond` 绑定当前 interrupt、Thread 与原逻辑运行，并恢复已冻结的上下文。LangGraph 重新进入同一个等待工具返回答案，结果与原调用 ID 一起写入 checkpoint。同步答题使用独立问题契约和提交校验，权限审批继续使用原有 decisions 与 grants。 [工具入口](../src/agent/tools/user_input.py) · [恢复编排](../src/interfaces/langgraph/approval_resume.py)
+
+支持同轮补充输入的 GPT 主会话也可以调用 `request_user_input_async`。工具用 LangGraph UI 状态发布题目后继续执行。答题经现有同轮提交入口绑定已发布的题目和当前逻辑运行。Agent Server 对提交去重，按运行采样边界接收答案，确认 LangGraph checkpoint 后移除待答卡片。 [同轮提交](../src/interfaces/langgraph/routes/thread_execution.py) · [Codex 异步工具参考](https://github.com/openai/codex/blob/936ac6dbe6139a0b41a2c99a9dbeb77210c5efb7/codex-rs/core/src/tools/handlers/request_user_input_async.rs)
+
 ## 根运行展示注释与工具证据
 
 `params/middleware/run_activity.py` 的 RunActivityMiddleware 只发布根运行展示事实，复用 EffectiveRunContext 的 Thread/logical identity 与实际 transport run ID，不拥有子任务生命周期。官方 before_agent step 在首 AI 前持久化无 parent 的开始记录；每条真实模型响应完成且经过内层发布校验后，以原 AI ID 关联 commentary/answer。实际待审批事项由既有 ApprovalPresentation/官方 interrupt state 展示，不从模型包装的附加 Command 猜测。官方组合器保留该附加状态更新，根标记不替代它。

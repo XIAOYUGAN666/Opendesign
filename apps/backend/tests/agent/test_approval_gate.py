@@ -16,6 +16,8 @@ from src.agent.approvals.gate import (
 )
 from src.agent.approvals.normalizer import ActionNormalizer
 from src.agent.approvals.types import ActionIdentity
+from src.agent.subagents.collaboration.tasks import SampleKey, TurnKey
+from src.agent.tools.user_input_contract import ASYNC_TOOL, WAIT_TOOL
 
 
 class Store:
@@ -66,6 +68,42 @@ async def test_claim_precedes_handler_and_a_prior_claim_never_retries() -> None:
         await gate.dispatch(action=action, identity=identity, permit=permit, handler=handler)
     assert error.value.category == "EXECUTION_RESULT_UNKNOWN"
     assert calls == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name, can_reenter", [(WAIT_TOOL, True), (ASYNC_TOOL, False)])
+async def test_reentry_is_limited_to_the_waiting_question(name: str, can_reenter: bool) -> None:
+    from uuid import UUID
+
+    action = ActionNormalizer().normalize({
+        "id": "call-1", "name": name,
+        "args": {"questions": [{"title": "Which grid?"}]},
+    })
+    _, original = action_and_identity()
+    identity = replace(original, normalized_action_hash=action.normalized_action_hash)
+    sample = SampleKey(TurnKey(UUID(identity.thread_id), UUID(identity.logical_run_id)), 1)
+    permit = ExecutionPermit.issue(permit_id=uuid4(), identity=identity)
+
+    class Journal:
+        async def admit_tool(self, *_args, **_kwargs):
+            return "already_admitted"
+
+    async def handler():
+        return ToolMessage(content="answered", tool_call_id="call-1", name=name)
+
+    gate = ExecutionGate(ExecutionAttemptRepository(Store()))
+    if can_reenter:
+        result = await gate.dispatch(
+            action=action, identity=identity, permit=permit, handler=handler,
+            collaboration=(Journal(), sample),
+        )
+        assert result.content == "answered"
+    else:
+        with pytest.raises(ExecutionGateError, match="EXECUTION_RESULT_UNKNOWN"):
+            await gate.dispatch(
+                action=action, identity=identity, permit=permit, handler=handler,
+                collaboration=(Journal(), sample),
+            )
 
 
 @pytest.mark.asyncio

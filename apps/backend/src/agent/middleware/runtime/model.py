@@ -132,7 +132,7 @@ class CollaborationSamplingMiddleware(AgentMiddleware):
         self.turn = turn
         self.retries = retries
 
-    async def _ack(self, messages):
+    async def _ack(self, messages, ui=()):
         sequences = tuple(
             sequence
             for message in messages
@@ -140,6 +140,17 @@ class CollaborationSamplingMiddleware(AgentMiddleware):
         )
         if sequences:
             await self.repository.ack_checkpoint(self.turn, sequences)
+        if ui:
+            from langgraph.graph.ui import delete_ui_message
+            from src.agent.tools.user_input_contract import USER_INPUT_MAIL, USER_INPUT_UI
+
+            pending = {item.get("id") for item in ui
+                       if isinstance(item, dict) and item.get("name") == USER_INPUT_UI}
+            for message in messages:
+                reply = message.additional_kwargs.get(USER_INPUT_MAIL)
+                if isinstance(reply, dict) and (request_id := reply.get("requestId")) in pending:
+                    delete_ui_message(request_id)
+                    pending.remove(request_id)
 
     async def abefore_agent(self, state, runtime):
         return {"collaboration_stream_error": None}
@@ -149,7 +160,7 @@ class CollaborationSamplingMiddleware(AgentMiddleware):
             raise ProviderStreamFailed(error)
 
     async def aafter_agent(self, state, runtime):
-        await self._ack(state["messages"])
+        await self._ack(state["messages"], state.get("ui", ()))
         agent = await self.repository.agent_for_thread(self.turn.thread_id)
         raw_run = get_config().get("configurable", {}).get("run_id")
         if agent is not None and agent.path.is_root and raw_run:
@@ -175,7 +186,7 @@ class CollaborationSamplingMiddleware(AgentMiddleware):
         adapted = observe_responses_items(request.model, observe)
         if adapted is None:
             return await handler(request)
-        await self._ack(request.state["messages"])
+        await self._ack(request.state["messages"], request.state.get("ui", ()))
         if await self.repository.sampling_started(self.turn):
             cursor = await self._append_mail(proposed)
 
@@ -243,7 +254,7 @@ class CollaborationSamplingMiddleware(AgentMiddleware):
         if not isinstance(message, HumanMessage):
             return message
         mail = meta.get("collaboration_mail")
-        if isinstance(mail, dict) and mail.get("kind") != "steer":
+        if isinstance(mail, dict) and mail.get("kind") not in {"steer", "user_input_reply"}:
             return message.model_copy(update={
                 "content": f"Agent {mail['sender']} sent {mail['kind']}\n\n{message.text}",
             })
@@ -255,7 +266,7 @@ class CollaborationSamplingMiddleware(AgentMiddleware):
         batch = await self.repository.assign_pending(self.turn)
         entries = [entry for entry in batch.entries if after is None or entry.sequence > after]
         # User steer is inserted before same-batch teammate mail.
-        entries.sort(key=lambda entry: entry.message.kind.value != "steer")
+        entries.sort(key=lambda entry: entry.message.kind.value not in {"steer", "user_input_reply"})
         for entry in entries:
             proposed.append(HumanMessage.model_validate({
                 key: value for key, value in SubagentService.model_mail(entry).items() if key != "role"

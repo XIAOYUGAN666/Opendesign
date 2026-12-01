@@ -134,6 +134,7 @@ async def activity_node(state: ChatState) -> dict[str, object]:
         return {"messages":[AIMessage(id="fixture-tool-activity-ai",content="",tool_calls=tool_ui_calls())]}
     media_preview = "验证 MCP 图片预览" in prompt
     media_delivery_error = "验证图片交付失败后继续" in prompt
+    repeat_case = "验证工具活动 重复调用" in prompt
     if (
         "验证工具活动" not in prompt
         and "phase6 工具审批" not in prompt
@@ -152,6 +153,13 @@ async def activity_node(state: ChatState) -> dict[str, object]:
         else ["fixture_capture_viewport", "fixture_followup"]
         if media_delivery_error
         else [
+            "fixture_snapshot",
+            "fixture_execute_javascript_in_tauri_webview_with_a_long_tool_title",
+            "fixture_execute_javascript_in_tauri_webview_with_a_long_tool_title",
+            "fixture_search",
+        ]
+        if repeat_case
+        else [
             f"fixture_tool_{index}"
             for index in range(1, 2 if "phase6 工具审批" in prompt else 3)
         ]
@@ -160,7 +168,7 @@ async def activity_node(state: ChatState) -> dict[str, object]:
         {
             "name": name,
             "args": {"index": index},
-            "id": name.replace("_", "-"),
+            "id": f"fixture-repeat-{index}" if repeat_case else name.replace("_", "-"),
             "type": "tool_call",
         }
         for index, name in enumerate(tool_names, 1)

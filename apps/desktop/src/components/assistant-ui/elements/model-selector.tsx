@@ -13,6 +13,7 @@ import {
 } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import {
+  BotIcon,
   BrainIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -275,7 +276,7 @@ export const modelSelectorTriggerVariants = cva(
 export type ModelSelectorTriggerProps = ComponentPropsWithoutRef<
   typeof PopoverTrigger
 > &
-  VariantProps<typeof modelSelectorTriggerVariants>;
+  VariantProps<typeof modelSelectorTriggerVariants> & { iconOnly?: boolean };
 
 function ModelSelectorTrigger({
   className,
@@ -283,9 +284,14 @@ function ModelSelectorTrigger({
   size,
   children,
   onKeyDown,
+  iconOnly = false,
   ...props
 }: ModelSelectorTriggerProps) {
-  const { setOpen } = useModelSelectorContext();
+  const { setOpen, selectedModel, efforts, effort } = useModelSelectorContext();
+  const effortLabel = efforts?.find((item) => item.id === effort)?.name;
+  const label = selectedModel
+    ? ["模型", selectedModel.name, effortLabel].filter(Boolean).join(" · ")
+    : "选择模型";
 
   return (
     <PopoverTrigger
@@ -294,6 +300,8 @@ function ModelSelectorTrigger({
       data-size={size ?? "default"}
       role="combobox"
       aria-haspopup="listbox"
+      aria-label={iconOnly ? label : undefined}
+      title={iconOnly ? label : undefined}
       className={cn(modelSelectorTriggerVariants({ variant, size }), className)}
       onKeyDown={(e) => {
         onKeyDown?.(e);
@@ -307,8 +315,16 @@ function ModelSelectorTrigger({
       }}
       {...props}
     >
-      {children ?? <ModelSelectorValue />}
-      <ChevronDownIcon className="size-4 opacity-50" />
+      {iconOnly ? (
+        <ModelIcon>
+          {selectedModel?.icon ?? <BotIcon aria-hidden="true" />}
+        </ModelIcon>
+      ) : (
+        <>
+          {children ?? <ModelSelectorValue />}
+          <ChevronDownIcon className="size-4 opacity-50" />
+        </>
+      )}
     </PopoverTrigger>
   );
 }
@@ -712,6 +728,7 @@ export type ModelSelectorProps = Omit<ModelSelectorRootProps, "children"> &
   VariantProps<typeof modelSelectorTriggerVariants> & {
     /** Render a search input above the model list. */
     searchable?: boolean;
+    iconOnly?: boolean;
     /** Alignment of the dropdown relative to the trigger. Use `"end"` when the
      * trigger sits at the right edge of its container. */
     align?: ModelSelectorContentProps["align"];

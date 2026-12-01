@@ -1152,7 +1152,11 @@ describe("unified thread loading integration", () => {
     );
     render(fixture());
     await waitFor(() => expect(mockReadEndTask).toHaveBeenCalledTimes(1));
-    expect(screen.getByText("complete history")).not.toBeVisible();
+    const transcript = screen.getByText("complete history");
+    expect(transcript).not.toBeVisible();
+    expect(transcript.parentElement).toHaveStyle({ visibility: "hidden" });
+    expect(transcript.parentElement).not.toHaveAttribute("hidden");
+    expect(transcript.parentElement).toHaveAttribute("inert");
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     const status = await screen.findByRole("status", { name: "正在加载对话" });
     expect(status.textContent).toBe("");
@@ -1165,6 +1169,8 @@ describe("unified thread loading integration", () => {
     await waitFor(() =>
       expect(screen.getByText("complete history")).toBeVisible(),
     );
+    expect(screen.getByText("complete history")).toBe(transcript);
+    expect(transcript.parentElement).not.toHaveAttribute("inert");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
   it("shows one failure page and retries only reads", async () => {

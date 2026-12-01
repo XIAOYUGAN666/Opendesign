@@ -239,7 +239,7 @@ def validate_client_presentation_state(state: Any) -> None:
             fields.additional_kwargs if isinstance(fields, BaseMessage)
             else fields.get("additional_kwargs") if isinstance(fields, Mapping) else None
         )
-        if isinstance(additional, Mapping) and {"collaboration_history", "collaboration_mail"}.intersection(additional):
+        if isinstance(additional, Mapping) and {"collaboration_history", "collaboration_mail", "user_input_reply"}.intersection(additional):
             raise ValueError("SERVER_PRESENTATION_STATE_FORBIDDEN")
         artifact = (
             message.artifact

@@ -6,19 +6,22 @@ from typing import Literal, Protocol
 
 from pydantic import ValidationError
 
-from src.agent.tools.schemas import WebFetchInput, WebSearchInput
-from src.agent.plugins.discovery_contract import (
-    PLUGIN_DISCOVERY_TOOL_NAME,
-    PluginDiscoveryInput,
-)
-from src.agent.subagents.collaboration.tasks import COLLABORATION_TOOL_NAMES, KNOWLEDGE_TASK_TOOL_NAMES
-
 from src.agent.approvals.types import (
     ActionNormalizationError,
     NormalizedAction,
     ToolIdentity,
     canonical_hash,
 )
+from src.agent.plugins.discovery_contract import (
+    PLUGIN_DISCOVERY_TOOL_NAME,
+    PluginDiscoveryInput,
+)
+from src.agent.subagents.collaboration.tasks import (
+    COLLABORATION_TOOL_NAMES,
+    KNOWLEDGE_TASK_TOOL_NAMES,
+)
+from src.agent.tools.schemas import WebFetchInput, WebSearchInput
+from src.agent.tools.user_input_contract import USER_INPUT_TOOLS, UserInputArgs
 
 _READ_MOUNTS = ("/workspace", "/skills", "/memories", "/attachments")
 _READ_ONLY_COMMANDS = frozenset(
@@ -150,6 +153,16 @@ class ActionNormalizer:
             return _action(
                 kind="internal", tool_name=name,
                 payload={"serverIds": discovery.server_ids}, risk="read_only",
+            )
+        if name in USER_INPUT_TOOLS:
+            try:
+                validated = UserInputArgs.model_validate(args)
+            except ValidationError:
+                raise ActionNormalizationError("ACTION_ARGUMENTS_INVALID") from None
+            return _action(
+                kind="internal", tool_name=name,
+                payload={"argumentsSha256": canonical_hash(validated.model_dump())},
+                risk="read_only",
             )
         if name in KNOWLEDGE_TASK_TOOL_NAMES or name in COLLABORATION_TOOL_NAMES:
             if not isinstance(args, dict):

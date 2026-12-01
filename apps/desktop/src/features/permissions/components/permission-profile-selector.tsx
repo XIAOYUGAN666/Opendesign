@@ -26,6 +26,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import type { ApplicationPermissionProfileState } from "@/features/permissions/hooks/use-application-permission-profile";
 import type { PermissionProfile } from "@/features/permissions/permission-profile-contract";
 import {
@@ -37,6 +38,7 @@ export type PermissionProfileSelectorProps = {
   readonly state: ApplicationPermissionProfileState;
   readonly onSelect: (profile: PermissionProfile) => void;
   readonly onRetry?: () => void;
+  readonly iconOnly?: boolean;
 };
 
 type ProfileChoice = {
@@ -80,6 +82,7 @@ export function PermissionProfileSelector({
   state,
   onSelect,
   onRetry,
+  iconOnly = false,
 }: PermissionProfileSelectorProps) {
   const [warningOverride, setWarningOverride] =
     useState<WarningOverride | null>(null);
@@ -99,7 +102,7 @@ export function PermissionProfileSelector({
   if (state.phase === "loading") {
     return (
       <div role="status" aria-live="polite" aria-label="正在读取权限设置">
-        <Skeleton className="h-6 w-28" />
+        <Skeleton className={iconOnly ? "size-7" : "h-6 w-28"} />
       </div>
     );
   }
@@ -111,14 +114,22 @@ export function PermissionProfileSelector({
           role="status"
           aria-live="polite"
           aria-label="权限设置暂时不可用"
+          title={iconOnly ? "权限设置暂时不可用" : undefined}
         >
-          <CircleAlertIcon data-icon="inline-start" />
-          权限设置暂时不可用
+          <CircleAlertIcon data-icon="inline-start" aria-hidden="true" />
+          {!iconOnly && "权限设置暂时不可用"}
         </Badge>
         {onRetry ? (
-          <Button type="button" variant="link" size="sm" onClick={onRetry}>
+          <Button
+            type="button"
+            variant="link"
+            size={iconOnly ? "icon-sm" : "sm"}
+            aria-label="重新读取"
+            title={iconOnly ? "重新读取" : undefined}
+            onClick={onRetry}
+          >
             <RotateCcwIcon aria-hidden="true" />
-            重新读取
+            {!iconOnly && "重新读取"}
           </Button>
         ) : null}
       </div>
@@ -166,20 +177,33 @@ export function PermissionProfileSelector({
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
+                size={iconOnly ? "icon" : "sm"}
                 disabled={triggerDisabled}
                 aria-label={`${PROFILE_LABEL}：${selectedChoice?.label ?? "未知"}`}
-                className={
-                  selected === "full_access"
-                    ? "max-w-[9rem] min-w-0 shrink text-destructive hover:text-destructive"
-                    : "max-w-[9rem] min-w-0 shrink text-muted-foreground"
+                title={
+                  iconOnly
+                    ? (selectedChoice?.label ?? PROFILE_LABEL)
+                    : undefined
                 }
+                className={cn(
+                  iconOnly ? "rounded-lg" : "max-w-[9rem] min-w-0 shrink",
+                  selected === "full_access"
+                    ? "text-destructive hover:text-destructive"
+                    : "text-muted-foreground",
+                )}
               >
                 <SelectedIcon data-icon="inline-start" aria-hidden="true" />
-                <span className="truncate">
-                  {selectedChoice?.label ?? "权限设置"}
-                </span>
-                <ChevronDownIcon data-icon="inline-end" aria-hidden="true" />
+                {!iconOnly && (
+                  <>
+                    <span className="truncate">
+                      {selectedChoice?.label ?? "权限设置"}
+                    </span>
+                    <ChevronDownIcon
+                      data-icon="inline-end"
+                      aria-hidden="true"
+                    />
+                  </>
+                )}
               </Button>
             }
           />

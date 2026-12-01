@@ -23,7 +23,7 @@ import {
 } from "@/features/attachments/hooks/use-chat-attachment-adapter";
 import { useAttachmentResource } from "@/features/attachments/hooks/use-attachment-resource";
 import { ComposerTriggerPopover } from "./composer-trigger-popover.aui";
-import { ComposerSend } from "./composer";
+import { ComposerLayoutContext, ComposerSend } from "./composer";
 import { createDirectiveText } from "./directive-text.aui";
 
 import {
@@ -806,6 +806,7 @@ const Composer: FC<
   const pasteAttachmentInput = usePasteAttachmentInput();
   const aui = useAui();
   const running = useAuiState((state) => state.thread.isRunning);
+  const { compact, waiting } = useContext(ComposerLayoutContext);
   const steer = useComposerSteer(steerTarget, steerDisabledReason);
   const model = modelSelection?.selection.model;
   const reasoningEffort = modelSelection?.selection.reasoningEffort;
@@ -824,24 +825,33 @@ const Composer: FC<
   return (
     <div
       data-slot="aui-composer-shell"
+      data-layout={compact ? "compact" : "expanded"}
       className="relative mx-auto w-full min-w-(--composer-min-width) max-w-(--composer-max-width)"
     >
       <ComposerPrimitive.Unstable_TriggerPopoverRoot>
         <ReferenceTriggers {...references} />
         <ComposerPrimitive.Root
           onSubmit={(event) => {
-            if (running) {
+            if (waiting) {
+              event.preventDefault();
+            } else if (running) {
               event.preventDefault();
               steer.submit();
             } else if (sendDisabledReason) event.preventDefault();
           }}
           className={cn(
             paper,
-            "aui-composer-root relative z-10 flex w-full flex-col gap-0 rounded-[var(--ds-radius-xxlarge)] p-2.5",
+            "aui-composer-root relative z-10 flex w-full flex-col gap-0 rounded-[var(--ds-radius-xxlarge)]",
+            compact ? "px-1.5 py-1" : "p-2.5",
           )}
         >
           <ComposerPrimitive.AttachmentDropzone
-            className="flex w-full flex-col gap-2"
+            className={cn(
+              "w-full",
+              compact
+                ? "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 [&>.aui-composer-attachments]:col-span-full [&>.aui-composer-attachments]:row-start-2"
+                : "flex flex-col gap-2",
+            )}
             onDropCapture={captureAttachmentInput}
             onPasteCapture={(event) => {
               const files = Array.from(event.clipboardData.files);
@@ -856,15 +866,21 @@ const Composer: FC<
             </AuiIf>
             <LexicalComposerInput
               placeholder="请输入消息…"
-              className={LEXICAL_INPUT_CLASS}
+              className={cn(
+                LEXICAL_INPUT_CLASS,
+                compact &&
+                  "col-start-2 row-start-1 max-h-8 min-h-8 overflow-auto px-1.5 py-1.5 text-body leading-5 [&_.aui-lexical-input]:min-h-5 [&_.aui-lexical-placeholder]:top-1.5",
+              )}
               directiveChip={ReferenceChip}
-              submitMode={running || sendDisabledReason ? "none" : "enter"}
-              autoFocus={autoFocus}
+              submitMode={waiting || running || sendDisabledReason ? "none" : "enter"}
+              autoFocus={autoFocus && !waiting}
               enterKeyHint="send"
               aria-label="消息输入框"
               onInputCapture={steer.markEdited}
             >
-              {running && steerTarget ? <SteerEnter onSubmit={steer.submit} /> : null}
+              {running && steerTarget && !waiting ? (
+                <SteerEnter onSubmit={steer.submit} />
+              ) : null}
             </LexicalComposerInput>
             <ComposerAction
               modelSelection={modelSelection}
@@ -872,10 +888,10 @@ const Composer: FC<
               sendDisabledReason={sendDisabledReason}
               actionBarLeading={actionBarLeading}
               contextUsage={contextUsage}
-              steer={running && steerTarget ? steer : undefined}
+              steer={running && steerTarget && !waiting ? steer : undefined}
             />
-            {running && (steer.message || (steerTarget && steer.reason)) ? (
-              <p role="status" className="px-1 text-xs text-muted-foreground">
+            {!waiting && running && (steer.message || (steerTarget && steer.reason)) ? (
+              <p role="status" className={compact && !steer.message ? "sr-only" : "col-span-full px-1 text-xs text-muted-foreground"}>
                 {steer.message ?? steer.reason}
               </p>
             ) : null}
@@ -918,12 +934,16 @@ const ComposerAction: FC<{
   steer,
 }) => {
   const canSend = useAuiState((s) => s.composer.canSend);
+  const { compact, waiting } = useContext(ComposerLayoutContext);
   const { ComposerCancel = ComposerCancelButton } = useContext(ThreadComponentsContext);
   return (
-    <div className="aui-composer-action-wrapper relative flex min-w-0 items-center gap-2">
+    <div className={cn(
+      "aui-composer-action-wrapper",
+      compact ? "contents" : "relative flex min-w-0 items-center gap-2",
+    )}>
       <div
         data-slot="aui-composer-left-actions"
-        className="flex min-w-0 items-center gap-1.5"
+        className={cn("flex min-w-0 items-center gap-1.5", compact && "col-start-1 row-start-1")}
       >
         <div
           data-slot="aui-composer-attachment-slot"
@@ -933,7 +953,7 @@ const ComposerAction: FC<{
         </div>
         {ActionBarLeading ? <ActionBarLeading /> : null}
       </div>
-      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+      <div className={cn("ml-auto flex shrink-0 items-center gap-1.5", compact && "col-start-3 row-start-1")}>
         {ContextUsage ? <ContextUsage /> : null}
         {modelSelection ? (
           <ComposerModelSelector modelSelection={modelSelection} />
@@ -956,7 +976,7 @@ const ComposerAction: FC<{
             </ComposerPrimitive.StopDictation>
           </AuiIf>
         </AuiIf>
-        <AuiIf condition={(s) => !s.thread.isRunning}>
+        {!waiting && <AuiIf condition={(s) => !s.thread.isRunning}>
           <ComposerPrimitive.Send
             aria-label="发送消息"
             aria-describedby={
@@ -970,7 +990,7 @@ const ComposerAction: FC<{
               />
             }
           />
-        </AuiIf>
+        </AuiIf>}
         {steer && (
           <ComposerSend
             type="submit"
@@ -981,9 +1001,20 @@ const ComposerAction: FC<{
             disabled={!steer.canSubmit}
           />
         )}
-        <AuiIf condition={(s) => s.thread.isRunning}>
-          <ComposerCancel />
-        </AuiIf>
+        {waiting ? (
+          <ComposerSend
+            streaming
+            idle={false}
+            aria-label="结束任务"
+            disabled={waiting.stopping || !waiting.onStop}
+            title="结束任务"
+            onClick={waiting.onStop}
+          />
+        ) : (
+          <AuiIf condition={(s) => s.thread.isRunning}>
+            <ComposerCancel />
+          </AuiIf>
+        )}
       </div>
       {sendDisabledReason ? (
         <span id="composer-send-disabled-reason" className="sr-only">
@@ -1069,6 +1100,7 @@ const ComposerAddMenu: FC<{ webAccess?: ComposerWebAccessState }> = ({
 const ComposerModelSelector: FC<{
   modelSelection: ComposerModelSelectionState;
 }> = ({ modelSelection }) => {
+  const { compact } = useContext(ComposerLayoutContext);
   const { selection, setSelection } = modelSelection;
   const models = MODEL_OPTIONS.map((model) => ({
     ...model,
@@ -1110,11 +1142,12 @@ const ComposerModelSelector: FC<{
         });
       }}
       searchable={false}
+      iconOnly={compact}
       variant="ghost"
       size="sm"
       align="end"
       side="top"
-      className="h-8 max-w-[15.5rem] rounded-lg px-2 text-body"
+      className={compact ? "size-8 justify-center rounded-lg p-0" : "h-8 max-w-[15.5rem] rounded-lg px-2 text-body"}
       contentClassName="w-72"
     />
   );

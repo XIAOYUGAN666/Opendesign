@@ -66,5 +66,5 @@ def test_logical_turn_and_sampling_identity_are_independent():
     assert original.turn == replanned.turn
     assert original != replanned
     assert AgentId(team_id=uuid4(), thread_id=thread_id, path=path) != agent
-    assert {kind.value for kind in MessageKind} == {"dispatch", "message", "followup", "result", "steer"}
+    assert {kind.value for kind in MessageKind} == {"dispatch", "message", "followup", "result", "steer", "user_input_reply"}
     assert {reason.value for reason in WaitOutcome} == {"mailbox", "steered", "timed_out"}

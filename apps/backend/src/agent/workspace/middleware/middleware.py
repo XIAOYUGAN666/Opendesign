@@ -5,9 +5,11 @@ from typing import Any, Awaitable, Callable
 from langchain.agents.middleware import AgentMiddleware
 
 from src.agent.graphs.backend.factory import is_local_backend_path
+from src.agent.tools.user_input_contract import USER_INPUT_TOOLS
 
 _READONLY_TOOLS = frozenset(
     {
+        *USER_INPUT_TOOLS,
         "read_file",
         "read_file_or_folder",
         "list_dir",

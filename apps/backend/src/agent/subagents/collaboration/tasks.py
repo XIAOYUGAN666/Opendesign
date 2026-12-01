@@ -96,6 +96,7 @@ class MessageKind(StrEnum):
     FOLLOWUP = "followup"
     RESULT = "result"
     STEER = "steer"
+    USER_INPUT_REPLY = "user_input_reply"
 
 
 class SteerError(RuntimeError):
@@ -542,8 +543,9 @@ class TaskRepository:
             """
             UPDATE mailbox SET assigned_turn = ?
             WHERE recipient = ? AND consumed = 0 AND assigned_turn IS NULL
+              AND (kind != 'user_input_reply' OR parent_turn_id = ?)
             """,
-            (str(turn.logical_turn_id), thread_id),
+            (str(turn.logical_turn_id), thread_id, str(turn.logical_turn_id)),
         )
         rows = db.execute(
             """
@@ -760,7 +762,7 @@ class TaskRepository:
             """
             SELECT 1 FROM mailbox WHERE recipient = :thread AND consumed = 0
               AND sequence > :sequence AND (assigned_turn IS NULL OR assigned_turn = :turn)
-              AND (kind = 'steer' AND parent_turn_id = :turn
+              AND (kind IN ('steer', 'user_input_reply') AND parent_turn_id = :turn
                 OR kind IN ('dispatch', 'followup') AND sequence <= :answer_position)
             LIMIT 1
             """,
@@ -1216,12 +1218,23 @@ class TaskRepository:
         return await self._transaction(read)
 
     async def enqueue_steer(self, root: AgentId, turn: TurnKey, identity: UUID, text: str) -> MailboxEntry:
+        return await self._enqueue_root_input(root, turn, identity, text, MessageKind.STEER)
+
+    async def enqueue_user_input_reply(
+        self, root: AgentId, turn: TurnKey, request_id: UUID, body: str,
+    ) -> MailboxEntry:
+        from uuid import uuid5
+
+        identity = uuid5(request_id, "user-input-answer")
+        return await self._enqueue_root_input(root, turn, identity, body, MessageKind.USER_INPUT_REPLY)
+
+    async def _enqueue_root_input(self, root, turn, identity, text, kind) -> MailboxEntry:
         def receive(db):
             if not root.path.is_root or turn.thread_id != root.thread_id:
                 raise SteerError("steerUnavailable")
             self._member(db, root)
             message = MailboxMessage(
-                identity, root, root, MessageKind.STEER, text,
+                identity, root, root, kind, text,
                 turn.logical_turn_id, turn.logical_turn_id,
             )
             prior = db.execute(
@@ -1251,7 +1264,7 @@ class TaskRepository:
         def pending(db):
             return db.execute(
                 "SELECT 1 FROM mailbox WHERE recipient = ? AND parent_turn_id = ? "
-                "AND kind = 'steer' AND consumed = 0 LIMIT 1",
+                "AND kind IN ('steer', 'user_input_reply') AND consumed = 0 LIMIT 1",
                 (str(turn.thread_id), str(turn.logical_turn_id)),
             ).fetchone() is not None
 

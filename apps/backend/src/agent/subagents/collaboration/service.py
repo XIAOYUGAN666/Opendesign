@@ -109,10 +109,20 @@ class SubagentService:
 
     @staticmethod
     def model_mail(entry: MailboxEntry) -> dict:
+        import json
+        from src.agent.tools.user_input_contract import USER_INPUT_MAIL, UserInputHistoryV1
+
         message = entry.message
+        extra = {}
+        content = message.body
+        if message.kind is MessageKind.USER_INPUT_REPLY:
+            history = UserInputHistoryV1.model_validate(json.loads(message.body)["history"])
+            extra[USER_INPUT_MAIL] = history.model_dump(mode="json")
+            content = ("The user skipped the requested clarification." if history.status == "skipped" else
+                       "\\n\\n".join(f"{item.question}\n{item.answer}" for item in history.answers))
         return {
-            "id": str(uuid5(message.sender.thread_id, str(message.id))), "role": "user", "content": message.body,
-            "additional_kwargs": {"collaboration_mail": {
+            "id": str(uuid5(message.sender.thread_id, str(message.id))), "role": "user", "content": content,
+            "additional_kwargs": {**extra, "collaboration_mail": {
                 "kind": message.kind.value, "sender": str(message.sender.path),
                 "sender_thread_id": str(message.sender.thread_id), "sequence": entry.sequence, "message_id": str(message.id),
             }},
@@ -455,6 +465,10 @@ class SubagentService:
 
     async def steer_root(self, agent: AgentId, turn: TurnKey, identity: UUID, text: str) -> None:
         await self.repository.enqueue_steer(agent, turn, identity, text)
+        self.notify_steer(turn)
+
+    async def user_input_reply(self, agent: AgentId, turn: TurnKey, request_id: UUID, body: str) -> None:
+        await self.repository.enqueue_user_input_reply(agent, turn, request_id, body)
         self.notify_steer(turn)
 
     async def tick_children(self) -> None:

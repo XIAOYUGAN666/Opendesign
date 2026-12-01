@@ -35,14 +35,18 @@ function Message() {
   return (
     <MessagePrimitive.Root>
       <MessagePrimitive.GroupedParts groupBy={groups} indicator="never">
-        {({ part, children }) =>
+        {({ part }) =>
           part.type === "group-tool" ? (
             <ToolActivityGroup
               group={part}
               source={sealed ? source : undefined}
-            >
-              {children}
-            </ToolActivityGroup>
+              renderPart={(index) => (
+                <MessagePrimitive.PartByIndex
+                  index={index}
+                  components={{ tools: { Fallback: ToolFallbackRouter } }}
+                />
+              )}
+            />
           ) : (
             <MessagePartComponent
               components={{ tools: { Fallback: ToolFallbackRouter } }}

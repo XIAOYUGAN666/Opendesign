@@ -100,6 +100,7 @@ export function createPluginRequest(
             "steerStaleTurn",
             "steerUnavailable",
             "steerMessageConflict",
+            "questionStale",
             "approvalSuperseded",
             "approvalStale",
           ].includes(category)
@@ -134,6 +135,31 @@ export function createSteerClient(connection: AgentServerConnection) {
     )
       throw failure("contractViolation");
   };
+}
+
+export async function submitUserInputReply(
+  connection: AgentServerConnection,
+  threadId: string,
+  value: components["schemas"]["UserInputSteerRequest"],
+  signal: AbortSignal,
+) {
+  const request = createPluginRequest(connection);
+  const reply = parse<components["schemas"]["UserInputSteerReceipt"]>(
+    "UserInputSteerReceipt",
+    await request(`/threads/${encodeURIComponent(threadId)}/execution/steer`, {
+      method: "POST",
+      body: JSON.stringify(value),
+      signal,
+    }),
+  );
+  if (
+    reply.threadId !== threadId ||
+    reply.logicalTurnId !== value.expectedLogicalTurnId ||
+    reply.requestId !== value.requestId ||
+    reply.messageId !== value.messageId
+  ) {
+    throw failure("contractViolation");
+  }
 }
 
 export function parsePluginServers(value: unknown) {

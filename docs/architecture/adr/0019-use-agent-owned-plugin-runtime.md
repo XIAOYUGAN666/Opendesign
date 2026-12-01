@@ -5,7 +5,7 @@
 
 ## Context
 
-Plugin installation, enablement and per-chat tool availability have separate lifecycles. Local software adapters also need to ship their own setup, dependency and native component changes. The accepted design is recorded in the [plugin runtime Spec](../../superpowers/specs/2026-11-11-codex-style-plugin-runtime-design.md). The [current architecture](../overview.md) describes implementation status during the cutover.
+Plugin installation, enablement and per-chat tool availability have separate lifecycles. Local software adapters also need to ship their own setup, dependency and native component changes. The accepted design is recorded in the [plugin runtime Spec](https://github.com/XIAOYUGAN666/Opendesign/blob/0e52981b257d09407c97ff9e038227abf64cf095/docs/superpowers/specs/2026-11-11-codex-style-plugin-runtime-design.md). The [current architecture](../overview.md) describes implementation status during the cutover.
 
 ## Decision
 

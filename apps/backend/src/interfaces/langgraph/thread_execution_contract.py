@@ -1,6 +1,8 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
+
+from src.agent.tools.user_input_contract import UserInputResultV1
 
 
 class ExactModel(BaseModel):
@@ -73,8 +75,28 @@ class SteerRequest(ExactModel):
         return self
 
 
+class UserInputSteerRequest(ExactModel):
+    kind: Literal["user_input_reply"]
+    messageId: OperationId
+    requestId: OperationId
+    expectedLogicalTurnId: OperationId
+    result: UserInputResultV1
+
+
+class SteerInput(RootModel[SteerRequest | UserInputSteerRequest]):
+    pass
+
+
 class SteerReceipt(ExactModel):
     threadId: OperationId
     logicalTurnId: OperationId
     messageId: OperationId
     status: Literal["accepted"]
+
+
+class UserInputSteerReceipt(SteerReceipt):
+    requestId: OperationId
+
+
+class SteerOutput(RootModel[UserInputSteerReceipt | SteerReceipt]):
+    pass

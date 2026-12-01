@@ -1,12 +1,21 @@
 "use client";
+
+import {
+  readUserInputHistory,
+  readUserInputPrompt,
+  UserInputAnswerBubble,
+} from "@/components/assistant-ui/elements/tool-ui/user-input-tool-ui";
 import {
   ActivityToolGroup,
+  RepeatedToolCalls,
   ToolActivityGroup,
   ToolGroupDisclosureProvider,
 } from "@/components/assistant-ui/elements/tool-ui/tool-group-presentation";
 import { useThreadReadOnly } from "@/components/assistant-ui/elements/thread-readonly";
-import type { PresentationPart } from "@/components/assistant-ui/elements/tool-ui/tool-presentation";
-import { isMcpAppUri } from "@assistant-ui/core";
+import {
+  partitionRepeatedToolCalls,
+  type PresentationPart,
+} from "@/components/assistant-ui/elements/tool-ui/tool-presentation";
 import { parseApprovalInterrupt } from "@/features/chat/approval-contract";
 import { ToolUIContextProvider } from "@/components/assistant-ui/elements/tool-ui/tool-ui-context";
 import { ToolFallbackRouter } from "@/components/assistant-ui/elements/tool-ui/tool-fallback-router";
@@ -67,8 +76,9 @@ import {
 import {
   delegatedTaskTiming,
   DelegatedReportNotice,
-  isDelegationTool,
+  isDelegationPart,
   TaskGroupContent,
+  useTaskIndex,
   type DelegatedActivity,
   type DelegatedReport,
   type PartComponents,
@@ -221,6 +231,13 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
     : runtimeLoading || !!stream?.isLoading;
   const interrupts = useLangChainInterrupts();
   const rootPending = interrupts.length > 0;
+  const waitingQuestion =
+    !input && interrupts.length === 1 && interrupts[0]?.id
+      ? readUserInputPrompt(interrupts[0].value)
+      : undefined;
+  const pendingQuestion =
+    waitingQuestion?.mode === "blocking" &&
+    waitingQuestion.threadId === threadId;
   const approvalPreviews = useMemo(
     () =>
       commandApprovalPreviews(input ? (input.interrupts ?? []) : interrupts),
@@ -494,6 +511,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
       answeringSourceId: candidate?.sourceId,
       isRunning,
       pending,
+      pendingQuestion,
       paused,
       error,
       isLoading,
@@ -514,6 +532,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
     reportsByMessage,
     isRunning,
     pending,
+    pendingQuestion,
     paused,
     error,
     isLoading,
@@ -563,12 +582,22 @@ type SegmentScope = {
 const SegmentContext = createContext<SegmentScope | undefined>(undefined);
 const activityGroups = groupPartByType({
   reasoning: ["group-reasoning"],
-  "tool-call:task": ["group-task"],
-  "tool-call:start_knowledge_task": ["group-task"],
-  "tool-call:spawn_agent": ["group-task"],
   "tool-call": ["group-tool"],
   "standalone-tool-call": [],
 });
+function activityGroupPath(
+  part: Parameters<typeof activityGroups>[0],
+  context: Parameters<typeof activityGroups>[1],
+  messageId: string,
+  taskEntries: ReturnType<typeof useTaskIndex>["entries"],
+) {
+  const path = activityGroups(part, context);
+  return path[0] === "group-tool" &&
+    part.type === "tool-call" &&
+    isDelegationPart(part, messageId, taskEntries)
+    ? (["group-task"] as const)
+    : path;
+}
 const RootToolFallback: ToolCallMessagePartComponent = ToolFallbackRouter;
 function DefaultReasoningText() {
   return (
@@ -581,6 +610,7 @@ const Segment = memo(function Segment() {
   const liveRunning = useContext(ActivityRunningContext);
   const scope = useContext(SegmentContext)!;
   const message = useAuiState((state) => state.message);
+  const { entries: taskEntries } = useTaskIndex();
   const selectedParts = scope.partIndices
     ? new Set(scope.partIndices.map((index) => message.parts[index]))
     : undefined;
@@ -599,15 +629,9 @@ const Segment = memo(function Segment() {
   const groupBy: React.ComponentProps<
     typeof MessagePrimitive.GroupedParts
   >["groupBy"] = (part, context) => {
-    if (
-      scope.outside &&
-      part.type === "tool-call" &&
-      isDelegationTool(part.toolName)
-    )
-      return ["group-omit"];
     if (selectedParts) {
       if (!selectedParts.has(part)) return ["group-omit"];
-      const path = activityGroups(part, context);
+      const path = activityGroupPath(part, context, message.id, taskEntries);
       return path[0] === "group-tool" ? [] : path;
     }
     const source = partSource(part, message, scope.sources);
@@ -632,7 +656,9 @@ const Segment = memo(function Segment() {
           (pendingId &&
             pendingId === scope.sourceId &&
             scope.pendingSources.get(pendingId) === scope.logicalRunId));
-    return !member || internal ? ["group-omit"] : activityGroups(part, context);
+    return !member || internal
+      ? ["group-omit"]
+      : activityGroupPath(part, context, message.id, taskEntries);
   };
   return (
     <ToolUIContextProvider
@@ -672,9 +698,13 @@ const Segment = memo(function Segment() {
                       ? scope.sources.get(scope.sourceId)
                       : undefined
                   }
-                >
-                  {children}
-                </ToolActivityGroup>
+                  renderPart={(index) => (
+                    <MessagePrimitive.PartByIndex
+                      index={index}
+                      components={components}
+                    />
+                  )}
+                />
               );
             if (part.type === "group-reasoning")
               return (
@@ -883,6 +913,7 @@ function ActivityFrame({
         ])
       : runIdentity(run);
   const toolUIs = useAuiState((state) => state.tools.toolUIs);
+  const { entries: taskEntries } = useTaskIndex();
   const readOnly = useThreadReadOnly();
   const live = useContext(ActivityRunningContext) ?? false;
   const entries = useMemo(() => {
@@ -899,12 +930,16 @@ function ActivityFrame({
       sources.add(sourceId);
       sourcesByIndex.set(index, sources);
     }
-    type Slice = { index: number; sourceId: string; indices: number[] };
+    type Entry = {
+      index: number;
+      sourceId: string;
+      partIndex: number;
+      tool?: PresentationPart;
+    };
     type Row = {
       id: string;
       kind: "tool" | "commentary" | "task";
-      slices: Slice[];
-      tools: PresentationPart[];
+      entries: Entry[];
       sealed: boolean;
     };
     const rows: Row[] = [];
@@ -931,13 +966,14 @@ function ActivityFrame({
             ? source.sourceMessageId
             : pendingId;
         if (!sourceId || !owners.has(sourceId)) return;
-        const isTask =
-          part.type === "tool-call" && isDelegationTool(part.toolName);
-        const groupedTool =
-          part.type === "tool-call" &&
-          !isTask &&
-          !isMcpAppUri(part.mcp?.app?.resourceUri) &&
-          !toolUIs[part.toolName]?.[0]?.standalone;
+        const [group] = activityGroupPath(
+          part,
+          { toolUIs },
+          message.id,
+          taskEntries,
+        );
+        const isTask = group === "group-task";
+        const groupedTool = part.type === "tool-call" && group === "group-tool";
         const kind = isTask
           ? "task"
           : groupedTool || part.type === "reasoning"
@@ -948,34 +984,36 @@ function ActivityFrame({
           row = {
             id: JSON.stringify([sourceId, index, partIndex]),
             kind,
-            slices: [],
-            tools: [],
+            entries: [],
             sealed: true,
           };
           rows.push(row);
         }
         row.sealed &&= facts.sources.has(sourceId);
-        let slice = row.slices.at(-1);
+        const tool = groupedTool
+          ? !readOnly && ownedToolCallIds.has(part.toolCallId)
+            ? { ...part, status: { type: "requires-action" } }
+            : part
+          : undefined;
+        row.entries.push({ index, sourceId, partIndex, tool });
+      });
+    }
+    function renderEntries(entries: readonly Entry[]) {
+      const slices: { index: number; sourceId: string; indices: number[] }[] =
+        [];
+      for (const { index, sourceId, partIndex } of entries) {
+        let slice = slices.at(-1);
         if (
           slice?.index !== index ||
           slice.sourceId !== sourceId ||
           slice.indices.at(-1) !== partIndex - 1
         ) {
           slice = { index, sourceId, indices: [] };
-          row.slices.push(slice);
+          slices.push(slice);
         }
         slice.indices.push(partIndex);
-        if (groupedTool) {
-          row.tools.push(
-            !readOnly && ownedToolCallIds.has(part.toolCallId)
-              ? { ...part, status: { type: "requires-action" } }
-              : part,
-          );
-        }
-      });
-    }
-    return rows.map(({ id, kind, slices, tools, sealed }) => {
-      const content = slices.map(({ index, sourceId, indices }) => (
+      }
+      return slices.map(({ index, sourceId, indices }) => (
         <ScopedActivityEntry
           key={JSON.stringify([sourceId, index, indices[0]])}
           index={index}
@@ -990,6 +1028,12 @@ function ActivityFrame({
           ownedToolCallIds={ownedToolCallIds}
         />
       ));
+    }
+    return rows.map(({ id, kind, entries, sealed }) => {
+      const tools = entries.flatMap(({ tool }) => (tool ? [tool] : []));
+      const descriptors = [
+        ...new Set(entries.map(({ sourceId }) => sourceId)),
+      ].flatMap((sourceId) => facts.sources.get(sourceId)?.toolDisplays ?? []);
       return {
         id,
         kind: kind === "task" ? ("tool" as const) : kind,
@@ -999,19 +1043,32 @@ function ActivityFrame({
           kind === "tool" && tools.length > 0 ? (
             <ActivityToolGroup
               parts={tools}
-              descriptors={[
-                ...new Set(slices.map(({ sourceId }) => sourceId)),
-              ].flatMap(
-                (sourceId) => facts.sources.get(sourceId)?.toolDisplays ?? [],
-              )}
+              descriptors={descriptors}
               live={live}
               sealed={sealed}
               identity={JSON.stringify([runIdentity(run), id])}
             >
-              {content}
+              {partitionRepeatedToolCalls(
+                entries,
+                ({ tool }) => tool?.toolName,
+              ).flatMap(({ entries, repeated }) => {
+                const content = renderEntries(entries);
+                if (!repeated) return content;
+                const parts = entries.map(({ tool }) => tool!);
+                return [
+                  <RepeatedToolCalls
+                    key={parts[0]!.toolCallId}
+                    parts={parts}
+                    descriptors={descriptors}
+                    live={live}
+                  >
+                    {content}
+                  </RepeatedToolCalls>,
+                ];
+              })}
             </ActivityToolGroup>
           ) : (
-            content
+            renderEntries(entries)
           ),
       };
     });
@@ -1019,6 +1076,7 @@ function ActivityFrame({
     facts,
     run,
     toolUIs,
+    taskEntries,
     readOnly,
     ownedToolCallIds,
     contentComponents,
@@ -1027,7 +1085,11 @@ function ActivityFrame({
   return (
     <RunActivity
       status={status}
-      statusLabel={labels[status]}
+      statusLabel={
+        status === "requires-action" && facts.pendingQuestion
+          ? "等待回答"
+          : labels[status]
+      }
       durationLabel={
         elapsed === undefined
           ? status === "incomplete"
@@ -1101,8 +1163,6 @@ export const RootAssistantMessage = memo(function RootAssistantMessage({
   const hasOutside = useMemo(
     () =>
       message.content.some((part) => {
-        if (part.type === "tool-call" && isDelegationTool(part.toolName))
-          return false;
         if (part.type === "data" && part.name === "run_activity") return false;
         const source = partSource(part, message, facts.sources);
         const ids = getSourceMessageIds(part);
@@ -1125,7 +1185,19 @@ export const RootAssistantMessage = memo(function RootAssistantMessage({
     [message, facts.sources, facts.pendingSources, facts.previewSources],
   );
   const reports = facts.reportsByMessage.get(message.id);
-  if (!hasOutside && hosted.length === 0 && !reports?.length) return null;
+  const confirmedAnswers = message.content.flatMap((part) => {
+    if (part.type !== "tool-call" || part.toolName !== "request_user_input")
+      return [];
+    const history = readUserInputHistory(part.artifact);
+    return history ? [history] : [];
+  });
+  if (
+    !hasOutside &&
+    hosted.length === 0 &&
+    !reports?.length &&
+    !confirmedAnswers.length
+  )
+    return null;
   return (
     <AssistantMessageShell>
       {hosted.map((run) => (
@@ -1138,11 +1210,17 @@ export const RootAssistantMessage = memo(function RootAssistantMessage({
           ownedToolCallIds={externallyOwnedToolCallIds}
         />
       ))}
+      {confirmedAnswers.map((history) => (
+        <UserInputAnswerBubble key={history.requestId} history={history} />
+      ))}
       <SegmentContext.Provider value={scope}>
         <Segment />
       </SegmentContext.Provider>
       {reports?.map((report) => (
-        <DelegatedReportNotice key={report.time} />
+        <DelegatedReportNotice
+          key={report.time}
+          name={facts.delegatedTask?.roleName}
+        />
       ))}
     </AssistantMessageShell>
   );
@@ -1160,6 +1238,9 @@ export function RootUserMessage({
 }) {
   const facts = useRunFacts();
   const index = useAuiState((state) => state.message.index);
+  const questionReply = useAuiState((state) =>
+    readUserInputHistory(state.message.metadata?.custom?.user_input_reply),
+  );
   const hosted = facts.hostedRuns.get(index) ?? [];
   const delegatedTask =
     index === facts.lastUserIndex && hosted.length === 0
@@ -1172,7 +1253,11 @@ export function RootUserMessage({
     hosted.length === 0;
   return (
     <>
-      <UserMessage />
+      {questionReply ? (
+        <UserInputAnswerBubble history={questionReply} />
+      ) : (
+        <UserMessage />
+      )}
       {delegatedTask && (
         <DelegatedActivityFrame
           task={delegatedTask}

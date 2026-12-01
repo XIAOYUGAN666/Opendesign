@@ -138,6 +138,34 @@
       "title": "AIMessageChunk",
       "type": "object"
     },
+    "Answered": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "answered", "title": "Kind", "type": "string" },
+        "answers": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "option": "#/$defs/OptionAnswer",
+                "text": "#/$defs/TextAnswer"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              { "$ref": "#/$defs/OptionAnswer" },
+              { "$ref": "#/$defs/TextAnswer" }
+            ]
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Answers",
+          "type": "array"
+        }
+      },
+      "required": ["kind", "answers"],
+      "title": "Answered",
+      "type": "object"
+    },
     "AvailableFileChange": {
       "additionalProperties": false,
       "properties": {
@@ -1463,6 +1491,25 @@
       "title": "Observedcount",
       "type": "integer"
     },
+    "OptionAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "questionId": {
+          "pattern": "^q[1-3](?:-o[1-3])?$",
+          "title": "Questionid",
+          "type": "string"
+        },
+        "kind": { "const": "option", "title": "Kind", "type": "string" },
+        "optionId": {
+          "pattern": "^q[1-3](?:-o[1-3])?$",
+          "title": "Optionid",
+          "type": "string"
+        }
+      },
+      "required": ["questionId", "kind", "optionId"],
+      "title": "OptionAnswer",
+      "type": "object"
+    },
     "OutputTokenDetails": {
       "additionalProperties": true,
       "description": "Breakdown of output token counts.\n\nDoes *not* need to sum to full output token count. Does *not* need to have all keys.\n\nExample:\n    ```python\n    {\n        \"audio\": 10,\n        \"reasoning\": 200,\n    }\n    ```\n\nMay also hold extra provider-specific keys.\n\n!!! version-added \"Added in `langchain-core` 0.3.9\"",
@@ -1525,6 +1572,26 @@
       },
       "required": ["bbox", "coordinateSpace"],
       "title": "PageRegion",
+      "type": "object"
+    },
+    "ResolvedAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "question": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Question",
+          "type": "string"
+        },
+        "answer": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Answer",
+          "type": "string"
+        }
+      },
+      "required": ["question", "answer"],
+      "title": "ResolvedAnswer",
       "type": "object"
     },
     "RunId": {
@@ -1655,6 +1722,15 @@
       },
       "required": ["kind", "sheetName"],
       "title": "SheetLocation",
+      "type": "object"
+    },
+    "Skipped": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "skipped", "title": "Kind", "type": "string" }
+      },
+      "required": ["kind"],
+      "title": "Skipped",
       "type": "object"
     },
     "SlideLocation": {
@@ -1964,6 +2040,26 @@
       "title": "Tasktoolcallid",
       "type": "string"
     },
+    "TextAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "questionId": {
+          "pattern": "^q[1-3](?:-o[1-3])?$",
+          "title": "Questionid",
+          "type": "string"
+        },
+        "kind": { "const": "text", "title": "Kind", "type": "string" },
+        "text": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": ["questionId", "kind", "text"],
+      "title": "TextAnswer",
+      "type": "object"
+    },
     "ThreadId": {
       "maxLength": 128,
       "minLength": 1,
@@ -2233,6 +2329,209 @@
       "title": "UsageMetadata",
       "type": "object"
     },
+    "UserInputArgs": {
+      "additionalProperties": false,
+      "properties": {
+        "questions": {
+          "items": { "$ref": "#/$defs/UserInputQuestionArgs" },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Questions",
+          "type": "array"
+        }
+      },
+      "required": ["questions"],
+      "title": "UserInputArgs",
+      "type": "object"
+    },
+    "UserInputHistoryV1": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "user_input_result",
+          "default": "user_input_result",
+          "title": "Kind",
+          "type": "string"
+        },
+        "schemaVersion": {
+          "const": 1,
+          "default": 1,
+          "title": "Schemaversion",
+          "type": "integer"
+        },
+        "requestId": {
+          "format": "uuid",
+          "title": "Requestid",
+          "type": "string"
+        },
+        "status": {
+          "enum": ["answered", "skipped"],
+          "title": "Status",
+          "type": "string"
+        },
+        "answers": {
+          "items": { "$ref": "#/$defs/ResolvedAnswer" },
+          "maxItems": 3,
+          "title": "Answers",
+          "type": "array"
+        }
+      },
+      "required": ["requestId", "status", "answers"],
+      "title": "UserInputHistoryV1",
+      "type": "object"
+    },
+    "UserInputOption": {
+      "additionalProperties": false,
+      "properties": {
+        "optionId": {
+          "pattern": "^q[1-3](?:-o[1-3])?$",
+          "title": "Optionid",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": ["optionId", "label"],
+      "title": "UserInputOption",
+      "type": "object"
+    },
+    "UserInputPromptV1": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "user_input",
+          "default": "user_input",
+          "title": "Kind",
+          "type": "string"
+        },
+        "schemaVersion": {
+          "const": 1,
+          "default": 1,
+          "title": "Schemaversion",
+          "type": "integer"
+        },
+        "mode": {
+          "enum": ["blocking", "async"],
+          "title": "Mode",
+          "type": "string"
+        },
+        "requestId": {
+          "format": "uuid",
+          "title": "Requestid",
+          "type": "string"
+        },
+        "threadId": { "format": "uuid", "title": "Threadid", "type": "string" },
+        "logicalRunId": {
+          "format": "uuid",
+          "title": "Logicalrunid",
+          "type": "string"
+        },
+        "questions": {
+          "items": { "$ref": "#/$defs/UserInputQuestion" },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Questions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "mode",
+        "requestId",
+        "threadId",
+        "logicalRunId",
+        "questions"
+      ],
+      "title": "UserInputPromptV1",
+      "type": "object"
+    },
+    "UserInputQuestion": {
+      "additionalProperties": false,
+      "properties": {
+        "questionId": {
+          "pattern": "^q[1-3](?:-o[1-3])?$",
+          "title": "Questionid",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "options": {
+          "items": { "$ref": "#/$defs/UserInputOption" },
+          "maxItems": 3,
+          "title": "Options",
+          "type": "array"
+        }
+      },
+      "required": ["questionId", "title", "options"],
+      "title": "UserInputQuestion",
+      "type": "object"
+    },
+    "UserInputQuestionArgs": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "options": {
+          "anyOf": [
+            {
+              "items": { "maxLength": 256, "minLength": 1, "type": "string" },
+              "maxItems": 3,
+              "minItems": 1,
+              "type": "array"
+            },
+            { "type": "null" }
+          ],
+          "default": null,
+          "title": "Options"
+        }
+      },
+      "required": ["title"],
+      "title": "UserInputQuestionArgs",
+      "type": "object"
+    },
+    "UserInputResponseV1": {
+      "additionalProperties": false,
+      "properties": {
+        "requestId": {
+          "format": "uuid",
+          "title": "Requestid",
+          "type": "string"
+        },
+        "messageId": {
+          "format": "uuid",
+          "title": "Messageid",
+          "type": "string"
+        },
+        "result": {
+          "discriminator": {
+            "mapping": {
+              "answered": "#/$defs/Answered",
+              "skipped": "#/$defs/Skipped"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            { "$ref": "#/$defs/Answered" },
+            { "$ref": "#/$defs/Skipped" }
+          ],
+          "title": "Result"
+        }
+      },
+      "required": ["requestId", "messageId", "result"],
+      "title": "UserInputResponseV1",
+      "type": "object"
+    },
     "VisualEvidenceReference": {
       "additionalProperties": false,
       "properties": {
@@ -2313,6 +2612,10 @@
     }
   },
   "properties": {
+    "userInputArgs": { "$ref": "#/$defs/UserInputArgs" },
+    "userInputPrompt": { "$ref": "#/$defs/UserInputPromptV1" },
+    "userInputResponse": { "$ref": "#/$defs/UserInputResponseV1" },
+    "userInputHistory": { "$ref": "#/$defs/UserInputHistoryV1" },
     "runActivity": {
       "discriminator": {
         "mapping": {
@@ -2338,6 +2641,10 @@
     "knowledgeSourceReview": { "$ref": "#/$defs/KnowledgeSourceReview" }
   },
   "required": [
+    "userInputArgs",
+    "userInputPrompt",
+    "userInputResponse",
+    "userInputHistory",
     "runActivity",
     "contextUsage",
     "contextCompaction",

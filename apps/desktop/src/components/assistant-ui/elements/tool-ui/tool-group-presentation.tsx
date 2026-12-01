@@ -1,6 +1,7 @@
 "use client";
 import {
   createContext,
+  Fragment,
   useContext,
   useState,
   type PropsWithChildren,
@@ -19,6 +20,8 @@ import type {
 import { useToolUIContext } from "./tool-ui-context";
 import { useThreadReadOnly } from "@/components/assistant-ui/elements/thread-readonly";
 import {
+  partitionRepeatedToolCalls,
+  presentTool,
   summarizeToolGroup,
   toolGroupKey,
   type PresentationPart,
@@ -49,33 +52,31 @@ export function ToolActivityGroup({
   group,
   source,
   liveRunning,
-  children,
+  renderPart,
 }: {
   group: MessagePrimitive.GroupedParts.GroupPart;
   source?: SourceActivityRecord;
   liveRunning?: boolean;
-  children: ReactNode;
+  renderPart: (index: number) => ReactNode;
 }) {
   const message = useAuiState((s) => s.message);
   const runtimeLive = useAuiState((s) => s.thread.isRunning);
   const live = liveRunning ?? runtimeLive;
   const scope = useToolUIContext();
   const readOnly = useThreadReadOnly();
-  const parts = group.indices.flatMap((index) =>
-    message.parts[index]?.type === "tool-call"
-      ? [
-          !readOnly &&
-          scope.externallyOwnedApprovalIds?.has(
-            (message.parts[index] as PresentationPart).toolCallId ?? "",
-          )
-            ? ({
-                ...message.parts[index],
-                status: { type: "requires-action" },
-              } as PresentationPart)
-            : (message.parts[index] as PresentationPart),
-        ]
-      : [],
-  );
+  const calls = group.indices.flatMap((index) => {
+    const part = message.parts[index];
+    if (part?.type !== "tool-call") return [];
+    const pending =
+      !readOnly && scope.externallyOwnedApprovalIds?.has(part.toolCallId);
+    return [
+      {
+        index,
+        part: pending ? { ...part, status: { type: "requires-action" } } : part,
+      },
+    ];
+  });
+  const parts = calls.map(({ part }) => part);
   const first = parts[0]?.toolCallId;
   const key =
     source && first
@@ -96,8 +97,78 @@ export function ToolActivityGroup({
       sealed={!!source || !live}
       identity={key}
     >
-      {children}
+      {partitionRepeatedToolCalls(calls, ({ part }) => part.toolName).map(
+        ({ entries, repeated }) => {
+          const children = entries.map(({ index, part }) => (
+            <Fragment key={part.toolCallId}>{renderPart(index)}</Fragment>
+          ));
+          if (!repeated) return children;
+          const firstCallId = entries[0]!.part.toolCallId;
+          return (
+            <RepeatedToolCalls
+              key={firstCallId}
+              parts={entries.map(({ part }) => part)}
+              descriptors={source?.toolDisplays}
+              live={live}
+            >
+              {children}
+            </RepeatedToolCalls>
+          );
+        },
+      )}
     </ActivityToolGroup>
+  );
+}
+
+export function RepeatedToolCalls({
+  parts,
+  descriptors,
+  live,
+  children,
+}: PropsWithChildren<{
+  parts: readonly PresentationPart[];
+  descriptors?: readonly MCPToolDisplay[];
+  live: boolean;
+}>) {
+  const first = parts[0]!;
+  const descriptor = descriptors?.find(
+    (item) =>
+      item.toolCallId === first.toolCallId &&
+      item.adapterToolName === first.toolName,
+  );
+  const presentation = presentTool(
+    { toolName: first.toolName, toolCallId: first.toolCallId },
+    { descriptor, descriptors },
+  );
+  const label =
+    presentation.mcp || presentation.category === "unknown"
+      ? presentation.title
+      : presentation.action.replace("了", "");
+  const summary = summarizeToolGroup(parts, { liveRunning: live, descriptors });
+  const [manualOpen, setManualOpen] = useState<boolean>();
+
+  return (
+    <ToolGroupRoot
+      data-slot="repeated-tool-root"
+      variant="ghost"
+      open={manualOpen ?? (summary.waitingCount > 0 || summary.failedCount > 0)}
+      onOpenChange={setManualOpen}
+    >
+      <ToolGroupTrigger
+        data-slot="repeated-tool-trigger"
+        count={parts.length}
+        icon={presentation.Icon}
+        label={label}
+        labelSuffix={`· ${parts.length}次调用`}
+        active={summary.liveRunning}
+        showActivitySpinner
+        stateLabel={summary.stateLabel || undefined}
+        stateError={summary.failedCount > 0}
+      />
+      <ToolGroupContent data-slot="repeated-tool-content">
+        <div className="ms-2 border-s border-border ps-4">{children}</div>
+      </ToolGroupContent>
+    </ToolGroupRoot>
   );
 }
 

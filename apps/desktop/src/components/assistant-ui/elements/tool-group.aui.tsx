@@ -96,6 +96,7 @@ function ToolGroupTrigger({
   count,
   active = false,
   label: customLabel,
+  labelSuffix,
   icon: Icon,
   stateLabel,
   stateError = false,
@@ -106,6 +107,7 @@ function ToolGroupTrigger({
   count: number;
   active?: boolean;
   label?: string;
+  labelSuffix?: string;
   icon?: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   stateLabel?: string;
   stateError?: boolean;
@@ -148,6 +150,9 @@ function ToolGroupTrigger({
       >
         {label}
       </span>
+      {labelSuffix && (
+        <span className="shrink-0 text-xs whitespace-nowrap">{labelSuffix}</span>
+      )}
       {spinning && (
         <LoaderIcon
           data-slot="tool-group-activity-spinner"
@@ -160,6 +165,7 @@ function ToolGroupTrigger({
         <span
           className={cn(
             "shrink-0 text-xs text-muted-foreground",
+            labelSuffix && "max-w-[45%] truncate",
             stateError && "text-destructive",
           )}
         >

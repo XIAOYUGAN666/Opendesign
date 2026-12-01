@@ -142,6 +142,12 @@ Desktop `pnpm run test:e2e:knowledge` 覆盖摄取、状态、拖动、筛选、
 
 PDF.js 固定为 6.4.299，worker、CMaps、字体和 WASM 从同一安装版本复制，Apache-2.0 及各资源许可证一并保留。此版没有旧 `isEvalSupported` 选项，也不注册 PDF scripting/action handler；不为计划中的旧选项名创建兼容 shim。资源生成、版本和许可见 Desktop `public/pdfjs/SOURCES.md`。
 
+## 主动提问与 Composer
+
+Backend 的 `tests/agent/test_user_input_tools.py` 和 `tests/integration/agent/test_user_input_roundtrip.py` 覆盖参数、结果、混批门禁和图恢复。运行 `uv run --frozen python -m pytest -q tests/agent/test_user_input_tools.py tests/agent/test_approval_gate.py tests/agent/test_approval_resume_boundary.py tests/integration/agent/test_user_input_roundtrip.py tests/integration/agent/test_collaboration_sampling.py`，核对等待工具重新进入、权限审批与同轮消息准入。Desktop 的 `thread-assistant-indicator.test.tsx` 核对原 Composer 的两种布局及停止动作，`user-input-tool-ui.test.tsx` 覆盖显式提交、收起后草稿、跳过及组合输入期间的回车。 [后端测试](../../apps/backend/tests/integration/agent/test_user_input_roundtrip.py) · [前端测试](../../apps/desktop/src/components/assistant-ui/elements/__tests__/thread-assistant-indicator.test.tsx)
+
+Windows 实测使用当前开发实例的项目会话和 GPT 模型。等待式检查题目、答题、原运行恢复、问答历史及同一 Composer 恢复展开后保留草稿。异步式检查问题发布后工作继续，提交留在同一个逻辑轮；只有经 checkpoint 和模型后续输出核对，才记为同轮答题通过。自动化 DOM 事件覆盖输入法组合 guard，真实系统输入法仍需手动操作验收。 [浏览器场景](../../apps/desktop/tests/e2e/user-input.spec.ts)
+
 ## 分类工具 UI 与编辑证据
 
 Desktop 的 `tests/e2e/tool-activity.spec.ts` 覆盖 15 类展开、原审批/媒体、刷新 diff、浅深主题和窄窗口；`tool-ui/__tests__/` 使用真实官方 Runtime 验证 toolkit、只读继承和工具组状态。可在 Desktop 目录用 `pnpm exec playwright test --config playwright.responses.config.ts tests/e2e/tool-activity.spec.ts` 使用现有 Webpack 配置；`E2E_FRONTEND_PORT` 可避开日常端口，夹具 8123/8124 仍需串行独占。deterministic diff 样本不证明真实捕获。

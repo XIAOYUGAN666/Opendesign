@@ -11,6 +11,7 @@ import {
   Boxes,
   Brain,
   ListTodo,
+  CircleHelp,
   Bot,
   Waypoints,
   Wrench,
@@ -30,6 +31,35 @@ export type PresentationScope = {
   descriptor?: MCPToolDisplay;
   descriptors?: readonly MCPToolDisplay[];
 };
+
+export function partitionRepeatedToolCalls<T>(
+  entries: readonly T[],
+  toolNameOf: (entry: T) => string | undefined,
+) {
+  const segments: { entries: T[]; repeated: boolean }[] = [];
+  for (let start = 0; start < entries.length;) {
+    const entry = entries[start]!;
+    const toolName = toolNameOf(entry);
+    let end = start + 1;
+    while (
+      toolName !== undefined &&
+      end < entries.length &&
+      toolNameOf(entries[end]!) === toolName
+    ) {
+      end++;
+    }
+    const repeated = end - start > 1;
+    const previous = segments.at(-1);
+    if (!repeated && previous?.repeated === false) {
+      previous.entries.push(entry);
+    } else {
+      segments.push({ entries: entries.slice(start, end), repeated });
+    }
+    start = end;
+  }
+  return segments;
+}
+
 const definitions: Record<
   string,
   { Icon: LucideIcon; category: string; action: string; verb: string }
@@ -83,6 +113,18 @@ const definitions: Record<
     category: "knowledge",
     action: "检索了知识库",
     verb: "检索知识库",
+  },
+  request_user_input: {
+    Icon: CircleHelp,
+    category: "input",
+    action: "向你提问",
+    verb: "提问",
+  },
+  request_user_input_async: {
+    Icon: CircleHelp,
+    category: "input",
+    action: "向你提问",
+    verb: "提问",
   },
   write_todos: {
     Icon: ListTodo,
@@ -178,7 +220,9 @@ export function presentTool(part: PresentationPart, scope: PresentationScope) {
       : failed
         ? "失败"
         : part.status?.type === "requires-action"
-          ? "等待审批"
+          ? part.toolName === "request_user_input"
+            ? "等待回答"
+            : "等待审批"
           : part.status?.reason === "cancelled"
             ? "已取消"
             : part.status?.type === "running"
@@ -221,9 +265,14 @@ export function summarizeToolGroup(
     }),
   );
   const failedCount = items.filter((item) => item.failed).length;
-  const waitingCount = parts.filter(
+  const pendingParts = parts.filter(
     (part) => part.status?.type === "requires-action",
+  );
+  const questionCount = pendingParts.filter(
+    (part) => part.toolName === "request_user_input",
   ).length;
+  const approvalCount = pendingParts.length - questionCount;
+  const waitingCount = pendingParts.length;
   const cancelledCount = parts.filter(
     (part) =>
       part.status?.type === "incomplete" && part.status.reason === "cancelled",
@@ -256,7 +305,8 @@ export function summarizeToolGroup(
   }
   const stateLabel = [
     liveRunning ? "运行中" : undefined,
-    waitingCount ? `${waitingCount} 项待审批` : undefined,
+    approvalCount ? `${approvalCount} 项待审批` : undefined,
+    questionCount ? `${questionCount} 个待答问题` : undefined,
     failedCount ? `${failedCount} 项失败` : undefined,
     cancelledCount ? `${cancelledCount} 项取消` : undefined,
     unknown ? "状态未确认" : undefined,

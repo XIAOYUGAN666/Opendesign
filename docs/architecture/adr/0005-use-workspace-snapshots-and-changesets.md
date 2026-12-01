@@ -41,8 +41,8 @@ E2B 中的 `/workspace` 是远端 Linux 工作副本，而用户仍可能在本�
 
 ## Evidence
 
-- [Phase 0B compatibility closure](../../superpowers/plans/2026-09-09-project-workspace-sandbox-approval-phase-0b-compatibility-closure.md)
-- [Original Project/Workspace/E2B Spec](../../superpowers/specs/2026-09-07-project-workspace-sandbox-approval-design.md)
+- [Phase 0B compatibility closure](https://github.com/XIAOYUGAN666/Opendesign/blob/0e52981b257d09407c97ff9e038227abf64cf095/docs/superpowers/plans/2026-09-09-project-workspace-sandbox-approval-phase-0b-compatibility-closure.md)
+- [Original Project/Workspace/E2B Spec](https://github.com/XIAOYUGAN666/Opendesign/blob/0e52981b257d09407c97ff9e038227abf64cf095/docs/superpowers/specs/2026-09-07-project-workspace-sandbox-approval-design.md)
 - [Current status](../../status.md)
 
 数据流已落地到 api-server snapshot、Thread workspace task/overlay、ChangeSet 和 apply journal。该层的真实 PostgreSQL 并发及崩溃恢复验收状态见[当前状态](../../status.md)。

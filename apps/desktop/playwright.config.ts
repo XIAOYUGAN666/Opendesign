@@ -2,22 +2,28 @@ import { defineConfig } from "@playwright/test";
 
 const knowledgeFixture = process.env.KNOWLEDGE_E2E_FIXTURE === "1";
 const taskEndFixture = process.env.TASK_END_E2E_FIXTURE === "1";
-if (knowledgeFixture && taskEndFixture)
+const userInputFixture = process.env.USER_INPUT_E2E_FIXTURE === "1";
+if (
+  [knowledgeFixture, taskEndFixture, userInputFixture].filter(Boolean).length >
+  1
+)
   throw new Error("Choose one browser fixture");
 const frontendPort = process.env.E2E_FRONTEND_PORT ?? "3000";
 
 export default defineConfig({
   testDir: "./tests/e2e",
   outputDir: process.env.E2E_OUTPUT_DIR ?? "test-results",
-  testMatch: knowledgeFixture
-    ? [
-        "knowledge-subagent.spec.ts",
-        "subagent-sidebar.spec.ts",
-        "knowledge-ingestion.spec.ts",
-        "knowledge-management.spec.ts",
-        "knowledge-reader.spec.ts",
-      ]
-    : undefined,
+  testMatch: userInputFixture
+    ? ["user-input.spec.ts"]
+    : knowledgeFixture
+      ? [
+          "knowledge-subagent.spec.ts",
+          "subagent-sidebar.spec.ts",
+          "knowledge-ingestion.spec.ts",
+          "knowledge-management.spec.ts",
+          "knowledge-reader.spec.ts",
+        ]
+      : undefined,
   testIgnore: [
     "browser-development.spec.ts",
     "compatibility/**",
@@ -38,11 +44,13 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: taskEndFixture
-        ? "pwsh -NoProfile -File start_workspace_preflight_e2e.ps1 -TaskEndFixture"
-        : knowledgeFixture
-          ? "pwsh -NoProfile -File start_workspace_preflight_e2e.ps1 -KnowledgeFixture"
-          : "pwsh -NoProfile -File start_workspace_preflight_e2e.ps1",
+      command: userInputFixture
+        ? "pwsh -NoProfile -File start_workspace_preflight_e2e.ps1 -UserInputFixture"
+        : taskEndFixture
+          ? "pwsh -NoProfile -File start_workspace_preflight_e2e.ps1 -TaskEndFixture"
+          : knowledgeFixture
+            ? "pwsh -NoProfile -File start_workspace_preflight_e2e.ps1 -KnowledgeFixture"
+            : "pwsh -NoProfile -File start_workspace_preflight_e2e.ps1",
       cwd: "../backend/tests/fixtures",
       url: "http://127.0.0.1:8123/ok",
       reuseExistingServer: false,

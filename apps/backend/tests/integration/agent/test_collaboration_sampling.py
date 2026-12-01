@@ -203,7 +203,8 @@ async def test_parseable_tool_arguments_without_completed_item_are_never_dispatc
     assert result["messages"][-1].tool_calls == []
 
 
-async def test_root_steer_confirmed_during_final_settlement_reopens_the_same_turn(tmp_path):
+@pytest.mark.parametrize("question", [False, True])
+async def test_root_steer_confirmed_during_final_settlement_reopens_the_same_turn(tmp_path, question):
     repository = TaskRepository(InMemoryStore(), coordination_path=tmp_path / "journal")
     await repository.initialize_coordination()
     root = await repository.register_team(uuid4(), uuid4(), 1)
@@ -218,7 +219,21 @@ async def test_root_steer_confirmed_during_final_settlement_reopens_the_same_tur
         async def __aiter__(self):
             for event in self.events:
                 if event.startswith(b"event: response.completed"):
-                    await repository.enqueue_steer(root, turn, message_id, "Replace final")
+                    if question:
+                        import json
+
+                        request_id = uuid4()
+                        body = json.dumps({"messageId": str(message_id), "history": {
+                            "requestId": str(request_id), "status": "answered",
+                            "answers": [{"question": "What now?", "answer": "Replace final"}],
+                        }})
+                        first = await repository.enqueue_user_input_reply(root, turn, request_id, body)
+                        duplicate = await repository.enqueue_user_input_reply(root, turn, request_id, body)
+                        assert first.sequence == duplicate.sequence
+                        with pytest.raises(Exception, match="steerMessageConflict"):
+                            await repository.enqueue_user_input_reply(root, turn, request_id, body + " ")
+                    else:
+                        await repository.enqueue_steer(root, turn, message_id, "Replace final")
                 if event:
                     yield event + b"\n\n"
 
@@ -240,5 +255,5 @@ async def test_root_steer_confirmed_during_final_settlement_reopens_the_same_tur
     assert len(requests) == 2 and b"Replace final" in requests[1]
     assert await repository.active_turn(root) == turn
     assert [message.text for message in result["messages"]] == [
-        "Start", "Original answer", "Replace final", "Updated answer",
+        "Start", "Original answer", "What now?\nReplace final" if question else "Replace final", "Updated answer",
     ]

@@ -25,6 +25,45 @@
       "title": "ActionRequest",
       "type": "object"
     },
+    "Answered": {
+      "additionalProperties": false,
+      "properties": {
+        "answers": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "option": "#/$defs/OptionAnswer",
+                "text": "#/$defs/TextAnswer"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/OptionAnswer"
+              },
+              {
+                "$ref": "#/$defs/TextAnswer"
+              }
+            ]
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Answers",
+          "type": "array"
+        },
+        "kind": {
+          "const": "answered",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "answers"
+      ],
+      "title": "Answered",
+      "type": "object"
+    },
     "ApprovalInterruptPayload": {
       "additionalProperties": false,
       "description": "Official HITL envelope, with an application-owned safe argument projection.",
@@ -995,6 +1034,33 @@
         "action"
       ],
       "title": "OperationRequest",
+      "type": "object"
+    },
+    "OptionAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "option",
+          "title": "Kind",
+          "type": "string"
+        },
+        "optionId": {
+          "pattern": "^q[1-3](?:-o[1-3])?$",
+          "title": "Optionid",
+          "type": "string"
+        },
+        "questionId": {
+          "pattern": "^q[1-3](?:-o[1-3])?$",
+          "title": "Questionid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "questionId",
+        "kind",
+        "optionId"
+      ],
+      "title": "OptionAnswer",
       "type": "object"
     },
     "OrdinaryConfigurationPatch": {
@@ -2326,6 +2392,21 @@
       "title": "SheetLocation",
       "type": "object"
     },
+    "Skipped": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "skipped",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "Skipped",
+      "type": "object"
+    },
     "SlideLocation": {
       "additionalProperties": false,
       "properties": {
@@ -2358,6 +2439,28 @@
       ],
       "title": "SlideLocation",
       "type": "object"
+    },
+    "SteerInput": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SteerRequest"
+        },
+        {
+          "$ref": "#/$defs/UserInputSteerRequest"
+        }
+      ],
+      "title": "SteerInput"
+    },
+    "SteerOutput": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UserInputSteerReceipt"
+        },
+        {
+          "$ref": "#/$defs/SteerReceipt"
+        }
+      ],
+      "title": "SteerOutput"
     },
     "SteerReceipt": {
       "additionalProperties": false,
@@ -2821,6 +2924,34 @@
       "title": "Tasktoolcallid",
       "type": "string"
     },
+    "TextAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "text",
+          "title": "Kind",
+          "type": "string"
+        },
+        "questionId": {
+          "pattern": "^q[1-3](?:-o[1-3])?$",
+          "title": "Questionid",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "questionId",
+        "kind",
+        "text"
+      ],
+      "title": "TextAnswer",
+      "type": "object"
+    },
     "ThreadId": {
       "maxLength": 128,
       "minLength": 1,
@@ -2918,6 +3049,97 @@
         "kind"
       ],
       "title": "UnknownLocation",
+      "type": "object"
+    },
+    "UserInputSteerReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "logicalTurnId": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Logicalturnid",
+          "type": "string"
+        },
+        "messageId": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Messageid",
+          "type": "string"
+        },
+        "requestId": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Requestid",
+          "type": "string"
+        },
+        "status": {
+          "const": "accepted",
+          "title": "Status",
+          "type": "string"
+        },
+        "threadId": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Threadid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "threadId",
+        "logicalTurnId",
+        "messageId",
+        "status",
+        "requestId"
+      ],
+      "title": "UserInputSteerReceipt",
+      "type": "object"
+    },
+    "UserInputSteerRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "expectedLogicalTurnId": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Expectedlogicalturnid",
+          "type": "string"
+        },
+        "kind": {
+          "const": "user_input_reply",
+          "title": "Kind",
+          "type": "string"
+        },
+        "messageId": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Messageid",
+          "type": "string"
+        },
+        "requestId": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Requestid",
+          "type": "string"
+        },
+        "result": {
+          "discriminator": {
+            "mapping": {
+              "answered": "#/$defs/Answered",
+              "skipped": "#/$defs/Skipped"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Answered"
+            },
+            {
+              "$ref": "#/$defs/Skipped"
+            }
+          ],
+          "title": "Result"
+        }
+      },
+      "required": [
+        "kind",
+        "messageId",
+        "requestId",
+        "expectedLogicalTurnId",
+        "result"
+      ],
+      "title": "UserInputSteerRequest",
       "type": "object"
     },
     "WebLocation": {

@@ -79,6 +79,7 @@ function ModelSelectorModelContext() {
 
 const ModelSelectorImpl = ({
   searchable,
+  iconOnly,
   variant,
   size,
   align,
@@ -93,6 +94,7 @@ const ModelSelectorImpl = ({
       <ModelSelectorTrigger
         variant={variant}
         size={size}
+        iconOnly={iconOnly ?? false}
         className={className}
       />
       <ModelSelectorContent

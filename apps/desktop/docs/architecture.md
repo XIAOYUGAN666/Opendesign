@@ -47,6 +47,12 @@ Windows Tauri 的所有 Agent clients 共享连接级 `lib/backend/transport/htt
 
 编辑 diff 只消费通过生成 schema 校验、完整身份匹配且有界的 `ToolMessage.artifact` 前后像；纯前端差分计算限时 100ms，不读取当前文件补历史。不支持、证据冲突或超限时保留原执行结果并说明差异不可用。它不确认本机项目写回；Workspace ChangeSet/apply 仍是原 owner。
 
+## 主动提问呈现
+
+两个主动提问工具共用 `elements/tool-ui/user-input-tool-ui.tsx` 的专属组件。工具行沿用现有折叠框架，展开显示问题、选项和可用的答题结果。聊天底部的卡片用于预设答案、自填及显式跳过，收起后可重新打开。原有 Lexical Composer 在待答期间切换为单行布局，权限、上下文和模型显示为图标，附件与输入草稿仍由原 Composer 管理。等待式问题暂停普通发送，可从原工具栏结束任务。异步问题与普通 Composer 独立提交。 [提问 UI](../src/components/assistant-ui/elements/tool-ui/user-input-tool-ui.tsx) · [Composer](../src/components/assistant-ui/elements/thread.aui.tsx)
+
+`features/chat/components/user-input-presentation.tsx` 在唯一 Runtime 中消费官方 interrupt 与 UI 状态。等待式用官方 respond，异步式用现有 Agent 控制客户端提交同轮回答。界面保留按题目索引的输入草稿，确认后的回答从 checkpoint 投影为聊天气泡。 [Runtime 接线](../src/features/chat/components/user-input-presentation.tsx)
+
 ## Composer 引用
 
 `MyAssistant.tsx` 从现有技能与插件 clients 投影当前可用候选；异步结果绑定 connection 与目录快照，旧连接响应不再提供候选。`thread.aui.tsx` 组合官方 mention adapter、Trigger Popover、Lexical 输入及 DirectiveText，主输入与编辑输入各有独立 Trigger Root。选择只改变草稿，发送仍由唯一 `useStreamRuntime` 完成，原文以 `messages[].content` 进入 LangGraph；不增加 selected 字段、引用 Provider 或前端权威 Agent state。
@@ -121,6 +127,8 @@ Tauri application setup 在每个 Desktop process lifetime 中启动一次 `apps
 - `(knowledge)/knowledge/page.tsx` 在静态 `Suspense` 边界内组合 `KnowledgePage` 并形成 `/knowledge`；可恢复选择只使用已校验的 `?base=<uuid>`。`ApiServerProvider` 是 Workspace 与 Knowledge 共用的唯一 API lifecycle owner，Knowledge route 不创建 assistant runtime、API state 副本或 Qdrant client。
 
 主聊天让 `spawn_agent`、`start_knowledge_task` 与原生 `task` 共用子智能体分组和角色行，按 Thread、父消息和工具调用 ID 原地更新。角色行先使用调用中已知的名称和任务说明，任务记录确认后可展开往来。收到主智能体追加指令、子智能体复核交付或确认回传事件时，角色行自动展开。标题栏列出当前会话的子任务。侧栏复用 `ChatTranscript`，按连接、父 Thread、子实例和逻辑轮核对活动。主智能体领取结果与子智能体完成分别记录。知识证据提供同版原件链接。断连时按原 transport Run 和最后事件位置续接，游标不可用时读取 Thread checkpoint 和服务端任务记录。历史只读，已确认终态优先于迟到事件。
+
+主子往来行左列固定显示主智能体，右列显示子智能体角色名，箭头指向实际接收方。智能体路径只用于判断方向。准备结果等子会话活动显示在右列。
 
 收到服务端当前根轮的 `canSteer` 后，主 Composer 可以提交运行中补充。请求以 Thread、逻辑轮及消息 ID 去重。确认回执只清除已提交版本，连接变化、迟到回执和提交失败保留草稿。委派审批与可补充的根 Composer 同时可用。失效提示按服务端提供的 interrupt ID 更新。停止生成使用官方 SDK 中断当前根 Run。
 

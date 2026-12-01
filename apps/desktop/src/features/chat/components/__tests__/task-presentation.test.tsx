@@ -435,11 +435,31 @@ describe("native task delegation summary", () => {
                   action: "updated",
                   time: "2026-11-25T12:00:01Z",
                   text: "请核对表注。",
+                  sourceAgentPath: "/root",
+                  targetAgentPath: "/root/reviewer",
                 },
                 {
                   action: "reviewing",
                   time: "2026-11-25T12:00:02Z",
                   text: "正在核查单位。",
+                },
+                {
+                  action: "reported",
+                  time: "2026-11-25T12:00:03Z",
+                  sourceAgentPath: "/root/reviewer",
+                  targetAgentPath: "/root",
+                },
+                {
+                  action: "completed",
+                  time: "2026-11-25T12:00:04Z",
+                  sourceAgentPath: "/root/reviewer",
+                  targetAgentPath: "/root",
+                },
+                {
+                  action: "queued",
+                  time: "2026-11-25T12:00:05Z",
+                  sourceAgentPath: "/root/reviewer",
+                  targetAgentPath: "/root",
                 },
               ],
             },
@@ -456,18 +476,44 @@ describe("native task delegation summary", () => {
         expect(exchanges).not.toHaveTextContent("请核对表注。");
         expect(exchanges).not.toHaveTextContent("正在核查单位。");
         expect(exchanges.querySelector("time")).not.toBeInTheDocument();
+        expect(exchanges.innerHTML).not.toContain("/root");
         const sent = within(exchanges).getByRole("listitem", {
-          name: "主智能体向子智能体发送任务",
+          name: `主智能体向${roleName}发送任务`,
         });
         expect(within(sent).getByText("发送任务")).toBeVisible();
+        const updated = within(exchanges).getByRole("listitem", {
+          name: `主智能体向${roleName}补充消息`,
+        });
+        const reported = within(exchanges).getByRole("listitem", {
+          name: `${roleName}向主智能体返回结果`,
+        });
+        const childMessage = within(exchanges).getByRole("listitem", {
+          name: `${roleName}向主智能体补充消息`,
+        });
+        for (const exchange of [sent, updated, reported, childMessage]) {
+          expect(
+            Array.from(
+              exchange.querySelectorAll('[data-slot="handoff-agent"]'),
+              (agent) => agent.textContent,
+            ),
+          ).toEqual(["主智能体", roleName]);
+        }
         expect(
-          sent.querySelectorAll('[data-slot="handoff-agent"]'),
-        ).toHaveLength(2);
+          updated.querySelector(".lucide-arrow-right"),
+        ).toBeInTheDocument();
         expect(
-          within(exchanges).getByRole("listitem", {
-            name: "主智能体向子智能体补充消息",
-          }),
-        ).toBeVisible();
+          reported.querySelector(".lucide-arrow-left"),
+        ).toBeInTheDocument();
+        expect(
+          childMessage.querySelector(".lucide-arrow-left"),
+        ).toBeInTheDocument();
+        expect(
+          within(exchanges)
+            .getByRole("listitem", {
+              name: `${roleName}准备结果`,
+            })
+            .querySelector('[data-slot="handoff-direction"]'),
+        ).not.toBeInTheDocument();
         expect(within(exchanges).getByText("检查结果")).toBeVisible();
         const eye = screen.getByRole("button", {
           name: "查看 " + roleName + " 的子会话",

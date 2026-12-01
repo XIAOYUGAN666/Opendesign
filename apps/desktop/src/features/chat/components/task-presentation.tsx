@@ -14,6 +14,7 @@ import {
   useExternalMessageConverter,
   useAuiState,
   type ThreadMessage,
+  type ToolCallMessagePart,
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
 import {
@@ -37,7 +38,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, Bot, ChevronDown, Eye } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bot, ChevronDown, Eye } from "lucide-react";
 import {
   ToolFallbackContent,
   ToolFallbackRoot,
@@ -443,21 +444,22 @@ export function isDelegatedActive(
 export type DelegatedActivity = Pick<
   components["schemas"]["SubagentView"],
   "status" | "startedAt" | "finishedAt"
->;
+> &
+  Partial<Pick<components["schemas"]["SubagentView"], "roleName">>;
 
 export type DelegatedReport = Pick<
   components["schemas"]["TaskEvent"],
   "time" | "messageId"
 >;
 
-export function DelegatedReportNotice() {
+export function DelegatedReportNotice({ name }: { name?: string }) {
   return (
     <div
       data-slot="subagent-report"
       className="mt-2 text-xs text-muted-foreground"
     >
       <ul aria-label="子智能体回传">
-        <TaskExchange action="reported" />
+        <TaskExchange action="reported" name={name} />
       </ul>
     </div>
   );
@@ -703,6 +705,21 @@ function TaskOpenButton({ entry }: { entry: Entry }) {
   );
 }
 
+function taskEntryForCall(
+  entries: readonly Entry[],
+  callId: string,
+  messageId: string,
+  part?: ToolCallMessagePart,
+) {
+  return entries.find(({ selection }) => {
+    if (selection.toolCallId !== callId) return false;
+    const sourceIds = part ? getSourceMessageIds(part) : [];
+    return sourceIds.length
+      ? sourceIds.includes(selection.ownerMessageId)
+      : selection.ownerMessageId === messageId;
+  });
+}
+
 export function TaskToolUI(
   props: ComponentProps<ToolCallMessagePartComponent>,
 ) {
@@ -710,32 +727,34 @@ export function TaskToolUI(
   const index = useTaskIndex();
   const ownerMessage = useAuiState((state) => state.message);
   const part = ownerMessage.content.find(
-    (part) => part.type === "tool-call" && part.toolCallId === props.toolCallId,
+    (part): part is ToolCallMessagePart =>
+      part.type === "tool-call" && part.toolCallId === props.toolCallId,
   );
-  const ownerIds = part ? getSourceMessageIds(part) : [];
-  const entry = index.entries.find(
-    (item) =>
-      item.selection.toolCallId === props.toolCallId &&
-      (item.selection.ownerMessageId === ownerMessage.id ||
-        ownerIds.includes(item.selection.ownerMessageId)),
+  const entry = taskEntryForCall(
+    index.entries,
+    props.toolCallId,
+    ownerMessage.id,
+    part,
   );
   if (
     !isDelegationTool(props.toolName) &&
+    entry?.delegated?.toolCallId !== props.toolCallId &&
     !agents.has(props.toolCallId) &&
     props.messages === undefined
   )
     return <ToolFallbackRouter {...props} />;
 
   const delivery = parseKnowledgeDelivery(props.result);
-  const terminal =
-    (entry?.delegated ? taskTerminal(entry) : entry?.summary?.terminal) ??
-    (props.isError || delivery?.outcome === "failed" ? "error" : undefined) ??
-    (props.status.type === "incomplete" && props.status.reason === "cancelled"
-      ? "cancelled"
-      : !["start_knowledge_task", "spawn_agent"].includes(props.toolName) &&
-          props.result !== undefined
-        ? "complete"
-        : taskTerminal(entry));
+  const terminal = entry?.delegated
+    ? taskTerminal(entry)
+    : (entry?.summary?.terminal ??
+      (props.isError || delivery?.outcome === "failed" ? "error" : undefined) ??
+      (props.status.type === "incomplete" && props.status.reason === "cancelled"
+        ? "cancelled"
+        : !["start_knowledge_task", "spawn_agent"].includes(props.toolName) &&
+            props.result !== undefined
+          ? "complete"
+          : taskTerminal(entry)));
   const running = entry?.delegated
     ? isDelegatedActive(entry.delegated.status)
     : !terminal &&
@@ -763,25 +782,37 @@ export function TaskToolUI(
   );
 }
 
-export function isDelegationTool(name: string) {
+function isDelegationTool(name: string) {
   return (
     name === "task" || name === "start_knowledge_task" || name === "spawn_agent"
   );
 }
 
+export function isDelegationPart(
+  part: ToolCallMessagePart,
+  messageId: string,
+  entries: readonly Entry[],
+) {
+  return (
+    isDelegationTool(part.toolName) ||
+    taskEntryForCall(entries, part.toolCallId, messageId, part)?.delegated
+      ?.toolCallId === part.toolCallId
+  );
+}
+
 const taskActions = {
-  started: { label: "发送任务", from: "主智能体", to: "子智能体" },
-  queued: { label: "补充消息", from: "主智能体", to: "子智能体" },
-  updated: { label: "补充消息", from: "主智能体", to: "子智能体" },
-  reviewing: { label: "检查结果", from: "子智能体" },
-  waiting: { label: "请求审批", from: "子智能体", to: "主智能体" },
-  paused: { label: "暂停任务", from: "主智能体", to: "子智能体" },
-  continued: { label: "继续任务", from: "主智能体", to: "子智能体" },
-  completed: { label: "准备结果", from: "子智能体" },
-  reported: { label: "返回结果", from: "子智能体", to: "主智能体" },
-  consumed: { label: "收件已读入", from: "子智能体" },
-  failed: { label: "执行失败", from: "子智能体" },
-  cancelled: { label: "取消任务", from: "主智能体", to: "子智能体" },
+  started: { label: "发送任务", direction: "right" },
+  queued: { label: "补充消息", direction: "right" },
+  updated: { label: "补充消息", direction: "right" },
+  reviewing: { label: "检查结果" },
+  waiting: { label: "请求审批", direction: "left" },
+  paused: { label: "暂停任务", direction: "right" },
+  continued: { label: "继续任务", direction: "right" },
+  completed: { label: "准备结果" },
+  reported: { label: "返回结果", direction: "left" },
+  consumed: { label: "收件已读入" },
+  failed: { label: "执行失败" },
+  cancelled: { label: "取消任务", direction: "right" },
 } as const;
 
 function TaskExchange({
@@ -796,42 +827,59 @@ function TaskExchange({
   target?: string | null;
 }) {
   const event = taskActions[action];
-  const from = source ?? event.from;
-  const to = target ?? ("to" in event ? event.to : undefined);
+  const main = "主智能体";
+  let direction = "direction" in event ? event.direction : undefined;
+  if (source && target && action !== "completed") {
+    if (source === "/root") direction = "right";
+    else if (target === "/root") direction = "left";
+    else direction = undefined;
+  }
+  const Arrow = direction === "left" ? ArrowLeft : ArrowRight;
+  const accessibleLabel =
+    direction === "left"
+      ? `${name}向${main}${event.label}`
+      : direction === "right"
+        ? `${main}向${name}${event.label}`
+        : `${name}${event.label}`;
   const endpoint = (agent: string) => (
     <span
       data-slot="handoff-agent"
-      title={agent === "子智能体" ? name : agent}
-      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap"
+      title={agent}
+      className="inline-flex min-w-0 items-center gap-1.5"
     >
       <Bot aria-hidden="true" className="size-3.5 shrink-0" />
-      <span>{agent}</span>
+      <span className="min-w-0 wrap-anywhere">{agent}</span>
     </span>
   );
   return (
     <li
-      aria-label={to ? `${from}向${to}${event.label}` : `${from}${event.label}`}
-      className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 py-1 text-xs text-muted-foreground"
+      aria-label={accessibleLabel}
+      className="grid min-h-8 w-full max-w-sm grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1.5fr)] items-center gap-x-2 py-1 text-xs text-muted-foreground"
     >
-      {endpoint(from)}
-      {to ? (
-        <>
-          <span
-            data-slot="handoff-direction"
-            className="flex w-28 shrink-0 flex-col items-center gap-1"
-          >
-            <span className="text-[11px] leading-4">{event.label}</span>
-            <span aria-hidden="true" className="relative my-1 w-full border-t">
-              <ArrowRight className="absolute -top-[6.5px] -right-0.5 size-3" />
-            </span>
+      {direction && endpoint(main)}
+      {direction && (
+        <span
+          data-slot="handoff-direction"
+          className="col-start-2 flex flex-col items-center gap-1 text-center"
+        >
+          <span className="text-[11px] leading-4">{event.label}</span>
+          <span aria-hidden="true" className="relative my-1 w-full border-t">
+            <Arrow
+              className={`absolute -top-[6.5px] size-3 ${direction === "left" ? "-left-0.5" : "-right-0.5"}`}
+            />
           </span>
-          {endpoint(to)}
-        </>
-      ) : (
-        <span className={action === "failed" ? "text-destructive" : undefined}>
-          {event.label}
         </span>
       )}
+      <span className="col-start-3 flex min-w-0 flex-col gap-0.5">
+        {endpoint(name)}
+        {!direction && (
+          <span
+            className={action === "failed" ? "text-destructive" : undefined}
+          >
+            {event.label}
+          </span>
+        )}
+      </span>
     </li>
   );
 }
@@ -954,23 +1002,24 @@ export function TaskGroupContent({
   );
   const delegated = group.indices.flatMap((index) => {
     const part = message.content[index];
-    return part?.type === "tool-call" && isDelegationTool(part.toolName)
-      ? [part]
+    if (part?.type !== "tool-call") return [];
+    const task = taskEntryForCall(entries, part.toolCallId, message.id, part);
+    return isDelegationTool(part.toolName) ||
+      task?.delegated?.toolCallId === part.toolCallId
+      ? [{ part, task }]
       : [];
   });
   if (!delegated.length) return content;
-  const tasks = delegated.map((part) =>
-    entries.find((entry) => entry.selection.toolCallId === part.toolCallId),
-  );
-  const active = delegated.some((part, index) => {
-    const task = tasks[index];
-    return task?.delegated
+  const active = delegated.some(({ part, task }) =>
+    task?.delegated
       ? isDelegatedActive(task.delegated.status)
-      : !taskTerminal(task) && running && part.result === undefined;
-  });
-  const pending = tasks.some((task) => task?.delegated?.status === "waiting");
+      : !taskTerminal(task) && running && part.result === undefined,
+  );
+  const pending = delegated.some(
+    ({ task }) => task?.delegated?.status === "waiting",
+  );
   const errors = delegated.filter(
-    (part, index) => part.isError || taskTerminal(tasks[index]) === "error",
+    ({ part, task }) => part.isError || taskTerminal(task) === "error",
   ).length;
   return (
     <ToolGroupRoot variant="ghost" defaultOpen>

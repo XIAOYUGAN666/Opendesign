@@ -127,6 +127,193 @@ test("persists official grouped tools and keeps the answer outside", async ({
   await expect(page.getByText(finalAnswer, { exact: true })).toBeVisible();
 });
 
+test("folds adjacent calls at the same level as single tools and restores them from history", async ({
+  page,
+}, testInfo) => {
+  const prompt = "验证工具活动 重复调用";
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() !== "error") return;
+    const text = message.text();
+    const path = new URL(message.location().url, "http://127.0.0.1").pathname;
+    const missingFixtureRoute =
+      text.includes("status of 404") &&
+      /^(?:\/favicon\.ico|\/threads\/[^/]+\/subagents|\/plugin-runtime\/(?:skills|threads\/[^/]+\/mcp\/subscriptions\/[^/]+))$/.test(
+        path,
+      );
+    if (!missingFixtureRoute) errors.push(`${path} ${text}`);
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await start(page, prompt);
+  await page.getByRole("button", { name: "切换主题", exact: true }).click();
+  await page.getByRole("menuitem", { name: "浅色", exact: true }).click();
+  await expect(page.locator("html")).toHaveClass(/light/);
+  await expect(page.getByText(finalAnswer, { exact: true })).toBeVisible();
+
+  async function openToolGroup() {
+    const run = trigger(page);
+    if ((await run.getAttribute("aria-expanded")) === "false")
+      await run.click();
+    const outer = chain(page).getByRole("button", { name: /4 个工具/ });
+    if ((await outer.getAttribute("aria-expanded")) === "false")
+      await outer.click();
+  }
+
+  await openToolGroup();
+  const repeated = chain(page).getByRole("button", { name: /· 2次调用/ });
+  const snapshot = chain(page).getByRole("button", {
+    name: /fixture snapshot/,
+  });
+  const search = chain(page).getByRole("button", { name: /fixture search/ });
+  const repeatedPanel = chain(page).locator(
+    '[data-slot="repeated-tool-content"]',
+  );
+  const calls = repeatedPanel.getByRole("button", {
+    name: /fixture execute javascript/,
+  });
+  await expect(repeated).toHaveAttribute("aria-expanded", "false");
+  await expect(calls).toHaveCount(0);
+  const iconX = async (row: typeof repeated) =>
+    (await row.locator("svg").first().boundingBox())!.x;
+  expect(await iconX(repeated)).toBeCloseTo(await iconX(snapshot), 0);
+  expect(await iconX(repeated)).toBeCloseTo(await iconX(search), 0);
+  expect((await repeated.boundingBox())!.height).toBeCloseTo(
+    (await snapshot.boundingBox())!.height,
+    0,
+  );
+  await chain(page).screenshot({
+    path: testInfo.outputPath("repeated-tools-light.png"),
+  });
+
+  await repeated.focus();
+  await page.keyboard.press("Enter");
+  await expect(repeated).toHaveAttribute("aria-expanded", "true");
+  await expect(calls).toHaveCount(2);
+  expect(await iconX(calls.first())).toBeGreaterThan(await iconX(repeated));
+  await calls.nth(0).click();
+  await calls.nth(1).click();
+  await expect(
+    repeatedPanel.getByText("fixture result 2", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    repeatedPanel.getByText("fixture result 3", { exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "切换主题", exact: true }).click();
+  await page.getByRole("menuitem", { name: "深色", exact: true }).click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  const narrowWidth = 440;
+  await page.setViewportSize({ width: narrowWidth, height: 900 });
+  await repeated.scrollIntoViewIfNeeded();
+  const count = repeated.getByText("· 2次调用", { exact: true });
+  await expect(count).toBeInViewport();
+  const title = repeated.locator('[data-slot="tool-group-trigger-label"]');
+  await expect
+    .poll(() => title.evaluate((node) => node.scrollWidth > node.clientWidth))
+    .toBe(true);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(narrowWidth);
+  await chain(page).screenshot({
+    path: testInfo.outputPath("repeated-tools-dark-narrow.png"),
+  });
+  await repeated.click();
+  await expect(repeated).toHaveAttribute("aria-expanded", "false");
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.reload();
+  await page
+    .getByRole("navigation", { name: "主导航" })
+    .getByRole("button", { name: prompt, exact: true })
+    .click();
+  await expect(page.getByText(finalAnswer, { exact: true })).toBeVisible();
+  await openToolGroup();
+  await expect(repeated).toHaveAttribute("aria-expanded", "false");
+  await repeated.click();
+  await expect(calls).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+test("opens a recorded child transcript from its original call after reload", async ({
+  page,
+}) => {
+  const prompt = "验证工具活动 重复调用 子会话";
+  const childReply = "模型检查员的原始回复";
+  const task = {
+    id: "20000000-0000-4000-8000-000000000011",
+    runId: "20000000-0000-4000-8000-000000000012",
+    roleId: "fixture-modeler",
+    roleName: "模型检查员",
+    sourceName: null,
+    taskName: "检查模型",
+    toolCallId: "fixture-repeat-1",
+    model: "openai:gpt-6-luna",
+    reasoningEffort: null,
+    status: "completed",
+    startedAt: "2026-12-01T00:00:00Z",
+    finishedAt: "2026-12-01T00:00:02Z",
+    events: [],
+  };
+  const cors = {
+    "access-control-allow-origin": "*",
+    "access-control-allow-methods": "GET, OPTIONS",
+    "access-control-allow-headers": "authorization, content-type",
+  };
+  await page.route(
+    /\/threads\/[^/]+\/subagents(?:\/[^/]+)?$/,
+    async (route) => {
+      if (route.request().method() === "OPTIONS") {
+        await route.fulfill({ status: 204, headers: cors });
+        return;
+      }
+      const detail = route.request().url().endsWith(`/${task.id}`);
+      await route.fulfill({
+        status: 200,
+        headers: cors,
+        json: detail
+          ? {
+              task,
+              messages: [
+                { id: "child-input", type: "human", content: "检查模型" },
+                { id: "child-answer", type: "ai", content: childReply },
+              ],
+              interrupts: [],
+              ui: [],
+            }
+          : { tasks: [task], completionActivity: [] },
+      });
+    },
+  );
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await start(page, prompt);
+  await expect(page.getByText(finalAnswer, { exact: true })).toBeVisible();
+
+  async function openChildFromActivity() {
+    const taskRow = chain(page).getByRole("button", {
+      name: "查看 模型检查员 的子会话",
+    });
+    await expect(taskRow).toBeVisible();
+    const tools = chain(page).getByRole("button", { name: /3 个工具/ });
+    if ((await tools.getAttribute("aria-expanded")) === "false")
+      await tools.click();
+    await expect(
+      chain(page).getByRole("button", { name: /· 2次调用/ }),
+    ).toBeVisible();
+    await taskRow.click();
+    await expect(page.getByText(childReply, { exact: true })).toBeVisible();
+  }
+
+  await openChildFromActivity();
+  await page.reload();
+  await page
+    .getByRole("navigation", { name: "主导航" })
+    .getByRole("button", { name: prompt, exact: true })
+    .click();
+  await expect(page.getByText(finalAnswer, { exact: true })).toBeVisible();
+  await openChildFromActivity();
+});
+
 test("keeps live shimmer on a manually collapsed tool group and honors reduced motion", async ({
   page,
 }) => {
@@ -481,6 +668,10 @@ test("renders all classified tool details and preserves captured diff after relo
       }),
     )
     .toEqual([32, 32, 32]);
+  const repeatedReads = firstGroup.getByRole("button", {
+    name: "读取文件 · 2次调用",
+  });
+  await repeatedReads.click();
   for (let i = 0; i < 15; i++) {
     if (i === 12) {
       const task = chain(page).locator(

@@ -203,7 +203,7 @@ function RingPercentLabel() {
   const { percent } = useContextDisplay();
   return <span className="font-mono tabular-nums">{Math.round(percent)}%</span>;
 }
-const ContextDisplayRing: FC<PresetProps> = ({
+const ContextDisplayRing: FC<PresetProps & { showPercent?: boolean }> = ({
   modelContextWindow,
   className,
   side,
@@ -211,6 +211,7 @@ const ContextDisplayRing: FC<PresetProps> = ({
   resetKey,
   content,
   label = "上下文用量",
+  showPercent = true,
 }) => (
   <ContextDisplayRoot
     modelContextWindow={modelContextWindow}
@@ -225,7 +226,7 @@ const ContextDisplayRing: FC<PresetProps> = ({
       aria-label={label}
     >
       <RingVisual />
-      <RingPercentLabel />
+      {showPercent && <RingPercentLabel />}
     </ContextDisplayTrigger>
     <ContextDisplayContent side={side}>{content}</ContextDisplayContent>
   </ContextDisplayRoot>

@@ -1,7 +1,7 @@
-param([switch]$KnowledgeFixture, [switch]$TaskEndFixture)
+param([switch]$KnowledgeFixture, [switch]$TaskEndFixture, [switch]$UserInputFixture)
 
 $ErrorActionPreference = "Stop"
-if ($KnowledgeFixture -and $TaskEndFixture) {
+if (@($KnowledgeFixture, $TaskEndFixture, $UserInputFixture | Where-Object { $_ }).Count -gt 1) {
   throw "Choose one browser fixture."
 }
 
@@ -52,6 +52,12 @@ if ($TaskEndFixture) {
   $env:AGENT_SERVER_STATE_DIR = Join-Path $runRoot "state"
   $env:E2B_API_KEY = ""
   $env:LANGSMITH_API_KEY = ""
+}
+if ($UserInputFixture) {
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot "user_input_agent.py") -Destination $applicationRoot
+  $config.graphs.agent = "./user_input_agent.py:agent"
+  $config.http.app = "./user_input_agent.py:app"
+  $env:AGENT_SERVER_UI_TOKEN = "e2e-development-access-token"
 }
 $config | ConvertTo-Json -Depth 10 | Set-Content `
   -LiteralPath (Join-Path $applicationRoot "workspace_preflight.langgraph.json") `

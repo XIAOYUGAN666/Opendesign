@@ -9,12 +9,16 @@ from src.agent.approvals.grants import (
     ThreadApprovalGrant,
     matches_thread_grant,
 )
-from src.agent.approvals.types import NormalizedAction
 from src.agent.approvals.presentation import safe_display_for
-from src.agent.plugins.discovery_contract import PLUGIN_DISCOVERY_TOOL_NAME
-from src.agent.subagents.collaboration.tasks import COLLABORATION_TOOL_NAMES, KNOWLEDGE_TASK_TOOL_NAMES
-from src.agent.runtime.run_context import EffectiveRunContext
+from src.agent.approvals.types import NormalizedAction
 from src.agent.permission_profile.types import PermissionProfile
+from src.agent.plugins.discovery_contract import PLUGIN_DISCOVERY_TOOL_NAME
+from src.agent.runtime.run_context import EffectiveRunContext
+from src.agent.subagents.collaboration.tasks import (
+    COLLABORATION_TOOL_NAMES,
+    KNOWLEDGE_TASK_TOOL_NAMES,
+)
+from src.agent.tools.user_input_contract import USER_INPUT_TOOLS
 
 PolicyRouteKind = Literal["allow", "human", "review", "deny"]
 
@@ -48,6 +52,7 @@ class PermissionPolicy:
             return (
                 PermissionPolicyDecision("allow", "INTERNAL_CHECKPOINT_ALLOWED", None)
                 if action.tool_name == "write_todos"
+                or (action.tool_name in USER_INPUT_TOOLS and action.risk == "read_only")
                 or (action.tool_name == PLUGIN_DISCOVERY_TOOL_NAME and action.risk == "read_only")
                 or (action.tool_name in KNOWLEDGE_TASK_TOOL_NAMES | COLLABORATION_TOOL_NAMES and action.risk == "read_only")
                 or (

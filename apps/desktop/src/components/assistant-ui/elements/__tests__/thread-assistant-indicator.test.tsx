@@ -1,5 +1,5 @@
 import React, { type PropsWithChildren, type ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 type MessagePart = { type: string; text?: string };
 
@@ -208,6 +208,7 @@ jest.mock("@assistant-ui/react", () => ({
 }));
 
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
+import { ComposerLayoutContext } from "@/components/assistant-ui/elements/composer";
 
 describe("Thread assistant indicator", () => {
   beforeEach(() => {
@@ -237,6 +238,26 @@ describe("Thread assistant indicator", () => {
     expect(screen.getByTestId("markdown-text")).toHaveTextContent("官方 Markdown");
     expect(jest.getTimerCount()).toBe(0);
   });
+});
+
+it("switches the existing composer to one row and retains its toolbar", () => {
+  const stop = jest.fn();
+  const view = (compact: boolean) => (
+    <ComposerLayoutContext.Provider value={{ compact, waiting: compact ? { stopping: false, onStop: stop } : undefined }}>
+      <Thread autoFocus={false} />
+    </ComposerLayoutContext.Provider>
+  );
+  const mounted = render(view(false));
+  const shell = document.querySelector('[data-slot="aui-composer-shell"]');
+  const add = screen.getByRole("button", { name: "添加附件和功能" });
+  expect(shell).toHaveAttribute("data-layout", "expanded");
+  mounted.rerender(view(true));
+  expect(shell).toHaveAttribute("data-layout", "compact");
+  expect(screen.getByRole("button", { name: "添加附件和功能" })).toBe(add);
+  fireEvent.click(screen.getByRole("button", { name: "结束任务" }));
+  expect(stop).toHaveBeenCalledTimes(1);
+  mounted.rerender(view(false));
+  expect(shell).toHaveAttribute("data-layout", "expanded");
 });
 
 // These tests cover message presentation; real Lexical interaction is covered in Playwright.

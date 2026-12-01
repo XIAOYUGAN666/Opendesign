@@ -1,10 +1,12 @@
 # 当前状态
 
+2026-12-01，聊天主动提问 **已接通**。当前 Windows 开发实例用 GPT-6 Luna 验证等待式选项及自由回答、原运行恢复、问答历史和单行 Composer 展开后保留草稿。异步提问在真实 GPT 运行中发布，当前线程执行接口接收一次回答，同一逻辑轮 checkpoint 呈现该回答，随后继续处理只读待办。前端把问题呈现为可展开工具行，紧凑 Composer 通过图标展示权限、上下文及模型。 [Agent 实现](../apps/backend/src/agent/tools/user_input.py) · [Desktop 实现](../apps/desktop/src/components/assistant-ui/elements/tool-ui/user-input-tool-ui.tsx) · [验证](development/testing.md#主动提问与-composer)
+
 2026-11-30，Python 后端合并为 **已实现并接通**。FastAPI 业务 API 与 LangGraph Agent Server 从 `apps/backend` 启动，共用源码树、依赖锁和 Python 环境。两套生命周期、权限主体和数据所有权各自保留。隔离副本已核对旧 Thread 的状态、消息及待办，并验证原入口回退。真实 PostgreSQL、Qdrant 索引和 E2B 生命周期通过定向验证。隔离 Windows WebView 已验证原生目录选择、隐藏 Workspace 后重开原 Thread，以及 Agent 进程中止后业务 API 独立可用。显式重试 Agent 后，原历史可继续读取。合成 PDF 经原生 WebView 上传并封存，GPT-6 Luna 读取内容，历史下载与原件字节一致。GPT-6 Luna 结构化知识取证与 DeepSeek Reviewer 另有真实服务验证。生产数据切换按维护步骤单独进行。 [后端架构](../apps/backend/docs/README.md) · [数据切换与回退](development/setup.md#已有本机状态切换)
 
 2026-11-24，插件异步子智能体为**已接通、部分验证**。Windows 原生验证覆盖签名插件角色列表、聊天点名、独立子线程、主聊天审批、空闲父线程和暂停恢复。Agent Server 重启后，原子线程等用户点击「继续会话」才重新显示审批。用户批准后，Grasshopper 构建员在原子线程执行原调用并验证求解结果。真实知识库已验证父 Agent 等待后引用原文，以及追加指令后复用同一子线程。
 
-Rhino 0.1.28 **已在正式市场发布并通过 75 项实机调用验证**。Windows Tauri 从 0.1.21 更新时验证了暂停、重载和继续。GPT-6 Luna 在市场版取得每个工具的成功回执，`agent-desktop` 独立核对了 Rhino 几何与 Grasshopper 画布，设置弹窗中的四个原生命令通过实测。签名候选和正式版的证据分别记录。 [执行记录](superpowers/plans/2026-11-23-rhino-mcp-upstream-parity.md#已验证的执行记录)
+Rhino 0.1.28 **已在正式市场发布并通过 75 项实机调用验证**。Windows Tauri 从 0.1.21 更新时验证了暂停、重载和继续。GPT-6 Luna 在市场版取得每个工具的成功回执，`agent-desktop` 独立核对了 Rhino 几何与 Grasshopper 画布，设置弹窗中的四个原生命令通过实测。签名候选和正式版的证据分别记录。 [执行记录](https://github.com/XIAOYUGAN666/Opendesign/blob/0e52981b257d09407c97ff9e038227abf64cf095/docs/superpowers/plans/2026-11-23-rhino-mcp-upstream-parity.md#已验证的执行记录)
 
 Desktop ADS 基础及现有页面采用为**已实现并接通**：实际 [Foundations](../apps/desktop/docs/design-system-foundations.md)、[Components](../apps/desktop/docs/design-system-components.md)与[项目采用](../apps/desktop/docs/design-system.md)关联同源生成资产和逐文件审计。现有前端消费共享基础，暂未进入业务的适用控件明确登记“已实现但未接通”；续验已恢复本机数据库依赖，原生 IME／剪贴板与一条真实文本聊天通过；隔离原生实例完成官方签名安装、静态技能信任导入、刷新后的精确审批恢复及三种决定。官方 ApprovalCard 保持 registry 源码，通过共享样式接入 ADS。审批运行使用受控模型／E2B 边界，不代表真实工程软件事务；整进程重启缺失冻结 scope 时仍拒绝恢复。最新验收层级见[原生清单](../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md#ads-设计系统接入的原生复核2026-11-04)。
 
@@ -34,7 +36,7 @@ Desktop ADS 基础及现有页面采用为**已实现并接通**：实际 [Found
 
 2026-10-20，插件正式发行与市场为**已发布并接通**：经明确批准，官方插件仓库公开 RFEM 0.1.1、Rhino 0.1.15，正式 Marketplace 序号 1 使用发行流程生成的 `published/` 签名视图。两份公开 ZIP 与收据匿名下载、当前 Host 公钥验签及完整制品复验通过；真实 Host 市场刷新固定同一 Git commit，并可重新打开已验证离线缓存。对应源码和四项 CI 见[正式市场提交](https://github.com/XIAOYUGAN666/opendesign-plugins/commit/af517f7007d40622f40f2338194ed1a43b10cd1a)。这项发行证据不替代工程后条件验收，T36 旧实现退役与最终复验已于 2026-10-21 完成（检查限制见下文）；下方带任务编号的测试数字是各阶段历史证据。
 
-Agent Server 插件运行时已接通官方市场。真实 Tauri 验证了 Rhino 和 RFEM 的签名安装、Rhino 实际文档读取及聊天 MCP 启停。GPT-6 Luna 使用已保存凭据完成 RFEM Service 查询，并在 WebView 重连后继续原工具审批。Agent Server 重启后保留聊天历史，旧工具审批请求失效。开关量测和其余验收边界见[实施计划](superpowers/plans/2026-11-14-codex-style-plugin-runtime.md)及[官方插件交付](architecture/plugin-delivery.md)。
+Agent Server 插件运行时已接通官方市场。真实 Tauri 验证了 Rhino 和 RFEM 的签名安装、Rhino 实际文档读取及聊天 MCP 启停。GPT-6 Luna 使用已保存凭据完成 RFEM Service 查询，并在 WebView 重连后继续原工具审批。Agent Server 重启后保留聊天历史，旧工具审批请求失效。开关量测和其余验收边界见[实施计划](https://github.com/XIAOYUGAN666/Opendesign/blob/0e52981b257d09407c97ff9e038227abf64cf095/docs/superpowers/plans/2026-11-14-codex-style-plugin-runtime.md)及[官方插件交付](architecture/plugin-delivery.md)。
 
 插件软件连接已在源码中统一到 Host connector 协调器：插件启动后立即确认，成功后每 120 秒确认一次；临时故障使用有上限的退避，软件未启动、凭据无效等硬条件暂停自动请求，用户点击“重新连接”后再试。列表和详情读取同一 Host 状态，Agent 启用状态不参与软件连接判断。RFEM 新适配器只使用 `Service.get_application_info` 与 `Service.close_connection`；本次 Tauri MCP 操作未向 RFEM 发送任何 API 请求。当前安装的 RFEM 0.1.1 仍不支持 startup v3：点击后 Host 返回“当前插件不支持此操作”，没有证明软件已连接。该源码尚未重建为签名 Stable 制品；Tauri 实机验收仍未完成。
 
@@ -144,7 +146,7 @@ Business API 负责官方 MinerU 入库、结构化切分、文档级编译、Qd
 
 当前通用 UI／Host 支持安装默认开启、配置、凭据状态、逐工具权限、更新和卸载。真实默认 Host 复验中，RFEM 安装完成、首次密码框为空并选择稍后设置，状态为缺 Key，8 项预览可见，工程调用不可用；Rhino 0.1.15 安装与 Yak 处理完成，软件未运行时如实等待激活，70 项预览可见。密钥保存在 Credential Manager，保存与真实只读认证分别结算；认证失败、软件不可用和 API 授权／额度限制不得混报。
 
-插件安装、启停和聊天 MCP 的原生验收结果见[实施计划](superpowers/plans/2026-11-14-codex-style-plugin-runtime.md)。RFEM Service 复验返回 6.14.0013，Rhino 文档读取通过。
+插件安装、启停和聊天 MCP 的原生验收结果见[实施计划](https://github.com/XIAOYUGAN666/Opendesign/blob/0e52981b257d09407c97ff9e038227abf64cf095/docs/superpowers/plans/2026-11-14-codex-style-plugin-runtime.md)。RFEM Service 复验返回 6.14.0013，Rhino 文档读取通过。
 
 指定 RFEM `6.14.0013.249`、Rhino 8 `8.26.25349.19001` 已在新链路完成工程验收。RFEM 实际建模、计算与结果后条件已经核实；Rhino 实际工具与工程对象／图层后条件已经核实。Rhino 三个高风险泛执行入口仍默认禁用。T35 本身未新增工程调用，制品／UI 安装复验不能充作另一轮真实工程测试；详细软件证据继续保留在既有验收记录。
 
@@ -173,7 +175,7 @@ child 与端口均清零。Phase 6 于 2026-09-14 按受控生命周期边界完
 guarantee。该保证属于后续 production-persistence 范围，需要 PostgreSQL-backed、
 production-like Agent Server persistence/lifecycle 与独立验收，不再阻塞 Phase 6。
 下方 Phase 3–5 的历史验收记录不构成 Phase 6 完成证据；最新范围与缺口见
-[Phase 6 执行记录](superpowers/plans/2026-09-12-project-approval-presentation-durable-resume-phase-6.md#phase-6-execution-outcome)。
+[Phase 6 执行记录](https://github.com/XIAOYUGAN666/Opendesign/blob/0e52981b257d09407c97ff9e038227abf64cf095/docs/superpowers/plans/2026-09-12-project-approval-presentation-durable-resume-phase-6.md#phase-6-execution-outcome)。
 
 ## Assistant 工具活动展示当前边界（已实现，确定性接通）
 

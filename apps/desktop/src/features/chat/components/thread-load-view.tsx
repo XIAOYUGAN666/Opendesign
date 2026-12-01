@@ -82,21 +82,24 @@ export function ThreadLoadBoundary({ children }: PropsWithChildren) {
     pending && (loading.state.phase === "failed" || loading.state.showLoading);
   // A cached target can paint immediately while its small control read finishes.
   // Interaction remains inert until recovery confirms the authoritative controls.
+  // Keep the mounted viewport sized while it is hidden so its observers stay stable.
   const hidden = pending && (showPage || !loading.state.historyReady);
   return (
     <div className="relative h-full min-h-0" aria-busy={pending || undefined}>
       {showPage && (
-        <ThreadLoadView
-          failed={loading.state.phase === "failed"}
-          title={loading.state.title}
-          onRetry={loading.retry}
-        />
+        <div className="absolute inset-0">
+          <ThreadLoadView
+            failed={loading.state.phase === "failed"}
+            title={loading.state.title}
+            onRetry={loading.retry}
+          />
+        </div>
       )}
       <div
-        hidden={hidden}
         inert={pending}
         aria-hidden={hidden || undefined}
         className="h-full min-h-0"
+        style={{ visibility: hidden ? "hidden" : undefined }}
       >
         {children}
       </div>

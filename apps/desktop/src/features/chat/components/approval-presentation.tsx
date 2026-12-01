@@ -1,10 +1,13 @@
 "use client";
 
+import { isUserInputInterrupt } from "./user-input-presentation";
+
 import { toast } from "@/components/ui/toast";
 
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type PropsWithChildren,
@@ -103,7 +106,15 @@ export function ApprovalPresentation({
   children,
   taskRuntime,
 }: PropsWithChildren<{ taskRuntime?: ApprovalTaskRuntime }>) {
-  const raw = useLangChainInterrupts();
+  const allInterrupts = useLangChainInterrupts();
+  const currentRemoteId = useAuiState((s) => s.threadListItem.remoteId);
+  const raw = useMemo(
+    () =>
+      allInterrupts.filter(
+        (item) => !isUserInputInterrupt(item, currentRemoteId),
+      ),
+    [allInterrupts, currentRemoteId],
+  );
   const threadId = useAuiState((s) => s.threadListItem.id);
   const loading = useAuiState((s) => s.thread.isLoading);
   const running = useAuiState((s) => s.thread.isRunning);

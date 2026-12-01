@@ -566,6 +566,47 @@ def test_auth_first_middleware_rejects_normal_send_and_forwards_one_valid_resume
     ]
 
 
+def test_user_input_routes_cannot_cross_resume_approval(monkeypatch):
+    from src.agent.tools.user_input_contract import UserInputArgs, build_prompt
+
+    thread_id = uuid4()
+    context = effective(thread_id)
+    prompt = build_prompt(
+        UserInputArgs.model_validate({"questions": [{"title": "Which?"}]}),
+        thread_id=thread_id, logical_run_id=context.logical_run_id,
+        tool_call_id="question-call", mode="blocking",
+    )
+    state = FakeStateClient(PendingApprovalSnapshot(
+        thread_id=thread_id, effective_run_context=context,
+        interrupts=(PendingApprovalInterrupt("current-question", prompt),),
+    ))
+    accepted = []
+
+    async def run(request):
+        accepted.append((await request.json())["command"])
+        return JSONResponse({"ok": True})
+
+    app = Starlette(routes=[Route("/threads/{thread_id}/runs", run, methods=["POST"])])
+    app.add_middleware(ApprovalResumeMiddleware, coordinator=ApprovalResumeCoordinator(state))
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "ui-token")
+
+    def submit(client, answer):
+        return client.post(f"/threads/{thread_id}/commands",
+            headers={"authorization": "Bearer ui-token"}, json={
+                "id": 1, "method": "input.respond", "params": {
+                    "namespace": [], "interrupt_id": "current-question", "response": answer,
+                },
+            })
+
+    reply = {"requestId": str(prompt.requestId), "messageId": str(uuid4()), "result": {"kind": "skipped"}}
+    with TestClient(app) as client:
+        assert submit(client, response().official_response()).status_code == 422
+        assert submit(client, {**reply, "requestId": str(uuid4())}).status_code == 422
+        assert submit(client, reply).status_code == 200
+        assert submit(client, reply).status_code == 409
+    assert accepted == [{"resume": {"current-question": reply}}]
+
+
 def test_auth_first_middleware_rejects_duplicate_parallel_response_entries(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -8,12 +8,22 @@ from src.agent.middleware.file_change import FileChangeArtifactV1
 from src.agent.middleware.task_sessions import TaskSessionSummary, TaskSessionTranscript
 from src.agent.subagents.knowledge_researcher.schemas import KnowledgeContext, KnowledgeDelivery, KnowledgeSourceReview
 from src.agent.tools.errors import ToolErrorArtifactV1
+from src.agent.tools.user_input_contract import (
+    UserInputArgs,
+    UserInputHistoryV1,
+    UserInputPromptV1,
+    UserInputResponseV1,
+)
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 
 class PresentationContract(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel)
+    user_input_args: UserInputArgs
+    user_input_prompt: UserInputPromptV1
+    user_input_response: UserInputResponseV1
+    user_input_history: UserInputHistoryV1
     run_activity: RunActivityRecord
     context_usage: ContextUsageRecord
     context_compaction: ContextCompactionRecord

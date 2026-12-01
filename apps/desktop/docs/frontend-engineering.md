@@ -8,6 +8,8 @@
 
 页面只使用现有唯一 Runtime 内的加载协调器呈现 `loading / ready / failed`；侧栏和插件导航统一经过它。历史 hydration、结束回执及必要审批核对分别保留 owner，并行读取后才展示。隐藏内容不卸载读取逻辑；有效空线程不根据标题推断失败。只读总期限十秒，迟到结果校验 attempt/Thread 身份，失败后显式重读，不重发 run、审批或结束操作。SDK 将 state 404 当作可创建的 missing thread，因此页面还观察同一请求的安全状态元数据，将历史 Thread 的 404 送入统一失败页，不额外重复读取消息。
 
+加载与失败提示覆盖在对话视口上。需要遮住旧内容时用 `visibility: hidden` 保留已挂载视口的尺寸，并用 `inert` 禁止交互，避免恢复过程中尺寸归零和恢复触发 WebView 的 `ResizeObserver` 错误。
+
 Windows 所有 Agent clients 复用同一连接级原生 fetch 适配器，官方 SDK 保留协议处理；浏览器开发用浏览器 fetch。离开 Thread 不停止后台运行，使用官方 Remote Thread List 默认保留已访问 Runtime 的行为，不自定义“常用”判定或 LRU。普通切换复用历史，超过 150 毫秒才显示加载页；确认前目标内容不可交互。原位重读使用官方公开 controller hydrate，保留草稿和附件，不重挂载 Runtime。原生字节传输及其权限限制见 [ADR 0017](../../../docs/architecture/adr/0017-use-scoped-native-agent-http.md)。
 
 当前 SDK 的首次 hydration promise 不会随同 ID 重读重置。读取中切走后再次进入，页面等待目标 controller 就位，再原位修复被取消的读取；仅保存该 controller 周期的读取完成证明，不保存消息或 checkpoint。证明要求实际 state 2xx、SDK 解码完成且未出现新错误；同读取窗口的任一非 2xx 均拒绝证明，避免 SDK 特殊处理的 404 在下次切回时变为成功。controller、Thread、promise 或错误身份变化后重新核对。
@@ -150,7 +152,7 @@ function RootLayoutShell() {
 
 `MyAssistant.tsx` 在原 Thread 插槽中装配唯一根过程、通用原生任务和可选来源 renderer。
 官方组件保持在 `components/assistant-ui/elements/`，来源与版本记录见
-[设计记录](../../../docs/superpowers/specs/2026-10-09-official-assistant-ui-run-activity-design.md)。
+[设计记录](https://github.com/XIAOYUGAN666/Opendesign/blob/0e52981b257d09407c97ff9e038227abf64cf095/docs/superpowers/specs/2026-10-09-official-assistant-ui-run-activity-design.md)。
 `chat/run-activity-presentation.tsx` 负责后端根标记到原消息作用域的只读投影和局部折叠选择；
 `chat/task-presentation.tsx` 只消费官方 parts/messages/tasks，不读取知识业务或补查 Business API；
 `chat/source-presentation.tsx` 是可卸下的业务内容增强，移除后 Task Card / TaskTray 仍展示任务。
@@ -289,6 +291,10 @@ Prettier 的唯一配置入口是 Desktop 根 `.prettierrc.json`；保留当前�
 ### 权限设置与审批契约
 
 运行活动按可见过程文字划分工具组。连续工具和思考可以跨来源消息进入同一个组，仍从各自的原消息作用域渲染。组内计数只包括工具调用。独立呈现的工具界面和子任务继续使用各自的 renderer。工具组、单项工具和思考的展开层级由竖线标明；运行中的工具组和工具用转圈标识，运行区原有标题、计时和横向分隔线沿用现有实现。失败工具的详情只显示失败原因。
+
+同一工具组中，完整 `toolName` 相同的相邻调用合为一行，显示工具名和「· N次调用」。参数可以不同。其他工具、可见思考或过程文字、独立工具界面与子任务会隔开重复调用。汇总行与普通工具行同级，展开后按原顺序显示各次调用。汇总行默认折叠，待审批或失败时自动展开，手动开合优先。外层工具组仍统计实际调用次数。
+
+已登记的子智能体任务按当前会话中的原始消息身份与 `toolCallId` 关联工作活动。关联的调用使用子智能体任务行和现有只读子会话入口。历史工具名、原始消息及工具结果随 checkpoint 保留。
 
 待审批的命令在原工具组中展开安全命令预览，工具结果随运行时返回后显示。原位预览只使用已验证 interrupt 的展示字段。输入框位置的审批卡分别显示工具种类、动作说明、原因和可用的执行详情；按钮始终位于卡片底部。授权选项保持服务端声明的范围。
 

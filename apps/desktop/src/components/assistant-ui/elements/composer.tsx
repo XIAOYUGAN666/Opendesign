@@ -1,6 +1,6 @@
 "use client";
 
-import { type ComponentProps, useMemo } from "react";
+import { createContext, type ComponentProps, useMemo } from "react";
 import {
   ArrowUpIcon,
   CheckIcon,
@@ -29,6 +29,11 @@ import {
   ShimmerLabel,
 } from "./surfaces";
 import { clamp, pct } from "@/components/assistant-ui/utils/range";
+
+export const ComposerLayoutContext = createContext<{
+  compact: boolean;
+  waiting?: { stopping: boolean; onStop?: (() => void) | undefined } | undefined;
+}>({ compact: false });
 
 export interface ComposerAttachment {
   name: string;

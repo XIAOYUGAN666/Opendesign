@@ -968,7 +968,7 @@ export interface paths {
       };
       readonly requestBody: {
         readonly content: {
-          readonly "application/json": components["schemas"]["SteerRequest"];
+          readonly "application/json": components["schemas"]["SteerInput"];
         };
       };
       readonly responses: {
@@ -978,7 +978,7 @@ export interface paths {
             readonly [name: string]: unknown;
           };
           content: {
-            readonly "application/json": components["schemas"]["SteerReceipt"];
+            readonly "application/json": components["schemas"]["SteerOutput"];
           };
         };
       };
@@ -1123,6 +1123,19 @@ export interface components {
       readonly description?: string;
       /** Name */
       readonly name: string;
+    };
+    /** Answered */
+    readonly Answered: {
+      /** Answers */
+      readonly answers: readonly (
+        | components["schemas"]["OptionAnswer"]
+        | components["schemas"]["TextAnswer"]
+      )[];
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "answered";
     };
     /**
      * ApprovalInterruptPayload
@@ -1505,6 +1518,18 @@ export interface components {
        * @default null
        */
       readonly version: string | null;
+    };
+    /** OptionAnswer */
+    readonly OptionAnswer: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "option";
+      /** Optionid */
+      readonly optionId: string;
+      /** Questionid */
+      readonly questionId: string;
     };
     /** OrdinaryConfigurationPatch */
     readonly OrdinaryConfigurationPatch: {
@@ -2015,6 +2040,14 @@ export interface components {
       /** Sheetname */
       readonly sheetName: string;
     };
+    /** Skipped */
+    readonly Skipped: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "skipped";
+    };
     /** SlideLocation */
     readonly SlideLocation: {
       /**
@@ -2030,6 +2063,14 @@ export interface components {
       /** Slidenumber */
       readonly slideNumber: number;
     };
+    /** SteerInput */
+    readonly SteerInput:
+      | components["schemas"]["SteerRequest"]
+      | components["schemas"]["UserInputSteerRequest"];
+    /** SteerOutput */
+    readonly SteerOutput:
+      | components["schemas"]["UserInputSteerReceipt"]
+      | components["schemas"]["SteerReceipt"];
     /** SteerReceipt */
     readonly SteerReceipt: {
       /** Logicalturnid */
@@ -2190,6 +2231,18 @@ export interface components {
     };
     /** Tasktoolcallid */
     readonly TaskToolCallId: string;
+    /** TextAnswer */
+    readonly TextAnswer: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "text";
+      /** Questionid */
+      readonly questionId: string;
+      /** Text */
+      readonly text: string;
+    };
     /** Threadid */
     readonly ThreadId: string;
     /** ThreadMcpServer */
@@ -2224,6 +2277,39 @@ export interface components {
        * @enum {string}
        */
       readonly kind: "unknown";
+    };
+    /** UserInputSteerReceipt */
+    readonly UserInputSteerReceipt: {
+      /** Logicalturnid */
+      readonly logicalTurnId: string;
+      /** Messageid */
+      readonly messageId: string;
+      /** Requestid */
+      readonly requestId: string;
+      /**
+       * Status
+       * @constant
+       */
+      readonly status: "accepted";
+      /** Threadid */
+      readonly threadId: string;
+    };
+    /** UserInputSteerRequest */
+    readonly UserInputSteerRequest: {
+      /** Expectedlogicalturnid */
+      readonly expectedLogicalTurnId: string;
+      /**
+       * Kind
+       * @constant
+       */
+      readonly kind: "user_input_reply";
+      /** Messageid */
+      readonly messageId: string;
+      /** Requestid */
+      readonly requestId: string;
+      /** Result */
+      readonly result:
+        components["schemas"]["Answered"] | components["schemas"]["Skipped"];
     };
     /** WebLocation */
     readonly WebLocation: {

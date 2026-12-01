@@ -20,6 +20,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from src.agent.tools.user_input_contract import UserInputPromptV1, UserInputResponseV1
+from src.interfaces.langgraph.user_input_resume import validate_user_input_resume
 from src.agent.approvals.state_client import (
     ApprovalStateClient,
     ApprovalStateError,
@@ -167,6 +169,7 @@ def _end_group(pending):
     public = {
         action.tool_call_id: action
         for interrupt in pending.interrupts
+        if not isinstance(interrupt.payload, UserInputPromptV1)
         for action in interrupt.payload.actions
     }
     if len(call_ids) != len(calls) or not set(public).issubset(call_ids):
@@ -257,7 +260,7 @@ class ApprovalResumeError(RuntimeError):
 class ApprovalResumeClaim:
     thread_id: UUID
     snapshot: PendingApprovalSnapshot
-    responses: Mapping[str, ApprovalInterruptResponse]
+    responses: Mapping[str, ApprovalInterruptResponse | UserInputResponseV1]
     grants: tuple[dict[str, object], ...]
 
 
@@ -629,7 +632,7 @@ class ApprovalResumeCoordinator:
             )
 
     async def validate_and_claim(
-        self, thread_id: UUID, responses: Mapping[str, ApprovalInterruptResponse], *, pending_reader=None
+        self, thread_id: UUID, responses: Mapping[str, ApprovalInterruptResponse | UserInputResponseV1], *, pending_reader=None
     ) -> ApprovalResumeClaim:
         if thread_id not in self._locks and len(self._locks) >= _MAX_TRACKED_THREADS:
             raise ApprovalResumeError("APPROVAL_STATE_UNAVAILABLE")
@@ -670,7 +673,12 @@ class ApprovalResumeCoordinator:
                 response = responses.get(interrupt.interrupt_id)
                 if response is None:
                     raise ApprovalResumeError("APPROVAL_RESPONSE_INVALID")
-                if len(response.decisions) != len(interrupt.payload.actions):
+                if isinstance(interrupt.payload, UserInputPromptV1):
+                    if not isinstance(response, UserInputResponseV1):
+                        raise ApprovalResumeError("APPROVAL_RESPONSE_INVALID")
+                    validate_user_input_resume(interrupt.payload, response)
+                    continue
+                if not isinstance(response, ApprovalInterruptResponse) or len(response.decisions) != len(interrupt.payload.actions):
                     raise ApprovalResumeError("APPROVAL_RESPONSE_INVALID")
                 requested = set(response.grant_requests)
                 allowed_grants = set()
@@ -964,7 +972,7 @@ async def _read_body(request: Request) -> dict[str, object] | None:
 
 def _responses_from_command(
     body: Mapping[str, object],
-) -> dict[str, ApprovalInterruptResponse]:
+) -> dict[str, ApprovalInterruptResponse | UserInputResponseV1]:
     if set(body) != {"id", "method", "params"} or type(body.get("id")) is not int:
         raise ValueError("invalid command")
     params = body.get("params")
@@ -977,7 +985,7 @@ def _responses_from_command(
         return _one_response(params)
     if set(params) != {"responses"} or not isinstance(params["responses"], list):
         raise ValueError("invalid command")
-    responses: dict[str, ApprovalInterruptResponse] = {}
+    responses: dict[str, ApprovalInterruptResponse | UserInputResponseV1] = {}
     for value in params["responses"]:
         if not isinstance(value, dict):
             raise ValueError("invalid command")
@@ -990,7 +998,7 @@ def _responses_from_command(
     return responses
 
 
-def _one_response(value: Mapping[str, object]) -> dict[str, ApprovalInterruptResponse]:
+def _one_response(value: Mapping[str, object]) -> dict[str, ApprovalInterruptResponse | UserInputResponseV1]:
     if (
         set(value) != {"namespace", "interrupt_id", "response"}
         or value.get("namespace") != []
@@ -999,7 +1007,9 @@ def _one_response(value: Mapping[str, object]) -> dict[str, ApprovalInterruptRes
     interrupt_id = value.get("interrupt_id")
     if not isinstance(interrupt_id, str):
         raise ValueError("invalid command")
-    response = ApprovalInterruptResponse.model_validate(value.get("response"))
+    raw = value.get("response")
+    response = (UserInputResponseV1.model_validate(raw) if isinstance(raw, dict) and "requestId" in raw
+                else ApprovalInterruptResponse.model_validate(raw))
     return {interrupt_id: response}
 
 
@@ -1036,10 +1046,13 @@ def _rewrite_resume_as_sync_run(
             "assistant_id": "agent",
             "command": {
                 "resume": {
-                    interrupt_id: response.official_response()
+                    interrupt_id: (response.model_dump(mode="json") if isinstance(response, UserInputResponseV1)
+                                   else response.official_response())
                     for interrupt_id, response in claim.responses.items()
                 },
-                "update": {"thread_approval_grants": list(claim.grants)},
+                **({"update": {"thread_approval_grants": list(claim.grants)}}
+                   if all(isinstance(value, ApprovalInterruptResponse) for value in claim.responses.values())
+                   else {}),
             },
             "durability": "sync",
             "config": config,

@@ -21,7 +21,13 @@ import {
   type ActivityScopeInput,
   type RunActivityDisclosure,
 } from "@/features/chat/components/run-activity-presentation";
-import type { PartComponents } from "@/features/chat/components/task-presentation";
+import {
+  TaskPresentationProvider,
+  type PartComponents,
+} from "@/features/chat/components/task-presentation";
+import { SidePanelProvider } from "@/features/chat/components/sidepanel/sidepanel-context";
+import type { AgentServerConnection } from "@/lib/backend/lifecycle/agent-server-contract";
+import { ThreadReadOnlyContext } from "@/components/assistant-ui/elements/thread-readonly";
 import {
   getSourceMessageIds,
   parseRunActivityRecord,
@@ -64,16 +70,24 @@ let mockUI: unknown[] = [];
 let mockError: unknown;
 let mockPending = false;
 let mockStreamLoading = false;
+const mockTaskList = jest.fn();
+const mockSubagents = new Map();
+let mockStreamMessages: unknown[] = [];
 const MockUIContext = createContext<unknown[]>([]);
-jest.mock("@/features/chat/components/task-presentation", () => ({
-  ...jest.requireActual("@/features/chat/components/task-presentation"),
-  useTaskIndex: () => ({}),
+jest.mock("@/features/plugins/agent-client", () => ({
+  ...jest.requireActual("@/features/plugins/agent-client"),
+  createSubagentClient: () => ({ list: mockTaskList }),
 }));
 jest.mock("@assistant-ui/react-langchain", () => ({
   ...jest.requireActual("@assistant-ui/react-langchain"),
   useLangChainState: () => useContext(MockUIContext),
   useLangChainError: () => mockError,
-  useLangChainStream: () => ({ threadId, isLoading: mockStreamLoading }),
+  useLangChainStream: () => ({
+    threadId,
+    isLoading: mockStreamLoading,
+    messages: mockStreamMessages,
+  }),
+  useLangChainSubagents: () => mockSubagents,
   useLangChainInterrupts: () =>
     mockPending ? [{ id: "pending", value: {} }] : [],
 }));
@@ -119,6 +133,25 @@ function message(
   if (msg.role !== "assistant") throw new Error("fixture requires AI message");
   return msg;
 }
+
+function inspection(toolCallId: string, toolName = "inspect") {
+  return {
+    type: "tool-call" as const,
+    toolCallId,
+    toolName,
+    args: { target: toolCallId },
+    argsText: JSON.stringify({ target: toolCallId }),
+    result: `result for ${toolCallId}`,
+  };
+}
+
+function inspectionMessage(
+  id: string,
+  content: ThreadAssistantMessage["content"],
+) {
+  return { ...message(id, []), content };
+}
+
 const contentComponents: PartComponents = {
   Text: ({ text }) => <p>{text}</p>,
   Reasoning: ({ text }) => <p>{text}</p>,
@@ -153,6 +186,7 @@ function Scope({
   factsOnly = false,
   owners = new Set<string>(),
   input,
+  taskConnection,
 }: {
   messages?: ThreadMessage[];
   running?: boolean;
@@ -160,6 +194,7 @@ function Scope({
   factsOnly?: boolean;
   owners?: ReadonlySet<string>;
   input?: ActivityScopeInput;
+  taskConnection?: AgentServerConnection;
 }) {
   const runtime = useExternalStoreRuntime({
     messages,
@@ -168,31 +203,40 @@ function Scope({
     onAddToolResult: async () => {},
   });
   const disclosure = useRunActivityDisclosure();
+  const activity = (
+    <RunActivityFactsProvider input={input}>
+      {openControl && (
+        <button
+          onClick={() =>
+            disclosure.setOpen(
+              JSON.stringify([threadId, "admission", logicalRunId]),
+              true,
+            )
+          }
+        >
+          fixture choose open
+        </button>
+      )}
+      {!factsOnly && (
+        <ThreadPrimitive.Messages components={{ Message: Root }} />
+      )}
+      <RunActivityHost disclosure={disclosure}>
+        <p>composer outside</p>
+      </RunActivityHost>
+    </RunActivityFactsProvider>
+  );
   return (
     <Options.Provider value={{ owners }}>
       <MockUIContext.Provider value={mockUI}>
         <Disclosure.Provider value={disclosure}>
           <AssistantRuntimeProvider runtime={runtime}>
-            <RunActivityFactsProvider input={input}>
-              {openControl && (
-                <button
-                  onClick={() =>
-                    disclosure.setOpen(
-                      JSON.stringify([threadId, "admission", logicalRunId]),
-                      true,
-                    )
-                  }
-                >
-                  fixture choose open
-                </button>
-              )}
-              {!factsOnly && (
-                <ThreadPrimitive.Messages components={{ Message: Root }} />
-              )}
-              <RunActivityHost disclosure={disclosure}>
-                <p>composer outside</p>
-              </RunActivityHost>
-            </RunActivityFactsProvider>
+            {taskConnection ? (
+              <TaskPresentationProvider connection={taskConnection}>
+                {activity}
+              </TaskPresentationProvider>
+            ) : (
+              activity
+            )}
           </AssistantRuntimeProvider>
         </Disclosure.Provider>
       </MockUIContext.Provider>
@@ -206,6 +250,8 @@ beforeEach(() => {
   mockError = undefined;
   mockPending = false;
   mockStreamLoading = false;
+  mockTaskList.mockReset();
+  mockStreamMessages = [];
 });
 
 it("shows the child task's elapsed time before its answer and freezes it at completion", () => {
@@ -294,14 +340,23 @@ it("places the report timestamp after the exact child answer before a later inst
   ).not.toBeInTheDocument();
   view.rerender(
     <Scope
-      input={{ ...input, delegatedReports: [{ time, messageId: "result" }] }}
+      input={{
+        ...input,
+        delegatedTask: {
+          status: "running",
+          startedAt: time,
+          finishedAt: null,
+          roleName: "资料核对员",
+        },
+        delegatedReports: [{ time, messageId: "result" }],
+      }}
       messages={messages}
     />,
   );
   const report = screen.getByRole("list", { name: "子智能体回传" });
   expect(report.querySelector("time")).not.toBeInTheDocument();
   expect(
-    screen.getByRole("listitem", { name: "子智能体向主智能体返回结果" }),
+    screen.getByRole("listitem", { name: "资料核对员向主智能体返回结果" }),
   ).toBeInTheDocument();
   expect(
     screen.getByText("Checked table").compareDocumentPosition(report),
@@ -314,6 +369,234 @@ it("places the report timestamp after the exact child answer before a later inst
 });
 
 describe("authoritative root activity composition", () => {
+  it.each([true, false])(
+    "matches recorded child tasks by owner and call with run activity present = %s",
+    async (hasRunActivity) => {
+      if (hasRunActivity) records(summary, source("process"));
+      const messages = [
+        inspectionMessage("process", [
+          inspection("associated", "start_async_task"),
+          inspection("other-owner", "lookup"),
+          inspection("wait-1", "wait_async_task"),
+          inspection("wait-2", "wait_async_task"),
+        ]),
+      ];
+      mockStreamMessages = [
+        {
+          id: "process",
+          tool_calls: [{ id: "associated", name: "start_async_task" }],
+        },
+        {
+          id: "different-message",
+          tool_calls: [{ id: "other-owner", name: "lookup" }],
+        },
+      ];
+      const task = (toolCallId: string, roleName: string) => ({
+        id: crypto.randomUUID(),
+        runId: transportRunId,
+        roleId: "modeler",
+        roleName,
+        sourceName: null,
+        taskName: "读取模型",
+        toolCallId,
+        model: "openai:gpt-6-luna",
+        reasoningEffort: null,
+        status: "completed",
+        startedAt: "2026-10-10T00:00:00Z",
+        finishedAt: "2026-10-10T00:00:02Z",
+        events: [],
+      });
+      mockTaskList.mockResolvedValue({
+        tasks: [
+          task("associated", "木结构建模员"),
+          task("other-owner", "另一条消息的任务"),
+        ],
+      });
+      render(
+        <SidePanelProvider owner={{ threadId, connectionKey: "fixture" }}>
+          <Scope
+            messages={messages}
+            running={hasRunActivity}
+            taskConnection={{
+              agentServerUrl: "http://localhost:2024",
+              assistantId: "agent",
+              uiAccessToken: "fixture",
+            }}
+          />
+        </SidePanelProvider>,
+      );
+
+      expect(
+        await screen.findByRole("button", { name: "子智能体 · 1 个任务" }),
+      ).toBeVisible();
+      const child = screen.getByRole("button", {
+        name: "查看 木结构建模员 的子会话",
+      });
+      expect(child).toBeVisible();
+      expect(
+        screen.queryByRole("button", { name: /查看 另一条消息的任务/ }),
+      ).not.toBeInTheDocument();
+      expect(child.closest('[data-slot="tool-group-root"]')).not.toBe(
+        screen
+          .getByRole("button", { name: /使用了工具 · 3 个工具/ })
+          .closest('[data-slot="tool-group-root"]'),
+      );
+      const tools = screen.getByRole("button", {
+        name: /使用了工具 · 3 个工具/,
+      });
+      if (tools.getAttribute("aria-expanded") === "false")
+        await userEvent.setup().click(tools);
+      expect(
+        screen.getByRole("button", { name: /wait async task · 2次调用/ }),
+      ).toBeVisible();
+    },
+  );
+
+  it("folds adjacent calls across sources and keeps their scope and order as more calls arrive", async () => {
+    const user = userEvent.setup();
+    records(summary, source("first"), source("second"));
+    const first = inspectionMessage("first", [
+      inspection("snapshot", "snapshot"),
+      inspection("first-target"),
+    ]);
+    const second = inspectionMessage("second", [inspection("second-target")]);
+    const view = render(<Scope messages={[first, second]} running />);
+    await user.click(screen.getByRole("button", { name: /3 个工具/ }));
+    const repeated = screen.getByRole("button", { name: /inspect · 2次调用/ });
+    const snapshot = screen.getByRole("button", { name: /snapshot/ });
+    expect(repeated).toHaveAttribute("aria-expanded", "false");
+    expect(repeated.closest('[data-slot="tool-group-content"]')).toBe(
+      snapshot.closest('[data-slot="tool-group-content"]'),
+    );
+    expect(screen.getByRole("button", { name: /3 个工具/ })).toBeVisible();
+    await user.click(repeated);
+
+    view.rerender(
+      <Scope
+        messages={[
+          first,
+          inspectionMessage("second", [
+            inspection("second-target"),
+            inspection("third-target"),
+            inspection("search", "search"),
+          ]),
+        ]}
+        running
+      />,
+    );
+    expect(screen.getByRole("button", { name: /inspect · 3次调用/ })).toBe(
+      repeated,
+    );
+    expect(repeated).toHaveAttribute("aria-expanded", "true");
+    const calls = screen.getAllByRole("button", { name: /^inspect，成功$/ });
+    expect(
+      calls.map((call) =>
+        call.closest("[data-tool-call-id]")?.getAttribute("data-tool-call-id"),
+      ),
+    ).toEqual(["first-target", "second-target", "third-target"]);
+    for (const [index, id] of [
+      "first-target",
+      "second-target",
+      "third-target",
+    ].entries()) {
+      await user.click(calls[index]!);
+      expect(
+        screen.getAllByText(`result for ${id}`, { exact: true }),
+      ).toHaveLength(1);
+    }
+    expect(screen.getByRole("button", { name: /5 个工具/ })).toBeVisible();
+  });
+
+  it("keeps separate runs on either side of reasoning, commentary, and another tool", async () => {
+    records(summary, source("process"));
+    render(
+      <Scope
+        messages={[
+          inspectionMessage("process", [
+            inspection("a"),
+            inspection("b"),
+            { type: "reasoning", text: "public thought" },
+            inspection("c"),
+            { type: "text", text: "public commentary" },
+            inspection("d"),
+            inspection("other", "search"),
+            inspection("e"),
+            inspection("f"),
+          ]),
+        ]}
+        running
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /3 个工具/ }));
+    await user.click(screen.getByRole("button", { name: /4 个工具/ }));
+    expect(
+      screen.getAllByRole("button", { name: /^inspect · 2次调用$/ }),
+    ).toHaveLength(2);
+    expect(
+      screen.getAllByRole("button", { name: /^inspect，成功$/ }),
+    ).toHaveLength(2);
+  });
+
+  it.each([
+    ["failure", "1 项失败"],
+    ["approval", "1 项待审批"],
+  ])(
+    "opens a repeated group for %s and keeps the individual details",
+    async (attention, state) => {
+      records(summary, source("process"));
+      const failed = attention === "failure";
+      const call = inspection("needs-attention");
+      render(
+        <Scope
+          owners={new Set(failed ? [] : [call.toolCallId])}
+          messages={[
+            inspectionMessage("process", [
+              inspection("ok"),
+              failed
+                ? { ...call, result: "inspection failed", isError: true }
+                : call,
+            ]),
+          ]}
+          running
+        />,
+      );
+      const repeated = screen.getByRole("button", {
+        name: `inspect · 2次调用 ${state}`,
+      });
+      expect(repeated).toHaveAttribute("aria-expanded", "true");
+      if (failed) {
+        expect(screen.getByText("inspection failed")).toBeVisible();
+      } else {
+        expect(
+          screen.getByRole("button", { name: /^inspect，等待审批$/ }),
+        ).toBeVisible();
+      }
+      await userEvent.setup().click(repeated);
+      expect(repeated).toHaveAttribute("aria-expanded", "false");
+    },
+  );
+
+  it("folds same-tool calls in read-only unclassified history", async () => {
+    const user = userEvent.setup();
+    render(
+      <ThreadReadOnlyContext.Provider value>
+        <Scope
+          messages={[
+            inspectionMessage("history", [inspection("a"), inspection("b")]),
+          ]}
+        />
+      </ThreadReadOnlyContext.Provider>,
+    );
+    await user.click(screen.getByRole("button", { name: /2 个工具/ }));
+    const repeated = screen.getByRole("button", { name: /inspect · 2次调用/ });
+    expect(repeated).toHaveAttribute("aria-expanded", "false");
+    await user.click(repeated);
+    expect(
+      screen.getAllByRole("button", { name: /^inspect，成功$/ }),
+    ).toHaveLength(2);
+  });
+
   it("keeps an unclassified cancelled draft in the process rather than presenting it as a final answer", async () => {
     const user = fromThreadMessageLike(
       { id: "draft-user", role: "user", content: "go" },

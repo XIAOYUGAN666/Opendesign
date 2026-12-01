@@ -10,11 +10,13 @@ export function ToolCallFrame({
   children,
   resultLabel,
   title,
+  readOnlyDetails = false,
 }: {
   part: ToolCallMessagePartProps;
   children: ReactNode;
   resultLabel?: string;
   title?: string;
+  readOnlyDetails?: boolean;
 }) {
   const scope = useToolUIScope(part);
   const waiting =
@@ -29,11 +31,11 @@ export function ToolCallFrame({
     <ToolFallback
       {...part}
       status={status}
-      approvalOwned={!!owned}
+      approvalOwned={readOnlyDetails || !!owned}
       presentation={{
         icon: presentation.Icon,
         title: title ?? presentation.title,
-        stateLabel: presentation.stateLabel ?? resultLabel,
+        stateLabel: presentation.stateLabel || resultLabel,
         liveRunning: presentation.liveRunning,
       }}
     >

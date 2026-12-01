@@ -14,6 +14,8 @@ from src.agent.runtime.context import create_context_schema_param
 from src.agent.graphs.coverage import validate_assembled_params
 from src.agent.graphs.memory import create_memory_param
 from src.agent.middleware import create_middleware_param
+from src.agent.middleware.user_input import UserInputMiddleware
+from src.agent.tools.user_input import eligible_user_input_tool_names, request_user_input, request_user_input_async
 from src.agent.middleware.context_tokens import ContextUsageMiddleware
 from src.agent.middleware.tool_result_budget import limit_tool_output
 from src.agent.models import create_model_param
@@ -73,6 +75,11 @@ def assemble_agent_params(
             plugin_roles, plugin_catalog, effective_run_context, collaboration_repository,
         )
     tools = [*create_tools_param(), *plugin_catalog.tools, *task_tools]
+    question_tools = eligible_user_input_tool_names(
+        effective_run_context if workspace_scope is not None else None,
+        can_steer=collaboration_repository is not None,
+    )
+    tools.extend(tool for tool in (request_user_input, request_user_input_async) if tool.name in question_tools)
     if backend is None:
         backend_param = (
             create_backend_param(
@@ -140,6 +147,8 @@ def assemble_agent_params(
         filesystem_middleware = params["middleware"].pop(1)
         params["middleware"].append(filesystem_middleware)
     params["middleware"].append(limit_tool_output)
+    if workspace_scope is not None:
+        params["middleware"].append(UserInputMiddleware(workspace_scope))
     params["middleware"].append(KnowledgeSafeSummarization(
         create_summarization_middleware(model, backend_param), runtime_backend=backend_param,
     ))

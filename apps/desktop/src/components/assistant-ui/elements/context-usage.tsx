@@ -2,9 +2,11 @@
 
 import { useLangChainState, useLangChainStream } from "@assistant-ui/react-langchain";
 import { useChannel } from "@langchain/react";
+import { useContext } from "react";
 import type { ContextUsageRecord } from "@/features/chat/generated/presentation-contract";
 import { parseContextUsage } from "@/features/chat/context-usage-contract";
 import { ContextDisplay } from "./context-display";
+import { ComposerLayoutContext } from "./composer";
 import { getUsagePercent } from "@/components/assistant-ui/utils/context-usage";
 import { formatTokenCount } from "@/components/assistant-ui/utils/tokens";
 
@@ -27,7 +29,13 @@ function formatCapacity(tokens: number): string {
   return formatTokenCount(tokens).toUpperCase();
 }
 
-export function ContextUsageRing({ usage }: { usage: ContextUsageRecord }) {
+export function ContextUsageRing({
+  usage,
+  iconOnly = false,
+}: {
+  usage: ContextUsageRecord;
+  iconOnly?: boolean;
+}) {
   const {
     contextWindow: capacity,
     compactionTriggerTokens: trigger,
@@ -43,7 +51,9 @@ export function ContextUsageRing({ usage }: { usage: ContextUsageRecord }) {
       modelContextWindow={capacity}
       usage={{ totalTokens }}
       resetKey={totalTokens === 0 ? `${usage.threadId}:zero` : usage.threadId}
-      label="上下文用量"
+      label={iconOnly ? `上下文用量：${Math.round(percent)}%` : "上下文用量"}
+      showPercent={!iconOnly}
+      className={iconOnly ? "size-8 justify-center p-0" : undefined}
       content={
         <div data-slot="context-usage-details" className="text-xs">
           <div className="flex items-baseline justify-between gap-3 tabular-nums">
@@ -87,6 +97,7 @@ export function ContextUsageRing({ usage }: { usage: ContextUsageRecord }) {
 type Stream = NonNullable<ReturnType<typeof useLangChainStream>>;
 
 function RuntimeContextUsage({ stream }: { stream: Stream }) {
+  const { compact } = useContext(ComposerLayoutContext);
   const checkpoint = parseContextUsage(useLangChainState<unknown>("context_usage"));
   const events = useChannel(stream, CUSTOM_CHANNEL);
   const stored = checkpoint?.threadId === stream.threadId ? checkpoint : undefined;
@@ -105,7 +116,7 @@ function RuntimeContextUsage({ stream }: { stream: Stream }) {
       }
     }
   }
-  return latest ? <ContextUsageRing usage={latest} /> : null;
+  return latest ? <ContextUsageRing usage={latest} iconOnly={compact} /> : null;
 }
 
 export function ComposerContextUsage() {

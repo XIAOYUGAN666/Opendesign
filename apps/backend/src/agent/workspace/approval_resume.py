@@ -10,6 +10,7 @@ from src.agent.approvals.policy import PermissionPolicy
 from src.agent.runtime.run_context import EffectiveRunContext, reviewer_route_for_profile
 from src.agent.workspace.sandbox.lifecycle import network_mode_for_profile
 from src.agent.workspace.workspace_draft import DraftReference
+from src.agent.tools.user_input_contract import UserInputPromptV1
 
 
 class ApprovalResumeError(RuntimeError):
@@ -112,7 +113,11 @@ class ApprovalResumeResolver:
             or effective.sandbox_network_mode != network_mode_for_profile(profile)
         ):
             raise ApprovalResumeError("PERMISSION_PROFILE_UNAVAILABLE")
-        if profile != "ask_user" and not _is_mcp_approval(pending, effective):
+        if (
+            profile != "ask_user"
+            and not any(isinstance(value.payload, UserInputPromptV1) for value in pending.interrupts)
+            and not _is_mcp_approval(pending, effective)
+        ):
             raise ApprovalResumeError("PERMISSION_PROFILE_UNAVAILABLE")
 
     async def _resolve_current_binding(self, thread_id: UUID) -> Any:
@@ -135,6 +140,7 @@ def _is_mcp_approval(
     public_actions = {
         action.tool_call_id: action.action_hash
         for interrupt in pending.interrupts
+        if not isinstance(interrupt.payload, UserInputPromptV1)
         for action in interrupt.payload.actions
     }
     matched_actions = set()

@@ -43,7 +43,7 @@ permission profile 是 Agent Server-owned、application-global、跨重启持久
 
 ## Evidence
 
-- [Phase 0B compatibility closure](../../superpowers/plans/2026-09-09-project-workspace-sandbox-approval-phase-0b-compatibility-closure.md)
+- [Phase 0B compatibility closure](https://github.com/XIAOYUGAN666/Opendesign/blob/0e52981b257d09407c97ff9e038227abf64cf095/docs/superpowers/plans/2026-09-09-project-workspace-sandbox-approval-phase-0b-compatibility-closure.md)
 - [Assistant-ui interrupt compatibility tests](../../../apps/desktop/tests/e2e/compatibility/langchain-interrupts.spec.ts)
 - [Current status](../../status.md)
 

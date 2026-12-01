@@ -34,7 +34,7 @@ OpenDesign 的 application-global 知识库需要同时保存可审计的业务�
 
 ## Evidence
 
-- [全局知识库与多模态摄取 Spec](../../superpowers/specs/2026-09-09-knowledge-base-ingestion-design.md)
+- [全局知识库与多模态摄取 Spec](https://github.com/XIAOYUGAN666/Opendesign/blob/0e52981b257d09407c97ff9e038227abf64cf095/docs/superpowers/specs/2026-09-09-knowledge-base-ingestion-design.md)
 - [目标 api-server 架构](../target-api-server.md)
 - [api-server 架构](../../../apps/backend/docs/api.md)
 

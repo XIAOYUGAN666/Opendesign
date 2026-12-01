@@ -284,6 +284,7 @@
 }
 
 [data-slot="run-activity"] [data-slot="tool-group-trigger"],
+[data-slot="run-activity"] [data-slot="repeated-tool-trigger"],
 [data-slot="run-activity"] [data-slot="tool-fallback-trigger"] {
   min-height: var(--ds-space-400);
 }

@@ -48,6 +48,21 @@ describe("PermissionProfileSelector", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
+  test("keeps the selected profile accessible when the trigger is icon-only", () => {
+    render(
+      <PermissionProfileSelector
+        iconOnly
+        state={{ phase: "ready", record: ask, snapshot: askSnapshot }}
+        onSelect={jest.fn()}
+      />,
+    );
+    const trigger = screen.getByRole("button", {
+      name: "应用权限设置：请求批准",
+    });
+    expect(trigger.textContent).toBe("");
+    expect(trigger).toHaveAttribute("title", "请求批准");
+  });
+
   test("acknowledges an existing Full Access warning without saving again", () => {
     const onSelect = jest.fn();
     render(
