@@ -175,10 +175,12 @@ apps/desktop/
 
 **文件**为 `src/agent/subagents/collaboration/tasks.py`、`tests/agent/test_collaboration_journal.py`。在现有 `TaskRepository` 上消费任务 1 值类型，以方法 `reserve_spawn`、`commit_spawn`、`release_spawn`、`enqueue`、`reserve_turn`、`assign_pending`、`ack_checkpoint`、`admit_tool`、`finalize_turn` 表达事务。返回带明确状态的冻结记录，调用方无需解析异常文本。
 
-- [ ] 用临时数据库和两个独立连接写 RED。并发同名只占一个地址，同角色可开不同地址。根及不同层合计最多占 4 个执行名额，活动轮续派和普通入队无需新名额。发布失败释放未提交预留，重复意图返回原 Thread。记录消息单调顺序，去重使用来源与稳定发送 ID。批量触发保留首条身份、共同的有效父轮及最后一条可变选项，验证省略选项。测试名为 `test_spawn_reservation_converges`、`test_tree_budget_reuses_active_turn`、`test_mail_batch_preserves_attribution`、`test_checkpoint_replay_preserves_message_identity`。
-- [ ] 写 `test_dispatch_and_mail_have_one_order`、`test_distinct_call_id_cannot_repeat_unknown_effect`。固定来信先入队、调用先占位、并行批次部分占位及提交确认丢失。允许的结果由事务提交顺序确定。已接纳但未知的等价动作按同一授权目标和标准化动作归并，稳定记录用于回执核对。
-- [ ] 运行 focused RED 后实现。用仓库方法内的短 SQLite 事务承担唯一约束和顺序，事务内无网络 I/O。发布切换后，新的通用任务由该仓库统一维护团队、队列和相关顺序。持续区分已入队、已分配与 checkpoint 已确认。等价保护应用于执行结果未知的有副作用动作，重复读取或有独立授权且结果已确定的后续动作按策略处理。
-- [ ] 运行 `uv run --frozen python -m pytest -q tests/agent/test_collaboration_journal.py` 和全量测试，提交 `Persist collaboration mailbox and turn admission` 并推送。
+- [x] 用临时数据库和两个独立连接写 RED。并发同名只占一个地址，同角色可开不同地址。根及不同层合计最多占 4 个执行名额，活动轮续派和普通入队无需新名额。发布失败释放未提交预留，重复意图返回原 Thread。记录消息单调顺序，去重使用来源与稳定发送 ID。批量触发保留首条身份、共同的有效父轮及最后一条可变选项，验证省略选项。测试名为 `test_spawn_reservation_converges`、`test_tree_budget_reuses_active_turn`、`test_mail_batch_preserves_attribution`、`test_checkpoint_replay_preserves_message_identity`。
+- [x] 写 `test_dispatch_and_mail_have_one_order`、`test_distinct_call_id_cannot_repeat_unknown_effect`。固定来信先入队、调用先占位、并行批次部分占位及提交确认丢失。允许的结果由事务提交顺序确定。已接纳但未知的等价动作按同一授权目标和标准化动作归并，稳定记录用于回执核对。
+- [x] 运行 focused RED 后实现。用仓库方法内的短 SQLite 事务承担唯一约束和顺序，事务内无网络 I/O。发布切换后，新的通用任务由该仓库统一维护团队、队列和相关顺序。持续区分已入队、已分配与 checkpoint 已确认。等价保护应用于执行结果未知的有副作用动作，重复读取或有独立授权且结果已确定的后续动作按策略处理。
+- [x] 运行 journal 定向、后端全量回归及重启失败项复核，提交 `Persist collaboration mailbox and turn admission` 并推送。
+
+验证记录。journal 9 项通过。后端全量首跑 2125 通过、478 跳过，任务 1 的权限配置重启断言再次失败。测试夹具改为确认 LangGraph dev Store 刷盘后再停止进程，并复跑该用例和权限配置文件。后续全量回归纳入修正后的夹具。
 
 ### 任务 3 — 派遣、续派、等待、结果和中断
 

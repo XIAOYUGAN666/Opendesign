@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -181,6 +182,16 @@ def test_profile_and_factory_observation_survive_server_restart(
         config_name="phase0.langgraph.json",
     ) as first:
         assert _write_profile(first, profile="auto_review", expected_revision=0).status_code == 200
+        # This disposable dev Store flushes to disk asynchronously.
+        store = phase0_application / ".langgraph_api" / "store.pckl"
+        deadline = time.monotonic() + 25
+        while True:
+            with contextlib.suppress(FileNotFoundError):
+                if b"auto_review" in store.read_bytes():
+                    break
+            if time.monotonic() >= deadline:
+                pytest.fail("Permission profile did not reach the fixture Store on disk")
+            time.sleep(0.1)
 
     with running_agent_server(
         phase0_application,

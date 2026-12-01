@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import re
-from asyncio import Lock, gather, timeout
+import sqlite3
+from asyncio import Lock, gather, timeout, to_thread
+from collections.abc import Callable
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Literal
+from pathlib import Path
+from typing import Literal, TypeVar
 from uuid import UUID, uuid4
 from weakref import WeakValueDictionary
 
@@ -23,6 +27,7 @@ TaskStatus = Literal[
 ]
 OPEN_TASK_STATUSES = ("starting", "running", "waiting", "paused")
 MAX_OPEN_TASKS = 4
+MAX_TEAM_THREADS = 4
 SERVER_LIFETIME = uuid4()
 TASK_TOOL_NAMES = frozenset({
     "start_async_task", "list_async_tasks", "check_async_task", "wait_async_task",
@@ -94,6 +99,90 @@ class WaitOutcome(StrEnum):
     TIMED_OUT = "timed_out"
 
 
+@dataclass(frozen=True, slots=True)
+class MailboxMessage:
+    id: UUID
+    sender: AgentId
+    recipient: AgentId
+    kind: MessageKind
+    body: str
+    parent_turn_id: UUID | None = None
+    root_turn_id: UUID | None = None
+    reasoning_effort: str | None = None
+
+    @property
+    def triggers_turn(self) -> bool:
+        return self.kind in (MessageKind.DISPATCH, MessageKind.FOLLOWUP)
+
+
+@dataclass(frozen=True, slots=True)
+class MailboxEntry:
+    sequence: int
+    message: MailboxMessage
+
+
+@dataclass(frozen=True, slots=True)
+class MailboxBatch:
+    entries: tuple[MailboxEntry, ...]
+    initiating_agent: AgentId | None = None
+    parent_turn_id: UUID | None = None
+    root_turn_id: UUID | None = None
+    reasoning_effort: str | None = None
+
+    @classmethod
+    def from_entries(cls, entries: tuple[MailboxEntry, ...]) -> MailboxBatch:
+        triggers = [entry.message for entry in entries if entry.message.triggers_turn]
+        if not triggers:
+            return cls(entries)
+        first = triggers[0]
+        shared_parent = first.parent_turn_id if all(
+            message.parent_turn_id == first.parent_turn_id for message in triggers
+        ) else None
+        return cls(
+            entries, first.sender, shared_parent,
+            first.root_turn_id if first.parent_turn_id is not None else None,
+            triggers[-1].reasoning_effort,
+        )
+
+
+_COORDINATION_SCHEMA = """
+CREATE TABLE IF NOT EXISTS teams (
+    id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, binding_version INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS agents (
+    thread_id TEXT PRIMARY KEY, team_id TEXT NOT NULL REFERENCES teams(id),
+    path TEXT NOT NULL, parent_id TEXT REFERENCES agents(thread_id),
+    intent_id TEXT, committed INTEGER NOT NULL, starting INTEGER NOT NULL,
+    UNIQUE (team_id, path), UNIQUE (parent_id, intent_id)
+);
+CREATE TABLE IF NOT EXISTS turns (
+    thread_id TEXT NOT NULL REFERENCES agents(thread_id), logical_id TEXT NOT NULL,
+    active INTEGER NOT NULL, generation INTEGER NOT NULL DEFAULT 0,
+    through_sequence INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (thread_id, logical_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_turn ON turns(thread_id) WHERE active = 1;
+CREATE TABLE IF NOT EXISTS mailbox (
+    sequence INTEGER PRIMARY KEY, message_id TEXT NOT NULL,
+    sender TEXT NOT NULL REFERENCES agents(thread_id),
+    recipient TEXT NOT NULL REFERENCES agents(thread_id),
+    kind TEXT NOT NULL, body TEXT NOT NULL, parent_turn_id TEXT, root_turn_id TEXT,
+    reasoning_effort TEXT, assigned_turn TEXT, consumed INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (sender, message_id)
+);
+CREATE INDEX IF NOT EXISTS pending_mail ON mailbox(recipient, consumed, sequence);
+CREATE TABLE IF NOT EXISTS admissions (
+    thread_id TEXT NOT NULL, logical_id TEXT NOT NULL, call_id TEXT NOT NULL,
+    action_key TEXT, pending INTEGER NOT NULL,
+    PRIMARY KEY (thread_id, logical_id, call_id),
+    FOREIGN KEY (thread_id, logical_id) REFERENCES turns(thread_id, logical_id)
+);
+CREATE INDEX IF NOT EXISTS unknown_action ON admissions(thread_id, action_key) WHERE pending = 1;
+"""
+
+T = TypeVar("T")
+
+
 class TaskTool(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -156,8 +245,329 @@ class TaskRecord(BaseModel):
 
 
 class TaskRepository:
-    def __init__(self, store: BaseStore):
+    def __init__(self, store: BaseStore, *, coordination_path: Path | None = None):
         self.store = store
+        self._coordination_path = coordination_path
+
+    async def initialize_coordination(self) -> None:
+        def initialize():
+            with closing(self._connect()) as db:
+                db.executescript(_COORDINATION_SCHEMA)
+
+        await to_thread(initialize)
+
+    def _connect(self) -> sqlite3.Connection:
+        if self._coordination_path is None:
+            raise RuntimeError("Coordination state unavailable")
+        db = sqlite3.connect(self._coordination_path)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys = ON")
+        return db
+
+    async def _transaction(self, action: Callable[[sqlite3.Connection], T]) -> T:
+        def run() -> T:
+            with closing(self._connect()) as db, db:
+                db.execute("BEGIN IMMEDIATE")
+                return action(db)
+
+        return await to_thread(run)
+
+    async def register_team(self, root_thread_id: UUID, workspace_id: UUID, binding_version: int) -> AgentId:
+        root = AgentId(root_thread_id, root_thread_id, AgentPath.parse("/root"))
+
+        def register(db: sqlite3.Connection) -> AgentId:
+            team_id = str(root.team_id)
+            prior = db.execute(
+                "SELECT workspace_id, binding_version FROM teams WHERE id = ?", (team_id,)
+            ).fetchone()
+            binding = (str(workspace_id), binding_version)
+            if prior is not None:
+                if tuple(prior) != binding:
+                    raise PermissionError("Team binding does not match")
+                return root
+            db.execute("INSERT INTO teams VALUES (?, ?, ?)", (team_id, *binding))
+            db.execute(
+                "INSERT INTO agents VALUES (?, ?, ?, NULL, NULL, 1, 0)",
+                (str(root.thread_id), team_id, str(root.path)),
+            )
+            return root
+
+        return await self._transaction(register)
+
+    @staticmethod
+    def _member(db: sqlite3.Connection, agent: AgentId, *, committed: bool = True) -> sqlite3.Row:
+        row = db.execute(
+            "SELECT * FROM agents WHERE thread_id = ? AND team_id = ? AND path = ?",
+            (str(agent.thread_id), str(agent.team_id), str(agent.path)),
+        ).fetchone()
+        if row is None or (committed and not row["committed"]):
+            raise PermissionError("Agent is unavailable")
+        return row
+
+    @staticmethod
+    def _at_capacity(db: sqlite3.Connection, team_id: UUID) -> bool:
+        occupied = db.execute(
+            """
+            SELECT COUNT(*) FROM agents
+            WHERE team_id = ? AND parent_id IS NOT NULL
+              AND (starting = 1 OR EXISTS (
+                SELECT 1 FROM turns WHERE turns.thread_id = agents.thread_id AND active = 1
+              ))
+            """,
+            (str(team_id),),
+        ).fetchone()[0]
+        return occupied >= MAX_TEAM_THREADS - 1
+
+    async def reserve_spawn(
+        self, parent: AgentId, name: str, intent_id: UUID, proposed_thread_id: UUID,
+    ) -> AgentId | None:
+        path = AgentPath.parse(f"{parent.path}/{name}")
+        if "/" in name:
+            raise ValueError("Expected one agent name")
+
+        def reserve(db: sqlite3.Connection) -> AgentId | None:
+            self._member(db, parent)
+            prior = db.execute(
+                "SELECT thread_id, path FROM agents WHERE parent_id = ? AND intent_id = ?",
+                (str(parent.thread_id), str(intent_id)),
+            ).fetchone()
+            if prior is not None:
+                if prior["path"] != str(path):
+                    raise ValueError("Spawn intent does not match")
+                return AgentId(parent.team_id, UUID(prior["thread_id"]), path)
+            existing = db.execute(
+                "SELECT 1 FROM agents WHERE (team_id = ? AND path = ?) OR thread_id = ?",
+                (str(parent.team_id), str(path), str(proposed_thread_id)),
+            ).fetchone()
+            if existing is not None or self._at_capacity(db, parent.team_id):
+                return None
+            db.execute(
+                "INSERT INTO agents VALUES (?, ?, ?, ?, ?, 0, 1)",
+                (str(proposed_thread_id), str(parent.team_id), str(path), str(parent.thread_id), str(intent_id)),
+            )
+            return AgentId(parent.team_id, proposed_thread_id, path)
+
+        return await self._transaction(reserve)
+
+    async def commit_spawn(self, agent: AgentId) -> None:
+        def commit(db: sqlite3.Connection) -> None:
+            self._member(db, agent, committed=False)
+            db.execute("UPDATE agents SET committed = 1 WHERE thread_id = ?", (str(agent.thread_id),))
+
+        await self._transaction(commit)
+
+    async def release_spawn(self, agent: AgentId) -> bool:
+        def release(db: sqlite3.Connection) -> bool:
+            result = db.execute(
+                "DELETE FROM agents WHERE thread_id = ? AND team_id = ? AND path = ? AND committed = 0",
+                (str(agent.thread_id), str(agent.team_id), str(agent.path)),
+            )
+            return result.rowcount == 1
+
+        return await self._transaction(release)
+
+    async def reserve_turn(self, agent: AgentId, proposed_turn_id: UUID) -> TurnKey | None:
+        def reserve(db: sqlite3.Connection) -> TurnKey | None:
+            member = self._member(db, agent)
+            thread_id = str(agent.thread_id)
+            active = db.execute(
+                "SELECT logical_id FROM turns WHERE thread_id = ? AND active = 1", (thread_id,)
+            ).fetchone()
+            if active is not None:
+                return TurnKey(agent.thread_id, UUID(active["logical_id"]))
+            if (
+                not agent.path.is_root and not member["starting"]
+                and self._at_capacity(db, agent.team_id)
+            ):
+                return None
+            result = db.execute(
+                "INSERT OR IGNORE INTO turns (thread_id, logical_id, active) VALUES (?, ?, 1)",
+                (thread_id, str(proposed_turn_id)),
+            )
+            if result.rowcount != 1:
+                return None
+            db.execute("UPDATE agents SET starting = 0 WHERE thread_id = ?", (thread_id,))
+            return TurnKey(agent.thread_id, proposed_turn_id)
+
+        return await self._transaction(reserve)
+
+    @staticmethod
+    def _mail_entry(row: sqlite3.Row, sender: AgentId, recipient: AgentId) -> MailboxEntry:
+        return MailboxEntry(
+            row["sequence"],
+            MailboxMessage(
+                UUID(row["message_id"]), sender, recipient, MessageKind(row["kind"]), row["body"],
+                UUID(row["parent_turn_id"]) if row["parent_turn_id"] else None,
+                UUID(row["root_turn_id"]) if row["root_turn_id"] else None,
+                row["reasoning_effort"],
+            ),
+        )
+
+    async def enqueue(self, message: MailboxMessage) -> MailboxEntry:
+        def enqueue(db: sqlite3.Connection) -> MailboxEntry:
+            sender = self._member(db, message.sender)
+            self._member(db, message.recipient)
+            if message.sender.team_id != message.recipient.team_id:
+                raise PermissionError("Agent is unavailable")
+            if message.kind is MessageKind.RESULT and sender["parent_id"] != str(message.recipient.thread_id):
+                raise PermissionError("Agent is unavailable")
+            if message.triggers_turn and message.recipient.path.is_root:
+                raise PermissionError("Agent is unavailable")
+            if not message.body.strip():
+                raise ValueError("Empty agent message")
+            address = (str(message.sender.thread_id), str(message.id))
+            prior = db.execute(
+                "SELECT * FROM mailbox WHERE sender = ? AND message_id = ?", address
+            ).fetchone()
+            if prior is not None:
+                entry = self._mail_entry(prior, message.sender, message.recipient)
+                if prior["recipient"] != str(message.recipient.thread_id) or entry.message != message:
+                    raise ValueError("Message identity does not match")
+                return entry
+            result = db.execute(
+                """
+                INSERT INTO mailbox (
+                    sender, message_id, recipient, kind, body, parent_turn_id, root_turn_id,
+                    reasoning_effort
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    *address, str(message.recipient.thread_id), message.kind.value, message.body,
+                    str(message.parent_turn_id) if message.parent_turn_id else None,
+                    str(message.root_turn_id) if message.root_turn_id else None, message.reasoning_effort,
+                ),
+            )
+            assert result.lastrowid is not None
+            return MailboxEntry(result.lastrowid, message)
+
+        return await self._transaction(enqueue)
+
+    @staticmethod
+    def _turn(db: sqlite3.Connection, turn: TurnKey) -> sqlite3.Row:
+        row = db.execute(
+            "SELECT * FROM turns WHERE thread_id = ? AND logical_id = ?",
+            (str(turn.thread_id), str(turn.logical_turn_id)),
+        ).fetchone()
+        if row is None or not row["active"]:
+            raise ValueError("Turn is inactive")
+        return row
+
+    async def assign_pending(self, turn: TurnKey) -> MailboxBatch:
+        def assign(db: sqlite3.Connection) -> MailboxBatch:
+            self._turn(db, turn)
+            thread_id = str(turn.thread_id)
+            db.execute(
+                """
+                UPDATE mailbox SET assigned_turn = ?
+                WHERE recipient = ? AND consumed = 0 AND assigned_turn IS NULL
+                """,
+                (str(turn.logical_turn_id), thread_id),
+            )
+            rows = db.execute(
+                """
+                SELECT mailbox.*, source.path AS source_path, target.path AS target_path, target.team_id
+                FROM mailbox JOIN agents source ON source.thread_id = mailbox.sender
+                JOIN agents target ON target.thread_id = mailbox.recipient
+                WHERE recipient = ? AND assigned_turn = ? AND consumed = 0 ORDER BY sequence
+                """,
+                (thread_id, str(turn.logical_turn_id)),
+            ).fetchall()
+            entries = tuple(
+                self._mail_entry(
+                    row,
+                    AgentId(UUID(row["team_id"]), UUID(row["sender"]), AgentPath.parse(row["source_path"])),
+                    AgentId(UUID(row["team_id"]), turn.thread_id, AgentPath.parse(row["target_path"])),
+                )
+                for row in rows
+            )
+            return MailboxBatch.from_entries(entries)
+
+        return await self._transaction(assign)
+
+    async def ack_checkpoint(self, turn: TurnKey, sequences: tuple[int, ...]) -> None:
+        def ack(db: sqlite3.Connection) -> None:
+            db.executemany(
+                """
+                UPDATE mailbox SET consumed = 1
+                WHERE recipient = ? AND assigned_turn = ? AND sequence = ?
+                """,
+                ((str(turn.thread_id), str(turn.logical_turn_id), sequence) for sequence in sequences),
+            )
+
+        await self._transaction(ack)
+
+    async def begin_sample(self, turn: TurnKey, *, through: int | None = None) -> SampleKey:
+        def begin(db: sqlite3.Connection) -> SampleKey:
+            row = self._turn(db, turn)
+            cursor = row["through_sequence"]
+            if through is not None and through > cursor:
+                accepted = db.execute(
+                    "SELECT 1 FROM mailbox WHERE recipient = ? AND assigned_turn = ? AND sequence = ?",
+                    (str(turn.thread_id), str(turn.logical_turn_id), through),
+                ).fetchone()
+                if accepted is None:
+                    raise ValueError("Sampling cursor does not match the turn")
+                cursor = through
+            generation = row["generation"] + 1
+            db.execute(
+                "UPDATE turns SET generation = ?, through_sequence = ? WHERE thread_id = ? AND logical_id = ?",
+                (generation, cursor, str(turn.thread_id), str(turn.logical_turn_id)),
+            )
+            return SampleKey(turn, generation)
+
+        return await self._transaction(begin)
+
+    async def admit_tool(
+        self, sample: SampleKey, call_id: str, *, action_key: str | None = None,
+    ) -> Literal["admitted", "already_admitted", "superseded", "result_unknown"]:
+        def admit(db: sqlite3.Connection):
+            turn = sample.turn
+            thread_id, logical_id = str(turn.thread_id), str(turn.logical_turn_id)
+            identity = (thread_id, logical_id, call_id)
+            if db.execute(
+                "SELECT 1 FROM admissions WHERE thread_id = ? AND logical_id = ? AND call_id = ?",
+                identity,
+            ).fetchone() is not None:
+                return "already_admitted"
+            row = db.execute(
+                "SELECT * FROM turns WHERE thread_id = ? AND logical_id = ?", (thread_id, logical_id)
+            ).fetchone()
+            if row is None or not row["active"] or sample.generation < 1 or row["generation"] != sample.generation:
+                return "superseded"
+            if db.execute(
+                "SELECT 1 FROM mailbox WHERE recipient = ? AND consumed = 0 AND sequence > ? LIMIT 1",
+                (thread_id, row["through_sequence"]),
+            ).fetchone() is not None:
+                return "superseded"
+            if action_key is not None and db.execute(
+                "SELECT 1 FROM admissions WHERE thread_id = ? AND action_key = ? AND pending = 1 LIMIT 1",
+                (thread_id, action_key),
+            ).fetchone() is not None:
+                return "result_unknown"
+            db.execute("INSERT INTO admissions VALUES (?, ?, ?, ?, ?)", (*identity, action_key, int(action_key is not None)))
+            return "admitted"
+
+        return await self._transaction(admit)
+
+    async def complete_tool(self, turn: TurnKey, call_id: str) -> None:
+        def complete(db: sqlite3.Connection) -> None:
+            db.execute(
+                "UPDATE admissions SET pending = 0 WHERE thread_id = ? AND logical_id = ? AND call_id = ?",
+                (str(turn.thread_id), str(turn.logical_turn_id), call_id),
+            )
+
+        await self._transaction(complete)
+
+    async def finalize_turn(self, turn: TurnKey) -> None:
+        def finalize(db: sqlite3.Connection) -> None:
+            keys = (str(turn.thread_id), str(turn.logical_turn_id))
+            db.execute("UPDATE turns SET active = 0 WHERE thread_id = ? AND logical_id = ?", keys)
+            db.execute(
+                "UPDATE mailbox SET assigned_turn = NULL WHERE recipient = ? AND assigned_turn = ? AND consumed = 0",
+                keys,
+            )
+
+        await self._transaction(finalize)
 
     @staticmethod
     def namespace(parent: UUID) -> tuple[str, str]:
