@@ -1,21 +1,32 @@
 """Same-deployment AsyncSubAgent launch over public Threads and Runs APIs."""
 
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Literal
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
+from weakref import WeakValueDictionary
 
 import httpx
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langgraph_sdk import get_client
 
-from .tasks import MAX_OPEN_TASKS, OPEN_TASK_STATUSES, SERVER_LIFETIME, TaskRecord, TaskRepository, delegated_messages
+from .tasks import (
+    MAX_OPEN_TASKS, OPEN_TASK_STATUSES, SERVER_LIFETIME, AgentId, AgentPath, ChildTurn,
+    MailboxEntry, MailboxMessage, MessageKind, TaskRecord, TaskRepository, TurnKey,
+    WaitOutcome, delegated_messages,
+)
 
 PLUGIN_SUBAGENT_GRAPH = "plugin_subagent"
 KNOWLEDGE_SUBAGENT_GRAPH = "knowledge_subagent"
 _CHILD_LOOPBACK = ContextVar("child_loopback", default=False)
+
+
+logger = logging.getLogger(__name__)
+_activity: WeakValueDictionary[UUID, asyncio.Event] = WeakValueDictionary()
+_steered: set[TurnKey] = set()
 
 
 def is_child_loopback(scope) -> bool:
@@ -42,6 +53,286 @@ class SubagentService:
     def __init__(self, repository: TaskRepository, client):
         self.repository = repository
         self.client = client
+
+
+    async def spawn_agent(
+        self, caller: AgentId, parent_turn: TurnKey, authority: TaskRecord, message: str,
+        intent: UUID, name: str, history, *, fork_turns: Literal["all", "none"] = "all",
+    ) -> dict[str, str]:
+        if not message.strip():
+            raise ValueError("Empty agent message")
+        await self._require_turn(caller, parent_turn)
+        if authority.parent_thread_id != caller.thread_id or authority.parent_run_id != parent_turn.logical_turn_id:
+            raise PermissionError("Agent is unavailable")
+        child = await self.repository.reserve_spawn(caller, name, intent, authority.id)
+        if isinstance(child, str):
+            return {"status": child}
+        async with self.repository.lock(child.thread_id):
+            published = await self.repository.agent_for_thread(child.thread_id)
+            if published is None:
+                try:
+                    await self.client.threads.create(
+                        thread_id=str(child.thread_id), graph_id=graph_for_role(authority.role_id),
+                        if_exists="do_nothing",
+                        metadata={
+                            "parent_thread_id": str(caller.thread_id),
+                            "workspace_id": str(authority.workspace_id),
+                            "subagent_name": authority.role_name,
+                            "agent_path": str(child.path),
+                        },
+                    )
+                except httpx.HTTPStatusError as error:
+                    if 400 <= error.response.status_code < 500:
+                        await self.repository.release_spawn(child)
+                    raise
+                await self.repository.publish_child_thread(
+                    child, authority.model_copy(update={"id": child.thread_id}),
+                )
+            previous = await self.repository.latest_child_turn(child)
+            if previous is not None and previous.run_id is not None:
+                return {"agent_path": str(child.path)}
+            root = await self._root_turn(caller, parent_turn)
+            await self._send(MailboxMessage(
+                intent, caller, child, MessageKind.DISPATCH, message, parent_turn.logical_turn_id,
+                root, authority.reasoning_effort,
+            ))
+            inherited = self._fork_history(caller, history) if fork_turns == "all" else ()
+            status = await self._start_pending(child, history=inherited)
+            return {"agent_path": str(child.path)} if status == "running" else {"status": status}
+
+    @staticmethod
+    def _fork_history(caller: AgentId, history):
+        return tuple({
+            **message,
+            "additional_kwargs": {"collaboration_history": {"source": str(caller.thread_id)}},
+        } for message in delegated_messages(history, "", mode="fork")[:-1])
+
+    @staticmethod
+    def model_mail(entry: MailboxEntry) -> dict:
+        message = entry.message
+        return {
+            "id": str(uuid5(message.sender.thread_id, str(message.id))), "role": "user", "content": message.body,
+            "additional_kwargs": {"collaboration_mail": {
+                "kind": message.kind.value, "sender": str(message.sender.path),
+                "sender_thread_id": str(message.sender.thread_id), "sequence": entry.sequence, "message_id": str(message.id),
+            }},
+        }
+
+    async def _require_turn(self, agent: AgentId, turn: TurnKey) -> None:
+        if turn.thread_id != agent.thread_id or await self.repository.active_turn(agent) != turn:
+            raise PermissionError("Agent turn is unavailable")
+
+    async def _root_turn(self, agent: AgentId, turn: TurnKey) -> UUID | None:
+        if agent.path.is_root:
+            return turn.logical_turn_id
+        launch = await self.repository.active_child_turn(agent)
+        return launch.root_turn_id if launch is not None and launch.turn == turn else None
+
+    async def _send(self, message: MailboxMessage) -> MailboxEntry:
+        entry = await self.repository.enqueue(message)
+        signal = _activity.get(message.recipient.thread_id)
+        if signal is not None:
+            signal.set()
+        return entry
+
+    async def send_message(self, caller: AgentId, turn: TurnKey, target: str, message: str, identity: UUID):
+        await self._require_turn(caller, turn)
+        recipient = await self._target(caller, target)
+        entry = await self._send(MailboxMessage(
+            identity, caller, recipient, MessageKind.MESSAGE, message, turn.logical_turn_id,
+            await self._root_turn(caller, turn),
+        ))
+        return {"status": "queued", "message_id": str(entry.message.id)}
+
+    async def followup_task(
+        self, caller: AgentId, turn: TurnKey, target: str, message: str, identity: UUID,
+        *, reasoning_effort: str | None = None,
+    ):
+        await self._require_turn(caller, turn)
+        recipient = await self._target(caller, target)
+        if recipient.path.is_root:
+            raise PermissionError("Agent is unavailable")
+        if reasoning_effort is not None:
+            from src.agent.models.selection import resolve_model_selection
+
+            authority = await self.repository.child_authority(recipient)
+            resolve_model_selection(authority.model_copy(update={"reasoning_effort": reasoning_effort}), logger)
+        entry = await self._send(MailboxMessage(
+            identity, caller, recipient, MessageKind.FOLLOWUP, message, turn.logical_turn_id,
+            await self._root_turn(caller, turn), reasoning_effort,
+        ))
+        async with self.repository.lock(recipient.thread_id):
+            active = await self.repository.active_child_turn(recipient)
+            status = "queued" if active is not None else await self._start_pending(recipient)
+        return {"status": status, "message_id": str(entry.message.id)}
+
+    async def _target(self, caller: AgentId, address: str) -> AgentId:
+        agent = await self.repository.resolve_agent(caller, address)
+        if agent is None:
+            raise PermissionError("Agent is unavailable")
+        return agent
+
+    async def _start_pending(self, child: AgentId, *, history=()) -> str:
+        launch = await self.repository.reserve_child_turn(child, uuid4(), history=history)
+        if launch is None:
+            return "pending_start"
+        if launch.run_id is not None:
+            return launch.status
+        if not await self.repository.claim_launch(launch.turn):
+            return await self._recover_launch(child, launch)
+        authority = await self.repository.child_authority(child)
+        batch = await self.repository.assign_pending(launch.turn)
+        selected = set(launch.input_sequences)
+        inputs = [*launch.history, *(self.model_mail(entry) for entry in batch.entries if entry.sequence in selected)]
+        execution = self.launch_authority(authority, launch)
+        try:
+            run = await self.client.runs.create(
+                str(child.thread_id), graph_for_role(execution.role_id), multitask_strategy="reject",
+                input={"messages": inputs}, context={**self.run_context(execution), "collaboration_turn": str(launch.turn.logical_turn_id)},
+                metadata={"collaboration_turn": str(launch.turn.logical_turn_id)}, durability="sync",
+            )
+        except (httpx.HTTPError, TimeoutError):
+            return await self._recover_launch(child, launch)
+        await self.repository.accept_launch(launch.turn, UUID(run["run_id"]))
+        return "running"
+
+    @staticmethod
+    def launch_authority(authority: TaskRecord, launch: ChildTurn) -> TaskRecord:
+        effort = authority.fixed_reasoning_effort or launch.reasoning_effort or authority.reasoning_effort
+        return authority.model_copy(update={
+            "dispatch_id": launch.turn.logical_turn_id,
+            "logical_turn_id": launch.turn.logical_turn_id,
+            "reasoning_effort": effort,
+        })
+
+    async def _recover_launch(self, child: AgentId, launch: ChildTurn) -> str:
+        # SDK Runs.create cannot give the caller a stable run ID in advance.
+        # The durable launch claim and exact request metadata prevent replay.
+        offset = 0
+        while True:
+            runs = await self.client.runs.list(str(child.thread_id), limit=100, offset=offset)
+            found = next((
+                run["run_id"] for run in runs
+                if run.get("metadata", {}).get("collaboration_turn") == str(launch.turn.logical_turn_id)
+            ), None)
+            if found is not None:
+                await self.repository.accept_launch(launch.turn, UUID(found))
+                return "running"
+            if len(runs) < 100:
+                return "launch_unconfirmed"
+            offset += len(runs)
+
+    async def reconcile_child(self, child: AgentId) -> str:
+        async with self.repository.lock(child.thread_id):
+            launch = await self.repository.active_child_turn(child)
+            if launch is None:
+                latest = await self.repository.latest_child_turn(child)
+                return latest.status if latest else "idle"
+            if launch.status == "reserved":
+                return await self._start_pending(child)
+            if launch.run_id is None:
+                return await self._recover_launch(child, launch)
+            run = await self.client.runs.get(str(child.thread_id), str(launch.run_id))
+            phase = run["status"]
+            if phase in {"pending", "running"}:
+                if launch.interrupt_requested:
+                    await self.client.runs.cancel(
+                        str(child.thread_id), str(launch.run_id), wait=False, action="interrupt",
+                    )
+                return "running"
+            state = await self.client.threads.get_state(str(child.thread_id))
+            confirmed = self._checkpoint_mail(state, launch)
+            await self.repository.ack_checkpoint(launch.turn, confirmed)
+            if any(task.get("interrupts") for task in state.get("tasks", ())):
+                await self.repository.set_child_waiting(launch.turn)
+                return "waiting"
+            if phase == "success":
+                status = "completed"
+                result = self._final_text(state, launch)
+            elif phase == "interrupted":
+                status, result = "cancelled", None
+            else:
+                status, result = "failed", "The child turn failed."
+            parent = await self.repository.conclude_child(child, launch, status, result)
+            if parent is not None and (signal := _activity.get(parent.thread_id)) is not None:
+                signal.set()
+            return status
+
+    @staticmethod
+    def _checkpoint_mail(state, launch: ChildTurn) -> tuple[int, ...]:
+        received = {
+            message.get("additional_kwargs", {}).get("collaboration_mail", {}).get("sequence")
+            for message in state.get("values", {}).get("messages", ())
+        }
+        return tuple(sequence for sequence in launch.input_sequences if sequence in received)
+
+    @staticmethod
+    def _final_text(state, launch: ChildTurn) -> str | None:
+        messages = state.get("values", {}).get("messages", ())
+        for message in reversed(messages):
+            if message.get("additional_kwargs", {}).get("collaboration_mail", {}).get("sequence") in launch.input_sequences:
+                return None
+            if message.get("type") == "ai" and not message.get("tool_calls"):
+                text = AIMessage(content=message.get("content", "")).text.strip()
+                return text or None
+        return None
+
+    async def list_agents(self, caller: AgentId, prefix: str | None = None) -> list[dict]:
+        path = AgentPath.parse("/root") if prefix is None else caller.path.resolve(prefix)
+        result = []
+        for agent in await self.repository.loaded_agents(caller, path):
+            last = None if agent.path.is_root else await self.repository.latest_child_turn(agent)
+            status = last.status if last else ("running" if await self.repository.active_turn(agent) else "idle")
+            result.append({
+                "agent_path": str(agent.path), "thread_id": str(agent.thread_id), "status": status,
+                **({"result": last.result} if last and last.status == "completed" and last.result else {}),
+            })
+        return result
+
+    async def interrupt_agent(self, caller: AgentId, address: str) -> dict[str, str]:
+        child = await self._target(caller, address)
+        if child.path.is_root or child == caller:
+            raise PermissionError("Agent is unavailable")
+        active = await self.repository.active_child_turn(child)
+        if active is None:
+            return {"status": "idle"}
+        if await self.repository.request_child_interrupt(active.turn) and active.run_id is not None:
+            await self.client.runs.cancel(
+                str(child.thread_id), str(active.run_id), wait=False, action="interrupt",
+            )
+        return {"status": active.status}
+
+    @staticmethod
+    def notify_steer(turn: TurnKey) -> None:
+        _steered.add(turn)
+        signal = _activity.get(turn.thread_id)
+        if signal is not None:
+            signal.set()
+
+    @staticmethod
+    def clear_steer(turn: TurnKey) -> None:
+        _steered.discard(turn)
+
+    async def wait_agent(
+        self, caller: AgentId, turn: TurnKey, *, timeout_seconds: float = 30,
+    ) -> WaitOutcome:
+        if not 0 <= timeout_seconds <= 3600:
+            raise ValueError("Invalid wait timeout")
+        await self._require_turn(caller, turn)
+        signal = _activity.setdefault(caller.thread_id, asyncio.Event())
+        try:
+            async with asyncio.timeout(max(10, timeout_seconds)):
+                while True:
+                    signal.clear()
+                    pending = await self.repository.has_pending(turn)
+                    if turn in _steered:
+                        return WaitOutcome.STEERED
+                    if pending:
+                        return WaitOutcome.MAILBOX
+                    await signal.wait()
+        except TimeoutError:
+            return WaitOutcome.TIMED_OUT
+
 
     async def refresh(self, task: TaskRecord) -> TaskRecord:
         if task.status == "starting":

@@ -110,6 +110,7 @@ async def test_plugin_child_waits_for_its_cold_connector_only(monkeypatch):
     )
     task = SimpleNamespace(
         id=uuid4(),
+        logical_turn_id=None,
         role_id="dlubal-rfem@official:rfem-analyst",
         allowed_tools=(
             SimpleNamespace(connector="rfem-install.rfem", name="health_check", schema_digest="fingerprint"),

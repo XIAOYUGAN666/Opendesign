@@ -186,10 +186,12 @@ apps/desktop/
 
 **文件**为 `src/agent/subagents/collaboration/service.py`、`src/agent/graphs/plugin_subagent.py`、`src/agent/subagents/collaboration/tools.py`、`src/agent/graphs/assembly.py`、`src/interfaces/langgraph/auth.py`、`tests/agent/test_collaboration_service.py` 和 `tests/integration/agent/test_collaboration_lifecycle.py`。消费任务 1、2 的记录与事务，向主图及有权限的子图提供 `spawn_agent`、`send_message`、`followup_task`、`wait_agent`、`list_agents`、`interrupt_agent` 的官方 typed tool；工作接线在任务 8 生效。
 
-- [ ] 用 SDK 记录替身写 RED，再以真实 dev Server 验证。覆盖默认分叉和 `none`、模型与签名角色优先级、相对／绝对／ID 权限、同角色并行、下级授权取交集、用户禁止委派、未获授权的路径与规则、空白消息和未知参数。失去首次启动响应时按原 Thread 与幂等 key 对账，起始指令只出现一次。
-- [ ] 覆盖活动轮接收、队列型邮件零额外 Run、空闲或最终边界之后的启动型邮件、资格不足保持待启动。按权威世代保留卸载实例路径和历史。已有活动的实例不得因冷重载再次启动。中断 ACK 返回先前状态，真正终态通过 Run 确认；同级轮保持独立。
-- [ ] 实现先订阅再核对的等待，初始快照同轮输入优先，返回值为 `mailbox`、`steered` 或 `timed_out`。被动历史无唤醒。终态邮件直达原直接父会话一次；成功且发起轮有效时独立发活动。非直属发起方只因显式转发或自己的合法输入解除等待。
-- [ ] 运行 `uv run --frozen python -m pytest -q tests/agent/test_collaboration_service.py tests/integration/agent/test_collaboration_lifecycle.py` 和后端完整套件，提交 `Implement native collaboration tools and child lifecycle` 并推送。
+- [x] 用 SDK 记录替身写 RED，再以真实 dev Server 验证。覆盖默认分叉和 `none`、相对／绝对／ID 权限、同角色并行、显式关闭派遣、未获授权的地址、空白消息和未知参数。失去首次启动响应时按原 Thread 与幂等 key 对账，起始指令只出现一次。工具复用角色固定值优先的模型选择，并按调用方已冻结目录与签名角色声明求交集。
+- [x] 覆盖活动轮接收、队列型邮件零额外 Run、空闲目标续派和容量不足。冷实例保留路径和历史。中断 ACK 返回先前状态，终态取 SDK Run；同级轮保持独立。最终回答之后的接收边界由任务 4 验证，进程重启恢复由任务 6 验证。
+- [x] 实现先订阅再核对的等待，返回 `mailbox`、`steered` 或 `timed_out`。等待只报告唤醒原因。终态结果按原直接父会话路由。发起方完成活动的服务端发布和读取由任务 6 接续。
+- [x] 运行生命周期与子图定向及后端全量，修正冷连接器回归并复跑，提交 `Implement native collaboration tools and child lifecycle` 并推送。
+
+验证记录。全量首跑 2136 通过、478 跳过、1 项子图配置失败。子图组装改为直接使用已认证的逻辑轮身份，修正后生命周期、路径容量、旧子任务和子图定向共 42 项通过。第 2 项的 Windows 权限配置重启用例在本轮全量首跑通过。
 
 ### 任务 4 — GPT Responses 项边界与同一逻辑轮重新采样
 

@@ -229,6 +229,12 @@ def validate_client_presentation_state(state: Any) -> None:
         )
         if isinstance(metadata, Mapping) and {KNOWLEDGE_DEPENDENCIES, KNOWLEDGE_SOURCE_REVIEW, "knowledgeAsyncTaskId"}.intersection(metadata):
             raise ValueError("SERVER_PRESENTATION_STATE_FORBIDDEN")
+        additional = (
+            fields.additional_kwargs if isinstance(fields, BaseMessage)
+            else fields.get("additional_kwargs") if isinstance(fields, Mapping) else None
+        )
+        if isinstance(additional, Mapping) and {"collaboration_history", "collaboration_mail"}.intersection(additional):
+            raise ValueError("SERVER_PRESENTATION_STATE_FORBIDDEN")
         artifact = (
             message.artifact
             if isinstance(message, BaseMessage) and hasattr(message, "artifact")

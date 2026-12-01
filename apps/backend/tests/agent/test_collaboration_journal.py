@@ -37,7 +37,7 @@ async def test_spawn_reservation_converges(team):
     )
     assert a == b
     assert a.path == AgentPath.parse("/root/review")
-    assert await second.reserve_spawn(root, "review", uuid4(), uuid4()) is None
+    assert await second.reserve_spawn(root, "review", uuid4(), uuid4()) == "path_conflict"
     assert await first.release_spawn(a)
     replacement = await second.reserve_spawn(root, "review", uuid4(), uuid4())
     assert replacement and replacement != a
@@ -58,7 +58,7 @@ async def test_tree_budget_reuses_active_turn(team):
         second.reserve_turn(c, uuid4()),
     )
     assert a_turn and b_turn and c_turn
-    assert await second.reserve_spawn(root, "d", uuid4(), uuid4()) is None
+    assert await second.reserve_spawn(root, "d", uuid4(), uuid4()) == "capacity_unavailable"
     assert await second.reserve_turn(a, uuid4()) == a_turn
     await first.enqueue(MailboxMessage(uuid4(), root, b, MessageKind.MESSAGE, "queue only"))
     await first.finalize_turn(b_turn)

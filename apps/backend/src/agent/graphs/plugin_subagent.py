@@ -21,7 +21,10 @@ from src.agent.workspace.sandbox.lifecycle import network_mode_for_profile
 
 from src.agent.plugins.composition import get_plugin_runtime_composition
 from src.agent.plugins.package.installed import installed_metadata
+from src.agent.subagents.collaboration.service import SubagentService
+from src.agent.subagents.collaboration.snapshot import AdmittedRole
 from src.agent.subagents.collaboration.tasks import SERVER_LIFETIME, TaskRepository
+from src.agent.subagents.collaboration.tools import create_collaboration_tools
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +32,7 @@ logger = logging.getLogger(__name__)
 class ChildContext(AgentRuntimeContext):
     parent_thread_id: str | None = None
     dispatch_id: str | None = None
+    collaboration_turn: str | None = None
 
 
 class ChildAuthorityMiddleware(AgentMiddleware):
@@ -43,10 +47,10 @@ class ChildAuthorityMiddleware(AgentMiddleware):
         return {"effective_run_context": self.effective.storage_value()}
 
 
-def _graph(environment, *, instructions="", effective=None, catalog=None):
+def _graph(environment, *, instructions="", effective=None, catalog=None, tools=()):
     return create_agent(
         model=create_model_param(model_environment=environment),
-        tools=[],
+        tools=list(tools),
         system_prompt=instructions,
         context_schema=ChildContext,
         middleware=[
@@ -89,21 +93,33 @@ async def plugin_subagent(config: RunnableConfig, runtime: ServerRuntime):
         yield _graph(environment)
         return
     task = await authorized_task(config, runtime)
+    logical_run_id = task.logical_turn_id or task.id
     role = _role_for_task(task)
     limits = {(tool.connector, tool.name): tool.schema_digest for tool in task.allowed_tools}
     scope = await capture_logical_scope(
-        task.id, task.id, tool_limit=limits,
+        task.id, logical_run_id, tool_limit=limits,
         plugin_references=(task.role_id.split(":", 1)[0],),
     )
     effective = EffectiveRunContext(
-        web_access_enabled=False, thread_id=task.id, logical_run_id=task.id,
+        web_access_enabled=False, thread_id=task.id, logical_run_id=logical_run_id,
         workspace_id=task.workspace_id, workspace_binding_version=task.workspace_binding_version,
         permission_profile=task.permission_profile, permission_profile_revision=task.permission_profile_revision,
         sandbox_network_mode=network_mode_for_profile(task.permission_profile),
         reviewer_route=reviewer_route_for_profile(task.permission_profile), plugin_scope_ref=scope.reference,
     )
     async with borrow_logical_catalog(scope) as catalog:
-        yield _graph(environment, instructions=role.instructions, effective=effective, catalog=catalog)
+        tools = ()
+        if task.logical_turn_id is not None:
+            repository = TaskRepository.configured(runtime.store)
+            admitted = AdmittedRole(
+                task.role_id.split(":", 1)[0], task.package_version,
+                task.installation_id, role, task.source_name,
+            )
+            tools = create_collaboration_tools(
+                (admitted,), catalog, effective, repository,
+                allowed_tools={(connector, name, digest) for (connector, name), digest in limits.items()},
+            )
+        yield _graph(environment, instructions=role.instructions, effective=effective, catalog=catalog, tools=tools)
 
 
 async def authorized_task(config: RunnableConfig, runtime: ServerRuntime):
@@ -116,7 +132,10 @@ async def authorized_task(config: RunnableConfig, runtime: ServerRuntime):
         raise PermissionError("subagentUnavailable") from None
     if parent == task_id:
         raise PermissionError("subagentUnavailable")
-    task = await TaskRepository(runtime.store).read(parent, task_id)
+    if context.collaboration_turn is None:
+        task = await TaskRepository(runtime.store).read(parent, task_id)
+    else:
+        task = await _authorized_collaboration_task(config, runtime, task_id, parent, context)
     if (
         task is None or task.dispatch_id != dispatch_id or task.status not in {"starting", "running"}
         or task.server_lifetime != SERVER_LIFETIME
@@ -127,3 +146,20 @@ async def authorized_task(config: RunnableConfig, runtime: ServerRuntime):
     if binding.workspace_id != task.workspace_id or binding.workspace_binding_version != task.workspace_binding_version:
         raise PermissionError("subagentUnavailable")
     return task
+
+
+async def _authorized_collaboration_task(config, runtime, task_id, parent, context):
+    repository = TaskRepository.configured(runtime.store)
+    agent = await repository.agent_for_thread(task_id) if repository is not None else None
+    if agent is None or agent.path.is_root:
+        raise PermissionError("subagentUnavailable")
+    launch = await repository.active_child_turn(agent)
+    authority = await repository.child_authority(agent)
+    if (
+        launch is None or str(launch.turn.logical_turn_id) != context.collaboration_turn
+        or launch.status not in {"launching", "running", "waiting"}
+        or authority.parent_thread_id != parent
+        or launch.run_id is not None and str(launch.run_id) != str(config["configurable"].get("run_id"))
+    ):
+        raise PermissionError("subagentUnavailable")
+    return SubagentService.launch_authority(authority, launch).model_copy(update={"server_lifetime": SERVER_LIFETIME})
