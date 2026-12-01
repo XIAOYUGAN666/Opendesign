@@ -238,7 +238,7 @@ Remove-Item Env:RUN_E2B_LIVE_TESTS
 
 Agent Server 用 SQLite 协调库登记团队、规范路径、逻辑轮、消息与准入顺序。LangGraph Thread、Run 和 checkpoint 拥有模型和工具的执行及历史。OpenAI GPT 的 Responses 适配器在完整流式项结束时检查已接收消息，保留已确认项，处置未接纳的调用，并在原逻辑轮重新采样。审批替代先确认旧 interrupt 失效，再从原 checkpoint 恢复同一逻辑轮。工具继续通过现有审批策略和执行回执核对。子轮结果送直属父会话，发起方的完成活动可以独立投影。
 
-`AGENT_COLLABORATION_V2=1` 在隔离验收环境启用通用协作入口。当前发布开关关闭。新版 graph schema 限制旧 Thread 的写入，旧通用工具和 pause/continue 写入路由已经移除。旧 Thread 历史可按授权读取。切换发布前需在原运行环境结束旧轮并核对已经接纳的动作。正式环境的凭据及验证结果见[测试说明](../../../docs/development/testing.md#通用协作-v2-验收)。
+`AGENT_COLLABORATION_V2=1` 启用通用协作入口。本机日常开发环境已启用并复验，其他安装仍按配置启用。新版 graph schema 限制旧 Thread 的写入，旧通用工具和 pause/continue 写入路由已经移除。旧 Thread 历史按授权读取。扩大默认启用范围前需核对原运行环境的旧轮与已接纳动作。 [测试说明](../../../docs/development/testing.md#通用协作-v2-验收)
 
 ### 子智能体会话的持久展示投影
 

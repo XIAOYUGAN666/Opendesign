@@ -287,9 +287,9 @@ Desktop `typecheck`、Jest（26 suites / 102 tests）、focused ESLint、全量 
 
 详见 [当前架构](architecture/overview.md)、[开发环境](development/setup.md)、[测试](development/testing.md) 和 [Desktop 架构](../apps/desktop/docs/architecture.md)。
 
-## 通用协作 V2（隔离验收完成，发布待放行）
+## 通用协作 V2（本机日常环境验收通过）
 
-通用派遣、消息、等待、续派、中断、活动和审批替代已接入 V2 契约。旧通用工具与暂停/继续写入入口已移除，知识交付由专用工具承接。隔离 Windows Tauri 已用真实 GPT-6 Luna 和标准 MCP 验证同轮重判、旧审批失效、替代工具执行回执、子会话刷新恢复和精确中断。日常开发已有 E2B 配置，正式环境复验待完成，发布开关关闭。 [验收记录](development/testing.md#通用协作-v2-验收)
+通用派遣、消息、等待、续派、中断、活动和审批替代已接入 V2 契约。旧通用工具与暂停/继续写入入口已移除，知识交付由专用工具承接。本机日常 Windows Tauri 已启用 V2，并用真实 GPT-6 Luna、E2B 和 Rhino 官方连接器验证同轮重判、旧审批失效、获准工具执行、刷新恢复和精确中断。扩大默认启用范围前，仍需核对历史遗留轮的原执行结果。 [验收记录](development/testing.md#通用协作-v2-验收)
 
 ## 子智能体只读侧栏与知识返回协议
 

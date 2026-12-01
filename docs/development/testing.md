@@ -8,7 +8,11 @@
 
 2026-12-01 在独立 Windows Tauri、开发 PostgreSQL 数据库及 Agent 状态目录中启动了正式 FastAPI 与 LangGraph 应用，两侧 readiness 均达到 `ready`。用该环境的测试沙箱边界完成真实 GPT-6 Luna 和标准 stdio MCP 验证。核对到完整推理项结束触发抢占，补充指令进入同一主逻辑轮一次，新的 GPT 回复采用了新指令。子审批替代保留原 Thread 和逻辑轮，迟到的旧审批返回 `409 approvalSuperseded`。MCP 共收到一次只读调用、零次旧动作和一次批准后的新动作，新工具执行有回执。原生刷新后从同一主会话重新定位子记录，在原子 Thread 续派并确认指定轮中断。现场采样记录只有 `gpt-6-luna`。
 
-首次隔离启动使用单独的 LangGraph 配置，遗漏了 `E2B_API_KEY`，因此请求在调用模型前返回 `503 E2B_CREDENTIAL_MISSING`。日常开发由 `apps/backend/langgraph.json` 读取 `apps/backend/.env.agent`，已核对本机该文件已有非空配置项。上述隔离验收使用仓库已有的测试沙箱适配，GPT、MCP、审批和两个 HTTP 应用均实际运行。正式环境尚需使用已配置的 E2B 复验，并核对旧在途轮和已接纳的调用，当前发布开关保持关闭。
+首次隔离启动使用单独的 LangGraph 配置，遗漏了 `E2B_API_KEY`，因此请求在调用模型前返回 `503 E2B_CREDENTIAL_MISSING`。日常开发由 `apps/backend/langgraph.json` 读取 `apps/backend/.env.agent`。上述隔离验收使用仓库已有的测试沙箱适配，GPT、MCP、审批和两个 HTTP 应用均实际运行。
+
+2026-12-01 使用本机日常 Windows Tauri、PostgreSQL、Agent 状态目录及已配置的 E2B 复验。FastAPI 和 LangGraph 均就绪，新建普通验收项目后，GPT-6 Luna 在真实 E2B 对项目根目录的只读 `ls` 成功。真实 Rhino 8 的官方连接器返回空白文档状态。主会话补充指令后，原子 Thread 和逻辑轮改提 `get_document_summary`。按原 Run ID 提交旧 `get_selected_objects_info` 审批返回 `409 approvalSuperseded`。旧调用零次准入，新调用一次准入并通过原生审批卡返回成功结果。两个只读工具的临时审批偏好已经恢复，未更改 Rhino 文档。刷新后恢复同一子会话，在原 Thread 续派并确认指定轮中断。根轮另有完整推理项、唯一补充指令及第二次采样后的指定答案作为同轮重判证据。主、子真实模型均为 GPT-6 Luna。
+
+本机日常入口已启用 V2。旧版会话的写入探测返回 `409 GRAPH_SCHEMA_VERSION_UNSUPPORTED`。重启前发现两条早于当时进程启动、仍标为运行中的旧记录，均无待审批卡。重启后其 ID 仍可在本机 checkpoint 文件中检出，公开状态与 Run 读取返回 404，原执行结果尚未逐条对账。全局默认切换尚未放行。
 
 ## 知识库重构验收
 
