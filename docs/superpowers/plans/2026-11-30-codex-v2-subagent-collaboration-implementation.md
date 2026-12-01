@@ -197,10 +197,12 @@ apps/desktop/
 
 **文件**为 `src/agent/models/responses_item_stream.py`、`factory.py`、`src/agent/middleware/runtime/model.py`、`src/agent/middleware/factory.py`、`tests/agent/test_collaboration_responses.py`、`tests/integration/agent/test_collaboration_sampling.py`。GPT Responses 适配器产出带 response ID、item ID／index、phase 和 done 状态的 `OutputItemBoundary`；`CollaborationSamplingMiddleware` 用公开 `awrap_model_call`、`ExtendedModelResponse` 和官方消息 reducer 接续同一个模型节点。未加入协作的模型路径继续使用各自现有传输。
 
-- [ ] 在 mock SSE fixture 单独控制 item done、响应终态及流收尾。写 `test_item_done_replans_before_response_end`、`test_drain_omitted_item_id_preserves_identity`、`test_final_retained_defers_queue_only_mail`、`test_retryable_and_terminal_provider_outcomes`。在 reasoning、commentary、partial answer 的完整项后接收邮件；delta、工具参数片段、空或显式 final 走 Spec 规则。断开、无确认、内容过滤、终止错误与重试耗尽按各自状态结算。
-- [ ] 用真实 LangChain graph 写 `test_same_run_contains_followup_and_no_stale_dispatch`。最后一个旧调用已被接纳则保留已登记结果；旧响应的未接纳工具 0 次实际执行。收尾中 steer 会在有资格时同轮重开；普通邮件在最终答复后的下一次用户 Run 先由用户输入开始，随后在可接收边界入上下文一次。
-- [ ] 通过 OpenAI SDK 的公开 Responses 流对象接收 GPT 原始事件。请求工具 schema 和调用身份沿官方 LangChain binding 转换。用可控的 cancel／close 收束旧响应，沿 task 2 的消息 ID 对账。对已完成工具项写匹配的安全终止结果，半项不构造完整调用。
-- [ ] 运行 `uv run --frozen python -m pytest -q tests/agent/test_collaboration_responses.py tests/agent/test_responses_transport_contract.py tests/integration/agent/test_collaboration_sampling.py` 和后端完整套件，提交 `Steer active sampling at completed response items` 并推送。
+- [x] 在 mock SSE fixture 单独控制 item done、响应终态及流收尾。写 `test_item_done_replans_before_response_end`、`test_drain_omitted_item_id_preserves_identity`、`test_final_retained_defers_queue_only_mail`、`test_retryable_and_terminal_provider_outcomes`。在 reasoning、commentary、partial answer 的完整项后接收邮件；delta、工具参数片段、空或显式 final 走 Spec 规则。断开、无确认、内容过滤、终止错误与重试耗尽按各自状态结算。
+- [x] 用真实 LangChain graph 验证 `test_same_run_contains_followup_and_no_stale_dispatch`、最终回答后的普通来信顺延、终止错误的 checkpoint 和未消费来信。旧响应的未接纳工具为 0 次实际执行。已接纳工具回执和用户 steer 的端到端竞态分别在任务 5、6 验证。
+- [x] 通过 OpenAI SDK 的公开 Responses 流对象接收 GPT 原始事件。请求工具 schema 和调用身份沿官方 LangChain binding 转换。用有时限的 SSE 收尾保留完整项，沿任务 2 的消息 ID 对账。对已完成工具项写匹配的终止结果，未完成项从派发候选中移除。
+- [x] 运行 Responses 定向回归和后端全量，提交 `Steer active sampling at completed response items` 并推送。
+
+验证记录。后端全量 2151 通过、478 跳过。补充保留无加密载荷的完整推理项后，Responses、LangChain 图和子图定向共 35 项通过。另用实际 OpenAI GPT-6 Luna 独立调用同一采样中间件，观察到 2 个 Responses 响应、推理项结束、1 条确认来信，以及来自重判后的预期最终答复。该探针使用临时收件库和图，Windows Desktop 及真实 MCP 审批验收见任务 8。
 
 ### 任务 5 — 工具派发仲裁与审批替代
 

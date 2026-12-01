@@ -207,7 +207,7 @@ def validate_public_plugin_scope(value: Any) -> None:
 def validate_client_presentation_state(state: Any) -> None:
     """Server presentation facts cannot be seeded through writable graph input."""
     if isinstance(state, Mapping):
-        if {"ui", "structured_response", "full_knowledge_delivery", VERIFIED_SOURCES_ARTIFACT_KEY}.intersection(
+        if {"ui", "structured_response", "full_knowledge_delivery", "collaboration_stream_error", VERIFIED_SOURCES_ARTIFACT_KEY}.intersection(
             state
         ):
             raise ValueError("SERVER_PRESENTATION_STATE_FORBIDDEN")
@@ -227,7 +227,9 @@ def validate_client_presentation_state(state: Any) -> None:
             else fields.get("response_metadata") if isinstance(fields, Mapping)
             else None
         )
-        if isinstance(metadata, Mapping) and {KNOWLEDGE_DEPENDENCIES, KNOWLEDGE_SOURCE_REVIEW, "knowledgeAsyncTaskId"}.intersection(metadata):
+        if isinstance(metadata, Mapping) and {
+            KNOWLEDGE_DEPENDENCIES, KNOWLEDGE_SOURCE_REVIEW, "knowledgeAsyncTaskId", "collaboration_sample",
+        }.intersection(metadata):
             raise ValueError("SERVER_PRESENTATION_STATE_FORBIDDEN")
         additional = (
             fields.additional_kwargs if isinstance(fields, BaseMessage)

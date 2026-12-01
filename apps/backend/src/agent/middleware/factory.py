@@ -163,6 +163,7 @@ def create_middleware_param(
     plugin_catalog: PluginToolCatalog | RunPluginCatalog | None = None,
     workspace_scope: object | None = None,
     effective_run_context: EffectiveRunContext | None = None,
+    collaboration_repository=None,
 ) -> list:
     approval = create_approval_middleware(
         registry_service=plugin_catalog,
@@ -194,4 +195,10 @@ def create_middleware_param(
         ),
         project_mcp_tool_schemas,
     ]
+    if collaboration_repository is not None and effective_run_context is not None:
+        from src.agent.middleware.runtime.model import CollaborationSamplingMiddleware
+        from src.agent.subagents.collaboration.tasks import TurnKey
+
+        turn = TurnKey(effective_run_context.thread_id, effective_run_context.logical_run_id)
+        middleware.append(CollaborationSamplingMiddleware(collaboration_repository, turn))
     return middleware

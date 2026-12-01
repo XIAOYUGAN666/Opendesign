@@ -161,7 +161,7 @@ CREATE TABLE IF NOT EXISTS agents (
 CREATE TABLE IF NOT EXISTS turns (
     thread_id TEXT NOT NULL REFERENCES agents(thread_id), logical_id TEXT NOT NULL,
     active INTEGER NOT NULL, generation INTEGER NOT NULL DEFAULT 0,
-    through_sequence INTEGER NOT NULL DEFAULT 0,
+    through_sequence INTEGER NOT NULL DEFAULT 0, answer_position INTEGER,
     PRIMARY KEY (thread_id, logical_id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_turn ON turns(thread_id) WHERE active = 1;
@@ -544,7 +544,7 @@ class TaskRepository:
                 cursor = through
             generation = row["generation"] + 1
             db.execute(
-                "UPDATE turns SET generation = ?, through_sequence = ? WHERE thread_id = ? AND logical_id = ?",
+                "UPDATE turns SET generation = ?, through_sequence = ?, answer_position = NULL WHERE thread_id = ? AND logical_id = ?",
                 (generation, cursor, str(turn.thread_id), str(turn.logical_turn_id)),
             )
             return SampleKey(turn, generation)
@@ -666,6 +666,51 @@ class TaskRepository:
             ).fetchone() is not None
 
         return await self._transaction(check)
+
+
+    async def sampling_started(self, turn: TurnKey) -> bool:
+        return await self._transaction(lambda db: self._turn(db, turn)["generation"] > 0)
+
+    async def has_pending_after(self, turn: TurnKey, cursor: int | None) -> bool:
+        def check(db):
+            row = self._turn(db, turn)
+            if row["answer_position"] is not None and not self._same_turn_input(db, turn, row, cursor):
+                return False
+            return db.execute(
+                "SELECT 1 FROM mailbox WHERE recipient = ? AND consumed = 0 "
+                "AND sequence > ? AND (assigned_turn IS NULL OR assigned_turn = ?) LIMIT 1",
+                (str(turn.thread_id), max(cursor or 0, row["through_sequence"]), str(turn.logical_turn_id)),
+            ).fetchone() is not None
+
+        return await self._transaction(check)
+
+    async def mark_answer_seen(self, turn: TurnKey) -> None:
+        def mark(db):
+            self._turn(db, turn)
+            db.execute(
+                "UPDATE turns SET answer_position = (SELECT COALESCE(MAX(sequence), 0) FROM mailbox) "
+                "WHERE thread_id = ? AND logical_id = ? AND answer_position IS NULL",
+                (str(turn.thread_id), str(turn.logical_turn_id)),
+            )
+
+        await self._transaction(mark)
+
+    @staticmethod
+    def _same_turn_input(db, turn: TurnKey, row, cursor: int | None) -> bool:
+        return db.execute(
+            "SELECT 1 FROM mailbox WHERE recipient = ? AND consumed = 0 "
+            "AND sequence > ? AND (assigned_turn IS NULL OR assigned_turn = ?) "
+            "AND (kind = 'steer' OR kind IN ('dispatch', 'followup') AND sequence <= ?) LIMIT 1",
+            (
+                str(turn.thread_id), max(cursor or 0, row["through_sequence"]),
+                str(turn.logical_turn_id), row["answer_position"],
+            ),
+        ).fetchone() is not None
+
+    async def has_same_turn_input(self, turn: TurnKey, cursor: int | None) -> bool:
+        return await self._transaction(
+            lambda db: self._same_turn_input(db, turn, self._turn(db, turn), cursor)
+        )
 
     async def active_turn(self, agent: AgentId) -> TurnKey | None:
         def lookup(db):

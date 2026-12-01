@@ -117,6 +117,7 @@ def assemble_agent_params(
                 workspace_scope=workspace_scope,
                 effective_run_context=effective_run_context,
                 plugin_catalog=plugin_catalog,
+                collaboration_repository=collaboration_repository,
             ),
             RoleMentionMiddleware(plugin_roles, effective_run_context),
             *([attachment_middleware] if attachment_middleware is not None else []),

@@ -12,7 +12,11 @@ from langgraph_sdk.runtime import ServerRuntime
 from src.agent.runtime.context import AgentRuntimeContext
 from src.agent.approvals.factory import create_approval_middleware
 from src.agent.approvals.state import ApprovalMiddlewareState
-from src.agent.middleware.runtime.model import create_runtime_model_middleware, project_mcp_tool_schemas
+from src.agent.middleware.runtime.model import (
+    CollaborationSamplingMiddleware,
+    create_runtime_model_middleware,
+    project_mcp_tool_schemas,
+)
 from src.agent.middleware.tool_media import ToolMediaMiddleware
 from src.agent.models import create_model_param, load_model_environment
 from src.agent.runtime.run_context import EffectiveRunContext, reviewer_route_for_profile
@@ -23,7 +27,7 @@ from src.agent.plugins.composition import get_plugin_runtime_composition
 from src.agent.plugins.package.installed import installed_metadata
 from src.agent.subagents.collaboration.service import SubagentService
 from src.agent.subagents.collaboration.snapshot import AdmittedRole
-from src.agent.subagents.collaboration.tasks import SERVER_LIFETIME, TaskRepository
+from src.agent.subagents.collaboration.tasks import SERVER_LIFETIME, TaskRepository, TurnKey
 from src.agent.subagents.collaboration.tools import create_collaboration_tools
 
 logger = logging.getLogger(__name__)
@@ -47,7 +51,7 @@ class ChildAuthorityMiddleware(AgentMiddleware):
         return {"effective_run_context": self.effective.storage_value()}
 
 
-def _graph(environment, *, instructions="", effective=None, catalog=None, tools=()):
+def _graph(environment, *, instructions="", effective=None, catalog=None, tools=(), collaboration=None):
     return create_agent(
         model=create_model_param(model_environment=environment),
         tools=list(tools),
@@ -59,6 +63,7 @@ def _graph(environment, *, instructions="", effective=None, catalog=None, tools=
             create_approval_middleware(registry_service=catalog, model_environment=environment, logger=logger),
             ToolMediaMiddleware(environment),
             project_mcp_tool_schemas,
+            *([collaboration] if collaboration is not None else []),
         ],
     )
 
@@ -109,6 +114,7 @@ async def plugin_subagent(config: RunnableConfig, runtime: ServerRuntime):
     )
     async with borrow_logical_catalog(scope) as catalog:
         tools = ()
+        sampling = None
         if task.logical_turn_id is not None:
             repository = TaskRepository.configured(runtime.store)
             admitted = AdmittedRole(
@@ -119,7 +125,11 @@ async def plugin_subagent(config: RunnableConfig, runtime: ServerRuntime):
                 (admitted,), catalog, effective, repository,
                 allowed_tools={(connector, name, digest) for (connector, name), digest in limits.items()},
             )
-        yield _graph(environment, instructions=role.instructions, effective=effective, catalog=catalog, tools=tools)
+            sampling = CollaborationSamplingMiddleware(repository, TurnKey(task.id, logical_run_id))
+        yield _graph(
+            environment, instructions=role.instructions, effective=effective,
+            catalog=catalog, tools=tools, collaboration=sampling,
+        )
 
 
 async def authorized_task(config: RunnableConfig, runtime: ServerRuntime):

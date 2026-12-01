@@ -3,11 +3,26 @@ from __future__ import annotations
 from typing import Any
 
 from langchain.chat_models import init_chat_model
-from src.agent.models.deepseek_responses import DeepSeekResponses
+from langchain_core.runnables import RunnableBinding
+from langchain_openai import ChatOpenAI
 
 from src.agent.models.catalog import BOOTSTRAP_MODEL_ID, MODEL_INIT_KWARGS
+from src.agent.models.deepseek_responses import DeepSeekResponses
 from src.agent.models.environment import MissingModelEnvironmentError, ModelEnvironment
+from src.agent.models.responses_item_stream import ObservedOpenAI
 from src.agent.models.types import ModelId
+
+
+def observe_responses_items(model, observer):
+    if isinstance(model, RunnableBinding):
+        bound = observe_responses_items(model.bound, observer)
+        return model.model_copy(update={"bound": bound}) if bound is not None else None
+    if not isinstance(model, ChatOpenAI) or not model.use_responses_api or model.disable_streaming:
+        return None
+    return model.model_copy(update={
+        "streaming": True,
+        "root_async_client": ObservedOpenAI(model.root_async_client, observer),
+    })
 
 
 def create_model_param(*, model_environment: ModelEnvironment) -> Any:
