@@ -8,7 +8,7 @@
 
 2026-12-01 在独立 Windows Tauri、开发 PostgreSQL 数据库及 Agent 状态目录中启动了正式 FastAPI 与 LangGraph 应用，两侧 readiness 均达到 `ready`。用该环境的测试沙箱边界完成真实 GPT-6 Luna 和标准 stdio MCP 验证。核对到完整推理项结束触发抢占，补充指令进入同一主逻辑轮一次，新的 GPT 回复采用了新指令。子审批替代保留原 Thread 和逻辑轮，迟到的旧审批返回 `409 approvalSuperseded`。MCP 共收到一次只读调用、零次旧动作和一次批准后的新动作，新工具执行有回执。原生刷新后从同一主会话重新定位子记录，在原子 Thread 续派并确认指定轮中断。现场采样记录只有 `gpt-6-luna`。
 
-正式开发配置的普通请求在调用模型前返回 `503 E2B_CREDENTIAL_MISSING`。上述隔离验收使用仓库已有的测试沙箱适配，GPT、MCP、审批和两个 HTTP 应用均实际运行。正式环境放行仍须补齐 E2B 凭据并核对旧在途轮和已接纳的调用，当前发布开关保持关闭。
+首次隔离启动使用单独的 LangGraph 配置，遗漏了 `E2B_API_KEY`，因此请求在调用模型前返回 `503 E2B_CREDENTIAL_MISSING`。日常开发由 `apps/backend/langgraph.json` 读取 `apps/backend/.env.agent`，已核对本机该文件已有非空配置项。上述隔离验收使用仓库已有的测试沙箱适配，GPT、MCP、审批和两个 HTTP 应用均实际运行。正式环境尚需使用已配置的 E2B 复验，并核对旧在途轮和已接纳的调用，当前发布开关保持关闭。
 
 ## 知识库重构验收
 
