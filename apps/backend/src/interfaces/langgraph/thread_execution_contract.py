@@ -59,3 +59,22 @@ class EndTaskStateV1(ExactModel):
         elif self.continuation is not None:
             raise ValueError("endContinuationForbidden")
         return self
+
+
+class SteerRequest(ExactModel):
+    messageId: OperationId
+    expectedLogicalTurnId: OperationId
+    text: Annotated[str, Field(min_length=1, max_length=100_000)]
+
+    @model_validator(mode="after")
+    def nonempty_text(self):
+        if not self.text.strip():
+            raise ValueError("emptySteerInput")
+        return self
+
+
+class SteerReceipt(ExactModel):
+    threadId: OperationId
+    logicalTurnId: OperationId
+    messageId: OperationId
+    status: Literal["accepted"]

@@ -176,6 +176,34 @@ async def test_idle_eviction_keeps_address_and_queue_only_delivery(collaboration
     assert service.client.threads.create.await_count == 4
 
 
+async def test_completion_activity_reaches_initiator_without_waking_its_mailbox(collaboration):
+    service, root, parent, authority = collaboration
+    await service.spawn_agent(root, parent, authority, "Review", uuid4(), "review", [])
+    await service.spawn_agent(root, parent, authority.model_copy(update={"id": uuid4()}), "Observe", uuid4(), "observer", [])
+    reviewer = await service.repository.resolve_agent(root, "review")
+    observer = await service.repository.resolve_agent(root, "observer")
+    observing = await service.repository.active_child_turn(observer)
+    observer_turn = observing.turn
+    await service.repository.ack_checkpoint(observer_turn, observing.input_sequences)
+    initial = await service.repository.active_child_turn(reviewer)
+    await service.repository.ack_checkpoint(initial.turn, initial.input_sequences)
+    service.client.runs.get.return_value = {"status": "success"}
+    await service.reconcile_child(reviewer)
+    previous = (await service.repository.assign_pending(parent)).entries
+    await service.repository.ack_checkpoint(parent, tuple(entry.sequence for entry in previous))
+
+    await service.followup_task(observer, observer_turn, "/root/review", "Second result", uuid4())
+    await service.reconcile_child(reviewer)
+    assert not await service.repository.has_pending(observer_turn)
+    activity, = await service.repository.completion_activity(observer)
+    assert activity.action == "completed"
+    assert activity.source_agent_path == "/root/review"
+    assert activity.initiating_turn_id == observer_turn.logical_turn_id
+    root_mail, = (await service.repository.assign_pending(parent)).entries
+    assert root_mail.message.kind is MessageKind.RESULT
+    assert root_mail.message.recipient == root
+
+
 def test_tool_schema_omits_spawn_when_disabled_and_rejects_unknown_arguments():
     role = SimpleNamespace(id="sample", definition=SimpleNamespace(description="Review"))
     tools = create_collaboration_tools((role,), None, None, None, allow_spawn=False)

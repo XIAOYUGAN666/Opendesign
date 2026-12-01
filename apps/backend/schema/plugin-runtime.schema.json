@@ -2377,6 +2377,67 @@
       "title": "SlideLocation",
       "type": "object"
     },
+    "SteerReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "logicalTurnId": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Logicalturnid",
+          "type": "string"
+        },
+        "messageId": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Messageid",
+          "type": "string"
+        },
+        "status": {
+          "const": "accepted",
+          "title": "Status",
+          "type": "string"
+        },
+        "threadId": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Threadid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "threadId",
+        "logicalTurnId",
+        "messageId",
+        "status"
+      ],
+      "title": "SteerReceipt",
+      "type": "object"
+    },
+    "SteerRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "expectedLogicalTurnId": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Expectedlogicalturnid",
+          "type": "string"
+        },
+        "messageId": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Messageid",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 100000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "messageId",
+        "expectedLogicalTurnId",
+        "text"
+      ],
+      "title": "SteerRequest",
+      "type": "object"
+    },
     "SubagentDetail": {
       "properties": {
         "interrupts": {
@@ -2407,6 +2468,14 @@
         },
         "task": {
           "$ref": "#/$defs/SubagentView"
+        },
+        "ui": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Ui",
+          "type": "array"
         }
       },
       "required": [
@@ -2436,6 +2505,13 @@
     },
     "SubagentList": {
       "properties": {
+        "completionActivity": {
+          "items": {
+            "$ref": "#/$defs/TaskEvent"
+          },
+          "title": "Completionactivity",
+          "type": "array"
+        },
         "paused": {
           "title": "Paused",
           "type": "boolean"
@@ -2457,6 +2533,17 @@
     },
     "SubagentView": {
       "properties": {
+        "agentPath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Agentpath"
+        },
         "events": {
           "items": {
             "$ref": "#/$defs/TaskEvent"
@@ -2480,6 +2567,18 @@
           "format": "uuid",
           "title": "Id",
           "type": "string"
+        },
+        "logicalTurnId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Logicalturnid"
         },
         "model": {
           "title": "Model",
@@ -2545,6 +2644,13 @@
           "title": "Status",
           "type": "string"
         },
+        "supersededInterruptIds": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Supersededinterruptids",
+          "type": "array"
+        },
         "taskName": {
           "title": "Taskname",
           "type": "string"
@@ -2593,10 +2699,61 @@
             "completed",
             "reported",
             "failed",
-            "cancelled"
+            "cancelled",
+            "consumed"
           ],
           "title": "Action",
           "type": "string"
+        },
+        "direction": {
+          "anyOf": [
+            {
+              "enum": [
+                "incoming",
+                "outgoing"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Direction"
+        },
+        "eventId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Eventid"
+        },
+        "initiatingTurnId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Initiatingturnid"
+        },
+        "logicalTurnId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Logicalturnid"
         },
         "messageId": {
           "anyOf": [
@@ -2622,6 +2779,39 @@
           ],
           "default": null,
           "title": "Runid"
+        },
+        "sequence": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sequence"
+        },
+        "sourceAgentPath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sourceagentpath"
+        },
+        "targetAgentPath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Targetagentpath"
         },
         "text": {
           "anyOf": [

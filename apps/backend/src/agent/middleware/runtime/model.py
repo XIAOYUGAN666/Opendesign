@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from typing import NotRequired
+from uuid import UUID
 
 import httpx
 import openai
@@ -149,6 +150,11 @@ class CollaborationSamplingMiddleware(AgentMiddleware):
 
     async def aafter_agent(self, state, runtime):
         await self._ack(state["messages"])
+        agent = await self.repository.agent_for_thread(self.turn.thread_id)
+        raw_run = get_config().get("configurable", {}).get("run_id")
+        if agent is not None and agent.path.is_root and raw_run:
+            await self.repository.finalize_turn(self.turn, physical_id=UUID(str(raw_run)))
+            SubagentService.clear_steer(self.turn)
 
     async def awrap_model_call(self, request, handler):
         if request.model_settings.get("stream") is False:
@@ -182,7 +188,7 @@ class CollaborationSamplingMiddleware(AgentMiddleware):
             except SamplingPreempted as interrupted:
                 final = any(item.is_final for item in interrupted.output)
                 has_tool = any(item.boundary.kind == "function_call" for item in interrupted.output)
-                if final and not has_tool and not await self.repository.has_same_turn_input(self.turn, cursor):
+                if final and not has_tool and await self.repository.finish_uncontinued_sampling(self.turn):
                     produced = stopped_response(interrupted.output, preserve_final=True)
                     return ModelResponse(result=[*proposed, *produced])
                 proposed.extend(stopped_response(interrupted.output))
@@ -202,6 +208,12 @@ class CollaborationSamplingMiddleware(AgentMiddleware):
                 cursor = await self._append_mail(proposed, after=cursor)
             else:
                 messages = [self._verified_proposal(message, completed_calls, sample.generation) for message in response.result]
+                if not any(isinstance(message, AIMessage) and message.tool_calls for message in messages):
+                    closed = await self.repository.finish_uncontinued_sampling(self.turn)
+                    if not closed:
+                        proposed.extend(messages)
+                        cursor = await self._append_mail(proposed, after=cursor)
+                        continue
                 # Keeping the preserved prefix and final proposal in the same
                 # response maintains history order under the messages reducer.
                 return ExtendedModelResponse(ModelResponse(

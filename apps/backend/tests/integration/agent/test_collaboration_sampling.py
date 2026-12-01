@@ -201,3 +201,44 @@ async def test_parseable_tool_arguments_without_completed_item_are_never_dispatc
         result = await graph.ainvoke({"messages": [HumanMessage("Start")]})
     assert executed == []
     assert result["messages"][-1].tool_calls == []
+
+
+async def test_root_steer_confirmed_during_final_settlement_reopens_the_same_turn(tmp_path):
+    repository = TaskRepository(InMemoryStore(), coordination_path=tmp_path / "journal")
+    await repository.initialize_coordination()
+    root = await repository.register_team(uuid4(), uuid4(), 1)
+    turn = await repository.reserve_turn(root, uuid4())
+    requests = []
+    message_id = uuid4()
+
+    class FinalSettlement(httpx.AsyncByteStream):
+        def __init__(self, content):
+            self.events = content.split(b"\n\n")
+
+        async def __aiter__(self):
+            for event in self.events:
+                if event.startswith(b"event: response.completed"):
+                    await repository.enqueue_steer(root, turn, message_id, "Replace final")
+                if event:
+                    yield event + b"\n\n"
+
+    def provider(request):
+        requests.append(request.content)
+        if len(requests) == 1:
+            payload = response("resp_orig", text("msg_orig", "final_answer", "Original answer"))
+            wire = response_for_request(request, payload)
+            return httpx.Response(200, stream=FinalSettlement(wire.content), headers=wire.headers)
+        return response_for_request(request, response("resp_next", text("msg_next", "final_answer", "Updated answer")))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(provider)) as client:
+        model = ChatOpenAI(
+            model="gpt-6-luna", api_key="fixture-only", http_async_client=client,
+            use_responses_api=True, output_version="responses/v1", max_retries=0,
+        )
+        graph = create_agent(model, [], middleware=[CollaborationSamplingMiddleware(repository, turn)])
+        result = await graph.ainvoke({"messages": [HumanMessage("Start")]})
+    assert len(requests) == 2 and b"Replace final" in requests[1]
+    assert await repository.active_turn(root) == turn
+    assert [message.text for message in result["messages"]] == [
+        "Start", "Original answer", "Replace final", "Updated answer",
+    ]

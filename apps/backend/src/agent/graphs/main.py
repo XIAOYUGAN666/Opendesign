@@ -14,6 +14,7 @@ from langgraph_sdk.runtime import ServerRuntime
 from src.agent.approvals.state_client import ApprovalStateClient
 from src.agent.graphs.composition import build_agent_graph
 from src.agent.runtime.inspection import get_inspection_graph
+from src.agent.subagents.collaboration.tasks import TaskRepository
 from src.agent.runtime.run_context import EffectiveRunContext, reviewer_route_for_profile
 from src.agent.permission_profile.composition import (
     get_application_permission_profile_composition,
@@ -229,6 +230,14 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
             raise PluginRuntimeError("scopeUnavailable")
         # Physical factory exit is not logical completion: HITL checkpoints
         # retain this scope. T20 settles official acceptance/terminal facts.
+        journal = TaskRepository.configured(runtime.store) if TaskRepository.is_configured() else None
+        if journal is not None:
+            root = await journal.register_team(context.thread_id, context.workspace_id, context.workspace_binding_version)
+            physical_run_id = _run_identifiers(config)[1]
+            model = scope.runtime_context.model if scope.runtime_context is not None else None
+            await journal.track_root_run(
+                root, context.logical_run_id, physical_run_id, steerable=bool(model and model.startswith("openai:")),
+            )
         async with borrow_logical_catalog(scope) as plugin_catalog:
             yield await asyncio.to_thread(
                     build_agent_graph,
@@ -237,6 +246,7 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
                     effective_run_context=execution.effective_run_context,
                     plugin_catalog=plugin_catalog,
                     plugin_roles=scope.roles,
+                    **({"collaboration_repository": journal} if journal is not None else {}),
                     skills_root=scope.skills.root,
                     skills_sources=scope.skills.discovery_sources,
                     attachment_backend=AttachmentBackend(attachment_client, attachment_scope),

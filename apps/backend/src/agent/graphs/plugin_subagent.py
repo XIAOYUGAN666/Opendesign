@@ -12,6 +12,7 @@ from langgraph_sdk.runtime import ServerRuntime
 from src.agent.runtime.context import AgentRuntimeContext
 from src.agent.approvals.factory import create_approval_middleware
 from src.agent.approvals.state import ApprovalMiddlewareState
+from src.agent.middleware.run_activity import RunActivityMiddleware
 from src.agent.middleware.runtime.model import (
     CollaborationSamplingMiddleware,
     create_runtime_model_middleware,
@@ -59,6 +60,7 @@ def _graph(environment, *, instructions="", effective=None, catalog=None, tools=
         system_prompt=instructions,
         context_schema=ChildContext,
         middleware=[
+            *([RunActivityMiddleware(effective_run_context=effective, plugin_catalog=catalog)] if collaboration is not None else []),
             ChildAuthorityMiddleware(effective),
             create_runtime_model_middleware(environment, logger),
             create_approval_middleware(

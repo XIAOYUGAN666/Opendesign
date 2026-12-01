@@ -10,6 +10,7 @@ from pathlib import Path
 from starlette.applications import Starlette
 
 from src.agent.plugins.service import PluginRuntime
+from src.agent.subagents.collaboration.tasks import TaskRepository
 from src.agent.plugins.composition import get_plugin_runtime_composition
 from src.agent.runtime.inspection import get_inspection_graph
 from src.agent.workspace.http_client import workspace_http_client_lifespan
@@ -64,6 +65,7 @@ async def lifespan(app: Starlette) -> AsyncIterator[None]:
     app.state.sandbox_owner = owner
     reconciler_task: asyncio.Task[None] | None = None
     app.state.sandbox_reconciler_task = None
+    collaboration_worker = None
     try:
         local_plugin_runtime = await asyncio.to_thread(PluginRuntime, state_dir)
         app.state.local_plugin_runtime = local_plugin_runtime
@@ -75,9 +77,22 @@ async def lifespan(app: Starlette) -> AsyncIterator[None]:
                 if os.environ.get("E2B_API_KEY", "").strip():
                     reconciler_task = asyncio.create_task(_sandbox_reconciler_loop(policy))
                 app.state.sandbox_reconciler_task = reconciler_task
+                if os.environ.get("AGENT_COLLABORATION_V2") == "1":
+                    from src.agent.subagents.collaboration.service import child_client
+
+                    async with child_client() as client:
+                        journal_path = state_dir / "collaboration.sqlite3"
+                        journal = TaskRepository(client.store, coordination_path=journal_path)
+                        await journal.initialize_coordination()
+                    TaskRepository.configure(journal_path)
+                    collaboration_worker = asyncio.create_task(_run_collaboration_reconciler())
                 await get_inspection_graph()
                 yield
             finally:
+                if collaboration_worker is not None:
+                    collaboration_worker.cancel()
+                    await asyncio.gather(collaboration_worker, return_exceptions=True)
+                    TaskRepository.configure(None)
                 if reconciler_task is not None:
                     reconciler_task.cancel()
                     try:
@@ -133,3 +148,25 @@ async def _sandbox_reconciler_loop(policy: SandboxRetentionPolicy | None) -> Non
     except (WorkspaceRuntimeConfigurationError, Exception) as error:
         category = getattr(error, "category", "SANDBOX_RECONCILE_UNAVAILABLE")
         _logger.warning("task sandbox reconciliation stopped: %s", category)
+
+
+async def _run_collaboration_reconciler() -> None:
+    from src.agent.subagents.collaboration.service import SubagentService, child_client
+
+    async with child_client() as client:
+        repository = TaskRepository.configured(client.store)
+        if repository is None:
+            return
+        service = SubagentService(repository, client)
+        while True:
+            try:
+                await service.tick_children()
+                await service.tick_roots()
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:
+                _logger.warning(
+                    "Collaboration reconciliation deferred",
+                    extra={"failure": type(error).__name__},
+                )
+            await asyncio.sleep(0.4)

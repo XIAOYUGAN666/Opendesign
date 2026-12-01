@@ -75,6 +75,7 @@ class ActivityIdentity(BaseModel):
 
 
 class RunSummaryRecord(ActivityIdentity):
+    can_steer: bool | None = None
     record_kind: Literal["run"] = "run"
     started_at: AwareDatetime
     user_message_id: str | None = Field(default=None, min_length=1, max_length=512)
@@ -116,10 +117,12 @@ class RunActivityMiddleware(AgentMiddleware):
         effective_run_context: EffectiveRunContext | None,
         scope: Literal["root", "task"] = "root",
         plugin_catalog: PluginToolCatalog | RunPluginCatalog | None = None,
+        collaboration_repository=None,
     ):
         self.context = effective_run_context
         self.scope = scope
         self.plugin_catalog = plugin_catalog
+        self.collaboration_repository = collaboration_repository
 
     def tool_displays(self, calls) -> tuple[MCPToolDisplay, ...]:
         if self.plugin_catalog is None:
@@ -320,6 +323,11 @@ class RunActivityMiddleware(AgentMiddleware):
             await capture_task_messages(state.get("messages", []))
         record = self._run(state, runtime, create=True)
         if record is not None:
+            if self.collaboration_repository is not None:
+                from src.agent.subagents.collaboration.tasks import TurnKey
+
+                can_steer = await self.collaboration_repository.can_steer(TurnKey(record.thread_id, record.logical_run_id))
+                record = record.model_copy(update={"can_steer": can_steer})
             self._publish_run(record)
 
     async def awrap_model_call(
@@ -372,6 +380,7 @@ class RunActivityMiddleware(AgentMiddleware):
                 record.model_copy(
                     update={
                         "terminal": "complete",
+                        "can_steer": None,
                         "terminal_at": datetime.now(timezone.utc),
                     }
                 )

@@ -948,6 +948,47 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/threads/{thread_id}/execution/steer": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    readonly post: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly thread_id: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody: {
+        readonly content: {
+          readonly "application/json": components["schemas"]["SteerRequest"];
+        };
+      };
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["SteerReceipt"];
+          };
+        };
+      };
+    };
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/threads/{threadId}/subagents": {
     readonly parameters: {
       readonly query?: never;
@@ -2038,6 +2079,29 @@ export interface components {
       /** Slidenumber */
       readonly slideNumber: number;
     };
+    /** SteerReceipt */
+    readonly SteerReceipt: {
+      /** Logicalturnid */
+      readonly logicalTurnId: string;
+      /** Messageid */
+      readonly messageId: string;
+      /**
+       * Status
+       * @constant
+       */
+      readonly status: "accepted";
+      /** Threadid */
+      readonly threadId: string;
+    };
+    /** SteerRequest */
+    readonly SteerRequest: {
+      /** Expectedlogicalturnid */
+      readonly expectedLogicalTurnId: string;
+      /** Messageid */
+      readonly messageId: string;
+      /** Text */
+      readonly text: string;
+    };
     /** SubagentDetail */
     readonly SubagentDetail: {
       /** Interrupts */
@@ -2050,6 +2114,10 @@ export interface components {
         readonly [key: string]: unknown;
       }[];
       readonly task: components["schemas"]["SubagentView"];
+      /** Ui */
+      readonly ui?: readonly {
+        readonly [key: string]: unknown;
+      }[];
     };
     /** SubagentInterrupt */
     readonly SubagentInterrupt: {
@@ -2059,6 +2127,8 @@ export interface components {
     };
     /** SubagentList */
     readonly SubagentList: {
+      /** Completionactivity */
+      readonly completionActivity?: readonly components["schemas"]["TaskEvent"][];
       /** Paused */
       readonly paused: boolean;
       /** Tasks */
@@ -2066,6 +2136,8 @@ export interface components {
     };
     /** SubagentView */
     readonly SubagentView: {
+      /** Agentpath */
+      readonly agentPath?: string | null;
       /** Events */
       readonly events: readonly components["schemas"]["TaskEvent"][];
       /** Finishedat */
@@ -2075,6 +2147,8 @@ export interface components {
        * Format: uuid
        */
       readonly id: string;
+      /** Logicalturnid */
+      readonly logicalTurnId?: string | null;
       /** Model */
       readonly model: string;
       /** Reasoningeffort */
@@ -2104,6 +2178,8 @@ export interface components {
         | "completed"
         | "failed"
         | "cancelled";
+      /** Supersededinterruptids */
+      readonly supersededInterruptIds?: readonly string[];
       /** Taskname */
       readonly taskName: string;
       /** Toolcallid */
@@ -2126,7 +2202,16 @@ export interface components {
         | "completed"
         | "reported"
         | "failed"
-        | "cancelled";
+        | "cancelled"
+        | "consumed";
+      /** Direction */
+      readonly direction?: ("incoming" | "outgoing") | null;
+      /** Eventid */
+      readonly eventId?: string | null;
+      /** Initiatingturnid */
+      readonly initiatingTurnId?: string | null;
+      /** Logicalturnid */
+      readonly logicalTurnId?: string | null;
       /**
        * Messageid
        * @default null
@@ -2137,6 +2222,12 @@ export interface components {
        * @default null
        */
       readonly runId: string | null;
+      /** Sequence */
+      readonly sequence?: number | null;
+      /** Sourceagentpath */
+      readonly sourceAgentPath?: string | null;
+      /** Targetagentpath */
+      readonly targetAgentPath?: string | null;
       /**
        * Text
        * @default null

@@ -1570,6 +1570,11 @@
           "default": null,
           "title": "Branchcheckpointid"
         },
+        "canSteer": {
+          "anyOf": [{ "type": "boolean" }, { "type": "null" }],
+          "default": null,
+          "title": "Cansteer"
+        },
         "recordKind": {
           "const": "run",
           "default": "run",

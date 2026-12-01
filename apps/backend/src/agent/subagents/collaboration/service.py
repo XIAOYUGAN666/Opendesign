@@ -364,7 +364,18 @@ class SubagentService:
             parent = await self.repository.conclude_child(child, launch, status, result)
             if parent is not None and (signal := _activity.get(parent.thread_id)) is not None:
                 signal.set()
+            await self._release_turn_scope(launch.turn)
             return status
+
+    @staticmethod
+    async def _release_turn_scope(turn: TurnKey) -> None:
+        from src.agent.plugins.run_scope import get_plugin_runtime_composition, release_logical_scope
+
+        composition = get_plugin_runtime_composition()
+        for scope in tuple(composition.logical_scopes.values()):
+            if scope.thread_id == turn.thread_id and scope.logical_run_id == turn.logical_turn_id:
+                await release_logical_scope(scope.reference, turn.thread_id)
+                return
 
     @staticmethod
     def _checkpoint_mail(state, launch: ChildTurn) -> tuple[int, ...]:
@@ -433,7 +444,7 @@ class SubagentService:
                 while True:
                     signal.clear()
                     pending = await self.repository.has_pending(turn)
-                    if turn in _steered:
+                    if await self.repository.has_steer(turn) or turn in _steered:
                         return WaitOutcome.STEERED
                     if pending:
                         return WaitOutcome.MAILBOX
@@ -441,6 +452,48 @@ class SubagentService:
         except TimeoutError:
             return WaitOutcome.TIMED_OUT
 
+
+    async def steer_root(self, agent: AgentId, turn: TurnKey, identity: UUID, text: str) -> None:
+        await self.repository.enqueue_steer(agent, turn, identity, text)
+        self.notify_steer(turn)
+
+    async def tick_children(self) -> None:
+        from src.agent.approvals.state_client import ApprovalStateError
+        from src.agent.plugins.errors import PluginRuntimeError
+
+        for child in await self.repository.pollable_children():
+            try:
+                active = await self.repository.active_child_turn(child)
+                if active is None:
+                    async with self.repository.lock(child.thread_id):
+                        await self._start_pending(child)
+                else:
+                    await self.reconcile_child(child)
+            except (ApprovalStateError, PluginRuntimeError, PermissionError, ValueError, httpx.HTTPError, TimeoutError) as error:
+                logger.warning("Collaboration child reconciliation deferred", extra={
+                    "failure": type(error).__name__,
+                })
+
+    async def tick_roots(self) -> None:
+        for turn, physical_id in await self.repository.active_root_runs():
+            try:
+                run = await self.client.runs.get(str(turn.thread_id), str(physical_id))
+                if run["status"] in {"pending", "running"}:
+                    continue
+                state = await self.client.threads.get_state(str(turn.thread_id))
+                if any(task.get("interrupts") for task in state.get("tasks", ())):
+                    continue
+                confirmed = tuple(
+                    sequence for message in state.get("values", {}).get("messages", ())
+                    if type(sequence := message.get("additional_kwargs", {}).get("collaboration_mail", {}).get("sequence")) is int
+                )
+                await self.repository.ack_checkpoint(turn, confirmed)
+                await self.repository.finalize_turn(turn, physical_id=physical_id)
+                self.clear_steer(turn)
+            except httpx.HTTPStatusError as error:
+                if error.response.status_code != 404:
+                    raise
+                logger.warning("Collaboration root run is unavailable for reconciliation")
 
     async def refresh(self, task: TaskRecord) -> TaskRecord:
         if task.status == "starting":

@@ -173,7 +173,10 @@ def create_middleware_param(
         collaboration=collaboration_repository,
     )
     middleware = [
-        RunActivityMiddleware(effective_run_context=effective_run_context, plugin_catalog=plugin_catalog),
+        RunActivityMiddleware(
+            effective_run_context=effective_run_context, plugin_catalog=plugin_catalog,
+            collaboration_repository=collaboration_repository,
+        ),
         TodoListMiddleware(),
         create_runtime_tool_selection_middleware(effective_run_context),
         create_tool_retry_middleware(),

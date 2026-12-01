@@ -6,7 +6,10 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from src.interfaces.langgraph.thread_execution_contract import EndTaskRequestV1, EndTaskResultV1, EndTaskStateV1
+from src.interfaces.langgraph.thread_execution_contract import (
+    EndTaskRequestV1, EndTaskResultV1, EndTaskStateV1, SteerReceipt, SteerRequest,
+)
+from src.agent.subagents.collaboration.tasks import SteerError
 from src.interfaces.langgraph.routes.plugin_management.common import _body, authorize
 
 
@@ -85,7 +88,43 @@ async def end_task_state(request: Request) -> JSONResponse:
         )
 
 
+async def steer(request: Request) -> JSONResponse:
+    if (denied := authorize(request, "ui")) is not None:
+        return denied
+    from src.agent.plugins.errors import PluginRuntimeError
+    from src.agent.subagents.collaboration.service import SubagentService, child_client
+    from src.agent.subagents.collaboration.tasks import TaskRepository, TurnKey
+    from src.interfaces.langgraph.auth import _bound_thread_metadata, _require_execution_version, _revalidate_binding
+
+    try:
+        raw_thread = request.path_params["thread_id"]
+        thread = UUID(raw_thread)
+        if str(thread) != raw_thread:
+            raise ValueError("invalidRequest")
+        value = await _body(request, SteerRequest)
+        metadata, binding = await _bound_thread_metadata(thread)
+        _require_execution_version(metadata)
+        await _revalidate_binding(binding)
+        async with child_client() as client:
+            repository = TaskRepository.configured(client.store)
+            agent = await repository.agent_for_thread(thread) if repository is not None else None
+            if agent is None or not agent.path.is_root:
+                raise SteerError("steerUnavailable")
+            turn = TurnKey(thread, UUID(value.expectedLogicalTurnId))
+            await SubagentService(repository, client).steer_root(agent, turn, UUID(value.messageId), value.text)
+        receipt = SteerReceipt(
+            threadId=str(thread), logicalTurnId=value.expectedLogicalTurnId,
+            messageId=value.messageId, status="accepted",
+        )
+        return JSONResponse(receipt.model_dump(mode="json"))
+    except SteerError as error:
+        return JSONResponse({"error": {"category": error.category}}, 409)
+    except (ValueError, PluginRuntimeError):
+        return JSONResponse({"error": {"category": "invalidRequest"}}, 422)
+
+
 routes = [
+    Route("/threads/{thread_id}/execution/steer", steer, methods=["POST"]),
     Route("/threads/{thread_id}/execution/end", end_task, methods=["POST"]),
     Route("/threads/{thread_id}/execution/end", end_task_state, methods=["GET"]),
 ]

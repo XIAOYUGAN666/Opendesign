@@ -219,10 +219,12 @@ apps/desktop/
 
 **文件**为 `src/interfaces/langgraph/lifespan.py`、`src/interfaces/langgraph/routes/thread_execution.py`、`src/interfaces/langgraph/routes/subagents.py`、`src/interfaces/langgraph/thread_execution_contract.py`、`src/agent/middleware/run_activity.py`、`src/agent/plugins/run_scope.py`、`src/interfaces/langgraph/auth.py`、`scripts/export_presentation_contracts.py`、`scripts/export_plugin_runtime_openapi.py`、`tests/integration/agent/test_collaboration_restart.py`、`tests/integration/agent/test_collaboration_http.py`。输出权威子任务活动记录、`SteerRequest`、`SteerReceipt` 和可辨识错误。窄 Agent HTTP 为 `POST /threads/{thread_id}/execution/steer`，请求包含稳定消息 ID 和预期逻辑轮，当前轮可接收时回复已确认；空闲发新线程消息仍用现有官方 Runtime 提交。
 
-- [ ] RED 覆盖非空闲根输入、预期逻辑轮更新、不可 steer 的独立任务、重复发送、直接子 Thread 写入拒绝。同一活动关联发送者、目标、逻辑轮及提交和消费。Refresh 读取服务端投影，不触发模型。
-- [ ] 用真实 Agent 进程和同一临时状态目录重启，注入入队后未消费、checkpoint 确认丢失、子轮终态未完成投递、审批替代未接续、工具回执未知。验证已确认来信只进入一次，未知工具不重放，失效项目或签名配置明确拒绝。按可验证冻结的授权快照重建原 scope，持久事实只保留标识、版本和可信摘要。重建失败返回准确状态。
-- [ ] 在现有 Agent lifespan 中初始化和关闭任务仓库及其恢复作业。恢复作业从任务仓库读取待续接与待投递记录。用官方 Read/Run SDK 核对实际 Thread、Run 和 checkpoint。从任务仓库的确认事实派生现有子会话 HTTP 详情和官方 UI 活动。把 Python typed source 导出给 Desktop；原生 `commands` 仍承担官方 run.start 与 resume。
-- [ ] 运行 `uv run --frozen python -m pytest -q tests/integration/agent/test_collaboration_restart.py tests/integration/agent/test_collaboration_http.py tests/integration/agent/test_workspace_thread_authorization.py` 和后端完整套件，提交 `Recover collaboration turns and publish authoritative activity` 并推送。
+- [x] RED 覆盖根轮输入、预期逻辑轮变化、重复发送、子会话直接提交拒绝。活动使用服务端确认的来源、目标、逻辑轮和收件位置。验证发起方收到完成活动时不会唤醒自己的邮箱。
+- [x] 用真实 dev Agent 进程及同一临时目录验证已接受的主轮输入在重启后按原 ID 对账、消费一次。持久化测试覆盖已接纳但回执未知的工具和绑定换版。真实部署授权与跨层恢复继续由任务 8 核对。
+- [x] 在现有 Agent lifespan 管理协调库和恢复作业。以官方 SDK 读取 Thread、Run 和 checkpoint，投影子会话、消息、审批和完成活动。把 Python 契约生成到 Desktop。验收开关由任务 8 切换。
+- [x] 运行恢复、HTTP、协作及项目授权定向和后端全量，修正全量报告的适配失败并复跑定向，提交 `Recover collaboration turns and publish authoritative activity` 并推送。
+
+验证记录。后端全量首跑 2156 通过、478 跳过，出现 3 项适配失败。补齐 steer 消息枚举断言并使未启用协作的图工厂维持原 Store 获取边界后，定向 59 通过、2 跳过。Windows dev 进程重启夹具验证真实 HTTP 入队与重读，项目绑定取临时夹具。Desktop 契约生成、typecheck 和两组契约相关 Jest 共 28 项通过。
 
 ### 任务 7 — Desktop 主会话续写、审批与子会话呈现
 

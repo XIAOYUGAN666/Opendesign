@@ -768,6 +768,7 @@ const taskActions = {
   continued: { label: "继续任务", from: "主智能体", to: "子智能体" },
   completed: { label: "准备结果", from: "子智能体" },
   reported: { label: "返回结果", from: "子智能体", to: "主智能体" },
+  consumed: { label: "收件已读入", from: "子智能体" },
   failed: { label: "执行失败", from: "子智能体" },
   cancelled: { label: "取消任务", from: "主智能体", to: "子智能体" },
 } as const;
