@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from asyncio import Lock, gather, timeout
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Literal
 from uuid import UUID, uuid4
 from weakref import WeakValueDictionary
@@ -26,6 +29,69 @@ TASK_TOOL_NAMES = frozenset({
     "update_async_task", "cancel_async_task",
 })
 _locks: WeakValueDictionary[UUID, Lock] = WeakValueDictionary()
+_PATH_SEGMENT = re.compile(r"[a-z0-9_]+")
+
+
+@dataclass(frozen=True, slots=True)
+class AgentPath:
+    value: str
+
+    def __post_init__(self) -> None:
+        parts = self.value.split("/")
+        if parts[:2] != ["", "root"] or any(
+            segment == "root" or not _PATH_SEGMENT.fullmatch(segment)
+            for segment in parts[2:]
+        ):
+            raise ValueError("Invalid agent path")
+
+    @classmethod
+    def parse(cls, value: str) -> AgentPath:
+        return cls(value)
+
+    @property
+    def is_root(self) -> bool:
+        return self.value == "/root"
+
+    def resolve(self, target: str) -> AgentPath:
+        return self.parse(target if target.startswith("/") else f"{self.value}/{target}")
+
+    def is_prefix_of(self, other: AgentPath) -> bool:
+        return other == self or other.value.startswith(f"{self.value}/")
+
+    def __str__(self) -> str:
+        return self.value
+
+
+@dataclass(frozen=True, slots=True)
+class AgentId:
+    team_id: UUID
+    thread_id: UUID
+    path: AgentPath
+
+
+@dataclass(frozen=True, slots=True)
+class TurnKey:
+    thread_id: UUID
+    logical_turn_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class SampleKey:
+    turn: TurnKey
+    generation: int
+
+
+class MessageKind(StrEnum):
+    DISPATCH = "dispatch"
+    MESSAGE = "message"
+    FOLLOWUP = "followup"
+    RESULT = "result"
+
+
+class WaitOutcome(StrEnum):
+    MAILBOX = "mailbox"
+    STEERED = "steered"
+    TIMED_OUT = "timed_out"
 
 
 class TaskTool(BaseModel):

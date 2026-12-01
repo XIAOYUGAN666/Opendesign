@@ -165,9 +165,11 @@ apps/desktop/
 
 **输出**为 `AgentPath.parse(value: str) -> AgentPath`、`AgentPath.resolve(target: str) -> AgentPath`、`AgentPath.is_prefix_of(other: AgentPath) -> bool`，以及冻结值类型 `AgentId(team_id, thread_id, path)`、`TurnKey(thread_id, logical_turn_id)`、`SampleKey(turn, generation)`、`MessageKind`、`WaitOutcome`。路径只负责语法与段匹配，团队认证由任务 2 和 3 所有。
 
-- [ ] 先写 `test_agent_path_absolute_and_relative_addresses`、`test_agent_path_rejects_invalid_segments`、`test_agent_path_prefix_compares_whole_segments` 和 `test_logical_turn_and_sampling_identity_are_independent`。覆盖 `/root`、`/root/reviewer`、`/root/reviewer/reader`、`review` 与 `reviewer`、大小写、空段、尾斜线及保留段。两个采样可共享原逻辑轮，两个轮共享同一 Thread。
-- [ ] 运行 `uv run --frozen python -m pytest -q tests/agent/test_collaboration_contract.py`，先观察到缺少新契约，再实现并复跑。按样例严格区分 UUID 与路径，路径解析不得自行授权或查找团队。
-- [ ] 运行后端全量 pytest，提交 `Define collaboration identities and agent paths`，推送并确认远端。
+- [x] 先写 `test_agent_path_absolute_and_relative_addresses`、`test_agent_path_rejects_invalid_segments`、`test_agent_path_prefix_compares_whole_segments` 和 `test_logical_turn_and_sampling_identity_are_independent`。覆盖 `/root`、`/root/reviewer`、`/root/reviewer/reader`、`review` 与 `reviewer`、大小写、空段、尾斜线及保留段。两个采样可共享原逻辑轮，两个轮共享同一 Thread。
+- [x] 运行 `uv run --frozen python -m pytest -q tests/agent/test_collaboration_contract.py`，先观察到缺少新契约，再实现并复跑。按样例严格区分 UUID 与路径，路径解析不得自行授权或查找团队。
+- [x] 运行后端全量 pytest，提交 `Define collaboration identities and agent paths`，推送并确认远端。
+
+验证记录。[上游路径与测试](https://github.com/openai/codex/blob/8c04e2529c7793ab55d4d29457f2aef3fbdb4125/codex-rs/protocol/src/agent_path.rs#L125-L236) 与 Spec 的 /root 规则一致。定向 22 项通过。后端全量首跑 2116 通过、478 跳过、1 次重启断言失败（权限配置读回默认值）；失败用例在当前代码和改动前提交的源码快照上分别复跑通过。该首跑结果保留在验证记录。
 
 ### 任务 2 — 团队登记、收件与准入事务
 
