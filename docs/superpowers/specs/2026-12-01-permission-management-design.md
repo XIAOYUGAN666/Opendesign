@@ -2,7 +2,7 @@
 
 OpenDesign 在单人 Windows 主机上直接使用真实项目目录。**请求批准**和**帮我批准**使用同一套从 Codex 源码移入本仓的项目可写策略，受限执行后端固定为 **Microsoft MXC**。两档的区别是由谁批准例外。**完全访问**使用本项目内置的 Windows 无沙箱执行路径，普通文件操作、命令和联网直接执行。
 
-本文规定待实施的行为、改动目录和验收条件。执行地点固定在本机。权限配置中只有三个档位，无账号、角色、工作地点或后端选择器。旧开发会话、存储和远程工作副本不作兼容。
+本文规定本机文件、命令、联网和工具调用的通用权限。「项目」指用户选择的工作目录。权限配置中只有三个档位，无账号、角色、工作地点或后端选择器。旧开发会话、存储和远程工作副本不作兼容。
 
 ## 1. 三个选择如何生效
 
@@ -49,14 +49,22 @@ OpenDesign 在单人 Windows 主机上直接使用真实项目目录。**请求�
 
 runner 通过自己的 `--mxc-helper` 入口启动受限进程。原先由 Codex 可执行文件分发的 helper 改由 runner 自身分发，所需私有目录由 OpenDesign 传入。移除对 `CODEX_HOME` 和用户 `.codex` 目录的查找。用户无需安装或配置 Codex。管道或 ConPTY 传递输入输出，MXC 在恢复挂起的子进程前将它加入关闭时终止的 Job，前台命令结束或取消时回收后代。
 
+### 2.3 Skills 和 MCP 如何使用已有权限
+
+Codex 会读取选中的 `SKILL.md`，将正文加入模型上下文。技能的启停、能否隐式调用以及声明的 MCP 依赖属于发现和选择。处理缺少的依赖时，Codex 仍检查对应服务能否启用。选中技能本身不会给命令、文件或网络新增授权。在 OpenDesign，读取技能走已有 `/skills/` 挂载。它随后发起的命令或工具调用，与直接发起同一操作共用权限入口。 [Codex 技能说明](https://developers.openai.com/codex/skills/) · [读取技能正文](https://github.com/openai/codex/blob/main/codex-rs/ext/skills/src/host_prompt.rs) · [MCP 依赖处理](https://github.com/openai/codex/blob/main/codex-rs/core/src/mcp_skill_dependencies.rs)
+
+Codex 在工具列表和调用入口过滤禁用项。对普通 MCP 服务，单个工具的设置优先于服务默认值，未配置时采用 `auto`。工具注解用于判定是否要批。在普通完全访问路径，`Never + Disabled` 会跳过已启用工具的调用确认，包括设为 `prompt` 的工具。 [工具过滤](https://github.com/openai/codex/blob/main/codex-rs/codex-mcp/src/tools.rs) · [配置优先级](https://github.com/openai/codex/blob/main/codex-rs/codex-mcp/src/server.rs) · [完全访问判定](https://github.com/openai/codex/blob/main/codex-rs/codex-mcp/src/mcp/mod.rs) · [对应源码测试](https://github.com/openai/codex/blob/main/codex-rs/core/src/mcp_tool_call_tests.rs)
+
+OpenDesign 沿用现有工具开关和偏好。停用的工具不能调用。对可用工具，`auto` 下已识别的只读调用直接执行，其余调用在前两档分别交给用户或自动审核，完全访问直接派发。`prompt` 每次问用户，`writes` 对未标为只读的操作问用户。用户亲设的询问在完全访问下也生效。同一次调用只作一次审批决定。Agent 使用工具层已解析的身份和偏好。MCP 服务自己决定它能执行什么，MXC 只约束 OpenDesign 交给本机沙箱的进程。项目权限设置只管理本机命令、目录和网络规则。 [本仓工具设置](../../../apps/backend/src/agent/plugins/configuration/model.py) · [调用时取得的工具偏好](../../../apps/backend/src/agent/plugins/admission/tools.py)
+
 ## 3. 一次操作从发送到执行
 
 1. **取得项目。** Business API 拥有 `Workspace` 和目录绑定。Tauri 复用现有私有 `workspace-display` 接口取得目录和 `workspaceBindingVersion`，校验请求中的项目及版本，经继承的私有管道交给随应用启动的 Rust runner。Agent 通过进程专用凭据连接 runner 的标准 MCP Streamable HTTP 回环端点，仅取得执行句柄。模型和 WebView 的普通目录列表不接收绑定根路径。 [绑定响应](../../../apps/backend/src/modules/workspaces/schemas.py) · [Tauri 客户端](../../../apps/desktop/src-tauri/src/workspace/client.rs)
-2. **派发实际操作。** Agent 将文件目标、命令及参数、网络目标或具体 MCP 工具与本轮关联。内置文件读取、编辑、补丁、Shell、PowerShell 及其启动的 Python 都经同一 runner。受限档由 MXC 中的文件 helper 或子进程访问真实文件。完全访问由普通本机文件操作或子进程执行。项目内写入立即可见。附件按本轮已选择的内容提供给本机执行，界面从真实工作树取得文件变更。工程软件仍由已连接的 MCP Connector 调用，Agent 在派发时应用用户对该工具的设置。工具规则约束经 OpenDesign 发起的该工具调用。完全访问下从终端单独启动的程序由 Windows 管理。
-3. **确定是否要批。** 所有待派发的工具调用先应用用户的明确设置。停用或禁止即拒绝，「每次询问」交给人，「写入时询问」只拦该工具的写操作，其余跟随档位。runner 调用本仓的 `command_policy` 对实际程序及参数作命令判定，Agent 根据返回的决定和所需权限路由审批。项目内普通操作直接执行。前两档写项目外文件时，申请中列出实际文件或目录及读写范围，获准后把增量合入这次执行的 MXC 策略。代理按已批准的目标放行。内置 Web 工具在发出请求前按实际服务或目的地应用本档联网规则，模型服务及已连接插件自身的通信由其连接配置管理。
+2. **派发实际操作。** Agent 将文件目标、命令及参数、网络目标或具体 MCP 工具与本轮关联。内置文件读取、编辑、补丁、Shell、PowerShell 及其启动的 Python 都经同一 runner。受限档由 MXC 中的文件 helper 或子进程访问真实文件。完全访问由普通本机文件操作或子进程执行。项目内写入立即可见。附件按本轮已选择的内容提供给本机执行，界面从真实工作树取得文件变更。MCP 调用由 Agent 将决定交给既有工具客户端，服务在自己的连接中执行。
+3. **确定是否要批。** 所有待派发的工具调用先应用用户的明确设置。已停用或明确禁止的操作直接拒绝。工具偏好按第 2.3 节处理。runner 调用本仓的 `command_policy` 对实际程序及参数作命令判定，Agent 根据返回的决定和所需权限路由审批。项目内普通操作直接执行。前两档写项目外文件时，申请中列出实际文件或目录及读写范围，获准后把增量合入这次执行的 MXC 策略。代理按已批准的目标放行。内置 Web 工具在发出请求前按实际服务或目的地应用本档联网规则，模型和已连接服务的传输沿用各自的连接配置。
 4. **落实批准。** 「请求批准」通过现有 LangGraph interrupt/resume 等待用户。「帮我批准」沿用现有独立审核模型调用，按移入的审批判定处理同一申请。允许即派发，明确拒绝或审核故障就结束本次尝试并说明原因。本地判定返回人工路由或用户明确指定人工时只出一张卡。审核超时和明确拒绝都会终止这次尝试。独立审核调用只输出判断。沿用已有 DeepSeek Flash 审核模型不影响 Windows 执行，沙箱与完全访问均由本仓 Rust 代码执行。完全访问跳过普通文件、命令和网络的审批，用户主动设置的工具询问仍只问一次。 [现有审核模型](../../../apps/backend/src/agent/approvals/reviewer.py)
-5. **决定能复用多久。** 「允许一次」绑定实际动作和执行 ID。结构化 `request_permissions` 的 `turn`、`session` 分别对应本轮和本对话，目录范围取实际批准的读写目标。代理的目的地批准与授权整个网络是不同的请求，界面说明实际扩大到的范围。只有用户主动选择「保存规则」才持久保存，按项目、绑定和实际命令、目录、网络或工具身份匹配，可在设置里撤销。已有进程的文件策略保持启动时的范围。遇到确需在沙箱外运行的单条命令，经本地的显式申请路径展示此次实际执行权限，批准只作用于该次调用，对话档位不变。
-6. **恢复与停止。** 审批与外部副作用共用稳定的执行 ID。运行中的代理请求能回传给 Agent，审批结果返回对应请求及进程，后续请求按自身范围匹配。刷新、重复提交、并发窗口或重启可查询原请求及结果。可确认尚未执行时才重新派发，已写入或结果未知时先回读，避免写两次。停止运行取消待批动作和所属进程。MXC 不可用时，仅需该沙箱的操作报错。普通对话和用户主动选择的完全访问均可独立使用。
+5. **决定能复用多久。** 「允许一次」绑定实际动作和执行 ID。结构化 `request_permissions` 的 `turn`、`session` 分别对应本轮和本对话，目录范围取实际批准的读写目标。代理的目的地批准与授权整个网络是不同的请求，界面说明实际扩大到的范围。只有用户主动选择「保存规则」才持久保存，按项目绑定及实际命令、目录读写或网络目标匹配，可在设置里撤销。已有进程的文件策略保持启动时的范围。遇到确需在沙箱外运行的单条命令，经本地的显式申请路径展示此次实际执行权限，批准只作用于该次调用，对话档位不变。
+6. **恢复与停止。** 本机文件和命令的审批与派发共用稳定的执行 ID。运行中的代理请求能回传给 Agent，审批结果返回对应请求及进程，后续请求按自身范围匹配。刷新、重复提交、并发窗口或重启可查询原请求及结果。可确认尚未执行时才重新派发，已写入或结果未知时先回读，避免写两次。停止运行取消待批动作和所属进程。MXC 不可用时，仅需该沙箱的操作报错。普通对话和用户主动选择的完全访问均可独立使用。
 
 ## 4. 权限 UI
 
@@ -66,7 +74,7 @@ runner 通过自己的 `--mxc-helper` 入口启动受限进程。原先由 Codex
 | 单行发送区 | 只显示同一个档位图标 | 悬停和读屏能获知档名。支持键盘选择与焦点回归 |
 | 三项说明 | 「修改项目外文件或联网前询问你。」「帮你审核需要批准的操作。」「直接使用本机文件、命令和网络。」 | 顺序对应请求批准、帮我批准、完全访问 |
 | 开启完全访问 | 「开启完全访问？」正文「允许使用这台电脑上的文件、运行命令并访问网络。」按钮「取消」「开启」 | 主动从其他档进入时确认一次。取消保留原档，保存成功才显示新档。发送、刷新、重启和已生效档位不再确认 |
-| 审批卡和设置 | 「将报告写入项目外的文件夹」或「访问 example.org」，配「拒绝」「允许一次」按钮 | 实际支持的本轮、对话和保存范围放入次级入口。设置中可选新对话默认值、查看和移除已保存的规则 |
+| 审批卡和设置 | 「将报告写入项目外的文件夹」或「访问 example.org」，配「拒绝」「允许一次」按钮 | 实际支持的本轮、对话和保存范围放入次级入口。「每次询问」只允许对当前调用作决定。设置中可选新对话默认值，查看和移除该项目已保存的命令、目录或网络规则 |
 
 界面使用「项目」「文件」「命令」「网络」「工具」等普通用词。MXC、Guardian、E2B、执行 ID 和后端错误码只用于技术文档或诊断。
 
@@ -120,7 +128,7 @@ OpenDesign/
 │   │   │   │   │   ├── main.py  [改]
 │   │   │   │   │   ├── assembly.py  [改]
 │   │   │   │   │   ├── composition.py  [改]
-│   │   │   │   │   ├── plugin_subagent.py  [改]
+│   │   │   │   │   ├── plugin_subagent.py  [改] 移除远程网络档位，沿用当前运行的权限快照
 │   │   │   │   │   └── backend/
 │   │   │   │   │       └── factory.py  [改] 项目文件和命令接入单一本机 backend
 │   │   │   │   ├── middleware/
@@ -138,14 +146,10 @@ OpenDesign/
 │   │   │   │   │   │   └── middleware.py  [改]
 │   │   │   │   │   └── filesystem/
 │   │   │   │   │       └── file_capture.py  [改]
-│   │   │   │   ├── attachments/
-│   │   │   │   │   ├── backend.py  [改]
-│   │   │   │   │   ├── middleware.py  [改]
-│   │   │   │   │   └── local_inputs.py  [新] 把本轮所选附件交给本机文件工具
-│   │   │   │   └── plugins/
-│   │   │   │       ├── run_scope.py  [改]
-│   │   │   │       └── admission/
-│   │   │   │           └── tools.py  [改]
+│   │   │   │   └── attachments/
+│   │   │   │       ├── backend.py  [改]
+│   │   │   │       ├── middleware.py  [改]
+│   │   │   │       └── local_inputs.py  [新] 把本轮所选附件交给本机文件工具
 │   │   │   ├── interfaces/
 │   │   │   │   ├── langgraph/
 │   │   │   │   │   ├── app.py  [改]
@@ -185,7 +189,8 @@ OpenDesign/
 │   │   │   │   ├── test_approval_grants.py  [改]
 │   │   │   │   ├── test_approval_reviewer.py  [改]
 │   │   │   │   ├── test_effective_run_context.py  [改] 换档和恢复沿用各自轮次
-│   │   │   │   ├── test_dynamic_plugin_approval.py  [改] 用户工具规则与工程 MCP 调用
+│   │   │   │   ├── test_dynamic_plugin_approval.py  [改] 用已有测试工具验证设置叠加和单次派发
+│   │   │   │   ├── test_lazy_workspace_backend.py  [改] 保留技能挂载与惰性启动，去除远程用例
 │   │   │   │   ├── test_approval_gate.py  [改] 重复批准与结果待确认
 │   │   │   │   ├── test_approval_policy.py  [新] 承接旧 Phase 4 用例中有效的策略行为
 │   │   │   │   ├── test_permission_rules.py  [新] 显式规则、规则时效与撤销
@@ -240,8 +245,12 @@ OpenDesign/
 │       │   │   │   ├── approval-contract.ts  [改]
 │       │   │   │   ├── components/
 │       │   │   │   │   ├── approval-presentation.tsx  [改]
-│       │   │   │   │   └── chat-header.tsx  [改]
-│       │   │   │   ├── tool-artifact-contract.ts  [改] 展示本机执行结果
+│       │   │   │   │   ├── chat-header.tsx  [改]
+│       │   │   │   │   └── __tests__/
+│       │   │   │   │       └── chat-header.test.tsx  [改] 移除已退役的沙箱状态
+│       │   │   │   ├── tool-artifact-contract.ts  [改] 使用本机文件调用身份
+│       │   │   │   ├── __tests__/
+│       │   │   │   │   └── tool-artifact-contract.test.ts  [改] 去除远程 generation 字段
 │       │   │   │   └── generated/
 │       │   │   │       ├── approval-contract.ts  [生] 审批及档位契约
 │       │   │   │       ├── presentation-contract.ts  [生] 动作与错误展示类型
@@ -249,6 +258,8 @@ OpenDesign/
 │       │   │   └── workspaces/
 │       │   │       ├── workspace-runtime-client.ts  [改]
 │       │   │       ├── workspace-runtime-contract.ts  [改]
+│       │   │       ├── __tests__/
+│       │   │       │   └── workspace-runtime-contract.test.ts  [改] 替换远程清理错误 fixture
 │       │   │       ├── workspace-send-gate.ts  [改]
 │       │   │       ├── hooks/
 │       │   │       │   └── use-workspace-execution-readiness.ts  [改]
@@ -259,7 +270,9 @@ OpenDesign/
 │       │       └── assistant-ui/
 │       │           └── elements/
 │       │               ├── composer.tsx  [改]
-│       │               └── approval-card.tsx  [改]
+│       │               ├── approval-card.tsx  [改]
+│       │               └── __tests__/
+│       │                   └── tool-fallback.aui.test.tsx  [改] 文件变更示例使用本机身份
 │       ├── src-tauri/
 │       │   ├── Cargo.toml  [改]
 │       │   ├── build.rs  [改]
@@ -407,8 +420,8 @@ OpenDesign/
 | Agent → 用户或审核模型 | `approvals/policy.py` 的 `PermissionPolicy.evaluate`，`approvals/rules.py` 的 `match_rule(action, snapshot)`，`approvals/gate.py` 的 `ExecutionGate.dispatch` | 项目规则按绑定和真实操作匹配。动作批准、`request_permissions` 的 `turn/session` 和用户主动保存的项目规则各有生命周期。`session` 在此指对话。用户明确设为询问的工具进人工分支，即便处于完全访问 |
 | 获准动作 → Windows | `runner_client.py` 的 `execute(execution_id, grant) -> ExecutionUpdate`，`windows.rs` 选择本机分支，`filesystem.rs` 与 `process.rs` 分别处理文件和进程 | 受限分支调用本地 `crate::mxc::{is_available,create_command_args,run_main}`，runner 先分发自己的 helper 再启动 MCP 服务。完全访问使用直接启动分支，系统拒绝与普通退出码分别返回 |
 | 运行中代理 → Agent → 同一请求 | `network.rs` 发出 `networkApprovalRequired`，`resolve_network(execution_id, request_id, decision) -> ExecutionUpdate` | 带协议、主机、端口、原因和执行 ID。审批卡恢复时回答原请求，代理按决定继续连接或拒绝。只批准一个目的地时，其他目的地仍按其自己的规则匹配 |
-| UI 停止或重新连接 → Agent → runner | `get_execution(execution_id, after) -> ExecutionUpdate`、`write_stdin(execution_id, data)`、`cancel(execution_id)`、`close_session(handle)`，`receipts.rs` 持有原生派发回执 | `executionId` 复用 `attempt_key(ActionIdentity)` 的 64 个十六进制字符的摘要。runner 在自身持久回执中以此为唯一键。进程已退出可回读状态，已派发但无法证实结果则标为 `unknown`。工程软件沿用 Connector 回执 |
-| 权限设置 → Agent | `routes/permission_rules.py`，`GET/POST /application/permission-rules/workspaces/{workspace_id}`、`DELETE /application/permission-rules/workspaces/{workspace_id}/{rule_id}` | Tauri 代理窄 IPC 给设置界面。列出、保存、撤销具体用户规则，绑定版本或规则版本冲突时刷新。不会因此新增档位 |
+| UI 停止或重新连接 → Agent → runner | `get_execution(execution_id, after) -> ExecutionUpdate`、`write_stdin(execution_id, data)`、`cancel(execution_id)`、`close_session(handle)`，`receipts.rs` 持有原生派发回执 | `executionId` 复用 `attempt_key(ActionIdentity)` 的 64 个十六进制字符的摘要。runner 在自身持久回执中以此为唯一键。进程已退出可回读状态，已派发但无法证实结果则标为 `unknown` |
+| 权限设置 → Agent | `routes/permission_rules.py`，`GET/POST /application/permission-rules/workspaces/{workspace_id}`、`DELETE /application/permission-rules/workspaces/{workspace_id}/{rule_id}` | Tauri 代理窄 IPC 给设置界面。列出、保存、撤销本项目的命令、目录和网络规则。绑定或规则版本冲突时刷新 |
 
 以下是同一条本机命令在等待联网时的 `get_execution` 返回示例。审批卡用 `requestId` 回答此次连接，运行恢复使用 `executionId` 查原进程和结果。示例对应目标契约，最终字段从 `protocol.rs` 生成。
 
@@ -447,8 +460,9 @@ OpenDesign/
 | 删 | `apps/backend/tests/live/test_e2b_*.py`、`apps/backend/tests/live/test_task_sandbox_{lifecycle,template}.py`、`apps/backend/tests/support/sandbox.py`、`apps/backend/tests/integration/agent/test_workspace_runtime_recovery.py` | 删除真实 E2B 的申请与恢复、在线 generation、权限门、沙箱与项目执行套件，以及仅供旧实例的夹具和恢复测试 |
 | 删 | `apps/backend/tests/integration/workspaces/` 下的 `test_workspace_{apply_recovery,changeset_*,run_leases,sealed_draft_commit,snapshot_*,sync_models,task_*,tasks}.py`，以及 `apps/backend/tests/unit/workspaces/` 下的 `test_{apply_journal,blob_store,sync_schemas,workspace_changeset,workspace_limits,workspace_snapshot,workspace_task_overlay,workspace_write_lock}.py` | 删除远程工作副本同步、远端任务暂存和回写服务测试。项目目录、隐藏/重新绑定、附件和知识库测试继续检验各自功能 |
 | 删 | `apps/backend/tests/fixtures/{workspace_execution*,start_workspace_execution_e2e.ps1}`、`apps/desktop/tests/e2e/{workspace-execution.spec.ts,workspace-execution-tauri-checklist.md,permission-profile-phase5-tauri-checklist.md}` | 删除旧远程恢复测试、服务及检查单。仍有价值的绑定、四字交互和开启完全访问场景转入本机套件 |
-| 合并后删 | `apps/backend/tests/agent/test_approval_policy_phase4.py`、`apps/desktop/tests/e2e/{permission-profile-phase4-tauri-checklist,approval-phase6-tauri-checklist}.md` | 将仍有效的行为与断言转入新版策略测试、当前桌面测试和原生验收说明，删除旧阶段文件。其他现行工程和测试文档按实施计划任务 11 逐项核对 |
-| 删其中 | `apps/backend/tests/fixtures/{workspace_preflight*,start_workspace_preflight_e2e.ps1,phase6_approval_agent.py,tool_activity_cases.py}`、`apps/backend/tests/support/{workspace_runtime_stack,plugin_system_probe,web_tools_hermetic_guard}.py`、`apps/backend/tests/integration/agent/test_workspace_runtime_control_api.py`、`apps/backend/tests/agent/test_{official_api_compatibility,phase4_interface_characterization,phase5_interface_characterization}.py`、`apps/desktop/tests/e2e/`、`apps/desktop/playwright.config.ts` 及引用同一远程夹具的用例 | 移除共享夹具的 E2B 客户端、联网旧档位、旧恢复路由和断言。包括审批、文件变更、Web、插件、工程软件及旧 Tauri 检查单里的远程场景。改用本机测试服务后，项目绑定、预检、工具调用和真实审核模型仍可独立验证 |
+| 合并后删 | `apps/backend/tests/agent/test_approval_policy_phase4.py`、`apps/desktop/tests/e2e/{permission-profile-phase4-tauri-checklist,approval-phase6-tauri-checklist}.md` | 将仍有效的行为与断言转入新版策略测试、当前桌面测试和原生验收说明，删除旧阶段文件。其他现行开发和测试文档按实施计划任务 11 逐项核对 |
+| 删其中 | `apps/backend/tests/fixtures/{workspace_preflight*,start_workspace_preflight_e2e.ps1,phase6_approval_agent.py,tool_activity_cases.py}`、`apps/backend/tests/support/{workspace_runtime_stack,plugin_system_probe,web_tools_hermetic_guard}.py`、`apps/backend/tests/integration/agent/test_workspace_runtime_control_api.py`、`apps/backend/tests/agent/test_{official_api_compatibility,phase4_interface_characterization,phase5_interface_characterization}.py`、`apps/desktop/tests/e2e/`、`apps/desktop/playwright.config.ts` 及引用同一远程夹具的用例 | 移除共享夹具的 E2B 客户端、联网旧档位、旧恢复路由和断言。共享用例与旧检查单中只清除与远程执行相关的前置、字段和断言，其余由原功能继续使用 |
+| 删其中 | 第 5.1 节的 `tool-artifact-contract.ts` 及其测试、`tool-fallback.aui.test.tsx`、`chat-header.test.tsx` 和 `workspace-runtime-contract.test.ts` | 清除旧 `sandboxGeneration` 和 `SANDBOX_SESSION_LOST`、`SANDBOX_CLEANUP_REQUIRED`、`SANDBOX_RECOVERY_REQUIRED`。重新导出展示契约，文件变更和普通错误继续按现行行为覆盖 |
 | 删 | `docs/architecture/adr/{0004-use-project-scoped-e2b-sandboxes,0005-use-workspace-snapshots-and-changesets,0010-use-bounded-workspace-sync-and-offline-e2b-runs,0015-use-thread-scoped-execution-environments}.md` | 从生效文档与必备文档清单移除这四项远程决策，项目绑定和新版对话恢复的适用语义纳入新 ADR。旧记录通过 Git 历史查阅 |
 
 退役完成的判据是安装、启动、建对话、审批、执行和测试收集均不需要远程凭据，实际依赖图和生成的契约里也没有远程 SDK、类型或错误码。即使机器上留有旧环境变量，程序也不读取它。旧 E2B 的资料只在本删除说明或 Git 历史中作为背景。
@@ -457,7 +471,7 @@ OpenDesign/
 
 保留本机 E2E。浏览器测试能证明菜单、四字标签和审批卡正确。真实桌面测试要从 WebView 发起请求，经过 Agent 和 runner，并从 Windows 文件、进程或目标服务器读回结果。两类结果分开记录。以下是实现后要运行的验收，本次 spec 修改不代表这些场景已经通过。
 
-在当前开发用的 Windows 主机上，用现有工具链正常构建 OpenDesign，保留已安装的 Codex 及现有配置。从 OpenDesign 的发送区开始验收。准备一个真实临时项目、两个位于**所有可写根和获准临时目录之外**的目标目录，以及两个可观察请求的非回环网络目标。允许和拒绝要在落盘内容、请求计数、进程状态上可判定。用确定性的模型/审核应答验证路由，再单独用真实审核模型和已连接的工程软件取证。
+在当前开发用的 Windows 主机上，用现有工具链正常构建 OpenDesign，保留已安装的 Codex 及现有配置。从 OpenDesign 的发送区开始验收。准备一个真实临时项目、两个位于**所有可写根和获准临时目录之外**的目标目录，以及两个可观察请求的非回环网络目标。允许和拒绝要在落盘内容、请求计数、进程状态上可判定。用确定性的应答验证路由，再用已配置的真实审核模型确认一次本机操作的决定。
 
 | 验收流程 | 通过条件 |
 | --- | --- |
@@ -465,10 +479,10 @@ OpenDesign/
 | 真实文件与子进程 | 文件工具、PowerShell 和它启动的子进程分别写入同一组目标。项目内结果实时可见。未授权时项目外目标未变。批准指定目标后只有获准范围写入，另一个目录仍需批准。检查内置策略中的受保护元数据、目录联接及等价路径的实际访问结果 |
 | 真实网络 | 两档都用受管代理。未授权时，目标服务器未收到请求。分别验证允许与拒绝、批准一个主机和端口后另一个目标仍需申请，以及忽略代理的直接非回环连接被 Windows 拒绝。同时记录本机回环可达的情况。完全访问可直接访问同一台测试服务器 |
 | 自动审核及授权时限 | 覆盖允许、拒绝、明确要求人工、审核服务错误。准许执行一次，拒绝或故障没有副作用，人工分支只有一张卡。对「一次」「本轮」「本对话」「保存规则」逐一跨越其时限或撤销，核对后续实际操作。扩大授权时按新增范围重新判断 |
-| 完全访问的实际边界 | 在菜单中先取消再开启。成功后直接写入项目外普通文件、运行普通命令、联网，记录三者均未请求批准。核对启动令牌与桌面进程权限一致，对 Windows ACL 明确拒绝当前进程读取的测试文件返回系统错误。用户设为禁止的工具不调用，设为询问的工具只问一次。以无副作用的策略测试覆盖本地命令判定的 `Forbidden` 分支 |
+| 完全访问的实际边界 | 在菜单中先取消再开启。成功后直接写入项目外普通文件、运行普通命令、联网，记录三者均未请求批准。核对启动令牌与桌面进程权限一致，对 Windows ACL 明确拒绝当前进程读取的测试文件返回系统错误。以无副作用的策略测试覆盖本地命令判定的 `Forbidden` 分支 |
 | 启动和执行失败 | 在当前主机启动随包 runner 的真实 MXC 进程，分别观察正常执行和普通命令的非零退出。探测与策略创建的错误分类由 runner 单元测试覆盖。用户选择完全访问时直接使用普通 Windows 令牌 |
 | 停止、重启与重复提交 | 停止长命令后核对受管子进程退出。两窗口同时决定、刷新待批卡和重启恢复当前版对话，实际写入最多一次。若执行后响应丢失，读回原结果或显示「结果待确认」。运行中换档只影响下一轮 |
-| 用户界面及真实工具 | 普通发送区一图标加四字，单行仅图标且有无障碍名称。菜单恰好三项，键盘可选择和取消，刷新和重启不重复确认。在一次性工程上让已连接的工具读取并写入，按该工具的明确设置走审批，在工程软件中读回变化 |
+| 发送区和文件回读 | 普通发送区一图标加四字，单行仅图标且有无障碍名称。菜单恰好三项，键盘可选择和取消，刷新和重启不重复确认。在发送区选择文件，让工具生成副本，直接核对项目目录中的内容 |
 | 远程退役 | 从空开发库建到单一 Alembic head，检查表结构没有远程实体。在当前主机用新版完成首轮、审批、写入、联网、停止和重启。核对旧路由消失，依赖锁、构建产物、测试收集和生成契约没有旧 provider、标记、错误码和兼容读取器 |
 
 | 工作目录 | 实施后的验证入口 | 证据 |
@@ -477,6 +491,6 @@ OpenDesign/
 | `apps/desktop/src-tauri` | `cargo build --locked -p execution-runner`、`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace --locked` | 策略翻译、进程启动、文件及网络效果、退出清理 |
 | `apps/desktop` | `pnpm run check:approval-contracts`、`pnpm run typecheck`、`pnpm test`、`pnpm run lint`、`pnpm run format:check`、`pnpm run build`、`pnpm run test:e2e` | 前后端类型一致、组件与浏览器交互、打包 |
 | `apps/desktop` | 新增 `pnpm run test:native:permissions`，在当前 Windows 主机启动已打包的 OpenDesign 和随包 runner | 由真实发送区触发，观测系统执行与批准/拒绝前后的效果 |
-| `apps/backend` 和工程软件 | `uv run --frozen python -m pytest -q tests/live/test_permission_reviewer.py`，另跑真实 Connector 的读写往返 | 单列真实审核模型及工程软件结果，记录实际运行、跳过原因或失败 |
+| `apps/backend` | `uv run --frozen pytest -q tests/agent/test_dynamic_plugin_approval.py`。真实审核另在 PowerShell 设置 `$env:RUN_PERMISSION_REVIEWER_LIVE_TESTS = '1'`，运行 `uv run --frozen pytest -q tests/live/test_permission_reviewer.py` | 用现有测试工具记录询问和调用次数。独立记录审核模型测试的应答，以及桌面操作的文件或网络结果 |
 
 沙箱选择、文件与网络策略翻译、命令判定和完全访问以本仓实现及其回归测试为准。Codex 的原文件路径用于追溯复制来源，将来是否采用其改动由 OpenDesign 自行决定。
