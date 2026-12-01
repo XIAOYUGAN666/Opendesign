@@ -37,6 +37,7 @@ class ChildContext(AgentRuntimeContext):
     parent_thread_id: str | None = None
     dispatch_id: str | None = None
     collaboration_turn: str | None = None
+    collaboration_resume: str | None = None
 
 
 class ChildAuthorityMiddleware(AgentMiddleware):
@@ -60,7 +61,10 @@ def _graph(environment, *, instructions="", effective=None, catalog=None, tools=
         middleware=[
             ChildAuthorityMiddleware(effective),
             create_runtime_model_middleware(environment, logger),
-            create_approval_middleware(registry_service=catalog, model_environment=environment, logger=logger),
+            create_approval_middleware(
+                registry_service=catalog, model_environment=environment, logger=logger,
+                collaboration=collaboration.repository if collaboration is not None else None,
+            ),
             ToolMediaMiddleware(environment),
             project_mcp_tool_schemas,
             *([collaboration] if collaboration is not None else []),
@@ -169,7 +173,11 @@ async def _authorized_collaboration_task(config, runtime, task_id, parent, conte
         launch is None or str(launch.turn.logical_turn_id) != context.collaboration_turn
         or launch.status not in {"launching", "running", "waiting"}
         or authority.parent_thread_id != parent
-        or launch.run_id is not None and str(launch.run_id) != str(config["configurable"].get("run_id"))
     ):
         raise PermissionError("subagentUnavailable")
+    actual_run = config["configurable"].get("run_id")
+    if launch.run_id is not None and str(launch.run_id) != str(actual_run):
+        pause = await repository.current_approval(launch.turn)
+        if pause is None or pause.resume_id is None or str(pause.resume_id) != context.collaboration_resume:
+            raise PermissionError("subagentUnavailable")
     return SubagentService.launch_authority(authority, launch).model_copy(update={"server_lifetime": SERVER_LIFETIME})

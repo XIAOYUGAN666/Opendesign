@@ -34,6 +34,9 @@ TASK_TOOL_NAMES = frozenset({
     "start_async_task", "list_async_tasks", "check_async_task", "wait_async_task",
     "update_async_task", "cancel_async_task",
 })
+COLLABORATION_TOOL_NAMES = frozenset({
+    "spawn_agent", "send_message", "followup_task", "wait_agent", "list_agents", "interrupt_agent",
+})
 _locks: WeakValueDictionary[UUID, Lock] = WeakValueDictionary()
 _PATH_SEGMENT = re.compile(r"[a-z0-9_]+")
 _agent_state_path: Path | None = None
@@ -184,8 +187,15 @@ CREATE TABLE IF NOT EXISTS mailbox (
 CREATE INDEX IF NOT EXISTS pending_mail ON mailbox(recipient, consumed, sequence);
 CREATE TABLE IF NOT EXISTS admissions (
     thread_id TEXT NOT NULL, logical_id TEXT NOT NULL, call_id TEXT NOT NULL,
-    action_key TEXT, pending INTEGER NOT NULL,
+    action_key TEXT, pending INTEGER NOT NULL, receipt_identity TEXT,
     PRIMARY KEY (thread_id, logical_id, call_id),
+    FOREIGN KEY (thread_id, logical_id) REFERENCES turns(thread_id, logical_id)
+);
+CREATE TABLE IF NOT EXISTS collaboration_approvals (
+    thread_id TEXT NOT NULL, logical_id TEXT NOT NULL, generation INTEGER NOT NULL,
+    checkpoint_id TEXT NOT NULL, interrupts TEXT NOT NULL, call_ids TEXT NOT NULL,
+    state TEXT NOT NULL, replacement_seq INTEGER, resume_id TEXT,
+    PRIMARY KEY (thread_id, logical_id, generation),
     FOREIGN KEY (thread_id, logical_id) REFERENCES turns(thread_id, logical_id)
 );
 CREATE INDEX IF NOT EXISTS unknown_action ON admissions(thread_id, action_key) WHERE pending = 1;
@@ -270,6 +280,17 @@ class ChildTurn:
     result: str | None
     history: tuple[dict, ...]
     interrupt_requested: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovalPause:
+    sample: SampleKey
+    checkpoint_id: str
+    interrupt_ids: tuple[str, ...]
+    tool_ids: tuple[str, ...]
+    state: str
+    resume_id: UUID | None = None
+
 
 
 class TaskRepository:
@@ -471,6 +492,14 @@ class TaskRepository:
             ),
         )
         assert result.lastrowid is not None
+        if message.kind is MessageKind.FOLLOWUP:
+            active = db.execute(
+                "SELECT * FROM turns WHERE thread_id = ? AND active = 1", (str(message.recipient.thread_id),),
+            ).fetchone()
+            if active is not None:
+                self._supersede_if_eligible(
+                    db, TurnKey(message.recipient.thread_id, UUID(active["logical_id"])), active,
+                )
         return MailboxEntry(result.lastrowid, message)
 
     async def enqueue(self, message: MailboxMessage) -> MailboxEntry:
@@ -552,7 +581,7 @@ class TaskRepository:
         return await self._transaction(begin)
 
     async def admit_tool(
-        self, sample: SampleKey, call_id: str, *, action_key: str | None = None,
+        self, sample: SampleKey, call_id: str, *, action_key: str | None = None, receipt_identity: dict | None = None,
     ) -> Literal["admitted", "already_admitted", "superseded", "result_unknown"]:
         def admit(db: sqlite3.Connection):
             turn = sample.turn
@@ -568,17 +597,17 @@ class TaskRepository:
             ).fetchone()
             if row is None or not row["active"] or sample.generation < 1 or row["generation"] != sample.generation:
                 return "superseded"
-            if db.execute(
-                "SELECT 1 FROM mailbox WHERE recipient = ? AND consumed = 0 AND sequence > ? LIMIT 1",
-                (thread_id, row["through_sequence"]),
-            ).fetchone() is not None:
+            if not self._admission_is_current(db, sample, row):
                 return "superseded"
             if action_key is not None and db.execute(
                 "SELECT 1 FROM admissions WHERE thread_id = ? AND action_key = ? AND pending = 1 LIMIT 1",
                 (thread_id, action_key),
             ).fetchone() is not None:
                 return "result_unknown"
-            db.execute("INSERT INTO admissions VALUES (?, ?, ?, ?, ?)", (*identity, action_key, int(action_key is not None)))
+            db.execute(
+                "INSERT INTO admissions VALUES (?, ?, ?, ?, ?, ?)",
+                (*identity, action_key, int(action_key is not None), json.dumps(receipt_identity) if receipt_identity else None),
+            )
             return "admitted"
 
         return await self._transaction(admit)
@@ -932,6 +961,191 @@ class TaskRepository:
 
         return await self._transaction(conclude)
 
+
+    async def register_approval_pause(
+        self, turn: TurnKey, checkpoint_id: str, interrupt_ids: tuple[str, ...], call_ids: tuple[str, ...],
+        *, expected_generation: int | None = None,
+    ) -> ApprovalPause:
+        def register(db):
+            current = self._turn(db, turn)
+            generation = current["generation"]
+            if expected_generation is not None and expected_generation != generation:
+                raise ValueError("APPROVAL_INTERRUPT_STALE")
+            if not generation or not interrupt_ids or not call_ids:
+                raise ValueError("Approval checkpoint has no active proposal")
+            keys = (str(turn.thread_id), str(turn.logical_turn_id), generation)
+            prior = db.execute(
+                "SELECT * FROM collaboration_approvals WHERE thread_id = ? AND logical_id = ? AND generation = ?",
+                keys,
+            ).fetchone()
+            if prior is not None:
+                observed = self._pause(prior)
+                if (observed.checkpoint_id, observed.interrupt_ids, observed.tool_ids) != (
+                    checkpoint_id, interrupt_ids, call_ids,
+                ):
+                    raise ValueError("Approval checkpoint identity changed")
+                return observed
+            db.execute(
+                "INSERT INTO collaboration_approvals (thread_id, logical_id, generation, checkpoint_id, "
+                "interrupts, call_ids, state) VALUES (?, ?, ?, ?, ?, ?, 'pending')",
+                (*keys, checkpoint_id, json.dumps(interrupt_ids), json.dumps(call_ids)),
+            )
+            self._supersede_if_eligible(db, turn, current)
+            return self._pause(db.execute(
+                "SELECT * FROM collaboration_approvals WHERE thread_id = ? AND logical_id = ? AND generation = ?",
+                keys,
+            ).fetchone())
+
+        return await self._transaction(register)
+
+    @staticmethod
+    def _pause(row) -> ApprovalPause:
+        turn = TurnKey(UUID(row["thread_id"]), UUID(row["logical_id"]))
+        return ApprovalPause(
+            SampleKey(turn, row["generation"]), row["checkpoint_id"],
+            tuple(json.loads(row["interrupts"])), tuple(json.loads(row["call_ids"])), row["state"],
+            UUID(row["resume_id"]) if row["resume_id"] else None,
+        )
+
+    @staticmethod
+    def _supersede_if_eligible(db, turn: TurnKey, current) -> None:
+        keys = (str(turn.thread_id), str(turn.logical_turn_id), current["generation"])
+        pause = db.execute(
+            "SELECT state, call_ids FROM collaboration_approvals WHERE thread_id = ? AND logical_id = ? AND generation = ?",
+            keys,
+        ).fetchone()
+        if pause is None or pause["state"] not in {"pending", "user_approved"}:
+            return
+        selected = db.execute(
+            "SELECT sequence FROM mailbox JOIN agents ON mailbox.recipient = agents.thread_id "
+            "WHERE recipient = ? AND sender = agents.parent_id AND consumed = 0 AND sequence > ? "
+            "AND kind = 'followup' ORDER BY sequence LIMIT 1",
+            (str(turn.thread_id), current["through_sequence"]),
+        ).fetchone()
+        if selected is None:
+            return
+        admitted = {
+            row["call_id"] for row in db.execute(
+                "SELECT call_id FROM admissions WHERE thread_id = ? AND logical_id = ?", keys[:2],
+            )
+        }
+        if set(json.loads(pause["call_ids"])) <= admitted:
+            return
+        db.execute(
+            "UPDATE collaboration_approvals SET state = 'superseded', replacement_seq = ? "
+            "WHERE thread_id = ? AND logical_id = ? AND generation = ?",
+            (selected["sequence"], *keys),
+        )
+
+    async def claim_approval(self, pause: ApprovalPause, *, substitution: bool) -> ApprovalPause:
+        def claim(db):
+            turn = pause.sample.turn
+            self._turn(db, turn)
+            keys = (str(turn.thread_id), str(turn.logical_turn_id), pause.sample.generation)
+            row = db.execute(
+                "SELECT * FROM collaboration_approvals WHERE thread_id = ? AND logical_id = ? AND generation = ?",
+                keys,
+            ).fetchone()
+            expected = "superseded" if substitution else "pending"
+            if row is None or row["state"] != expected or row["resume_id"] or row["checkpoint_id"] != pause.checkpoint_id:
+                raise ValueError("APPROVAL_INTERRUPT_STALE")
+            state = "superseded" if substitution else "user_approved"
+            identity = uuid4()
+            db.execute(
+                "UPDATE collaboration_approvals SET state = ?, resume_id = ? "
+                "WHERE thread_id = ? AND logical_id = ? AND generation = ?",
+                (state, str(identity), *keys),
+            )
+            return ApprovalPause(pause.sample, pause.checkpoint_id, pause.interrupt_ids, pause.tool_ids, state, identity)
+
+        return await self._transaction(claim)
+
+    async def abort_approval_resume(self, pause: ApprovalPause) -> None:
+        def abort(db):
+            turn = pause.sample.turn
+            db.execute(
+                "UPDATE collaboration_approvals SET resume_id = NULL, state = "
+                "CASE WHEN state = 'user_approved' THEN 'pending' ELSE state END "
+                "WHERE thread_id = ? AND logical_id = ? AND generation = ? AND resume_id = ?",
+                (str(turn.thread_id), str(turn.logical_turn_id), pause.sample.generation, str(pause.resume_id)),
+            )
+
+        await self._transaction(abort)
+
+    async def accept_approval_resume(self, pause: ApprovalPause, run_id: UUID):
+        def accept(db):
+            turn = pause.sample.turn
+            keys = (str(turn.thread_id), str(turn.logical_turn_id))
+            self._turn(db, turn)
+            row = db.execute(
+                "SELECT resume_id FROM collaboration_approvals WHERE thread_id = ? AND logical_id = ? AND generation = ?",
+                (*keys, pause.sample.generation),
+            ).fetchone()
+            if row is None or row["resume_id"] != str(pause.resume_id):
+                raise ValueError("APPROVAL_INTERRUPT_STALE")
+            db.execute(
+                "UPDATE launches SET run_id = ?, status = 'running' WHERE thread_id = ? AND logical_id = ?",
+                (str(run_id), *keys),
+            )
+
+        await self._transaction(accept)
+
+    async def current_approval(self, turn: TurnKey) -> ApprovalPause | None:
+        def read(db):
+            current = self._turn(db, turn)
+            row = db.execute(
+                "SELECT * FROM collaboration_approvals WHERE thread_id = ? AND logical_id = ? AND generation = ?",
+                (str(turn.thread_id), str(turn.logical_turn_id), current["generation"]),
+            ).fetchone()
+            return self._pause(row) if row is not None else None
+
+        return await self._transaction(read)
+
+    async def approval_for_sample(self, sample: SampleKey) -> ApprovalPause | None:
+        def read(db):
+            row = db.execute(
+                "SELECT * FROM collaboration_approvals WHERE thread_id = ? AND logical_id = ? AND generation = ?",
+                (str(sample.turn.thread_id), str(sample.turn.logical_turn_id), sample.generation),
+            ).fetchone()
+            return self._pause(row) if row is not None else None
+
+        return await self._transaction(read)
+
+    async def unsettled_action(self, sample: SampleKey, action_key: str) -> dict | None:
+        def read(db):
+            row = db.execute(
+                "SELECT receipt_identity FROM admissions WHERE thread_id = ? AND action_key = ? "
+                "AND pending = 1 LIMIT 1",
+                (str(sample.turn.thread_id), action_key),
+            ).fetchone()
+            if row is not None and row["receipt_identity"]:
+                return json.loads(row["receipt_identity"])
+            return None
+
+        return await self._transaction(read)
+
+    async def eligible_to_dispatch(self, sample: SampleKey) -> bool:
+        def check(db):
+            try:
+                row = self._turn(db, sample.turn)
+            except ValueError:
+                return False
+            return row["generation"] == sample.generation and self._admission_is_current(db, sample, row)
+
+        return await self._transaction(check)
+
+    def _admission_is_current(self, db, sample, row):
+        pause = db.execute(
+            "SELECT state FROM collaboration_approvals WHERE thread_id = ? AND logical_id = ? AND generation = ?",
+            (str(sample.turn.thread_id), str(sample.turn.logical_turn_id), sample.generation),
+        ).fetchone()
+        if pause is not None:
+            return pause["state"] != "superseded"
+        return db.execute(
+            "SELECT 1 FROM mailbox WHERE recipient = ? AND consumed = 0 AND sequence > ? "
+            "AND (assigned_turn IS NULL OR assigned_turn = ?) LIMIT 1",
+            (str(sample.turn.thread_id), row["through_sequence"], str(sample.turn.logical_turn_id)),
+        ).fetchone() is None
 
     @staticmethod
     def namespace(parent: UUID) -> tuple[str, str]:

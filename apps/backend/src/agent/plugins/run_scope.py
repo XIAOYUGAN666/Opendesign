@@ -57,7 +57,7 @@ async def capture_logical_scope(
         composition.admissions.require_open(existing.reference)
         return existing
     if restored_reference is not None and (
-        tool_limit is None or thread_id != logical_run_id
+        tool_limit is None or approval_snapshot is None
         or not re.fullmatch(r"ps_[0-9a-f]{32}", restored_reference)
         or restored_reference in composition.logical_scopes
     ):

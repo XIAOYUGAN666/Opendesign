@@ -47,7 +47,13 @@ from src.agent.approvals.types import (
 )
 from src.agent.plugins.catalog import PluginToolCatalog
 from src.agent.plugins.discovery_contract import PLUGIN_DISCOVERY_TOOL_NAME
-from src.agent.subagents.collaboration.tasks import TASK_TOOL_NAMES
+from src.agent.subagents.collaboration.tasks import (
+    COLLABORATION_TOOL_NAMES,
+    TASK_TOOL_NAMES,
+    SampleKey,
+    TaskRepository,
+    TurnKey,
+)
 from src.agent.plugins.errors import McpToolOutcomeUnknown, PluginAdmissionError
 from src.agent.plugins.errors import PluginRuntimeError
 from src.agent.models.environment import ModelEnvironment
@@ -171,6 +177,9 @@ def _last_ai_message(messages: Sequence[object]) -> AIMessage | None:
 def _latest_user_intent(messages: Sequence[object]) -> str:
     for item in reversed(messages):
         if isinstance(item, HumanMessage) and isinstance(item.content, str):
+            mail = item.additional_kwargs.get("collaboration_mail")
+            if item.additional_kwargs.get("collaboration_history") or isinstance(mail, dict) and mail.get("kind") != "steer":
+                continue
             return item.content
     return ""
 
@@ -207,7 +216,9 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         logger: logging.Logger | None = None,
         workspace_scope: object | None = None,
         tool_environment: ToolEnvironment | None = None,
+        collaboration: TaskRepository | None = None,
     ) -> None:
+        self.collaboration = collaboration
         self.registry_service = registry_service or _EmptyRegistryService()
         self.dynamic_registry = (
             self.registry_service
@@ -666,6 +677,18 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         message = _last_ai_message(state.get("messages") or [])
         if message is None:
             raise ValueError("PERMISSION_REVIEW_REQUIRED")
+        substitution = False
+        if marker := state.get("collaboration_approval_resume"):
+            effective = self._effective(state)
+            generation = message.response_metadata.get("collaboration_sample")
+            if self.collaboration is None or effective is None or type(generation) is not int:
+                raise ValueError("APPROVAL_INTERRUPT_STALE")
+            pause = await self.collaboration.approval_for_sample(
+                SampleKey(TurnKey(effective.thread_id, effective.logical_run_id), generation),
+            )
+            if pause is None or pause.state != "superseded" or marker != str(pause.resume_id):
+                raise ValueError("APPROVAL_INTERRUPT_STALE")
+            substitution = True
         originals = {call["id"]: call for call in message.tool_calls}
         public = {}
         review_config = dict(self.hitl.interrupt_on)
@@ -700,6 +723,12 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             if isinstance(item, ToolMessage)
         }
         approved = {call["id"] for call in reviewed.tool_calls} - rejected
+        if substitution and approved.intersection(pause.tool_ids):
+            raise ValueError("APPROVAL_INTERRUPT_STALE")
+        if substitution:
+            for item in result["messages"][1:]:
+                if isinstance(item, ToolMessage) and item.tool_call_id in pause.tool_ids:
+                    item.response_metadata["collaboration_superseded"] = True
         restored = message.model_copy(deep=True)
         restored.tool_calls = [originals[call["id"]] for call in reviewed.tool_calls]
         permits = [dict(item) for item in state.get("execution_permits") or []]
@@ -712,7 +741,9 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                     evaluation["userDecision"] = "approve" if allowed else "reject"
                     evaluation["route"] = "allow" if allowed else "deny"
                     if not allowed:
-                        evaluation["reasonCode"] = "PERMISSION_ACTION_DENIED"
+                        evaluation["reasonCode"] = "TOOL_SUPERSEDED" if substitution else "PERMISSION_ACTION_DENIED"
+                        if substitution:
+                            evaluation.pop("userDecision", None)
             if allowed:
                 permits.append(
                     self._permit_value(
@@ -722,6 +753,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         return {
             "messages": [restored, *result["messages"][1:]],
             "pending_permission_actions": [],
+            **({"collaboration_approval_resume": None} if substitution else {}),
             "execution_permits": permits,
             "permission_evaluations": evaluations,
         }
@@ -758,7 +790,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         tool_call = request.tool_call
         if not isinstance(tool_call, dict):
             return _safe_tool_error({}, "PERMISSION_REVIEW_REQUIRED")
-        if tool_call.get("name") in TASK_TOOL_NAMES and request.tool is None:
+        if tool_call.get("name") in TASK_TOOL_NAMES | COLLABORATION_TOOL_NAMES and request.tool is None:
             return _safe_tool_error(tool_call, "ACTION_UNREGISTERED")
         effective = self._effective(request.state)
         if effective is None:
@@ -826,6 +858,19 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         if permit is None:
             return _safe_tool_error(tool_call, "PERMISSION_REVIEW_REQUIRED")
 
+        sample = None
+        if self.collaboration is not None and action.tool_name != "wait_agent":
+            messages = request.state.get("messages") or []
+            proposal = next((
+                message for message in reversed(messages)
+                if isinstance(message, AIMessage)
+                and any(call["id"] == identity.tool_call_id for call in message.tool_calls)
+            ), None)
+            generation = proposal.response_metadata.get("collaboration_sample") if proposal is not None else None
+            if type(generation) is not int:
+                return _safe_tool_error(tool_call, "TOOL_SUPERSEDED")
+            sample = SampleKey(TurnKey(effective.thread_id, effective.logical_run_id), generation)
+
         async def invoke_admitted_tool():
             try:
                 if dynamic_tool is not None:
@@ -862,6 +907,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                 identity=identity,
                 permit=permit,
                 handler=invoke_admitted_tool,
+                collaboration=(self.collaboration, sample) if sample is not None else None,
             )
         except ExecutionGateError as error:
             if error.diagnostic is not None:

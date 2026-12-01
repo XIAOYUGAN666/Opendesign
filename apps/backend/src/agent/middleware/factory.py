@@ -170,6 +170,7 @@ def create_middleware_param(
         model_environment=model_environment,
         logger=logger,
         workspace_scope=workspace_scope,
+        collaboration=collaboration_repository,
     )
     middleware = [
         RunActivityMiddleware(effective_run_context=effective_run_context, plugin_catalog=plugin_catalog),

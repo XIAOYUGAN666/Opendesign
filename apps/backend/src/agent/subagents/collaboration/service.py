@@ -222,6 +222,104 @@ class SubagentService:
                 return "launch_unconfirmed"
             offset += len(runs)
 
+
+    async def observe_child_approval(self, child: AgentId, launch: ChildTurn, state):
+        from src.agent.approvals.state_client import ApprovalStateClient
+
+        pending = ApprovalStateClient.parse_pending(child.thread_id, state)
+        if pending is None or pending.checkpoint_id is None:
+            return None, None
+        if pending.effective_run_context.logical_run_id != launch.turn.logical_turn_id:
+            raise PermissionError("Approval belongs to a different turn")
+        proposal = next((message for message in reversed(pending.messages) if message.get("type") == "ai"), {})
+        generation = proposal.get("response_metadata", {}).get("collaboration_sample")
+        if type(generation) is not int:
+            raise PermissionError("Approval proposal is unavailable")
+        pause = await self.repository.register_approval_pause(
+            launch.turn, pending.checkpoint_id, tuple(item.interrupt_id for item in pending.interrupts),
+            tuple(action.tool_call_id for item in pending.interrupts for action in item.payload.actions),
+            expected_generation=generation,
+        )
+        return pause, pending
+
+    async def resume_child_approval(self, child: AgentId, launch: ChildTurn, pause, snapshot, *, responses=None):
+        from src.interfaces.langgraph.approval_resume import get_approval_resume_coordinator
+
+        substitution = responses is None
+        coordinator = get_approval_resume_coordinator()
+        if substitution:
+            decisions = {
+                item.interrupt_id: {
+                    "decisions": [{"type": "reject", "message": "Superseded before execution."} for _ in item.payload.actions],
+                }
+                for item in snapshot.interrupts
+            }
+            updates = {}
+            claim = None
+        else:
+            async def read_pending(_):
+                return snapshot
+            claim = await coordinator.validate_and_claim(child.thread_id, responses, pending_reader=read_pending)
+            decisions = {identity: decision.official_response() for identity, decision in claim.responses.items()}
+            updates = {"thread_approval_grants": list(claim.grants)}
+        try:
+            resume = await self.repository.claim_approval(pause, substitution=substitution)
+        except ValueError:
+            if claim is not None:
+                await coordinator.release_rejected(claim)
+            raise
+        if substitution:
+            updates["collaboration_approval_resume"] = str(resume.resume_id)
+        authority = self.launch_authority(await self.repository.child_authority(child), launch)
+        try:
+            await self._restore_approval_scope(authority, snapshot)
+            run = await self.client.runs.create(
+                str(child.thread_id), graph_for_role(authority.role_id), multitask_strategy="reject",
+                checkpoint_id=resume.checkpoint_id, command={"resume": decisions, "update": updates},
+                context={
+                    **self.run_context(authority),
+                    "collaboration_turn": str(launch.turn.logical_turn_id),
+                    "collaboration_resume": str(resume.resume_id),
+                },
+                metadata={
+                    "collaboration_turn": str(launch.turn.logical_turn_id),
+                    "collaboration_resume": str(resume.resume_id),
+                },
+                durability="sync",
+            )
+        except (PermissionError, ValueError):
+            await self.repository.abort_approval_resume(resume)
+            if claim is not None:
+                await coordinator.release_rejected(claim)
+            raise
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code in {400, 401, 403, 404, 422}:
+                await self.repository.abort_approval_resume(resume)
+                if claim is not None:
+                    await coordinator.release_rejected(claim)
+                raise
+            return await self.recover_child_approval(child, resume)
+        except (httpx.HTTPError, TimeoutError):
+            return await self.recover_child_approval(child, resume)
+        run_id = UUID(run["run_id"])
+        await self.repository.accept_approval_resume(resume, run_id)
+        if claim is not None:
+            await coordinator.bind_accepted_resume(claim, f"/threads/{child.thread_id}/runs/{run_id}")
+        return run_id
+
+    async def recover_child_approval(self, child: AgentId, resume) -> UUID | None:
+        offset = 0
+        while True:
+            runs = await self.client.runs.list(str(child.thread_id), limit=100, offset=offset)
+            for run in runs:
+                if run.get("metadata", {}).get("collaboration_resume") == str(resume.resume_id):
+                    run_id = UUID(run["run_id"])
+                    await self.repository.accept_approval_resume(resume, run_id)
+                    return run_id
+            if len(runs) < 100:
+                return None
+            offset += len(runs)
+
     async def reconcile_child(self, child: AgentId) -> str:
         async with self.repository.lock(child.thread_id):
             launch = await self.repository.active_child_turn(child)
@@ -245,6 +343,16 @@ class SubagentService:
             await self.repository.ack_checkpoint(launch.turn, confirmed)
             if any(task.get("interrupts") for task in state.get("tasks", ())):
                 await self.repository.set_child_waiting(launch.turn)
+                pause, pending = await self.observe_child_approval(child, launch, state)
+                if pause is not None and pending is not None:
+                    if pause.resume_id is not None:
+                        adopted = await self.recover_child_approval(child, pause)
+                        if adopted is not None and adopted != launch.run_id:
+                            return "running"
+                    elif pause.state == "superseded":
+                        adopted = await self.resume_child_approval(child, launch, pause, pending)
+                        if adopted is not None:
+                            return "running"
                 return "waiting"
             if phase == "success":
                 status = "completed"
@@ -592,9 +700,10 @@ class SubagentService:
         from src.agent.plugins.errors import PluginRuntimeError
 
         effective = snapshot.effective_run_context
+        logical_run_id = task.logical_turn_id or task.id
         if (
             effective.thread_id != task.id
-            or effective.logical_run_id != task.id
+            or effective.logical_run_id != logical_run_id
             or effective.permission_profile_revision != task.permission_profile_revision
             or effective.workspace_binding_version != task.workspace_binding_version
             or effective.plugin_scope_ref is None
@@ -604,7 +713,7 @@ class SubagentService:
             _role_for_task(task)
             limits = {(tool.connector, tool.name): tool.schema_digest for tool in task.allowed_tools}
             await capture_logical_scope(
-                task.id, task.id, tool_limit=limits, restored_reference=effective.plugin_scope_ref,
+                task.id, logical_run_id, tool_limit=limits, restored_reference=effective.plugin_scope_ref,
                 plugin_references=(task.role_id.split(":", 1)[0],), approval_snapshot=snapshot,
             )
         except (PermissionError, PluginRuntimeError):

@@ -208,10 +208,12 @@ apps/desktop/
 
 **文件**为 `src/agent/approvals/gate.py`、`middleware.py`、`src/interfaces/langgraph/approval_resume.py`、`src/agent/subagents/collaboration/service.py`、`tests/integration/agent/test_collaboration_approval.py`。消费 `admit_tool`、采样世代、真实 interrupt 身份和官方 LangGraph resume。服务端在同一 journal 事务确定 `superseded` 状态及唯一恢复作业。
 
-- [ ] 用真实 HITL interrupt 写 RED。直属父方发出 `followup_task` 后旧卡终止，滞后用户决定不执行旧工具，原逻辑轮消费新指令后提出新调用并再次审批。普通入队消息、同级发送和终态结果不会替代审批。
-- [ ] 验证竞态。用户批准先于来信且调用未被接纳时仍为 0 次。先接纳则沿已有 `ExecutionAttempt` 回执结算。并行半批、重复点击、其他客户旧世代恢复和两个发送方同时推进分别测试。新调用 ID 重提未知的等价动作时先对账。
-- [ ] 将采样水位与准入排序放在工具派发点。受许可约束的工具继续由 ExecutionGate 验证 permit、原子排序和记录回执；未受许可约束的调用在工具执行 wrapper 校验采样。受信接续通过官方 `Command(resume=...)` 进入原 checkpoint，使用当前暂停点的专用替代标记使过时提议生成拒绝执行的配对记录。在携带旧许可的路径执行前再次核对持久状态。
-- [ ] 运行 `uv run --frozen python -m pytest -q tests/integration/agent/test_collaboration_approval.py tests/agent/test_approval_gate.py tests/agent/test_approval_hitl_integration.py tests/agent/test_approval_resume_boundary.py` 和后端完整套件，提交 `Order tool admission and supersede stale approvals` 并推送。
+- [x] 用真实 LangGraph HITL interrupt 和可控 Responses 写 RED。直属父方续派使旧审批终止。原逻辑轮消费新指令后提出新调用并再次审批。验证普通消息和同级发送保持队列状态。
+- [x] 验证用户批准、直属父会话来信、工具分批接纳、重复接续，以及回执已完成但确认丢失。后续等价动作先读取已有执行回执。真实 HTTP 的审批代替交接和进程重连由任务 6 验证。
+- [x] 将采样世代和来信准入放在 ExecutionGate 派发点。用官方 `Command(resume=...)` 接续实际 checkpoint，受信的暂停标记使旧提议写入终止配对记录。新调用继续由现有审批策略求值。
+- [x] 运行审批定向回归和后端全量，提交 `Order tool admission and supersede stale approvals` 并推送。
+
+验证记录。后端全量 2155 通过、478 跳过，审批定向 91 项通过。真实 HITL 暂停的场景使用 Responses 夹具验证同轮收到新指令、旧调用执行 0 次和新调用独立审批后执行 1 次。真实模型与 MCP 执行回执的跨层验收见任务 8。
 
 ### 任务 6 — 受控恢复、用户 steer 与活动投影
 

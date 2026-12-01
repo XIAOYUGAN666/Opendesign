@@ -7,6 +7,7 @@ from langchain.agents.middleware.types import OmitFromInput
 
 
 class ApprovalMiddlewareState(AgentState):
+    collaboration_approval_resume: NotRequired[str | None]
     """Checkpointed, server-issued permission data only."""
 
     effective_run_context: NotRequired[Annotated[dict[str, object], OmitFromInput]]

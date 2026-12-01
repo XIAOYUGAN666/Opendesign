@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from src.agent.subagents.collaboration.tasks import SampleKey, TaskRepository, TurnKey
+
 import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -179,10 +181,36 @@ class ExecutionGate:
         identity: ActionIdentity,
         permit: ExecutionPermit,
         handler: Callable[[], Awaitable[Any]],
+        collaboration: tuple[TaskRepository, SampleKey] | None = None,
     ) -> Any:
         if action.normalized_action_hash != identity.normalized_action_hash or not permit.matches(identity):
             self._audit.record(identity=identity, route="deny", status="blocked", reason_code="PERMIT_INVALID")
             raise ExecutionGateError("PERMISSION_PERMIT_INVALID")
+        if collaboration is not None:
+            journal, sample = collaboration
+            if (str(sample.turn.thread_id), str(sample.turn.logical_turn_id)) != (
+                identity.thread_id, identity.logical_run_id,
+            ):
+                raise ExecutionGateError("PERMISSION_PERMIT_INVALID")
+            action_key = None
+            if action.risk != "read_only":
+                action_key = canonical_hash({
+                    "workspace": identity.workspace_id, "binding": identity.workspace_binding_version,
+                    "action": identity.normalized_action_hash,
+                })
+            receipt = identity.storage_value() if action_key is not None else None
+            admitted = await journal.admit_tool(
+                sample, identity.tool_call_id, action_key=action_key, receipt_identity=receipt,
+            )
+            if admitted == "result_unknown" and action_key is not None:
+                if await self._reconcile_previous(journal, sample, action_key):
+                    admitted = await journal.admit_tool(
+                        sample, identity.tool_call_id, action_key=action_key, receipt_identity=receipt,
+                    )
+            if admitted != "admitted":
+                reason = "TOOL_SUPERSEDED" if admitted == "superseded" else "EXECUTION_RESULT_UNKNOWN"
+                self._audit.record(identity=identity, route="deny", status="blocked", reason_code=reason)
+                raise ExecutionGateError(reason)
         if action.kind not in {"file_write", "execute", "mcp", "web_read"}:
             result = await handler()
             self._audit.record(identity=identity, route="allow", status="completed", reason_code="READ_ONLY")
@@ -229,6 +257,8 @@ class ExecutionGate:
                     except ValidationError:
                         pass
                 raise ExecutionGateError("EXECUTION_RESULT_UNKNOWN", diagnostic) from error
+            if collaboration is not None:
+                await journal.complete_tool(sample.turn, identity.tool_call_id)
             self._audit.record(identity=identity, route="allow", status="completed", reason_code=status)
             return result
         except asyncio.CancelledError:
@@ -237,3 +267,15 @@ class ExecutionGate:
             await self._repository.mark_unknown(identity=identity, attempt=attempt)
             self._audit.record(identity=identity, route="allow", status="unknown", reason_code="CANCELLED")
             raise
+
+    async def _reconcile_previous(self, journal, sample, action_key):
+        receipt = await journal.unsettled_action(sample, action_key)
+        if receipt is None:
+            return False
+        original = ActionIdentity.from_storage(receipt)
+        attempt = await self._repository._get(original)
+        if attempt is None or attempt.state != "completed":
+            return False
+        turn = TurnKey(UUID(original.thread_id), UUID(original.logical_run_id))
+        await journal.complete_tool(turn, original.tool_call_id)
+        return True

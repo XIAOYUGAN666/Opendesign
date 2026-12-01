@@ -12,7 +12,7 @@ from src.agent.approvals.grants import (
 from src.agent.approvals.types import NormalizedAction
 from src.agent.approvals.presentation import safe_display_for
 from src.agent.plugins.discovery_contract import PLUGIN_DISCOVERY_TOOL_NAME
-from src.agent.subagents.collaboration.tasks import TASK_TOOL_NAMES
+from src.agent.subagents.collaboration.tasks import COLLABORATION_TOOL_NAMES, TASK_TOOL_NAMES
 from src.agent.runtime.run_context import EffectiveRunContext
 from src.agent.permission_profile.types import PermissionProfile
 
@@ -49,7 +49,7 @@ class PermissionPolicy:
                 PermissionPolicyDecision("allow", "INTERNAL_CHECKPOINT_ALLOWED", None)
                 if action.tool_name == "write_todos"
                 or (action.tool_name == PLUGIN_DISCOVERY_TOOL_NAME and action.risk == "read_only")
-                or (action.tool_name in TASK_TOOL_NAMES and action.risk == "read_only")
+                or (action.tool_name in TASK_TOOL_NAMES | COLLABORATION_TOOL_NAMES and action.risk == "read_only")
                 or (
                     action.tool_name == "task"
                     and action.normalized_payload.get("subagentType")
