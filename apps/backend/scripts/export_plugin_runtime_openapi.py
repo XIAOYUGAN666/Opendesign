@@ -20,7 +20,7 @@ from src.interfaces.langgraph.routes.plugin_management.packages import Operation
 from src.interfaces.langgraph.routes.plugin_management.subagents import PluginSubagentDetail, PluginSubagentsView
 from src.interfaces.langgraph.routes.thread_execution import routes as execution_routes
 from src.interfaces.langgraph.routes.subagents import (
-    PauseSubagents, ResumeSubagentApproval, RoleOptions, SubagentDetail, SubagentList, SubagentView,
+    ResumeSubagentApproval, RoleOptions, SubagentDetail, SubagentList, SubagentView,
     routes as subagent_routes,
 )
 from src.interfaces.langgraph.thread_execution_contract import (
@@ -50,7 +50,6 @@ TYPED = {
     ("POST", "/threads/{thread_id}/execution/steer"): (SteerRequest, SteerReceipt),
     ("GET", SUBAGENTS): (None, SubagentList),
     ("GET", "/subagent-roles"): (None, RoleOptions),
-    ("POST", SUBAGENTS + "/control"): (PauseSubagents, PauseSubagents),
     ("GET", SUBAGENTS + "/{taskId}"): (None, SubagentDetail),
     ("POST", SUBAGENTS + "/{taskId}/approval"): (ResumeSubagentApproval, SubagentView),
 }

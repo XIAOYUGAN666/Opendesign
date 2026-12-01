@@ -27,7 +27,7 @@ from src.agent.graphs.system_prompt import create_system_prompt_param
 from src.agent.tools import create_tools_param
 from src.agent.plugins.catalog import PluginToolCatalog
 from src.agent.subagents.collaboration.tasks import TaskRepository
-from src.agent.subagents.collaboration.tools import create_collaboration_tools, create_plugin_task_tools
+from src.agent.subagents.collaboration.tools import create_collaboration_tools, create_knowledge_task_tools
 from src.agent.subagents.collaboration.mentions import RoleMentionMiddleware
 from src.agent.runtime.run_context import EffectiveRunContext
 
@@ -66,8 +66,8 @@ def assemble_agent_params(
         plugin_catalog if plugin_catalog is not None else PluginToolCatalog()
     )
     plugin_roles = (knowledge_role(), *plugin_roles)
-    task_roles = plugin_roles if collaboration_repository is None else (plugin_roles[0],)
-    task_tools = create_plugin_task_tools(task_roles, plugin_catalog, effective_run_context)
+    task_tools = create_knowledge_task_tools(effective_run_context)
+    roles = plugin_roles if collaboration_repository is not None else (plugin_roles[0],)
     if collaboration_repository is not None and effective_run_context is not None:
         task_tools += create_collaboration_tools(
             plugin_roles, plugin_catalog, effective_run_context, collaboration_repository,
@@ -119,7 +119,7 @@ def assemble_agent_params(
                 plugin_catalog=plugin_catalog,
                 collaboration_repository=collaboration_repository,
             ),
-            RoleMentionMiddleware(plugin_roles, effective_run_context),
+            RoleMentionMiddleware(roles, effective_run_context),
             *([attachment_middleware] if attachment_middleware is not None else []),
         ],
         "subagents": [],

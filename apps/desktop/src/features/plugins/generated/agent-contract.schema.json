@@ -734,19 +734,6 @@
       "title": "PageRegion",
       "type": "object"
     },
-    "PauseSubagents": {
-      "additionalProperties": false,
-      "properties": {
-        "action": {
-          "enum": ["pause", "continue"],
-          "title": "Action",
-          "type": "string"
-        }
-      },
-      "required": ["action"],
-      "title": "PauseSubagents",
-      "type": "object"
-    },
     "PluginConfigurationView": {
       "properties": {
         "diagnosticsAvailable": {
@@ -1630,14 +1617,13 @@
           "title": "Completionactivity",
           "type": "array"
         },
-        "paused": { "title": "Paused", "type": "boolean" },
         "tasks": {
           "items": { "$ref": "#/$defs/SubagentView" },
           "title": "Tasks",
           "type": "array"
         }
       },
-      "required": ["tasks", "paused"],
+      "required": ["tasks"],
       "title": "SubagentList",
       "type": "object"
     },

@@ -242,10 +242,13 @@ apps/desktop/
 
 **文件**为 Agent `src/agent/runtime/run_config.py`、`src/agent/graphs/main.py`、`src/agent/graphs/assembly.py`、`src/agent/graphs/knowledge_subagent.py`、`src/agent/graphs/system_prompt/prompt.py`、`src/agent/subagents/collaboration/mentions.py` 及旧通用 control route 的使用方，Desktop 原协作视图接线、生成合约、根 `docs/status.md`、`docs/development/testing.md`、`apps/backend/docs/agent.md` 与 `apps/desktop/docs/architecture.md`。锁定的角色包、知识交付和连接器契约有独立 owner。
 
-- [ ] RED 证明旧通用工具入口和旧 schema 的 pending 无法调度，旧审批和许可无法进入新图；已接纳的外部调用可以按原回执复核。进入发布切换前先结束旧会话在途调度。用新 graph schema metadata 承接新会话，通过官方 Auth 拒绝旧通用轮写入。移除旧通用模型工具、旧写入 API 和仅供旧格式的 UI 适配。当前知识任务的等待与交付还引用部分同名旧工具，切换时逐条核对调用方并接回其专用链路。核对新位置的 `isDelegationTool`、运行活动分组、委派审批和旧 pause／continue 入口依赖，运行知识交付和只读侧栏回归。
-- [ ] 从 `apps/backend` 运行后端 focused/full（含 `tests/integration/agent/test_knowledge_task_roundtrip.py` 和 `tests/integration/api/test_backend_entrypoint.py`）；运行 Desktop 全量检查、`pnpm run test:e2e`、官方审批兼容、四类生成契约检查和 `pnpm run test:native:agent-http`。原生 transport fixture 独立验证连接切换、SSE 与请求取消。实际启动 Windows Tauri，使用独立 Agent 状态目录与测试业务环境，验证 FastAPI 和 LangGraph 各自的 readiness，以及子会话定位、刷新、运行中补充、原轮续办、审批替代、中断及终态。在 Composer 显式选择 OpenAI GPT，使用有效模型为 GPT 的验收角色。对真实主轮与子轮核对实际模型 ID、Responses 项结束事件、同轮重判和人工审批。使用临时 SDK 脚本和隔离标准 MCP Server 记录无副作用调用、需要审批调用、代替后旧调用 0 次及新回执身份。
-- [ ] 逐项核对下表。各部署验证分别记录命令、环境和结果。真实 gate 如被权限或凭据阻塞，该项保留未通过，保持新入口发布开关关闭。统一更新长期文档和生成合同，执行文档门禁与最终 diff 审查。
-- [ ] 提交 `Cut over to the V2 collaboration contract`，推送并核对远端。
+- [x] 以失败测试确认旧 schema 可写和旧接口存在，随后通过新版 graph schema、官方 Auth 和路由移除拦住旧写入。清除旧通用模型工具与 Desktop pause／continue 入口。知识任务改用专用启动、等待、读取和取消。既有执行回执的核对保持在执行 owner。
+- [x] 完成后端定向、全量、知识交付及独立 Business API 测试。完成 Desktop 类型、格式、lint、生产构建、Jest、全量 Playwright、官方审批兼容、四类生成契约和原生传输检查。
+- [x] 在独立 Windows Tauri、Agent 状态目录和测试业务环境验证两个后端的 readiness。实际使用 GPT 验证 Responses 项结束、同轮补充、审批替代、子会话刷新、原 Thread 续派及指定轮中断。隔离标准 MCP Server 核对实际调用次数与回执。
+- [x] 更新长期文档与生成契约，核对最终 diff，提交并推送已验证的契约代码，发布开关保持关闭。
+- [ ] 正式环境放行。配置 E2B 后复验实际环境。结束旧在途轮，撤销未使用的旧审批与许可，按原回执核对已接纳调用。完成后启用新版入口。
+
+2026-12-01 最终复验。后端全量 2159 通过、478 跳过，定向 150 通过，并使用临时 PostgreSQL 验证双进程及 Thread 授权 3 项。Desktop Jest 921 通过、全量 Playwright 146 通过及 5 跳过，知识与侧栏专项和官方审批兼容各 6 项通过。隔离 Windows Tauri 使用真实 GPT-6 Luna 与 stdio MCP 记录一次只读调用、零次旧动作及一次新动作。正式配置缺少 E2B 凭据，环境放行待完成。 [测试记录](../../development/testing.md#通用协作-v2-验收)
 
 ## Spec 验收追踪
 

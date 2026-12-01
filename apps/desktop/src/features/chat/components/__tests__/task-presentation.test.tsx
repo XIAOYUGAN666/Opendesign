@@ -160,7 +160,7 @@ it("renders shared source text once and links each finding to the same table", (
 
 const taskGroups = groupPartByType({
   "tool-call:task": ["group-task"],
-  "tool-call:start_async_task": ["group-task"],
+  "tool-call:start_knowledge_task": ["group-task"],
   "tool-call": ["group-tool"],
 });
 
@@ -379,7 +379,7 @@ describe("native task delegation summary", () => {
       const threadId = crypto.randomUUID();
       const call = {
         ...task("async", undefined, undefined),
-        toolName: "start_async_task",
+        toolName: "start_knowledge_task",
       };
       const messages = [parent([call])];
       const record = {
@@ -397,7 +397,7 @@ describe("native task delegation summary", () => {
           },
         ],
       };
-      mockTaskList.mockResolvedValue({ tasks: [record], paused: false });
+      mockTaskList.mockResolvedValue({ tasks: [record] });
       const initial = {
         id: "parent",
         tool_calls: [{ name: call.toolName, id: call.toolCallId }],
@@ -444,7 +444,6 @@ describe("native task delegation summary", () => {
               ],
             },
           ],
-          paused: false,
         });
         mockTaskStream = { threadId, messages: [initial, { id: "another" }] };
         view.rerender(<Scope connection={connection} messages={messages} />);
@@ -513,7 +512,7 @@ describe("native task delegation summary", () => {
             [
               {
                 ...task("initial", undefined, undefined),
-                toolName: "start_async_task",
+                toolName: "start_knowledge_task",
                 args: {
                   role_id: "knowledge-researcher",
                   task_name: "核验胶合木层板要求",

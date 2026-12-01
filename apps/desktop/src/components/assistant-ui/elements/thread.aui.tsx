@@ -8,7 +8,6 @@ import {
 import { PluginReferenceIcon } from "@/features/plugins/components/plugins/plugin-icon";
 import { ComposerPackageMenus } from "@/features/plugins/components/composer-package-menus";
 import { ThreadMcpStatus } from "@/features/chat/components/thread-mcp-status";
-import { useTaskIndex } from "@/features/chat/components/task-presentation";
 import { useComposerSteer, type ComposerSteerTarget } from "@/features/chat/hooks/use-composer-steer";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { COMMAND_PRIORITY_NORMAL, KEY_ENTER_COMMAND } from "lexical";
@@ -112,7 +111,6 @@ import {
   PaperclipIcon,
   PencilIcon,
   PlusIcon,
-  Play,
   SquareIcon,
 } from "lucide-react";
 import {
@@ -920,7 +918,6 @@ const ComposerAction: FC<{
   steer,
 }) => {
   const canSend = useAuiState((s) => s.composer.canSend);
-  const taskIndex = useTaskIndex();
   const { ComposerCancel = ComposerCancelButton } = useContext(ThreadComponentsContext);
   return (
     <div className="aui-composer-action-wrapper relative flex min-w-0 items-center gap-2">
@@ -959,8 +956,7 @@ const ComposerAction: FC<{
             </ComposerPrimitive.StopDictation>
           </AuiIf>
         </AuiIf>
-        {taskIndex.paused && <ResumeSubagentSession />}
-        {!taskIndex.paused && <AuiIf condition={(s) => !s.thread.isRunning}>
+        <AuiIf condition={(s) => !s.thread.isRunning}>
           <ComposerPrimitive.Send
             aria-label="发送消息"
             aria-describedby={
@@ -974,7 +970,7 @@ const ComposerAction: FC<{
               />
             }
           />
-        </AuiIf>}
+        </AuiIf>
         {steer && (
           <ComposerSend
             type="submit"
@@ -985,9 +981,9 @@ const ComposerAction: FC<{
             disabled={!steer.canSubmit}
           />
         )}
-        {!taskIndex.paused && <AuiIf condition={(s) => s.thread.isRunning}>
+        <AuiIf condition={(s) => s.thread.isRunning}>
           <ComposerCancel />
-        </AuiIf>}
+        </AuiIf>
       </div>
       {sendDisabledReason ? (
         <span id="composer-send-disabled-reason" className="sr-only">
@@ -997,37 +993,6 @@ const ComposerAction: FC<{
     </div>
   );
 };
-
-function ResumeSubagentSession() {
-  const { client, refresh } = useTaskIndex();
-  const threadId = useAuiState((state) => state.threadListItem.remoteId);
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
-  return (
-    <Button
-      type="button"
-      className={cn(inkButton, "grid size-8 place-items-center rounded-full")}
-      aria-label="继续会话"
-      title={failed ? "继续请求未确认，请重试" : "继续会话"}
-      disabled={!threadId || !client || pending}
-      onClick={async () => {
-        if (!threadId || !client || pending) return;
-        setPending(true);
-        setFailed(false);
-        try {
-          await client.control(threadId, "continue");
-          refresh?.();
-        } catch {
-          setFailed(true);
-        } finally {
-          setPending(false);
-        }
-      }}
-    >
-      <Play aria-hidden="true" className="size-3 fill-current" />
-    </Button>
-  );
-}
 
 export const ComposerCancelButton: FC<
   ComponentProps<typeof ComposerPrimitive.Cancel>

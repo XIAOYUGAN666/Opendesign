@@ -1131,24 +1131,6 @@
         "title": "PageRegion",
         "type": "object"
       },
-      "PauseSubagents": {
-        "additionalProperties": false,
-        "properties": {
-          "action": {
-            "enum": [
-              "pause",
-              "continue"
-            ],
-            "title": "Action",
-            "type": "string"
-          }
-        },
-        "required": [
-          "action"
-        ],
-        "title": "PauseSubagents",
-        "type": "object"
-      },
       "PluginConfigurationView": {
         "properties": {
           "diagnosticsAvailable": {
@@ -2513,10 +2495,6 @@
             "title": "Completionactivity",
             "type": "array"
           },
-          "paused": {
-            "title": "Paused",
-            "type": "boolean"
-          },
           "tasks": {
             "items": {
               "$ref": "#/components/schemas/SubagentView"
@@ -2526,8 +2504,7 @@
           }
         },
         "required": [
-          "tasks",
-          "paused"
+          "tasks"
         ],
         "title": "SubagentList",
         "type": "object"
@@ -3830,47 +3807,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SubagentList"
-                }
-              }
-            },
-            "description": "Successful response"
-          }
-        },
-        "security": [
-          {
-            "uiBearer": []
-          }
-        ]
-      }
-    },
-    "/threads/{threadId}/subagents/control": {
-      "post": {
-        "parameters": [
-          {
-            "in": "path",
-            "name": "threadId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PauseSubagents"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PauseSubagents"
                 }
               }
             },

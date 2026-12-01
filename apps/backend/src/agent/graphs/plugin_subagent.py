@@ -150,6 +150,8 @@ async def authorized_task(config: RunnableConfig, runtime: ServerRuntime):
         raise PermissionError("subagentUnavailable")
     if context.collaboration_turn is None:
         task = await TaskRepository(runtime.store).read(parent, task_id)
+        if task is None or task.role_id != "knowledge-researcher":
+            raise PermissionError("subagentUnavailable")
     else:
         task = await _authorized_collaboration_task(config, runtime, task_id, parent, context)
     if (

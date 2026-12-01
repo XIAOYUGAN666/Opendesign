@@ -69,7 +69,6 @@ import {
   DelegatedReportNotice,
   isDelegationTool,
   TaskGroupContent,
-  useTaskIndex,
   type DelegatedActivity,
   type DelegatedReport,
   type PartComponents,
@@ -228,10 +227,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
     [input, interrupts],
   );
   const rootError = useLangChainError();
-  const taskIndex = useTaskIndex();
-  const paused = input
-    ? input.delegatedTask?.status === "paused"
-    : taskIndex.paused === true;
+  const paused = input?.delegatedTask?.status === "paused";
   const pending = input ? input.pending : rootPending;
   const delegatedTask = input?.delegatedTask;
   const error = input
@@ -568,7 +564,7 @@ const SegmentContext = createContext<SegmentScope | undefined>(undefined);
 const activityGroups = groupPartByType({
   reasoning: ["group-reasoning"],
   "tool-call:task": ["group-task"],
-  "tool-call:start_async_task": ["group-task"],
+  "tool-call:start_knowledge_task": ["group-task"],
   "tool-call:spawn_agent": ["group-task"],
   "tool-call": ["group-tool"],
   "standalone-tool-call": [],
@@ -833,8 +829,14 @@ function RunRequestError({ error }: { error: unknown }) {
 }
 
 function hasRequestError(facts: Facts) {
+  const run = facts.latestRun;
+  const cancelled =
+    run?.terminal === "cancelled" &&
+    (!run.userMessageId ||
+      facts.messages[facts.lastUserIndex]?.id === run.userMessageId);
   return (
     Boolean(facts.error) &&
+    !cancelled &&
     !facts.isRunning &&
     !facts.isLoading &&
     !facts.pending

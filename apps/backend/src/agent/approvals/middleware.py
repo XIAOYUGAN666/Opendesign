@@ -49,7 +49,7 @@ from src.agent.plugins.catalog import PluginToolCatalog
 from src.agent.plugins.discovery_contract import PLUGIN_DISCOVERY_TOOL_NAME
 from src.agent.subagents.collaboration.tasks import (
     COLLABORATION_TOOL_NAMES,
-    TASK_TOOL_NAMES,
+    KNOWLEDGE_TASK_TOOL_NAMES,
     SampleKey,
     TaskRepository,
     TurnKey,
@@ -790,7 +790,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         tool_call = request.tool_call
         if not isinstance(tool_call, dict):
             return _safe_tool_error({}, "PERMISSION_REVIEW_REQUIRED")
-        if tool_call.get("name") in TASK_TOOL_NAMES | COLLABORATION_TOOL_NAMES and request.tool is None:
+        if tool_call.get("name") in KNOWLEDGE_TASK_TOOL_NAMES | COLLABORATION_TOOL_NAMES and request.tool is None:
             return _safe_tool_error(tool_call, "ACTION_UNREGISTERED")
         effective = self._effective(request.state)
         if effective is None:
@@ -859,7 +859,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             return _safe_tool_error(tool_call, "PERMISSION_REVIEW_REQUIRED")
 
         sample = None
-        if self.collaboration is not None and action.tool_name != "wait_agent":
+        if self.collaboration is not None and action.tool_name not in {"wait_agent", "wait_knowledge_task"}:
             messages = request.state.get("messages") or []
             proposal = next((
                 message for message in reversed(messages)

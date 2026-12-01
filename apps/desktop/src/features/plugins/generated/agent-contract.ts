@@ -1106,47 +1106,6 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
-  readonly "/threads/{threadId}/subagents/control": {
-    readonly parameters: {
-      readonly query?: never;
-      readonly header?: never;
-      readonly path?: never;
-      readonly cookie?: never;
-    };
-    readonly get?: never;
-    readonly put?: never;
-    readonly post: {
-      readonly parameters: {
-        readonly query?: never;
-        readonly header?: never;
-        readonly path: {
-          readonly threadId: string;
-        };
-        readonly cookie?: never;
-      };
-      readonly requestBody: {
-        readonly content: {
-          readonly "application/json": components["schemas"]["PauseSubagents"];
-        };
-      };
-      readonly responses: {
-        /** @description Successful response */
-        readonly 200: {
-          headers: {
-            readonly [name: string]: unknown;
-          };
-          content: {
-            readonly "application/json": components["schemas"]["PauseSubagents"];
-          };
-        };
-      };
-    };
-    readonly delete?: never;
-    readonly options?: never;
-    readonly head?: never;
-    readonly patch?: never;
-    readonly trace?: never;
-  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1589,14 +1548,6 @@ export interface components {
        * @enum {integer}
        */
       readonly rotationDegrees: 0 | 90 | 180 | 270;
-    };
-    /** PauseSubagents */
-    readonly PauseSubagents: {
-      /**
-       * Action
-       * @enum {string}
-       */
-      readonly action: "pause" | "continue";
     };
     /** PluginConfigurationView */
     readonly PluginConfigurationView: {
@@ -2129,8 +2080,6 @@ export interface components {
     readonly SubagentList: {
       /** Completionactivity */
       readonly completionActivity?: readonly components["schemas"]["TaskEvent"][];
-      /** Paused */
-      readonly paused: boolean;
       /** Tasks */
       readonly tasks: readonly components["schemas"]["SubagentView"][];
     };

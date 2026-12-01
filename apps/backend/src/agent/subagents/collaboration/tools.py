@@ -2,21 +2,18 @@
 
 from asyncio import create_task
 from contextvars import Context
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import Annotated, Literal
 from uuid import UUID, uuid5
 
 from langchain.tools import ToolRuntime, tool
 from langchain_core.messages import ToolMessage
 from pydantic import Field
 
-from src.agent.subagents.collaboration.model import select_child_model
+from src.agent.subagents.collaboration.model import select_child_model, supports_collaboration_model
 
 from .mentions import KNOWLEDGE_WAIT_SECONDS, selected_roles
 from .service import SubagentService, child_client, graph_for_role
 from .tasks import TaskRecord, TaskRepository, TaskTool, WaitOutcome
-
-if TYPE_CHECKING:
-    from deepagents.middleware.async_subagents import AsyncSubAgent
 
 Description = Annotated[str, Field(min_length=1, max_length=10000)]
 TaskName = Annotated[str, Field(min_length=1, max_length=120)]
@@ -33,53 +30,29 @@ async def _execute_child_action(store, action, *args, **kwargs):
     return await create_task(invoke(), context=Context())
 
 
-def create_plugin_task_tools(roles, catalog, effective):
+def create_knowledge_task_tools(effective):
+    """Own the specialised knowledge delivery lifecycle."""
     if effective is None:
         return []
-    by_id = {role.id: role for role in roles}
-    # The public AsyncSubAgent config supplies the transport/graph convention.
-    # The SDK boundary below additionally binds the durable application authority.
-    specs: dict[str, "AsyncSubAgent"] = {
-        role.id: {
-            "name": role.id, "description": role.definition.description,
-            "graph_id": graph_for_role(role.id),
-            "mode": "isolated" if role.id == "knowledge-researcher" else "fork",
-            "notify_parent": False,
-        }
-        for role in roles
-    }
+    from src.agent.graphs.knowledge_subagent import knowledge_role
+
+    role = knowledge_role()
 
     @tool
-    async def start_async_task(
-        role_id: str,
-        task_name: TaskName,
-        description: Description,
-        runtime: ToolRuntime,
-        mode: Literal["fork", "isolated"] | None = None,
-        model: str | None = None,
-        reasoning_effort: str | None = None,
+    async def start_knowledge_task(
+        task_name: TaskName, description: Description, runtime: ToolRuntime,
     ) -> dict:
-        """Start a background subagent on a new thread and return its task ID immediately."""
-        role = by_id.get(role_id)
-        if role is None or not runtime.tool_call_id:
+        """Ask the knowledge researcher to retrieve evidence and original source anchors."""
+        if not runtime.tool_call_id:
             return {"status": "roleUnavailable"}
-        role_spec = specs[role_id]
+        role_id = role.id
         try:
             selection = select_child_model(
                 role.definition.model, role.definition.reasoning_effort,
-                model, reasoning_effort, runtime.context,
+                None, None, runtime.context,
             )
         except ValueError:
             return {"status": "modelUnavailable"}
-        links = ()
-        if role.definition.tools:
-            active = await catalog.catalog_for_role(role)
-            links = tuple(
-                TaskTool(connector=entry.connector_instance_id, name=entry.native_tool_name, schema_digest=entry.schema_digest)
-                for entry in role.tool_entries(active)
-            )
-            if not links:
-                return {"status": "toolsUnavailable"}
         message, mentions = selected_roles(runtime.state.get("messages", []))
         if role_id in mentions and message is not None:
             reference = f"{message.id or effective.logical_run_id}:mentioned:{role_id}"
@@ -97,11 +70,10 @@ def create_plugin_task_tools(roles, catalog, effective):
             package_version=role.version, installation_id=role.installation_id,
             permission_profile=effective.permission_profile,
             permission_profile_revision=effective.permission_profile_revision,
-            allowed_tools=links,
         )
         launched = await _execute_child_action(
-            runtime.store, "start", task, runtime.state.get("messages", []),
-            description, mode=mode or role_spec["mode"],
+            runtime.store, "start_knowledge", task, runtime.state.get("messages", []),
+            description,
         )
         if launched is None:
             return {"status": "taskLimitReached", "limit": 4}
@@ -110,53 +82,34 @@ def create_plugin_task_tools(roles, catalog, effective):
             "status": launched.status, "started_at": launched.started_at.isoformat(),
         }
 
-    start_async_task.description += "\nAvailable roles:\n" + "\n".join(
-        f"- {ref}: {spec['description']}" for ref, spec in specs.items()
-    )
-
     @tool
-    async def check_async_task(
+    async def check_knowledge_task(
         task_id: UUID, runtime: ToolRuntime,
         item_ids: Annotated[list[Annotated[str, Field(min_length=1, max_length=128)]] | None, Field(min_length=1, max_length=24)] = None,
         offset: Annotated[int | None, Field(ge=0, le=10_000)] = None,
     ) -> dict | ToolMessage:
         """Read a task's status or delivery. For a completed knowledge task, filter by item_ids or pass offset=0 to page its verified findings; follow next_offset with the same filter."""
         filters = {} if item_ids is None and offset is None else {"item_ids": item_ids, "offset": offset}
-        result = await _execute_child_action(runtime.store, "check", effective.thread_id, task_id, **filters)
-        return _task_result(result, runtime, "check_async_task")
+        result = await _execute_child_action(runtime.store, "check_knowledge", effective.thread_id, task_id, **filters)
+        return _task_result(result, runtime, "check_knowledge_task")
 
     @tool
-    async def wait_async_task(
+    async def wait_knowledge_task(
         task_id: UUID, runtime: ToolRuntime,
         timeout_seconds: Annotated[float, Field(ge=0, le=KNOWLEDGE_WAIT_SECONDS)] = 15,
     ) -> dict | ToolMessage:
         """Wait for the specified background task for a bounded duration."""
         result = await _execute_child_action(
-            runtime.store, "check", effective.thread_id, task_id, wait_seconds=timeout_seconds,
+            runtime.store, "check_knowledge", effective.thread_id, task_id, wait_seconds=timeout_seconds,
         )
-        return _task_result(result, runtime, "wait_async_task")
+        return _task_result(result, runtime, "wait_knowledge_task")
 
     @tool
-    async def list_async_tasks(runtime: ToolRuntime) -> list[dict]:
-        """List child task IDs, fixed roles, task names and statuses in this conversation."""
-        tasks = await _execute_child_action(runtime.store, "list_tasks", effective.thread_id)
-        return [{
-            "task_id": task["id"], "role": task["role"],
-            "task_name": task["task_name"], "status": task["status"],
-        } for task in tasks]
+    async def cancel_knowledge_task(task_id: UUID, runtime: ToolRuntime) -> dict:
+        """Cancel knowledge research for this task ID."""
+        return await _execute_child_action(runtime.store, "cancel_knowledge", effective.thread_id, task_id)
 
-    @tool
-    async def update_async_task(target: TaskName, instruction: Description, runtime: ToolRuntime) -> dict:
-        """Send follow-up instructions to the exact task ID or its unique task name."""
-        return await _execute_child_action(runtime.store, "update", effective.thread_id, target, instruction)
-
-    @tool
-    async def cancel_async_task(target: TaskName, runtime: ToolRuntime) -> dict:
-        """Cancel the task with the given ID or unique task name in this conversation."""
-        return await _execute_child_action(runtime.store, "cancel", effective.thread_id, target)
-
-    controls = [list_async_tasks, check_async_task, wait_async_task, update_async_task, cancel_async_task]
-    return [start_async_task, *controls] if roles else controls
+    return [start_knowledge_task, check_knowledge_task, wait_knowledge_task, cancel_knowledge_task]
 
 
 def _task_result(result: dict, runtime: ToolRuntime, name: str):
@@ -182,7 +135,11 @@ def _task_result(result: dict, runtime: ToolRuntime, name: str):
 
 def create_collaboration_tools(roles, catalog, effective, repository: TaskRepository, *, allowed_tools=None, allow_spawn=True):
     """Expose typed team tools for an admitted root or child scope."""
-    by_id = {role.id: role for role in roles if role.id != "knowledge-researcher"}
+    by_id = {
+        role.id: role for role in roles
+        if role.id != "knowledge-researcher"
+        and (role.definition.model == "inherit" or supports_collaboration_model(role.definition.model))
+    }
 
     async def invoke(action: str, *args, **kwargs):
         async def run():
@@ -226,6 +183,8 @@ def create_collaboration_tools(roles, catalog, effective, repository: TaskReposi
                 model, reasoning_effort, runtime.context,
             )
         except ValueError:
+            return {"status": "model_unavailable"}
+        if not supports_collaboration_model(selection.model):
             return {"status": "model_unavailable"}
         links = ()
         if role.definition.tools:

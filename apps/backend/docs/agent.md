@@ -184,7 +184,7 @@ Skills 作为官方签名插件包的一部分安装。Run 按准入时的启用
 
 ### 知识检索与原文证据
 
-`knowledge-researcher` 通过 `start_async_task` 启动独立 LangGraph 子线程。委派定义知识交付范围。本轮用户原话用于帮助调查和合成解析指代及约束范围。交付复核只读取委派、已交付内容及证据。外层研究节点打开发布快照，内层用 LangChain `create_agent` 注册正文、精确定位、编译产物导航和精读工具。每次任务查所有已发布知识库，兼容向量配置共用查询向量。调查模型按角色配置或父会话选择，候选筛选模型在可用时使用 GPT-6 Luna `high`。
+`knowledge-researcher` 通过 `start_knowledge_task` 启动独立 LangGraph 子线程。`wait_knowledge_task` 和 `check_knowledge_task` 读取结构化交付及分页，`cancel_knowledge_task` 取消本会话的指定知识任务。委派定义知识交付范围。本轮用户原话用于帮助调查和合成解析指代及约束范围。交付复核只读取委派、已交付内容及证据。外层研究节点打开发布快照，内层用 LangChain `create_agent` 注册正文、精确定位、编译产物导航和精读工具。每次任务查所有已发布知识库，兼容向量配置共用查询向量。调查模型按角色配置或父会话选择，候选筛选模型在可用时使用 GPT-6 Luna `high`。
 
 知识子任务先走 [RAGFlow Chat 的正文检索与生成顺序](https://github.com/infiniflow/ragflow/blob/db1cd5929a7885a3074547791f5ecc4d2f891739/internal/service/chat_pipeline.go#L667-L764)。`before_agent` 在当前发布范围并行召回关键词和向量候选，批量精读已命中的原文，由无检索工具的模型生成带引用的候选交付。发布修订、引用、数值和委派覆盖全部核验后即可交付。首批原文不足时，原有 LangChain `create_agent` 按委派继续调查。编译产物可在调查中作为导航和查证工具。候选草稿及原文只在预取和核验时传给模型。
 
@@ -204,7 +204,7 @@ Skills 作为官方签名插件包的一部分安装。Run 按准入时的启用
 
 调查最多 120 轮、50 万实际 token 和 15 分钟，最终交付最多再用 90 秒。同轮独立工具经原生 ToolNode 并行。同一证据可支持多项结论。结构化草稿通过来源校验后，对照原委派检查数值、条件、表格和其他交付缺项。缺项用 [RAGFlow Chat 的原文收尾路径](https://github.com/infiniflow/ragflow/blob/db1cd5929a7885a3074547791f5ecc4d2f891739/internal/agentic_rag/agent.go#L1215-L1243) 处理，由无检索工具的模型用已核验原文整理一次，并保留覆盖更好的结果。调查模型报错、耗尽预算或没有产出草稿时，也可用同一交付整理路径。完整原文事项可同时携带已核验数值和原文。结构化交付前再次复核发布状态并报告缺口。
 
-研究 checkpoint 保留完整 `KnowledgeDelivery`，父 Agent 初次收到按预算投影的事实、引用和待取回事项。完整原文按内容登记一次，相关结论共用原文标识。父 Agent 可用 `check_async_task` 对当前 Thread 的同一已完成知识任务按事项或偏移读取剩余结果，父模型请求按原任务关联和 Business API 当前发布状态核验每页引用，重复出现的原文沿用同一标识。任务记录保存委派和追加的输入消息、Run 标识以及子 Agent 交付复核摘要，按当前 dispatch 拦截迟到复核事件。父 Agent 首次领取一次运行的结果时记录领取时间和回答消息标识。只读子会话合并正式 checkpoint 和当轮消息进度，原件和块定位来自核验过的来源。引用复用沿用 [RAGFlow Chat 的证据登记](https://github.com/infiniflow/ragflow/blob/db1cd5929a7885a3074547791f5ecc4d2f891739/internal/agentic_rag/evidence_registry.go)，由现有 LangGraph 消息、Store、checkpoint 和证据复核接口实现。
+研究 checkpoint 保留完整 `KnowledgeDelivery`，父 Agent 初次收到按预算投影的事实、引用和待取回事项。完整原文按内容登记一次，相关结论共用原文标识。父 Agent 可用 `check_knowledge_task` 对当前 Thread 的同一已完成知识任务按事项或偏移读取剩余结果，父模型请求按原任务关联和 Business API 当前发布状态核验每页引用，重复出现的原文沿用同一标识。任务记录保存委派和追加的输入消息、Run 标识以及子 Agent 交付复核摘要，按当前 dispatch 拦截迟到复核事件。父 Agent 首次领取一次运行的结果时记录领取时间和回答消息标识。只读子会话合并正式 checkpoint 和当轮消息进度，原件和块定位来自核验过的来源。引用复用沿用 [RAGFlow Chat 的证据登记](https://github.com/infiniflow/ragflow/blob/db1cd5929a7885a3074547791f5ecc4d2f891739/internal/agentic_rag/evidence_registry.go)，由现有 LangGraph 消息、Store、checkpoint 和证据复核接口实现。
 
 父级 `KnowledgeVisualDeliveryMiddleware` 按原生 task 调用 ID 和当前 Thread 识别 `KnowledgeContext`。父子模型在调用前通过 Business API 验证授权和证据，再从受控端点读取有界 PNG。图片仅通过官方 `request.override` 进入本次模型请求副本，原工具消息和 checkpoint 保存引用。合成请求已验证 Responses 图像序列化，图像质量及桌面业务闭环另行验收。
 
@@ -234,11 +234,17 @@ Remove-Item Env:RUN_E2B_LIVE_TESTS
 
 集成 persistence test 位于 `tests/integration/agent/test_agent_server_persistence.py`。Phase 3 deterministic integration 另覆盖不同 Workspace 并发、同 Workspace race、冲突、取消/partial failure、Agent/API crash recovery、relink invalidation 与 credential/provider failure；Phase 5 deterministic/live tests 另覆盖 online creation、generation rotation、correlation discovery、版本化默认策略与 eager kill-confirm。Workspace binding、Auth、Desktop/Tauri、online E2B 与人工 native picker 边界见仓库 [测试](../../../docs/development/testing.md)。Approval Card/user resume 已由 Phase 6 接通；MCP/RFEM production execution 仍保留各自范围与证据边界。
 
+### 通用协作运行契约
+
+Agent Server 用 SQLite 协调库登记团队、规范路径、逻辑轮、消息与准入顺序。LangGraph Thread、Run 和 checkpoint 拥有模型和工具的执行及历史。OpenAI GPT 的 Responses 适配器在完整流式项结束时检查已接收消息，保留已确认项，处置未接纳的调用，并在原逻辑轮重新采样。审批替代先确认旧 interrupt 失效，再从原 checkpoint 恢复同一逻辑轮。工具继续通过现有审批策略和执行回执核对。子轮结果送直属父会话，发起方的完成活动可以独立投影。
+
+`AGENT_COLLABORATION_V2=1` 在隔离验收环境启用通用协作入口。当前发布开关关闭。新版 graph schema 限制旧 Thread 的写入，旧通用工具和 pause/continue 写入路由已经移除。旧 Thread 历史可按授权读取。切换发布前需在原运行环境结束旧轮并核对已经接纳的动作。正式环境的凭据及验证结果见[测试说明](../../../docs/development/testing.md#通用协作-v2-验收)。
+
 ### 子智能体会话的持久展示投影
 
 独立子线程由 `app/agent/plugin_runtime/subagents/` 负责。签名包角色入口冻结名称、安装版本及获准 Connector 工具身份，子图重新核对项目绑定、角色安装和工具版本。进程内 SDK 调用使用独立上下文，受限公开请求仍经过原有 Auth。父 Thread 的关联、任务状态及事件保存在官方 Store，详细对话由子 Thread 的 checkpoint 提供。知识调查运行中，内层模型及工具消息按子任务和 dispatch 写入只读展示投影，现有详情端点可在外层检查点提交前读出。终态由子 Run 确认，完成后从 checkpoint 读取完整会话及结构化引用，清理临时投影。审批提交按父项目与子 Thread、Run、interrupt 逐一绑定。
 
-同一轮启动知识任务后，Agent Server 通过现有 `wait_async_task` 收取交付。每次等待最多 120 秒，期间由运行时查询子 Run，父模型无需逐次推理来轮询。知识任务从运行中退出并回传证据或明确状态后，父模型继续当前轮。其他独立角色可在后台执行，完成时可由后续父 Run 收取结果。
+同一轮启动知识任务后，Agent Server 通过现有 `wait_knowledge_task` 收取交付。每次等待最多 120 秒，期间由运行时查询子 Run，父模型无需逐次推理来轮询。知识任务从运行中退出并回传证据或明确状态后，父模型继续当前轮。其他独立角色可在后台执行，完成时可由后续父 Run 收取结果。
 
 Agent Server 恢复时保留现有 checkpoint 和任务记录，子图运行身份按进程世代校验。用户点击继续后，待审批的子线程回到同一审批。收到决定时，Agent Server 用检查点中的精确调用、冻结角色的工具范围和当前签名安装重建工具绑定。原规范化操作和重建结果相同才允许既有执行门禁继续处理。可能已派发的写操作保留原回执边界。公开关联、详情、审批和暂停/继续由 `app/control_api/subagents.py` 导出 typed contract。历史兼容展示投影仍复用下方的只读组件。
 

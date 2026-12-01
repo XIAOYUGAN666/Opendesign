@@ -8,7 +8,6 @@ from langgraph.store.memory import InMemoryStore
 
 from src.agent.subagents.collaboration.service import SubagentService
 from src.agent.subagents.collaboration.tasks import (
-    SERVER_LIFETIME,
     TaskRecord,
     TaskRepository,
     delegated_messages,
@@ -18,7 +17,7 @@ from src.agent.subagents.collaboration.tasks import (
 def _running_task():
     return TaskRecord(
         id=uuid4(), parent_thread_id=uuid4(), parent_run_id=uuid4(), workspace_id=uuid4(),
-        workspace_binding_version=1, role_id="rhino@official:rhino-modeler", role_name="rhino-modeler",
+        workspace_binding_version=1, role_id="knowledge-researcher", role_name="knowledge-researcher",
         task_name="Inspect", model="openai:gpt-6-luna", permission_profile="ask_user",
         permission_profile_revision=1, run_id=uuid4(), status="running",
     )
@@ -43,7 +42,7 @@ async def test_wait_joins_the_child_without_polling_or_holding_the_parent_lock()
         "values": {"messages": [{"type": "ai", "id": "delivery", "content": "Verified"}]},
     }))
     service = SubagentService(repository, SimpleNamespace(runs=runs, threads=threads))
-    waiting = asyncio.create_task(service.check(task.parent_thread_id, task.id, wait_seconds=2))
+    waiting = asyncio.create_task(service.check_knowledge(task.parent_thread_id, task.id, wait_seconds=2))
     try:
         async with asyncio.timeout(1):
             await entered.wait()
@@ -69,26 +68,11 @@ async def test_wait_timeout_leaves_the_child_running():
     runs = SimpleNamespace(get=AsyncMock(return_value={"status": "running"}), join=AsyncMock(side_effect=join))
     service = SubagentService(repository, SimpleNamespace(runs=runs))
 
-    result = await service.check(task.parent_thread_id, task.id, wait_seconds=0.05)
+    result = await service.check_knowledge(task.parent_thread_id, task.id, wait_seconds=0.05)
 
     assert result["status"] == "running"
     assert await repository.read(task.parent_thread_id, task.id) == task
     runs.join.assert_awaited_once()
-
-
-async def test_list_reports_the_current_child_status_without_claiming_its_delivery():
-    task = _running_task()
-    repository = TaskRepository(InMemoryStore())
-    await repository.save(task)
-    runs = SimpleNamespace(get=AsyncMock(return_value={"status": "success"}))
-    threads = SimpleNamespace(get_state=AsyncMock(return_value={"values": {}}))
-    service = SubagentService(repository, SimpleNamespace(runs=runs, threads=threads))
-
-    listed, = await service.list_tasks(task.parent_thread_id)
-
-    assert listed["status"] == "completed"
-    assert "result" not in listed
-    assert (await repository.read(task.parent_thread_id, task.id)).reported_at is None
 
 
 async def test_role_mentions_preserve_the_parents_multi_role_scheduling_decision():
@@ -156,35 +140,6 @@ async def test_quota_distinguishes_parent_and_keeps_terminal_history():
     assert await store.read(other, first[0].id) is None
 
 
-async def test_restart_requires_continue_before_reviewing_the_original_interrupt():
-    task = TaskRecord(
-        id=uuid4(), parent_thread_id=uuid4(), parent_run_id=uuid4(), workspace_id=uuid4(),
-        workspace_binding_version=1, role_id="rhino@official:rhino-modeler",
-        role_name="rhino-modeler", task_name="Create a test solid", model="openai:gpt-6-luna",
-        permission_profile="ask_user", permission_profile_revision=1,
-        server_lifetime=uuid4(), run_id=uuid4(), status="waiting",
-    )
-    repository = TaskRepository(InMemoryStore())
-    await repository.save(task)
-    runs = SimpleNamespace(
-        get=AsyncMock(return_value={"status": "interrupted"}),
-        create=AsyncMock(),
-    )
-    state = {"next": ["tools"], "tasks": [{"interrupts": [{"id": "review"}]}]}
-    threads = SimpleNamespace(get_state=AsyncMock(return_value=state))
-    service = SubagentService(repository, SimpleNamespace(runs=runs, threads=threads))
-
-    restored = await service.refresh(task)
-    assert (restored.id, restored.run_id, restored.status) == (task.id, task.run_id, "paused")
-    runs.create.assert_not_awaited()
-
-    await service.continue_all(task.parent_thread_id)
-    resumed = await repository.read(task.parent_thread_id, task.id)
-    assert resumed and (resumed.status, resumed.run_id) == ("waiting", task.run_id)
-    assert resumed.server_lifetime == SERVER_LIFETIME
-    runs.create.assert_not_awaited()
-
-
 async def test_check_reuses_complete_knowledge_delivery_in_the_owning_thread():
     parent, other = uuid4(), uuid4()
     task = TaskRecord(
@@ -204,14 +159,14 @@ async def test_check_reuses_complete_knowledge_delivery_in_the_owning_thread():
     await repository.save(task)
     service = SubagentService(repository, SimpleNamespace(threads=SimpleNamespace(get_state=get_state)))
 
-    assert (await service.check(other, task.id, item_ids=["table"]))["status"] == "taskNotFound"
+    assert (await service.check_knowledge(other, task.id, item_ids=["table"]))["status"] == "taskNotFound"
     get_state.assert_not_awaited()
-    assert (await service.check(parent, task.id))["knowledge_delivery"]["items"] == facts[:1]
-    result = await service.check(parent, task.id, item_ids=["table"], offset=0)
+    assert (await service.check_knowledge(parent, task.id))["knowledge_delivery"]["items"] == facts[:1]
+    result = await service.check_knowledge(parent, task.id, item_ids=["table"], offset=0)
     assert [item["value"] for item in result["knowledge_delivery"]["items"]] == [12]
     assert result["knowledge_delivery"]["next_offset"] is None
 
-async def test_records_delegation_review_and_immediate_followup_on_the_same_task():
+async def test_records_and_reports_knowledge_delivery_once():
     task = TaskRecord(
         id=uuid4(), parent_thread_id=uuid4(), parent_run_id=uuid4(), workspace_id=uuid4(),
         workspace_binding_version=1, role_id="knowledge-researcher", role_name="knowledge-researcher",
@@ -220,7 +175,7 @@ async def test_records_delegation_review_and_immediate_followup_on_the_same_task
     )
     repository = TaskRepository(InMemoryStore())
     client = SimpleNamespace(
-        runs=SimpleNamespace(create=AsyncMock(side_effect=[{"run_id": str(uuid4())}, {"run_id": str(uuid4())}]),
+        runs=SimpleNamespace(create=AsyncMock(return_value={"run_id": str(uuid4())}),
                              get=AsyncMock(return_value={"status": "success"})),
         threads=SimpleNamespace(create=AsyncMock(), get_state=AsyncMock(return_value={"values": {
             "structured_response": {"kind": "knowledge_delivery", "outcome": "partial", "items": [{}], "gaps": [{}]},
@@ -233,7 +188,7 @@ async def test_records_delegation_review_and_immediate_followup_on_the_same_task
         ToolMessage("private evidence", tool_call_id="call"),
         HumanMessage(content=[{"type": "text", "text": "Give me the limit."}]),
     ]
-    first = await service.start(task, history, "Find the entire table.", mode="isolated")
+    first = await service.start_knowledge(task, history, "Find the entire table.")
     assert first.events[-1].text == "Find the entire table."
     assert client.runs.create.await_args.kwargs["input"]["messages"] == [{
         "role": "user", "content": "Find the entire table.", "id": first.events[-1].message_id,
@@ -241,62 +196,15 @@ async def test_records_delegation_review_and_immediate_followup_on_the_same_task
     }]
     review = repository.review_writer(first)
     await review("Check the units.")
-    await service.check(task.parent_thread_id, task.id)
-    await service.check(task.parent_thread_id, task.id)
-    assert (await service.update(task.parent_thread_id, str(task.id), "Read the footnotes."))["status"] == "running"
+    await service.check_knowledge(task.parent_thread_id, task.id)
+    await service.check_knowledge(task.parent_thread_id, task.id)
     await review("A late event from the previous run.")
     recorded = await repository.read(task.parent_thread_id, task.id)
     assert [(event.action, event.text) for event in recorded.events] == [
         ("started", "Find the entire table."), ("reviewing", "Check the units."),
-        ("completed", "1 项核验结论，1 项待核实"), ("reported", None), ("updated", "Read the footnotes."),
+        ("completed", "1 项核验结论，1 项待核实"), ("reported", None),
     ]
-    assert recorded.events[-2].message_id == "first-delivery"
-
-
-async def test_continue_parent_uses_one_context_envelope_for_checkpoint_replay(monkeypatch):
-    from src.interfaces.langgraph import auth
-
-    parent = uuid4()
-    checkpoint = str(uuid4())
-    repository = TaskRepository(InMemoryStore())
-    context = {"model": "openai:gpt-6-luna", "reasoning_effort": "high"}
-    await repository.set_pause_state(parent, {
-        "paused": True, "checkpoint": checkpoint, "run_id": str(uuid4()), "context": context,
-    })
-
-    async def admit(thread, envelope, admission):
-        assert thread == parent
-        assert envelope["context"] == context
-        envelope["config"].setdefault("configurable", {})["plugin_scope_ref"] = "owned-scope"
-        admission["metadata"]["plugin_scope_ref"] = "owned-scope"
-
-    monkeypatch.setattr(auth, "_admit_plugin_scope", admit)
-    runs = SimpleNamespace(create=AsyncMock())
-    threads = SimpleNamespace(get_state=AsyncMock(return_value={
-        "checkpoint": {"checkpoint_id": checkpoint}, "next": ["model"], "tasks": [],
-    }))
-    service = SubagentService(repository, SimpleNamespace(runs=runs, threads=threads))
-
-    await service._continue_parent(parent)
-
-    runs.create.assert_awaited_once_with(
-        str(parent), "agent", input=None, checkpoint_id=checkpoint,
-        multitask_strategy="reject", durability="sync",
-        config={"max_concurrency": 3, "configurable": {**context, "plugin_scope_ref": "owned-scope"}},
-        metadata={"plugin_scope_ref": "owned-scope"},
-    )
-
-
-async def test_pause_again_after_continuing_an_idle_parent():
-    parent = uuid4()
-    repository = TaskRepository(InMemoryStore())
-    await repository.set_pause_state(parent, {"paused": False})
-    runs = SimpleNamespace(list=AsyncMock(return_value=[]))
-    service = SubagentService(repository, SimpleNamespace(runs=runs))
-
-    await service.pause_all(parent)
-
-    assert await repository.pause_state(parent) == {"paused": True}
+    assert recorded.events[-1].message_id == "first-delivery"
 
 
 async def test_current_knowledge_task_is_joined_before_the_parent_model_answers():
@@ -313,12 +221,12 @@ async def test_current_knowledge_task_is_joined_before_the_parent_model_answers(
     waits = []
 
     @tool
-    async def start_async_task(role_id: str) -> dict:
+    async def start_knowledge_task(role_id: str) -> dict:
         """Launch the requested role."""
         return {"task_id": str(task_id), "role": role_id, "status": "running"}
 
     @tool
-    async def wait_async_task(task_id: UUID, timeout_seconds: float, runtime: ToolRuntime) -> ToolMessage:
+    async def wait_knowledge_task(task_id: UUID, timeout_seconds: float, runtime: ToolRuntime) -> ToolMessage:
         """Read the authoritative task outcome after a bounded wait."""
         waits.append((task_id, timeout_seconds))
         return ToolMessage(
@@ -331,14 +239,14 @@ async def test_current_knowledge_task_is_joined_before_the_parent_model_answers(
         async def awrap_model_call(self, request, handler):
             if not any(isinstance(message, ToolMessage) for message in request.messages):
                 return ModelResponse(result=[AIMessage(content="", tool_calls=[{
-                    "name": "start_async_task", "id": "launch", "args": {"role_id": "knowledge-researcher"},
+                    "name": "start_knowledge_task", "id": "launch", "args": {"role_id": "knowledge-researcher"},
                 }])])
             assert request.messages[-1].content == "verified evidence"
             return ModelResponse(result=[AIMessage(content="Answer with sources")])
 
     agent = create_agent(
         FakeMessagesListChatModel(responses=[]),
-        tools=[start_async_task, wait_async_task],
+        tools=[start_knowledge_task, wait_knowledge_task],
         middleware=[WaitForKnowledgeTasks(), ScriptedParent()],
     )
     state = await agent.ainvoke({"messages": [HumanMessage("Find the relevant table")]})

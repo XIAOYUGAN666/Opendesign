@@ -78,7 +78,7 @@ def knowledge_tasks(messages: Sequence[BaseMessage]) -> set[str]:
     delegated = {
         message.tool_call_id
         for message in messages if isinstance(message, ToolMessage)
-        and message.name in {"check_async_task", "wait_async_task"}
+        and message.name in {"check_knowledge_task", "wait_knowledge_task"}
         and isinstance(message.response_metadata.get("knowledgeAsyncTaskId"), str)
     }
     return delegated | {

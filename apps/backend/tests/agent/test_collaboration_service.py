@@ -205,7 +205,7 @@ async def test_completion_activity_reaches_initiator_without_waking_its_mailbox(
 
 
 def test_tool_schema_omits_spawn_when_disabled_and_rejects_unknown_arguments():
-    role = SimpleNamespace(id="sample", definition=SimpleNamespace(description="Review"))
+    role = SimpleNamespace(id="sample", definition=SimpleNamespace(description="Review", model="inherit"))
     tools = create_collaboration_tools((role,), None, None, None, allow_spawn=False)
     assert {item.name for item in tools} == {
         "send_message", "followup_task", "wait_agent", "list_agents", "interrupt_agent",

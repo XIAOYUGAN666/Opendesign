@@ -30,9 +30,8 @@ OPEN_TASK_STATUSES = ("starting", "running", "waiting", "paused")
 MAX_OPEN_TASKS = 4
 MAX_TEAM_THREADS = 4
 SERVER_LIFETIME = uuid4()
-TASK_TOOL_NAMES = frozenset({
-    "start_async_task", "list_async_tasks", "check_async_task", "wait_async_task",
-    "update_async_task", "cancel_async_task",
+KNOWLEDGE_TASK_TOOL_NAMES = frozenset({
+    "start_knowledge_task", "check_knowledge_task", "wait_knowledge_task", "cancel_knowledge_task",
 })
 COLLABORATION_TOOL_NAMES = frozenset({
     "spawn_agent", "send_message", "followup_task", "wait_agent", "list_agents", "interrupt_agent",
@@ -1481,13 +1480,6 @@ class TaskRepository:
         from src.agent.middleware.task_sessions import presentation_write
 
         await presentation_write(self.store.adelete)(*self.progress_key(task))
-
-    async def pause_state(self, parent: UUID) -> dict | None:
-        item = await self.store.aget(("subagent_sessions", str(parent)), "pause")
-        return item.value if item is not None and item.value.get("paused") is True else None
-
-    async def set_pause_state(self, parent: UUID, value: dict) -> None:
-        await self.store.aput(("subagent_sessions", str(parent)), "pause", value)
 
     async def reserve(self, task: TaskRecord) -> bool:
         async with self.lock(task.parent_thread_id):

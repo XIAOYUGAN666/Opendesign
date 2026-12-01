@@ -42,6 +42,7 @@ from src.agent.workspace.thread_client import AgentRuntimeThreadClient
 from src.agent.workspace.filesystem.sync import WorkspaceSynchronizer
 from src.agent.workspace.lazy_backend import WorkspaceRunScope
 from src.agent.workspace.timing import RuntimeTiming
+from src.agent.subagents.collaboration.model import supports_collaboration_model
 from src.agent.attachments.client import AttachmentClient
 from src.agent.attachments.contracts_generated import AttachmentScope
 from src.agent.attachments.sandbox_inputs import AttachmentSandboxInputs
@@ -231,12 +232,14 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
         # Physical factory exit is not logical completion: HITL checkpoints
         # retain this scope. T20 settles official acceptance/terminal facts.
         journal = TaskRepository.configured(runtime.store) if TaskRepository.is_configured() else None
+        supports_collaboration = False
         if journal is not None:
+            model = scope.runtime_context.model if scope.runtime_context is not None else None
+            supports_collaboration = supports_collaboration_model(model)
             root = await journal.register_team(context.thread_id, context.workspace_id, context.workspace_binding_version)
             physical_run_id = _run_identifiers(config)[1]
-            model = scope.runtime_context.model if scope.runtime_context is not None else None
             await journal.track_root_run(
-                root, context.logical_run_id, physical_run_id, steerable=bool(model and model.startswith("openai:")),
+                root, context.logical_run_id, physical_run_id, steerable=supports_collaboration,
             )
         async with borrow_logical_catalog(scope) as plugin_catalog:
             yield await asyncio.to_thread(
@@ -246,7 +249,7 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
                     effective_run_context=execution.effective_run_context,
                     plugin_catalog=plugin_catalog,
                     plugin_roles=scope.roles,
-                    **({"collaboration_repository": journal} if journal is not None else {}),
+                    **({"collaboration_repository": journal} if journal is not None and supports_collaboration else {}),
                     skills_root=scope.skills.root,
                     skills_sources=scope.skills.discovery_sources,
                     attachment_backend=AttachmentBackend(attachment_client, attachment_scope),

@@ -1,10 +1,7 @@
 "use client";
 import { createToolUIToolkit } from "@/components/assistant-ui/elements/tool-ui/toolkit";
 import { TodoToolUI } from "@/components/assistant-ui/elements/tool-ui/plan-tool-ui";
-import {
-  TaskToolUI,
-  useTaskIndex,
-} from "@/features/chat/components/task-presentation";
+import { TaskToolUI } from "@/features/chat/components/task-presentation";
 
 import {
   AssistantRuntimeProvider,
@@ -16,7 +13,6 @@ import {
   type AssistantRuntime,
 } from "@assistant-ui/react";
 import { Client } from "@langchain/langgraph-sdk";
-import { isTauri } from "@tauri-apps/api/core";
 import {
   getAgentServerFetch,
   disposeAgentServerFetch,
@@ -1130,7 +1126,6 @@ export async function cancelActiveAgentRun(
 }
 
 function AgentRunCancel() {
-  const taskIndex = useTaskIndex();
   const { state } = useAgentServerRuntime();
   const connection = state.phase === "ready" ? state.connection : undefined;
   const stream = useLangChainStream();
@@ -1156,11 +1151,9 @@ function AgentRunCancel() {
   );
   const pending = useRef<AbortController | null>(null);
   const [stopping, setStopping] = useState(false);
-  const sessionControl = isTauri() ? taskIndex.client : undefined;
   useEffect(() => () => pending.current?.abort(), [connection, threadId]);
   return (
     <ComposerCancelButton
-      aria-label={sessionControl ? "暂停会话" : "停止生成"}
       disabled={stopping || !client || !threadId}
       aria-busy={stopping}
       onClick={(event) => {
@@ -1181,12 +1174,7 @@ function AgentRunCancel() {
             // The installed v2 SDK does not retain the physical Run ID after
             // input.respond. Read the authoritative active Run before stopping
             // the official runtime; never infer cancellation from local idle.
-            if (sessionControl) {
-              await sessionControl.control(threadId, "pause");
-              taskIndex.refresh?.();
-            } else {
-              await cancelActiveAgentRun(client.runs, threadId, abort.signal);
-            }
+            await cancelActiveAgentRun(client.runs, threadId, abort.signal);
             if (
               !abort.signal.aborted &&
               controller.rootStore.getSnapshot().threadId === threadId

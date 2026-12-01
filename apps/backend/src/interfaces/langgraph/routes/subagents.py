@@ -2,7 +2,6 @@
 
 from datetime import datetime
 from types import SimpleNamespace
-from typing import Literal
 from uuid import UUID
 
 import httpx
@@ -10,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from langgraph.graph.message import add_messages
 from starlette.routing import Route
 
-from src.agent.approvals.state_client import ApprovalStateClient, ApprovalStateError
+from src.agent.approvals.state_client import ApprovalStateClient
 from src.agent.approvals.interrupts import ApprovalInterruptPayload, ApprovalInterruptResponse
 from src.agent.subagents.knowledge_researcher.schemas import KnowledgeDelivery
 from src.agent.subagents.collaboration.service import SubagentService, child_client
@@ -65,7 +64,6 @@ class SubagentDetail(BaseModel):
 
 class SubagentList(BaseModel):
     tasks: list[SubagentView]
-    paused: bool
     completionActivity: tuple[TaskEvent, ...] = Field(default_factory=tuple)
 
 
@@ -78,11 +76,6 @@ class RoleOption(BaseModel):
 
 class RoleOptions(BaseModel):
     roles: list[RoleOption]
-
-
-class PauseSubagents(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    action: Literal["pause", "continue"]
 
 
 class ResumeSubagentApproval(BaseModel):
@@ -186,8 +179,9 @@ async def list_subagents(request):
             tasks = []
             for task in await repository.list(parent):
                 if _belongs(task, binding):
-                    tasks.append(SubagentView.from_task(await service.refresh(task)))
-            paused = bool(await repository.pause_state(parent)) or any(task.status == "paused" for task in tasks)
+                    if task.role_id == "knowledge-researcher":
+                        task = await service.refresh(task)
+                    tasks.append(SubagentView.from_task(task))
         actor = await coordination.agent_for_thread(parent) if coordination is not None else None
         if actor is not None:
             for child in await coordination.children_for_parent(actor):
@@ -196,7 +190,7 @@ async def list_subagents(request):
                     if view is not None:
                         tasks.append(view)
         completion = await coordination.completion_activity(actor) if actor is not None else ()
-    return SubagentList(tasks=tasks, paused=paused, completionActivity=completion).model_dump(mode="json", by_alias=True)
+    return SubagentList(tasks=tasks, completionActivity=completion).model_dump(mode="json", by_alias=True)
 
 
 async def show_subagent(request):
@@ -214,7 +208,8 @@ async def show_subagent(request):
             task = await repository.read(parent, task_id)
             if task is None or not _belongs(task, binding):
                 return None
-            task = await SubagentService(repository, client).refresh(task)
+            if task.role_id == "knowledge-researcher":
+                task = await SubagentService(repository, client).refresh(task)
             state = await client.threads.get_state(str(task.id)) if task.run_id else {}
             values = state.get("values", {})
             messages = values.get("messages", [])
@@ -252,27 +247,10 @@ async def show_subagent(request):
                     outcome="no_evidence", stop_reason="source_recheck_required",
                     gaps=(EvidenceGap(item_id="source", reason="source_changed", missing="完整原文的发布状态或访问范围当前无法确认。"),),
                 )
-        try:
-            pending = ApprovalStateClient.parse_pending(task.id, state) if task.status == "waiting" else None
-        except ApprovalStateError:
-            raise ValueError("subagentStateUnavailable") from None
-        interrupts = [SubagentInterrupt(id=item.interrupt_id, payload=item.payload) for item in pending.interrupts] if pending else []
         return SubagentDetail(
             task=SubagentView.from_task(task), messages=messages,
-            interrupts=interrupts, knowledgeDelivery=delivery,
+            interrupts=[], knowledgeDelivery=delivery,
         ).model_dump(mode="json", by_alias=True)
-
-
-async def control_subagents(request):
-    parent, _ = await _parent(request)
-    body = await _body(request, PauseSubagents)
-    async with child_client() as client:
-        service = SubagentService(TaskRepository(_DeploymentStore(client.store)), client)
-        if body.action == "pause":
-            await service.pause_all(parent)
-        else:
-            await service.continue_all(parent)
-    return {"action": body.action}
 
 
 async def _approve_collaboration_child(client, repository, child, binding, body):
@@ -322,12 +300,7 @@ async def approve_subagent(request):
             child = await coordination.resolve_agent(actor, str(task_id))
             if child is not None and child != actor and actor.path.is_prefix_of(child.path):
                 return await _approve_collaboration_child(client, coordination, child, binding, body)
-        repository = TaskRepository(_DeploymentStore(client.store))
-        task = await repository.read(parent, task_id)
-        if task is None or not _belongs(task, binding):
-            return None
-        result = await SubagentService(repository, client).approve(parent, task_id, body.runId, body.responses)
-    return SubagentView.from_task(result).model_dump(mode="json")
+    return None
 
 
 async def list_role_options(request):
@@ -352,7 +325,6 @@ BASE = "/threads/{threadId:uuid}/subagents"
 routes = [
     Route("/subagent-roles", _authorized(list_role_options), methods=["GET"]),
     Route(BASE, _authorized(list_subagents), methods=["GET"]),
-    Route(BASE + "/control", _authorized(control_subagents), methods=["POST"]),
     Route(BASE + "/{taskId:uuid}", _authorized(show_subagent), methods=["GET"]),
     Route(BASE + "/{taskId:uuid}/approval", _authorized(approve_subagent), methods=["POST"]),
 ]

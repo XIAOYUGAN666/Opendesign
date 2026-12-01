@@ -287,6 +287,10 @@ Desktop `typecheck`、Jest（26 suites / 102 tests）、focused ESLint、全量 
 
 详见 [当前架构](architecture/overview.md)、[开发环境](development/setup.md)、[测试](development/testing.md) 和 [Desktop 架构](../apps/desktop/docs/architecture.md)。
 
+## 通用协作 V2（隔离验收完成，发布待放行）
+
+通用派遣、消息、等待、续派、中断、活动和审批替代已接入 V2 契约。旧通用工具与暂停/继续写入入口已移除，知识交付由专用工具承接。隔离 Windows Tauri 已用真实 GPT-6 Luna 和标准 MCP 验证同轮重判、旧审批失效、替代工具执行回执、子会话刷新恢复和精确中断。正式开发配置缺少 E2B 凭据，发布开关关闭。 [验收记录](development/testing.md#通用协作-v2-验收)
+
 ## 子智能体只读侧栏与知识返回协议
 
 2026-11-01，子智能体会话与实际起止时间、complete/error/cancelled 展示事实由 Agent Server 写入官方 Store；Frontend 使用官方 discovery、scoped messages 和 ReadonlyThreadProvider，共享现有聊天 UI。记录按 Thread／logical run／原 AI 消息与 tool-call ID 关联；类型由 Python 导出，UI 只有绑定 Thread 的读取权限。进程重启恢复由 [实际 Server 重启测试](../apps/backend/tests/integration/agent/test_subagent_process_restart.py) 覆盖；本地 dev Store 的周期落盘不等同于断电 fsync，真实 Tauri/生产数据库与付费 Provider 仍为独立验收。

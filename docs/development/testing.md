@@ -2,6 +2,14 @@
 
 知识检索重构的原生契约有两项独立证据。API Server 的 `tests/compatibility/knowledge/test_qdrant_query_contract.py` 使用 `RUN_KNOWLEDGE_QDRANT_LIVE=1` 和 `KNOWLEDGE_TEST_QDRANT_URL` 指向临时 Qdrant 1.20 服务，检验中文全文、分库 IDF、混合融合、分组与分页。Agent Server 的 `tests/integration/agent/test_knowledge_native_contract.py` 验证原生 `task` 的关联与结构化回传；显式设置 `RUN_KNOWLEDGE_RESEARCHER_LUNA_LIVE_TESTS=1` 后追加真实 Luna 合成工具与原生输出探针。临时 Qdrant v1.20.0 通过查询探针，Luna 通过工具与 `ProviderStrategy` 共用探针，原生任务夹具通过 `ToolStrategy` 回传探针。两项都用合成数据，和实际资料端到端验收分别记录。
 
+## 通用协作 V2 验收
+
+从 `apps/backend` 执行 `uv run --frozen pytest -q`。定向回归使用 `tests/agent/test_collaboration_*.py`、`tests/integration/agent/test_collaboration_*.py`、知识交付和双进程启动测试。Desktop 单独执行 Jest、类型检查、静态构建、`pnpm run test:e2e`、官方审批兼容、生成契约检查和 `pnpm run test:native:agent-http`。浏览器固定服务不发送真实模型请求。
+
+2026-12-01 在独立 Windows Tauri、开发 PostgreSQL 数据库及 Agent 状态目录中启动了正式 FastAPI 与 LangGraph 应用，两侧 readiness 均达到 `ready`。用该环境的测试沙箱边界完成真实 GPT-6 Luna 和标准 stdio MCP 验证。核对到完整推理项结束触发抢占，补充指令进入同一主逻辑轮一次，新的 GPT 回复采用了新指令。子审批替代保留原 Thread 和逻辑轮，迟到的旧审批返回 `409 approvalSuperseded`。MCP 共收到一次只读调用、零次旧动作和一次批准后的新动作，新工具执行有回执。原生刷新后从同一主会话重新定位子记录，在原子 Thread 续派并确认指定轮中断。现场采样记录只有 `gpt-6-luna`。
+
+正式开发配置的普通请求在调用模型前返回 `503 E2B_CREDENTIAL_MISSING`。上述隔离验收使用仓库已有的测试沙箱适配，GPT、MCP、审批和两个 HTTP 应用均实际运行。正式环境放行仍须补齐 E2B 凭据并核对旧在途轮和已接纳的调用，当前发布开关保持关闭。
+
 ## 知识库重构验收
 
 2026-11-22 在同一 Windows 开发环境，从 OpenDesign 的原生文件选择器上传三份指定 PDF。胶合木手册、GB 55001-2021 和 GB 55002-2021 均通过实际 MinerU、Model Studio、PostgreSQL 和 Qdrant 1.20.0 发布。手册遇到 MinerU `ref_text` 后保存了解析归档。补齐参考文献块映射并从桌面重试时复用该归档，另外两份首次发布成功。验收数据使用独立的开发 PostgreSQL 数据库和 Qdrant 实例。旧开发 Qdrant 的十个知识集合逐个精确计数为零后删除。

@@ -11,7 +11,7 @@ from src.agent.plugins.discovery_contract import (
     PLUGIN_DISCOVERY_TOOL_NAME,
     PluginDiscoveryInput,
 )
-from src.agent.subagents.collaboration.tasks import COLLABORATION_TOOL_NAMES, TASK_TOOL_NAMES
+from src.agent.subagents.collaboration.tasks import COLLABORATION_TOOL_NAMES, KNOWLEDGE_TASK_TOOL_NAMES
 
 from src.agent.approvals.types import (
     ActionNormalizationError,
@@ -151,7 +151,7 @@ class ActionNormalizer:
                 kind="internal", tool_name=name,
                 payload={"serverIds": discovery.server_ids}, risk="read_only",
             )
-        if name in TASK_TOOL_NAMES or name in COLLABORATION_TOOL_NAMES:
+        if name in KNOWLEDGE_TASK_TOOL_NAMES or name in COLLABORATION_TOOL_NAMES:
             if not isinstance(args, dict):
                 raise ActionNormalizationError("ACTION_ARGUMENTS_INVALID")
             return _action(

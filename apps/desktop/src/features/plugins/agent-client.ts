@@ -198,15 +198,6 @@ export function createSubagentClient(
         await request(details(threadId, taskId), { signal }),
       );
     },
-    async control(threadId: string, action: "pause" | "continue") {
-      return parse<components["schemas"]["PauseSubagents"]>(
-        "PauseSubagents",
-        await request(`${tasks(threadId)}/control`, {
-          method: "POST",
-          body: JSON.stringify({ action }),
-        }),
-      );
-    },
     async approve(
       threadId: string,
       taskId: string,

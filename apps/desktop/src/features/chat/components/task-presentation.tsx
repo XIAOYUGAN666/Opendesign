@@ -112,7 +112,6 @@ type TaskIndex = {
   entries: readonly Entry[];
   client?: SubagentClient;
   refresh?: () => void;
-  paused?: boolean;
 };
 const IndexContext = createContext<TaskIndex>({
   phase: "loading",
@@ -255,7 +254,6 @@ export function TaskPresentationProvider({
     client: SubagentClient;
     tasks: readonly components["schemas"]["SubagentView"][];
     completionActivity: readonly components["schemas"]["TaskEvent"][];
-    paused: boolean;
   }>();
   const [asyncRevision, refreshAsync] = useState(0);
   const refresh = useMemo(() => () => refreshAsync((value) => value + 1), []);
@@ -273,7 +271,6 @@ export function TaskPresentationProvider({
           client,
           tasks: result.tasks,
           completionActivity: result.completionActivity ?? [],
-          paused: result.paused,
         });
         again ||= result.tasks.some((task) => isDelegatedActive(task.status));
       } catch {
@@ -409,10 +406,6 @@ export function TaskPresentationProvider({
       running: parentRunning,
       client,
       refresh,
-      paused:
-        delegated?.threadId === stream?.threadId &&
-        delegated?.client === client &&
-        delegated?.paused,
     };
   }, [
     agents,
@@ -739,7 +732,7 @@ export function TaskToolUI(
     (props.isError || delivery?.outcome === "failed" ? "error" : undefined) ??
     (props.status.type === "incomplete" && props.status.reason === "cancelled"
       ? "cancelled"
-      : !["start_async_task", "spawn_agent"].includes(props.toolName) &&
+      : !["start_knowledge_task", "spawn_agent"].includes(props.toolName) &&
           props.result !== undefined
         ? "complete"
         : taskTerminal(entry));
@@ -772,7 +765,7 @@ export function TaskToolUI(
 
 export function isDelegationTool(name: string) {
   return (
-    name === "task" || name === "start_async_task" || name === "spawn_agent"
+    name === "task" || name === "start_knowledge_task" || name === "spawn_agent"
   );
 }
 
