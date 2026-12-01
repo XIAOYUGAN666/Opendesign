@@ -8,7 +8,7 @@ use super::{
     PermissionProfilePublicError, ResetApplicationPermissionProfileRequest,
     SetApplicationPermissionProfileRequest,
 };
-use crate::agent_server::AgentServerControlConnection;
+use crate::backend::agent::AgentServerControlConnection;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 const GET_REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -217,13 +217,13 @@ mod tests {
 
     use super::PermissionProfileClient;
     use crate::{
-        agent_server::{AgentControlAccessToken, AgentServerControlConnection},
+        backend::agent::{AgentControlAccessToken, AgentServerControlConnection},
         permission_profile::PermissionProfile,
     };
 
     fn control_connection(port: u16) -> AgentServerControlConnection {
         AgentServerControlConnection::from_ready_connection(
-            &crate::agent_server::AgentServerConnection::loopback(port),
+            &crate::backend::agent::AgentServerConnection::loopback(port),
             AgentControlAccessToken::from_secret("control-test-token"),
         )
         .expect("canonical connection")

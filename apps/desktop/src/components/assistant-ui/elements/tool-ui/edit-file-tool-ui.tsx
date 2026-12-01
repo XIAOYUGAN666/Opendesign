@@ -1,6 +1,6 @@
 "use client";
 import type { ToolCallMessagePartComponent } from "@assistant-ui/react";
-import { selectToolArtifact } from "@/lib/agent-server/tool-artifact-contract";
+import { selectToolArtifact } from "@/features/chat/tool-artifact-contract";
 import { CodeDiff } from "@/components/assistant-ui/elements/code-diff";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import { ToolCallFrame } from "./tool-call-frame";

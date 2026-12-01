@@ -4,9 +4,9 @@ import { Client } from "@langchain/langgraph-sdk";
 import {
   getAgentServerFetch,
   disposeAgentServerFetch,
-} from "../../src/lib/agent-server/http-transport";
-import type { AgentServerConnection } from "../../src/lib/agent-server/agent-server-contract";
-import { searchKnowledge } from "../../src/lib/agent-server/knowledge-search-client";
+} from "../../src/lib/backend/transport/http-transport";
+import type { AgentServerConnection } from "../../src/lib/backend/lifecycle/agent-server-contract";
+import { searchKnowledge } from "../../src/features/knowledge/knowledge-search-client";
 
 const timings: number[] = [];
 const controllers: AbortController[] = [];

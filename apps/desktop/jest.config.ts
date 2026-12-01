@@ -8,7 +8,7 @@ const createJestConfig = nextJest({
 const config: Config = {
   coverageProvider: "v8",
   moduleNameMapper: {
-    "^plugin-client$": "<rootDir>/src/lib/plugins/client.ts",
+    "^plugin-client$": "<rootDir>/src/features/plugins/client.ts",
     "^@/(.*)$": "<rootDir>/src/$1",
   },
   setupFilesAfterEnv: ["<rootDir>/jest.setup.ts"],

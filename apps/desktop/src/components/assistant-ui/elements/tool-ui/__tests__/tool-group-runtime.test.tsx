@@ -16,7 +16,7 @@ import {
 } from "@/components/assistant-ui/elements/tool-ui/tool-group-presentation";
 import { ToolFallbackRouter } from "@/components/assistant-ui/elements/tool-ui/tool-fallback-router";
 import { ToolUIContextProvider } from "@/components/assistant-ui/elements/tool-ui/tool-ui-context";
-import type { SourceActivityRecord } from "@/lib/agent-server/generated/presentation-contract";
+import type { SourceActivityRecord } from "@/features/chat/generated/presentation-contract";
 const source: SourceActivityRecord = {
   schemaVersion: 1,
   recordKind: "source",

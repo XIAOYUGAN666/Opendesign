@@ -15,7 +15,7 @@ import {
 import type {
   MCPToolDisplay,
   SourceActivityRecord,
-} from "@/lib/agent-server/generated/presentation-contract";
+} from "@/features/chat/generated/presentation-contract";
 import { useToolUIContext } from "./tool-ui-context";
 import { useThreadReadOnly } from "@/components/assistant-ui/elements/thread-readonly";
 import {

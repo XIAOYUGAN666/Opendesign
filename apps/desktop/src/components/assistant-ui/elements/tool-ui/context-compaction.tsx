@@ -8,7 +8,7 @@ import {
 } from "@/components/assistant-ui/elements/collapsible-root";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
-import type { ContextCompactionRecord } from "@/lib/agent-server/generated/presentation-contract";
+import type { ContextCompactionRecord } from "@/features/chat/generated/presentation-contract";
 
 export function ContextCompaction({
   record,

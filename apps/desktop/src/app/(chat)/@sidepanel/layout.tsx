@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { SidePanelHeader } from "@/components/chat/sidepanel/sidepanel-header";
+import { SidePanelHeader } from "@/features/chat/components/sidepanel/sidepanel-header";
 
 export default function SidePanelLayout({ children }: { children: ReactNode }) {
   return (

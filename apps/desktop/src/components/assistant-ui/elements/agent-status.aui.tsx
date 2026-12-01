@@ -22,7 +22,7 @@ import {
   taskMeta,
   taskStateOf,
   useTaskElapsed,
-} from "../utils/task";
+} from "@/components/assistant-ui/utils/task";
 
 export type TaskSummary = {
   readonly total: number;

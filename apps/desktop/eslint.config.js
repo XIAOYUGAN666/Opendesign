@@ -5,15 +5,9 @@ import nextTypescript from "eslint-config-next/typescript";
 
 const restrictedPathZones = [
   {
-    target: ["./src/components", "./src/hooks", "./src/lib"],
+    target: ["./src/components", "./src/features", "./src/hooks", "./src/lib"],
     from: "./src/app",
     message: "Outside-app code must not depend on App Router composition.",
-  },
-  {
-    target: "./src/components/app",
-    from: "./src/components/chat",
-    message:
-      "Global app components must not depend on chat product components.",
   },
 ];
 
@@ -35,6 +29,26 @@ export default defineConfig([
             {
               group: ["../*"],
               message: "Use the @/ alias instead of parent-relative imports.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/lib/backend/**/*.{ts,tsx}"],
+    ignores: ["**/__tests__/**"],
+    rules: {
+      "import/no-restricted-paths": [
+        "error",
+        {
+          zones: [
+            ...restrictedPathZones,
+            {
+              target: "./src/lib/backend",
+              from: ["./src/features", "./src/components"],
+              message:
+                "Backend connection code must not depend on product features or UI.",
             },
           ],
         },
@@ -68,7 +82,7 @@ export default defineConfig([
     "!src/components/assistant-ui/elements/tool-ui/",
     "!src/components/assistant-ui/elements/tool-ui/**",
     "src/components/ui/**",
-    "src/hooks/use-attachment-src.ts",
+    "src/features/attachments/hooks/use-attachment-src.ts",
     "src/hooks/use-copy-to-clipboard.ts",
   ]),
 ]);

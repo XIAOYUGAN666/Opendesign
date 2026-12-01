@@ -2,8 +2,8 @@ const isProd = process.env.NODE_ENV === "production";
 const internalHost = process.env.TAURI_DEV_HOST || "localhost";
 const pluginClient =
   process.env.NEXT_PUBLIC_E2E === "1"
-    ? "./src/lib/plugins/e2e-client.ts"
-    : "./src/lib/plugins/client.ts";
+    ? "./src/features/plugins/e2e-client.ts"
+    : "./src/features/plugins/client.ts";
 
 /** @type {import("next").NextConfig} */
 const nextConfig = {

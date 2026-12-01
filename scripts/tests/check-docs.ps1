@@ -181,7 +181,7 @@ try {
   }
   $legacyGuidanceCases = @(
     @{ Label = "obsolete Desktop target document"; Path = "apps/desktop/README.md"; Content = "frontend-target-architecture.md" },
-    @{ Label = "obsolete Desktop feature directory"; Path = "apps/desktop/README.md"; Content = "src/features" },
+    @{ Label = "obsolete Desktop server directory"; Path = "apps/desktop/README.md"; Content = "src/lib/agent-server" },
     @{ Label = "obsolete Desktop private directory"; Path = "apps/desktop/README.md"; Content = "src/app/_workbench/page.tsx" },
     @{ Label = "obsolete Desktop public location"; Path = "apps/desktop/README.md"; Content = "src/public" },
     @{ Label = "obsolete Desktop dependency direction"; Path = "apps/desktop/README.md"; Content = "app -> features -> shared" },

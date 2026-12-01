@@ -76,62 +76,38 @@ Playwright 可用 `E2E_FRONTEND_PORT` 指定独立前端端口，夹具同步扩
 
 ```text
 src/
-├── app/
-│   ├── layout.tsx
-│   ├── globals.css
-│   ├── __tests__/layout.test.tsx
-│   ├── (knowledge)/knowledge/page.tsx     # `/knowledge`
-│   ├── plugins/{layout,page}.tsx         # `/plugins`
-│   ├── plugins/skills/page.tsx            # `/plugins/skills`
-│   └── (chat)/
-│       ├── layout.tsx
-│       ├── __tests__/layout.test.tsx
-│       ├── page.tsx
-│       └── @sidepanel/
-│           ├── layout.tsx
-│           ├── page.tsx
-│           └── __tests__/
-├── components/
-│   ├── MyAssistant.tsx
-│   ├── api-server-provider.tsx
-│   ├── app-title-bar.tsx                  # 全局标题栏 UI
-│   ├── app-sidebar.tsx
-│   ├── theme-provider.tsx
-│   ├── mode-toggle.tsx
-│   ├── assistant-ui/elements/             # assistant-ui 官方 registry
-│   ├── ui/                                # shadcn 官方 registry
-│   ├── chat/                             # chat/sidepanel/Workspace/approval
-│   ├── knowledge/                        # catalog/detail/intake
-│   └── plugins/                          # plugins/skills，与共享 Host 投影
-├── hooks/
-│   ├── use-attachment-src.ts
-│   ├── use-copy-to-clipboard.ts
-│   ├── use-mobile.ts
-│   ├── use-agent-server-lifecycle.ts
-│   └── use-*.ts                          # API/Workspace/Knowledge/plugin/attachment
-└── lib/
-    ├── utils.ts
-    ├── api-server/                       # public clients 与生成契约
-    ├── workspaces/                       # selection/projection/send gate
-    ├── plugins/                          # typed Host/Agent clients
-    ├── skills/                           # typed Host/Agent clients
-    ├── desktop/
-    │   └── window.ts                      # Tauri 窗口能力适配层
-    └── agent-server/
-        └── thread-list-adapter.ts
+├── app/                         # 路由、布局、@sidepanel、全局样式
+├── components/                  # 应用外壳
+│   ├── assistant-ui/elements/   # assistant-ui registry
+│   └── ui/                      # shadcn registry
+├── features/
+│   ├── chat/                    # MyAssistant、Thread、Composer、运行展示
+│   ├── workspaces/              # 项目目录、绑定、执行就绪与发送门禁
+│   ├── knowledge/               # 目录、导入、检索、预览和阅读
+│   ├── attachments/             # 上传控制、内容读取、Composer 适配
+│   ├── plugins/                 # 插件、技能和安装投影
+│   └── permissions/             # 权限镜像、选择器和偏好
+├── hooks/                       # 通用 React hooks
+├── lib/
+│   ├── backend/
+│   │   ├── lifecycle/           # 状态订阅、连接校验和恢复
+│   │   └── transport/           # Tauri HTTP 字节传输
+│   └── desktop/                 # 窗口等跨功能原生接口
+└── styles/
 ```
 
-`src/app` 只用于路由和 special files。应用代码保留在同级 `components`、`hooks`、`lib`；依赖方向是 route → 外部 owner，外部 owner 不 import `@/app`。主子对话在 `components/chat` 共用展示组件，sidepanel 叶子只组合 UI owner 和 scoped adapter。测试文件就近放在 owner 的 `__tests__/`；浏览器流程只放 `tests/e2e/`。
+路由组合功能和应用外壳。客户端、契约、hooks、组件及单元测试放在功能目录，以工作区为例，目录查询和运行就绪分别调用各自的接口，交互测试放在 tests/e2e/。连接状态和传输放在 lib/backend/，功能通过窄接口消费，不导入启动错误类别。
 
-`components/chat/permission-profile-selector.tsx` 是获准的直接 chat 产品组件：它只消费 `MyAssistantProvider` 下的 application-global authority mirror，并经 typed Desktop adapter 请求固定 control contract。它不得导入 `thread.aui.tsx`、创建 assistant-ui runtime，或把 profile/revision/grant/action/sandbox 字段加入 `runConfig`。warning acknowledgement 是 versioned presentation preference，风险视觉由 authority profile 驱动；selector 不保存 profile authority 或 generation state。Jest/typecheck/lint 覆盖 Ask/Auto mirror、conflict refresh、browser fail-closed、Full Access warning 与 persistent risk visual；2026-09-12 real Tauri WebView 进一步验证 Full warning/Cancel、online E2B、generation rotation、restart persistence 和 Full→Ask。`NEXT_PUBLIC_E2E=1` 只为 deterministic Playwright 提供不出进程的 in-memory profile fixture；普通 browser development 仍 fail closed，不会得到 profile HTTP client 或 control credential。
+`features/permissions/components/permission-profile-selector.tsx` 是获准的直接 chat 产品组件：它只消费 `MyAssistantProvider` 下的 application-global authority mirror，并经 typed Desktop adapter 请求固定 control contract。它不得导入 `thread.aui.tsx`、创建 assistant-ui runtime，或把 profile/revision/grant/action/sandbox 字段加入 `runConfig`。warning acknowledgement 是 versioned presentation preference，风险视觉由 authority profile 驱动；selector 不保存 profile authority 或 generation state。Jest/typecheck/lint 覆盖 Ask/Auto mirror、conflict refresh、browser fail-closed、Full Access warning 与 persistent risk visual；2026-09-12 real Tauri WebView 进一步验证 Full warning/Cancel、online E2B、generation rotation、restart persistence 和 Full→Ask。`NEXT_PUBLIC_E2E=1` 只为 deterministic Playwright 提供不出进程的 in-memory profile fixture；普通 browser development 仍 fail closed，不会得到 profile HTTP client 或 control credential。
 
-`components/knowledge` 拥有静态 `/knowledge` 的 catalog/detail/intake presentation；`lib/api-server/knowledge-contract.ts` 对 public DTO 做 closed-key runtime validation，`KnowledgeClient` 只开放固定 public routes，hooks 以 abort/generation 处理 stale response，并按 server stage 在页面可见时轮询。文件入口只调用 Tauri `pick_knowledge_files`，URL 入口只接受单个公开 HTTPS 意图；两者都在操作前持续披露 MinerU、OpenAI、OpenRouter 与本机 Qdrant/artifact 边界。Frontend 不接收路径、provider body、artifact key、token、Qdrant client 或权威 job state，也不实现拖放。
+`features/knowledge/components` 拥有静态 `/knowledge` 的 catalog/detail/intake presentation；`features/knowledge/knowledge-contract.ts` 对 public DTO 做 closed-key runtime validation，`KnowledgeClient` 只开放固定 public routes，hooks 以 abort/generation 处理 stale response，并按 server stage 在页面可见时轮询。文件入口只调用 Tauri `pick_knowledge_files`，URL 入口只接受单个公开 HTTPS 意图；两者都在操作前持续披露 MinerU、OpenAI、OpenRouter 与本机 Qdrant/artifact 边界。Frontend 不接收路径、provider body、artifact key、token、Qdrant client 或权威 job state，也不实现拖放。
 
 ## App Router 与 Client Component
 
 - `src/app/layout.tsx` 是唯一 Root Layout，提供 metadata、`html`/`body`、global CSS、`ThemeProvider`、TitleBar、`MyAssistantProvider` 和 `SidebarProvider`；`AppSidebar` 固定在 TitleBar 下方。
 - `(chat)/layout.tsx` 使用 `children` 与 `@sidepanel`；空 Thread 隐藏右栏，内容容器达到 56rem 时使用 60/40 双栏、24/22rem 最小宽度，否则使用同一详情 Sheet。
-- `(chat)/layout.tsx` 直接提供主区域的 header/viewport，并将 `(chat)/page.tsx` 作为隐式 children slot；`@sidepanel/layout.tsx` 提供右侧区域的 header/viewport。`ChatHeader` 复用官方 active thread state 并提供唯一任务选择入口；`SidePanelHeader` 只提供标题、只读标记和关闭。正文都组合 `ChatTranscript`，Thread 列最大宽 50rem，主 Composer 最大宽 48rem。
+- `(chat)/layout.tsx` 与 `(chat)/page.tsx` 是服务端路由入口，客户端布局和页面逻辑位于 `features/chat/components/`。`@sidepanel/layout.tsx` 提供右侧区域标题栏与视口。`ChatHeader` 复用官方 active thread state 并提供任务选择入口，`SidePanelHeader` 提供标题、只读标记和关闭。正文复用 `ChatTranscript`，Thread 列最大宽 50rem，主 Composer 最大宽 48rem。
+- `(chat)` 的隐式 `children` 和命名 `sidepanel` 分别设置 `default.tsx`。完整加载时主区回退到对话页面，未命中的右侧栏回退为空内容。`knowledge/`、`plugins/` 和 `plugins/skills/` 直接对应 URL 路径段。
 - 默认使用 Server Component。需要 React hooks、browser/Tauri API、`next-themes` 或 assistant-ui runtime 的最小文件才添加 `"use client"`。
 - static export 不使用依赖 Next Node server 的服务器文件约定，也不运行 `next start`。
 
@@ -164,7 +140,7 @@ function RootLayoutShell() {
 }
 ```
 
-`components/MyAssistant.tsx` 统一拥有 runtime composition：`MyAssistantProvider` 使用 Tauri 校验后的 lifecycle connection，只在 ready 状态创建一个带 `RemoteThreadListAdapter` 的官方 `useStreamRuntime`，并把同一个 `AssistantRuntimeProvider` 提供给 `AppSidebar` 和对话页。它还在该唯一 runtime 内持有 Composer 的静态 model/reasoning 选择：新 thread 默认 `deepseek:deepseek-flash` / `high`，可选 DeepSeek V4 Pro、GPT-6 Luna 与 GPT-6.1 Terra；获得 `remoteId` 后仅以 remote ID 将选择保存到版本化 localStorage；选择通过 Composer `runConfig.custom` 提交为 `model` 和 `reasoning_effort`。主 Composer 在 Thread 本地 registry source 内直接采用 assistant-ui 官方 `ComposerPrimitive` Runtime composition，并在 Send/Stop 左侧组合官方 ModelSelector 与本地 `@lobehub/icons` ModelIcon；draft、send、cancel 与 running state 仍由同一 provider 持有。`lib/agent-server/thread-list-adapter.ts` 实现 assistant-ui 官方 remote thread list extension point 与 LangGraph SDK 的 typed 映射，不创建 runtime。
+`features/chat/MyAssistant.tsx` 统一拥有 runtime composition：`MyAssistantProvider` 使用 Tauri 校验后的 lifecycle connection，只在 ready 状态创建一个带 `RemoteThreadListAdapter` 的官方 `useStreamRuntime`，并把同一个 `AssistantRuntimeProvider` 提供给 `AppSidebar` 和对话页。它还在该唯一 runtime 内持有 Composer 的静态 model/reasoning 选择：新 thread 默认 `deepseek:deepseek-flash` / `high`，可选 DeepSeek V4 Pro、GPT-6 Luna 与 GPT-6.1 Terra；获得 `remoteId` 后仅以 remote ID 将选择保存到版本化 localStorage；选择通过 Composer `runConfig.custom` 提交为 `model` 和 `reasoning_effort`。主 Composer 在 Thread 本地 registry source 内直接采用 assistant-ui 官方 `ComposerPrimitive` Runtime composition，并在 Send/Stop 左侧组合官方 ModelSelector 与本地 `@lobehub/icons` ModelIcon；draft、send、cancel 与 running state 仍由同一 provider 持有。`features/chat/threads/thread-list-adapter.ts` 实现 assistant-ui 官方 remote thread list extension point 与 LangGraph SDK 的 typed 映射，不创建 runtime。
 
 模型菜单底部保留分割线，以图标、“思考强度”、当前英文强度和展开箭头组成单行入口。悬停或点击入口打开独立的单选菜单，选中项显示勾选。进入强度入口或子菜单时清除模型列表的旧导航高亮；模型行、强度入口与强度选项统一使用 neutral hovered 背景，实际选中项由勾选标识。菜单优先在入口右侧展开，右侧空间不足时翻转到左侧；两侧均不足时允许垂直避让，并沿对齐轴调整以保持可见，遵循 [ADS Popup placement](https://atlassian.design/components/popup/usage)。定位使用共享 DropdownMenu 转交给 Base UI Positioner 的 typed `collisionAvoidance`，支持键盘选择和 Escape 返回。展示与选项来自 `model-selector.tsx` 的既有 context，不增加模型选择或持久化 owner。
 
@@ -198,7 +174,7 @@ function RootLayoutShell() {
 
 ## Workspace domain composition
 
-`components/chat/workspace-picker.tsx`、`create-workspace-dialog.tsx`、`workspace-preflight-bar.tsx`、`workspace-recovery-action.tsx` 与 `workspace-thread-tree.tsx` 是 Frontend 产品域组合，可以直接依赖 `hooks/`、`lib/workspaces/`、`lib/desktop/workspace.ts` 和同一 assistant-ui runtime。它们负责 Workspace catalog、managed/linked create、native picker intent、relink、new-Thread selection、Send preflight 和 sidebar projection；不能持久化 raw path、复制 Thread/message state 或创建第二个 runtime。完整路径仅按架构允许的 `get_workspace_display` IPC 在项目悬浮卡片内存中展示，不扩展至普通目录 DTO、URL 或 storage。`WorkspacePicker` 使用受控 Base UI Combobox：弹层内提供搜索，项目列表保持 catalog 原顺序，选中项只在原位高亮并显示勾选；不可用但仍列出的项目可被选中以进入恢复操作，Send 继续由 gate 阻止；列表具有固定最大高度和滚动能力，“新建项目”固定在滚动区外。选择、outside press 与 Escape 会关闭弹层，不使用定时关闭。`CreateWorkspaceDialog` 在提交前选择零或一个 folder intent：零个走默认位置的 managed create（需要项目名称），一个走 linked create（使用所选文件夹的安全 display name，不再要求另填项目名称），不存在多文件夹模型；relink 始终携带既有 Workspace identity 与新 intent。项目删除只设置 `isListed=false`；会话删除、归档及运行状态是独立的 Agent-owned 语义。
+`features/workspaces/components/workspace-picker.tsx`、`create-workspace-dialog.tsx`、`workspace-preflight-bar.tsx`、`workspace-recovery-action.tsx` 与 `workspace-thread-tree.tsx` 是 Frontend 产品域组合，可以直接依赖 `hooks/`、`features/workspaces/`、`features/workspaces/desktop-client.ts` 和同一 assistant-ui runtime。它们负责 Workspace catalog、managed/linked create、native picker intent、relink、new-Thread selection、Send preflight 和 sidebar projection；不能持久化 raw path、复制 Thread/message state 或创建第二个 runtime。完整路径仅按架构允许的 `get_workspace_display` IPC 在项目悬浮卡片内存中展示，不扩展至普通目录 DTO、URL 或 storage。`WorkspacePicker` 使用受控 Base UI Combobox：弹层内提供搜索，项目列表保持 catalog 原顺序，选中项只在原位高亮并显示勾选；不可用但仍列出的项目可被选中以进入恢复操作，Send 继续由 gate 阻止；列表具有固定最大高度和滚动能力，“新建项目”固定在滚动区外。选择、outside press 与 Escape 会关闭弹层，不使用定时关闭。`CreateWorkspaceDialog` 在提交前选择零或一个 folder intent：零个走默认位置的 managed create（需要项目名称），一个走 linked create（使用所选文件夹的安全 display name，不再要求另填项目名称），不存在多文件夹模型；relink 始终携带既有 Workspace identity 与新 intent。项目删除只设置 `isListed=false`；会话删除、归档及运行状态是独立的 Agent-owned 语义。
 
 `components/assistant-ui/elements/` 仍只保留 generic assistant-ui presentation。Workspace-specific semantics 不写入官方元素；`thread.aui.tsx` 只接收安全的 disabled reason 和可选 Composer footer，footer 是初始空 Thread 中白色 Composer 下方的独立承托层，`WorkspacePreflightBar` 只显示项目选择、类型和紧凑的 Thread 冲突/恢复操作；不可操作 gate 的文字原因保留给 Send 的无障碍说明，对话开始后整个 footer 不再渲染。`useWorkspaceExecutionReadiness` 将当前 assistant-ui Thread ID 纳入请求和缓存键；普通对话不受远端 E2B 是否已启动或回收影响，只有服务端返回的 Workspace/binding/当前 Thread workspace 冲突状态参与 Send gate。Frontend 不管理沙箱或展示生命周期提示。
 
@@ -212,7 +188,7 @@ Todo 展示直接消费同一 runtime 的 `useLangChainState("todos")`。`todo-l
 
 ## 官方 source 规则
 
-`components/ui/`、`components/assistant-ui/elements/` 与其 hooks 是官方生成 source，保留官方路径、文件名、大小写和 package-compatible 内容。新增组件先阅读官方文档，执行 `pnpm exec shadcn info --json`、对应 registry `view`/`--dry-run`，再生成；产品布局和 Workspace 语义写在相邻 `components/chat/workspace-*` owner，不复制官方 Thread。已确认的局部组合包括主 Composer 的官方 `ComposerPrimitive` Runtime 示例、Tool Timeline 的稳定 id/step renderer seam，以及底部 Todo 控件：官方 Thread 没有对应的 Composer/底部控件 slot，因此只修改本地 `thread.aui.tsx` 的对应区域；按产品文件合并要求，Todo 内嵌卡与官方列表同放 `todo-list.tsx`。这些组合不新增私有 slot、权威 state 或 runtime adapter；更新 registry 时须保留这些局部组合。
+`components/ui/`、`components/assistant-ui/elements/` 与其 hooks 是官方生成 source，保留官方路径、文件名、大小写和 package-compatible 内容。新增组件先阅读官方文档，执行 `pnpm exec shadcn info --json`、对应 registry `view`/`--dry-run`，再生成；产品布局和 Workspace 语义写在相邻 `features/workspaces/components/workspace-*` owner，不复制官方 Thread。已确认的局部组合包括主 Composer 的官方 `ComposerPrimitive` Runtime 示例、Tool Timeline 的稳定 id/step renderer seam，以及底部 Todo 控件：官方 Thread 没有对应的 Composer/底部控件 slot，因此只修改本地 `thread.aui.tsx` 的对应区域；按产品文件合并要求，Todo 内嵌卡与官方列表同放 `todo-list.tsx`。这些组合不新增私有 slot、权威 state 或 runtime adapter；更新 registry 时须保留这些局部组合。
 
 ## 官方技能的适用边界
 
@@ -236,7 +212,7 @@ Todo 展示直接消费同一 runtime 的 `useLangChainState("todos")`。`todo-l
 - 产品通用控件先复用 `components/ui/` 的 Button、Field、InputGroup、Empty、Alert、Progress、Skeleton 等已安装组件；使用现有 variants，`className` 主要控制布局。
 - Base UI 自定义触发器使用当前组件支持的 `render` composition，不直接套用另一种 primitive 的 prop。Dialog 必须有 Title；Field 的标签、描述、错误与 input 关联。
 - 原生 `button`、Link、label、table 保留语义；图标按钮有可访问名称，decorative 图标不重复朗读。
-- 业务语义留在 `components/chat/`、`components/knowledge/`、`components/plugins/`。官方生成源的窄例外仍以“官方 source 规则”一节为准。
+- 业务语义留在 `features/chat/components/`、`features/knowledge/components/`、`features/plugins/components/`。官方生成源的窄例外仍以“官方 source 规则”一节为准。
 - 不为视觉统一重写官方 Markdown、Lexical 或 Thread；新增样式优先修改产品组合或现有 semantic token owner。
 
 ### 状态归属

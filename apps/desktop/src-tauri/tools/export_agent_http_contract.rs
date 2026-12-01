@@ -1,4 +1,4 @@
-use desktop_core::agent_server::http_transport::AgentHttpContract;
+use desktop_core::backend::agent::http_transport::AgentHttpContract;
 
 fn main() {
     let mut schema = schemars::schema_for!(AgentHttpContract);

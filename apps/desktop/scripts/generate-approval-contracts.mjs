@@ -16,7 +16,7 @@ const schema = JSON.parse(
 );
 const output = path.join(
   root,
-  "src/lib/agent-server/generated/approval-contract.ts",
+  "src/features/chat/generated/approval-contract.ts",
 );
 const source = await format(
   await compile(schema, "ApprovalContract", {

@@ -20,8 +20,8 @@ import {
 } from "@assistant-ui/react-langchain";
 import type { AgentServerAdapter } from "@langchain/langgraph-sdk";
 import { STREAM_CONTROLLER } from "@langchain/react";
-import { Thread } from "../thread.aui";
-import type { AgentModelSelection } from "@/components/MyAssistant";
+import { Thread } from "@/components/assistant-ui/elements/thread.aui";
+import type { AgentModelSelection } from "@/features/chat/MyAssistant";
 
 // Only the vendor artwork leaf is replaced. The installed model selector,
 // Base UI menus, Composer primitives, runtime, and SDK remain real.

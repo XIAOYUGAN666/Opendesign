@@ -28,8 +28,8 @@ const typeText = await format(
   { parser: "typescript" },
 );
 const outputs = new Map([
-  ["src/lib/agent-server/media-result.schema.generated.json", schemaText],
-  ["src/lib/agent-server/media-result-contract.generated.ts", typeText],
+  ["src/features/chat/media-result.schema.generated.json", schemaText],
+  ["src/features/chat/media-result-contract.generated.ts", typeText],
 ]);
 
 if (process.argv.includes("--check")) {

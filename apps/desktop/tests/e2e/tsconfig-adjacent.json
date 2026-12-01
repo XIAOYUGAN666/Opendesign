@@ -7,7 +7,7 @@
         "./tests/e2e/fixtures/composer-package-client.ts"
       ],
       "@/*": ["./src/*"],
-      "plugin-client": ["./src/lib/plugins/e2e-client.ts"]
+      "plugin-client": ["./src/features/plugins/e2e-client.ts"]
     }
   },
   "include": [

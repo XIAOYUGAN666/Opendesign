@@ -6,7 +6,9 @@ async function start(page: Page, prompt: string) {
     .getByRole("combobox", { name: /^(选择项目|浏览器项目)$/u })
     .click();
   const option = page.getByRole("option", { name: "浏览器项目", exact: true });
-  const retry = page.getByRole("button", { name: "重试项目服务", exact: true });
+  const retry = page
+    .getByTestId("workspace-preflight-bar")
+    .getByRole("button", { name: "重试", exact: true });
   await expect(option.or(retry)).toBeVisible();
   if (await retry.isVisible()) await retry.click();
   await page.getByRole("option", { name: "浏览器项目", exact: true }).click();

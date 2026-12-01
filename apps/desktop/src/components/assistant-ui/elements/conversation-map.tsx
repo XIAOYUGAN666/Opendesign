@@ -10,7 +10,7 @@ import {
 import { PreviewCard } from "@base-ui/react/preview-card";
 import { cn } from "@/lib/utils";
 import { floating } from "./surfaces";
-import { clamp } from "../utils/range";
+import { clamp } from "@/components/assistant-ui/utils/range";
 
 export interface ConversationMapEntry {
   id: string;

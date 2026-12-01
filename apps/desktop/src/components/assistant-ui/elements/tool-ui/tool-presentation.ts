@@ -16,7 +16,7 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
-import type { MCPToolDisplay } from "@/lib/agent-server/generated/presentation-contract";
+import type { MCPToolDisplay } from "@/features/chat/generated/presentation-contract";
 
 export type PresentationPart = {
   toolName: string;

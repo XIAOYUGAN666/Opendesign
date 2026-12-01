@@ -4,11 +4,11 @@ import {
   useAuiState,
   type ToolCallMessagePartProps,
 } from "@assistant-ui/react";
-import type { SourceActivityRecord } from "@/lib/agent-server/generated/presentation-contract";
+import type { SourceActivityRecord } from "@/features/chat/generated/presentation-contract";
 import {
   getSourceMessageIds,
   readToolDisplay,
-} from "@/lib/agent-server/run-activity-contract";
+} from "@/features/chat/run-activity-contract";
 import { useThreadReadOnly } from "@/components/assistant-ui/elements/thread-readonly";
 
 export type ToolUIScope = {

@@ -23,11 +23,11 @@ for (const [key, basename, name] of [
   const schema = contracts[key];
   new Ajv2020({ strict: false, validateFormats: false }).compile(schema);
   outputs.set(
-    `src/lib/agent-server/generated/${basename}.schema.json`,
+    `src/features/chat/generated/${basename}.schema.json`,
     await format(`${JSON.stringify(schema, null, 2)}\n`, { parser: "json" }),
   );
   outputs.set(
-    `src/lib/agent-server/generated/${basename}.ts`,
+    `src/features/chat/generated/${basename}.ts`,
     await format(
       await compile(schema, name, {
         bannerComment:

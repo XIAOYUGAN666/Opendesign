@@ -28,7 +28,7 @@ import {
   paper,
   ShimmerLabel,
 } from "./surfaces";
-import { clamp, pct } from "../utils/range";
+import { clamp, pct } from "@/components/assistant-ui/utils/range";
 
 export interface ComposerAttachment {
   name: string;

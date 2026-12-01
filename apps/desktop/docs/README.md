@@ -37,21 +37,23 @@ src/app/layout.tsx                         # 唯一 Root Layout
 src/app/(chat)/layout.tsx                  # children + @sidepanel named slot
 src/app/(chat)/page.tsx                    # `/` 对话页面
 src/app/(chat)/@sidepanel/page.tsx          # 按需只读子会话页面
-src/app/(knowledge)/knowledge/page.tsx     # `/knowledge` 知识库
+src/app/(chat)/@sidepanel/default.tsx       # 未命中右侧栏时的回退
+src/app/knowledge/layout.tsx               # 知识库布局
+src/app/knowledge/page.tsx                 # `/knowledge` 知识库
 src/app/plugins/{layout,page}.tsx         # `/plugins` 插件目录
 src/app/plugins/skills/page.tsx           # `/plugins/skills` 技能目录
 src/components/app-title-bar.tsx           # 全局标题栏 UI
 src/components/app-sidebar.tsx             # shadcn 主侧边栏与 Thread List
-src/components/MyAssistant.tsx             # 唯一 assistant-ui runtime/provider + Thread
-src/components/api-server-provider.tsx     # Workspace/Knowledge 共用 API lifecycle
-src/components/plugins/plugins/plugin-runtime-provider.tsx # 插件 Host 状态投影
-src/components/chat/                       # chat/sidepanel route 组件
-src/components/knowledge/                  # 知识库产品组合
-src/components/plugins/                    # 插件与技能产品组合
-src/hooks/use-agent-server-lifecycle.ts     # lifecycle presentation hook
+src/features/chat/MyAssistant.tsx             # 唯一 assistant-ui runtime/provider + Thread
+src/lib/backend/lifecycle/api-server-provider.tsx     # Workspace/Knowledge 共用 API lifecycle
+src/features/plugins/components/plugins/plugin-runtime-provider.tsx # 插件 Host 状态投影
+src/features/chat/components/                       # chat/sidepanel route 组件
+src/features/knowledge/components/                  # 知识库产品组合
+src/features/plugins/components/                    # 插件与技能产品组合
+src/lib/backend/lifecycle/use-agent-server-lifecycle.ts     # lifecycle presentation hook
 src/lib/desktop/window.ts                    # Tauri 窗口能力适配层
-src/lib/agent-server/                       # lifecycle client 与 thread adapter
-src/lib/api-server/                         # runtime-validated Workspace/Knowledge/attachment clients
+src/lib/backend/                             # 连接状态与传输
+src/features/                                # 功能客户端、契约、界面和就近测试
 src-tauri/src/lib.rs                         # Tauri command composition root
 ```
 

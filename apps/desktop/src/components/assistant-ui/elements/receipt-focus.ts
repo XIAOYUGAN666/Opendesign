@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type ComponentProps } from "react";
-import { useIsomorphicLayoutEffect } from "../utils/useIsomorphicLayoutEffect";
+import { useIsomorphicLayoutEffect } from "@/components/assistant-ui/utils/useIsomorphicLayoutEffect";
 
 type FocusHandlers = Pick<
   ComponentProps<"div">,

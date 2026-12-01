@@ -6,8 +6,8 @@ import { format } from "prettier";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 for (const [unit, schema] of [
-  ["api-server", "attachments-public"],
-  ["agent-server", "attachment-control"],
+  ["public", "attachments-public"],
+  ["control", "attachment-control"],
 ]) {
   const document = JSON.parse(
     await readFile(
@@ -36,7 +36,7 @@ for (const [unit, schema] of [
     ],
   ];
   for (const [name, content] of outputs) {
-    const target = path.join(root, `src/lib/${unit}/${name}`);
+    const target = path.join(root, `src/features/attachments/${unit}/${name}`);
     if (process.argv.includes("--check")) {
       if ((await readFile(target, "utf8").catch(() => "")) !== content)
         throw new Error(`${target} is stale`);

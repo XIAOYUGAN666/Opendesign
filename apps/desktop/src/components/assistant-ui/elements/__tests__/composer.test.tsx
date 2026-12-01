@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { ComposerSend } from "../composer";
+import { ComposerSend } from "@/components/assistant-ui/elements/composer";
 
 describe("ComposerSend visual states", () => {
   test("uses disabled roles for an empty composer and a project-gated draft", () => {

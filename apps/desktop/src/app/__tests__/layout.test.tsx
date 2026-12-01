@@ -26,13 +26,13 @@ jest.mock("@/components/app-sidebar", () => ({
   AppSidebar: () => <aside data-testid="app-sidebar" />,
 }));
 
-jest.mock("@/components/MyAssistant", () => ({
+jest.mock("@/features/chat/MyAssistant", () => ({
   MyAssistantProvider: ({ children }: { children: ReactNode }) => (
     <div data-testid="my-assistant-provider">{children}</div>
   ),
 }));
 
-jest.mock("@/components/api-server-provider", () => ({
+jest.mock("@/lib/backend/lifecycle/api-server-provider", () => ({
   ApiServerProvider: ({ children }: { children: ReactNode }) => (
     <div data-testid="api-server-provider">{children}</div>
   ),

@@ -2,7 +2,7 @@ use super::{
     client::PermissionProfileClient, ApplicationPermissionProfileSnapshot, PermissionProfile,
     PermissionProfilePublicError,
 };
-use crate::agent_server::AgentServerLifecycleState;
+use crate::backend::agent::AgentServerLifecycleState;
 
 #[tauri::command]
 pub(crate) async fn get_application_permission_profile(

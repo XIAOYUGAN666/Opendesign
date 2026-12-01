@@ -20,22 +20,25 @@ fn plugin_ipc_is_limited_to_native_credential_input() {
     }
 }
 
-const ALLOWED_RUST_SOURCE: [&str; 38] = [
-    "src/agent_server/client.rs",
-    "src/agent_server/commands.rs",
-    "src/agent_server/http_transport.rs",
-    "src/agent_server/http_transport/tests.rs",
-    "src/agent_server/launcher.rs",
-    "src/agent_server/lifecycle.rs",
-    "src/agent_server/mod.rs",
-    "src/agent_server/readiness.rs",
-    "src/agent_server/types.rs",
-    "src/api_server/commands.rs",
-    "src/api_server/launcher.rs",
-    "src/api_server/lifecycle.rs",
-    "src/api_server/mod.rs",
-    "src/api_server/readiness.rs",
-    "src/api_server/types.rs",
+const ALLOWED_RUST_SOURCE: [&str; 41] = [
+    "src/backend.rs",
+    "src/backend/development.rs",
+    "src/backend/lifecycle.rs",
+    "src/backend/agent/client.rs",
+    "src/backend/agent/commands.rs",
+    "src/backend/agent/http_transport.rs",
+    "src/backend/agent/http_transport/tests.rs",
+    "src/backend/agent/launcher.rs",
+    "src/backend/agent/lifecycle.rs",
+    "src/backend/agent.rs",
+    "src/backend/agent/readiness.rs",
+    "src/backend/agent/types.rs",
+    "src/backend/api/commands.rs",
+    "src/backend/api/launcher.rs",
+    "src/backend/api/lifecycle.rs",
+    "src/backend/api.rs",
+    "src/backend/api/readiness.rs",
+    "src/backend/api/types.rs",
     "src/lib.rs",
     "src/loopback_port.rs",
     "src/main.rs",
@@ -215,13 +218,13 @@ fn tauri_surface_matches_reviewed_local_commands() {
         );
     }
 
-    let api_types = fs::read_to_string(manifest.join("src/api_server/types.rs"))
+    let api_types = fs::read_to_string(manifest.join("src/backend/api/types.rs"))
         .expect("read API Server token types");
     assert!(api_types.contains("pub(crate) struct TauriInternalApiToken(String);"));
     assert!(api_types.contains("TauriInternalApiToken([REDACTED])"));
     assert!(!api_types.contains("pub(crate) struct TauriInternalApiToken(String);\n\n#[derive"));
 
-    let agent_types = fs::read_to_string(manifest.join("src/agent_server/types.rs"))
+    let agent_types = fs::read_to_string(manifest.join("src/backend/agent/types.rs"))
         .expect("read Agent Server token types");
     assert!(agent_types.contains("pub struct AgentRuntimeAccessToken(String);"));
     assert!(agent_types.contains("AgentRuntimeAccessToken([REDACTED])"));
@@ -248,7 +251,7 @@ fn tauri_surface_matches_reviewed_local_commands() {
         );
     }
 
-    let api_launcher = fs::read_to_string(manifest.join("src/api_server/launcher.rs"))
+    let api_launcher = fs::read_to_string(manifest.join("src/backend/api/launcher.rs"))
         .expect("read API Server launcher");
     assert!(!api_launcher.contains("AGENT_SERVER_RUNTIME_TOKEN"));
 }

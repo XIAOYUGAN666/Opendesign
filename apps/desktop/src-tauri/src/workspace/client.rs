@@ -4,7 +4,7 @@ use reqwest::{redirect::Policy, Client, StatusCode};
 use serde::Serialize;
 
 use super::{WorkspaceErrorCategory, WorkspaceFolderIntentSummary, WorkspacePublicError};
-use crate::api_server::TauriInternalApiToken;
+use crate::backend::api::TauriInternalApiToken;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);

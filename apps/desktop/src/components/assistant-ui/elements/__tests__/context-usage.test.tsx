@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { ContextUsageRing } from "../context-usage";
-import { ContextCompaction } from "../tool-ui/context-compaction";
+import { ContextUsageRing } from "@/components/assistant-ui/elements/context-usage";
+import { ContextCompaction } from "@/components/assistant-ui/elements/tool-ui/context-compaction";
 
 it("shows the last reported total and only input and output details", async () => {
   render(<ContextUsageRing usage={{

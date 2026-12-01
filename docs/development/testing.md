@@ -149,7 +149,7 @@ OpenDesign 的测试按 runtime owner 分层。当前代码、配置和本次实
 ```powershell
 $env:RUN_RESPONSES_REASONING_E2E = "1"
 $env:E2E_FRONTEND_PORT = "3018"
-uv run --project ../backend/agent-server --env-file ../backend/agent-server/.env pwsh -NoProfile -Command 'pnpm exec playwright test --config playwright.responses.config.ts'
+uv run --project ../backend --env-file ../backend/.env.agent pwsh -NoProfile -Command 'pnpm exec playwright test --config playwright.responses.config.ts'
 ```
 
 Agent Server 从 `apps/backend` 运行 Responses/媒体契约和 MCP/checkpoint 集成：
@@ -162,7 +162,7 @@ Desktop 从 `apps/desktop` 运行共享 ToolFallback、TaskCard、Run Activity �
 
 ```powershell
 pnpm run check:media-result-contracts
-pnpm exec jest --runInBand --runTestsByPath src/components/assistant-ui/elements/__tests__/tool-fallback.aui.test.tsx src/components/assistant-ui/elements/__tests__/task-card.aui.test.tsx src/components/chat/__tests__/run-activity-presentation.test.tsx src/components/chat/__tests__/task-presentation.test.tsx
+pnpm exec jest --runInBand --runTestsByPath src/components/assistant-ui/elements/__tests__/tool-fallback.aui.test.tsx src/components/assistant-ui/elements/__tests__/task-card.aui.test.tsx src/features/chat/components/__tests__/run-activity-presentation.test.tsx src/features/chat/components/__tests__/task-presentation.test.tsx
 pnpm exec playwright test tests/e2e/tool-activity.spec.ts
 ```
 
@@ -230,7 +230,7 @@ pnpm run test:e2e
 pnpm run test:e2e:browser
 ```
 
-插件与技能目录的定向门禁使用 `pnpm test -- --runInBand src/components/plugins`、`pnpm run check:plugin-contracts` 和 Agent Server 的 `uv run --frozen python -m pytest -q tests/integration/agent/test_local_plugin_runtime.py`。原生验收在 Windows 从桌面目录运行 `pnpm tauri dev --no-watch`，用 Tauri MCP 打开插件页、安装官方签名包并从聊天调用工具。通过 `/mcp` 读取当前聊天状态。暖态开关测量在真实 WebView 上从提交设置请求计时到解析 Agent Server 保存回执，安装、冷启动及聊天调用分别取证。原生 RFEM Service 与 WebView 重连后的工具审批结果见 [RFEM 验收清单](../../apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md)。
+插件与技能目录的定向门禁使用 `pnpm test -- --runInBand src/features/plugins/components`、`pnpm run check:plugin-contracts` 和 Agent Server 的 `uv run --frozen python -m pytest -q tests/integration/agent/test_local_plugin_runtime.py`。原生验收在 Windows 从桌面目录运行 `pnpm tauri dev --no-watch`，用 Tauri MCP 打开插件页、安装官方签名包并从聊天调用工具。通过 `/mcp` 读取当前聊天状态。暖态开关测量在真实 WebView 上从提交设置请求计时到解析 Agent Server 保存回执，安装、冷启动及聊天调用分别取证。原生 RFEM Service 与 WebView 重连后的工具审批结果见 [RFEM 验收清单](../../apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md)。
 
 MCP 工具发现、目录刷新和审批的回归从 `apps/backend` 执行。
 
@@ -259,7 +259,7 @@ uv run --frozen python -m pytest -q tests/integration/agent/test_plugin_runtime_
 cd apps\backend
 uv run python -m pytest -q tests/agent/test_chain_of_thought_fixture.py
 cd ..\..\desktop
-pnpm exec jest --runInBand --runTestsByPath src/components/chat/__tests__/run-activity-presentation.test.tsx src/components/chat/__tests__/task-presentation.test.tsx src/components/chat/__tests__/source-presentation.test.tsx src/components/chat/__tests__/approval-presentation.test.tsx
+pnpm exec jest --runInBand --runTestsByPath src/features/chat/components/__tests__/run-activity-presentation.test.tsx src/features/chat/components/__tests__/task-presentation.test.tsx src/features/chat/components/__tests__/source-presentation.test.tsx src/features/chat/components/__tests__/approval-presentation.test.tsx
 pnpm exec playwright test tests/e2e/tool-activity.spec.ts
 pnpm exec playwright test --config playwright.browser.config.ts tests/e2e/tool-activity.spec.ts
 ```
@@ -494,7 +494,7 @@ uv lock --check
 
 2026-09-13 的 Knowledge Task 16 checkpoint：document/base deletion、并发重复请求、活动 ingestion 终止与 staging 清理、Qdrant acknowledgement 后 exact-zero count、partial failure 同 journal 恢复、startup deletion-before-ingestion recovery、精确 version-tree 删除与安全 DTO route 均有 focused test；纳入后的完整 suite 为 `396 passed, 8 skipped`。删除测试只操作 disposable PostgreSQL database、fake vector store 或既有随机 live Qdrant collection，不删除 operator `knowledge` collection。
 
-2026-09-13 的 Knowledge Task 17–20 checkpoint：Tauri knowledge Rust full suite、format/check/Clippy 通过；加入真实 URL 验收发现的 CORS 与 MinerU structured-web 兼容回归后，api-server full suite 为 `407 passed, 8 skipped`，focused middleware/normalize/pipeline 为 `36 passed`，Ruff format/check、mypy（81 source files）与 lock 通过；Desktop full Jest 为 71 suites / 273 tests，TypeScript、全量 lint、受影响文件 Prettier、static build 与 `out/knowledge.html` 通过，deterministic Playwright knowledge flow 为 `1 passed`。完整 `pnpm format:check` 只因未改动的 `apps/desktop/AGENTS.md` 与 `src/hooks/__tests__/use-api-server-lifecycle.test.tsx` 失败，没有为本任务改写这些用户所有文件。新增 fake-provider + 真实 disposable PostgreSQL 全管线 E2E 为 `1 passed`，覆盖完整 ZIP/解压 artifact、text/image/table/formula、三 named vectors、安全 projection、atomic publication、restart idempotency 与 verified deletion。显式 live compatibility + E2E 首轮在 fake-IP DNS 下为 `48 passed, 22 failed, 1 skipped`；使用 Google Public DNS 新解析的 official CDN 公网地址，仅在 exact-host/TLS-verifying resolver 内恢复，并声明 Qdrant 官方 32 MiB request limit 后，完整重跑为 `70 passed, 1 skipped`。唯一 skip 是应用 20 文件上限之外的可选 200 文件 vendor characterization。真实 Tauri 已验证原生 picker 取消/选择、冷启动恢复、38 block/19 chunk/21 point 发布、1001 页 PDF 的 6-segment 确认门、文档/待确认文档/知识库删除及 Qdrant 清零。另以 Mihomo `fake-ip-filter` 仅放行合成测试域名的真实 DNS、保持无关域名仍返回 fake-IP，在未放宽 SSRF gate 的条件下从 WebView 提交公开 HTTPS URL；作业发布为 2 block/3 chunk/3 point，Qdrant `text_dense=1536`、`multimodal_dense=768`，随后知识库删除 journal 完成且 live point count 为零。
+2026-09-13 的 Knowledge Task 17–20 checkpoint：Tauri knowledge Rust full suite、format/check/Clippy 通过；加入真实 URL 验收发现的 CORS 与 MinerU structured-web 兼容回归后，api-server full suite 为 `407 passed, 8 skipped`，focused middleware/normalize/pipeline 为 `36 passed`，Ruff format/check、mypy（81 source files）与 lock 通过；Desktop full Jest 为 71 suites / 273 tests，TypeScript、全量 lint、受影响文件 Prettier、static build 与 `out/knowledge.html` 通过，deterministic Playwright knowledge flow 为 `1 passed`。完整 `pnpm format:check` 只因未改动的 `apps/desktop/AGENTS.md` 与 `src/lib/backend/lifecycle/__tests__/use-api-server-lifecycle.test.tsx` 失败，没有为本任务改写这些用户所有文件。新增 fake-provider + 真实 disposable PostgreSQL 全管线 E2E 为 `1 passed`，覆盖完整 ZIP/解压 artifact、text/image/table/formula、三 named vectors、安全 projection、atomic publication、restart idempotency 与 verified deletion。显式 live compatibility + E2E 首轮在 fake-IP DNS 下为 `48 passed, 22 failed, 1 skipped`；使用 Google Public DNS 新解析的 official CDN 公网地址，仅在 exact-host/TLS-verifying resolver 内恢复，并声明 Qdrant 官方 32 MiB request limit 后，完整重跑为 `70 passed, 1 skipped`。唯一 skip 是应用 20 文件上限之外的可选 200 文件 vendor characterization。真实 Tauri 已验证原生 picker 取消/选择、冷启动恢复、38 block/19 chunk/21 point 发布、1001 页 PDF 的 6-segment 确认门、文档/待确认文档/知识库删除及 Qdrant 清零。另以 Mihomo `fake-ip-filter` 仅放行合成测试域名的真实 DNS、保持无关域名仍返回 fake-IP，在未放宽 SSRF gate 的条件下从 WebView 提交公开 HTTPS URL；作业发布为 2 block/3 chunk/3 point，Qdrant `text_dense=1536`、`multimodal_dense=768`，随后知识库删除 journal 完成且 live point count 为零。
 
 真实 integration 只在同一 PostgreSQL 18 instance 创建/删除唯一 `api_server_test_*` database，不能对正式 `opendesign` database 做测试迁移或测试写入。真实 Tauri-owned child smoke 是显式 opt-in：先迁移正式 database，再运行完整 test path，随后核对并删除该 smoke 创建的唯一 short-lived intent；不得按宽泛名称删除任何 user record。
 
@@ -567,7 +567,7 @@ git diff --check
 
 ### 子智能体只读侧栏专项
 
-Desktop 运行 `pnpm exec jest --runInBand --runTestsByPath src/components/chat/__tests__/task-index.test.tsx src/components/chat/__tests__/readonly-transcript.test.tsx src/components/chat/sidepanel/__tests__/sidepanel-context.test.tsx`，并验证相邻 Run Activity、ChatHeader 与 route tests。`pnpm run test:e2e:knowledge` 明确收集 `knowledge-subagent.spec.ts` 和 `subagent-sidebar.spec.ts`，单 worker；默认 E2E 排除两者。可通过 `E2E_FRONTEND_PORT`、`NEXT_DIST_DIR`、`E2E_OUTPUT_DIR` 使用自有前端端口／缓存／结果目录，不能复用其他任务进程。字体响应替身只能作为浏览器结构 fixture，不能证明原字体或原生 WebView 渲染。
+Desktop 运行 `pnpm exec jest --runInBand --runTestsByPath src/features/chat/components/__tests__/task-index.test.tsx src/features/chat/components/__tests__/readonly-transcript.test.tsx src/features/chat/components/sidepanel/__tests__/sidepanel-context.test.tsx`，并验证相邻 Run Activity、ChatHeader 与 route tests。`pnpm run test:e2e:knowledge` 明确收集 `knowledge-subagent.spec.ts` 和 `subagent-sidebar.spec.ts`，单 worker；默认 E2E 排除两者。可通过 `E2E_FRONTEND_PORT`、`NEXT_DIST_DIR`、`E2E_OUTPUT_DIR` 使用自有前端端口／缓存／结果目录，不能复用其他任务进程。字体响应替身只能作为浏览器结构 fixture，不能证明原字体或原生 WebView 渲染。
 
 Agent focused tests 包括 `test_run_activity.py`、`test_subagent_concurrency.py`、知识 tool/client/limits/visuals/definition/publication/fixture 以及 run-request 防伪。`tests/evals/test_knowledge_retrieval_eval.py` 核对父任务证据包中的类型化位置、引文和所需视觉引用。`answer_correctness` 与 `answer_relevance` 仍是字面匹配。生成器 `node scripts/generate-presentation-contracts.mjs --check` 在 Desktop 执行，由 Agent Server 导出当前展示合同。
 

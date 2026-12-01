@@ -2,7 +2,7 @@
 import type { ToolCallMessagePartComponent } from "@assistant-ui/react";
 import { TerminalBlock } from "@/components/assistant-ui/elements/terminal-block";
 import { ToolCallFrame } from "./tool-call-frame";
-import { selectToolArtifact } from "@/lib/agent-server/tool-artifact-contract";
+import { selectToolArtifact } from "@/features/chat/tool-artifact-contract";
 import { readToolMediaArtifact } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import { ToolStructuredResult } from "./tool-content";
 import { useToolUIScope } from "./tool-ui-context";

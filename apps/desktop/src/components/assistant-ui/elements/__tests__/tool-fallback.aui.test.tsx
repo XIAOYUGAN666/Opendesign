@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { ToolFallback } from "../tool-fallback.aui";
+import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
 
 const complete = { type: "complete", reason: "stop" } as const;
 const imageData = "AQIDBA==";

@@ -15,15 +15,15 @@ import {
   getPercentColor,
   getStrokeColor,
   type TokenUsage,
-} from "../utils/context-usage";
+} from "@/components/assistant-ui/utils/context-usage";
 import {
   ContextDisplayContext,
   useContextDisplay,
   useContextDisplayState,
-} from "../utils/context-display-state";
-import { formatTokenCount } from "../utils/tokens";
+} from "@/components/assistant-ui/utils/context-display-state";
+import { formatTokenCount } from "@/components/assistant-ui/utils/tokens";
 
-export type { TokenUsage } from "../utils/context-usage";
+export type { TokenUsage } from "@/components/assistant-ui/utils/context-usage";
 
 export type PresetProps = {
   modelContextWindow: number;

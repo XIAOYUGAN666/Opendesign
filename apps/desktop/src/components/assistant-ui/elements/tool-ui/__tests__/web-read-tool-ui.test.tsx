@@ -12,7 +12,7 @@ import {
 } from "@assistant-ui/react";
 import { WebReadToolUI } from "@/components/assistant-ui/elements/tool-ui/web-read-tool-ui";
 import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
-import type { WebReadArtifactV1 } from "@/lib/agent-server/generated/web-tool-artifact";
+import type { WebReadArtifactV1 } from "@/features/chat/generated/web-tool-artifact";
 
 const config = AuiConfig({
   tools: Tools({

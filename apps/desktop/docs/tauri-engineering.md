@@ -2,7 +2,7 @@
 
 ## Agent HTTP 字节传输
 
-`agent_server/http_transport.rs` 只负责当前 Ready Agent 连接的网络 IO，四个窄 IPC 的输入/输出由 Rust JsonSchema 导出，Frontend 不手写重复 DTO。请求绑定调用窗口和连接 generation；生命周期替换、窗口销毁、取消和 EOF 回收资源。reqwest 强制 `no_proxy`、直接 loopback 和禁止重定向，授权只来自 lifecycle 的 UI principal。网络读取取消不发送 Agent 任务取消；原生错误不回退浏览器。不得把这条路径扩为任意 URL 代理或业务协议 owner。具体取舍见 [ADR 0017](../../../docs/architecture/adr/0017-use-scoped-native-agent-http.md)。
+`backend/agent/http_transport.rs` 只负责当前 Ready Agent 连接的网络 IO，四个窄 IPC 的输入/输出由 Rust JsonSchema 导出，Frontend 不手写重复 DTO。请求绑定调用窗口和连接 generation；生命周期替换、窗口销毁、取消和 EOF 回收资源。reqwest 强制 `no_proxy`、直接 loopback 和禁止重定向，授权只来自 lifecycle 的 UI principal。网络读取取消不发送 Agent 任务取消；原生错误不回退浏览器。不得把这条路径扩为任意 URL 代理或业务协议 owner。具体取舍见 [ADR 0017](../../../docs/architecture/adr/0017-use-scoped-native-agent-http.md)。
 
 状态：已接受的目标工程规范；现有代码未满足的部分属于演进约束。
 
@@ -47,8 +47,10 @@ src-tauri/
 ├── src/
 │   ├── main.rs
 │   ├── lib.rs
-│   ├── agent_server/
-│   ├── api_server/
+│   ├── backend.rs
+│   ├── backend/             # 共用路径定位及启动、恢复、退出协调
+│   │   ├── agent.rs + agent/
+│   │   └── api.rs + api/
 │   ├── plugins/
 │   ├── workspace/
 │   ├── loopback_port.rs
@@ -60,7 +62,7 @@ src-tauri/
 
 - main.rs 只调用 `desktop_core::run()`。
 - lib.rs 是唯一 composition root，组装 Builder、plugin、managed state、lifecycle 和全部 command registration。
-- agent_server/commands.rs 与 api_server/commands.rs 只处理窄 IPC boundary、调用各自 lifecycle、映射 safe error；不得暴露通用 shell/process API。
+- backend/agent/commands.rs 与 backend/api/commands.rs 提供窄 IPC。backend/lifecycle.rs 负责启动顺序、显式恢复和退出。对话初始化失败且依赖连接未就绪时，先恢复依赖，然后重试对话。其他恢复仍独立进行。
 - command name 全 application 唯一，并在唯一 invoke_handler 集中注册。
 - launcher.rs 只允许固定 audited Agent/API command、受校验 cwd/arguments 和 scrubbed child environment；`plugins/` 只启动 package validator 指定的固定 module（RFEM `dlubal_rfem_mcp.managed_bootstrap` 或 Rhino `rhino_mcp.managed_bootstrap`）及已验证自包含 artifact。readiness/client 只访问 exact loopback route；process_tree.rs 负责 Windows Job Object 回收。
 

@@ -1,18 +1,21 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
-import { MyAssistant, useAgentServerRuntime } from "@/components/MyAssistant";
-import { useApiServerRuntime } from "@/components/api-server-provider";
+import { MyAssistant } from "@/features/chat/MyAssistant";
+import { useAgentServerRuntime } from "@/lib/backend/lifecycle/agent-runtime";
+import { useApiServerRuntime } from "@/lib/backend/lifecycle/api-server-provider";
 import ChatPage from "@/app/(chat)/page";
 
-jest.mock("@/components/MyAssistant", () => ({
+jest.mock("@/features/chat/MyAssistant", () => ({
   MyAssistant: jest.fn(() => <div data-testid="my-assistant" />),
+}));
+jest.mock("@/lib/backend/lifecycle/agent-runtime", () => ({
   useAgentServerRuntime: jest.fn(),
 }));
 
 const mockUseRuntime = jest.mocked(useAgentServerRuntime);
 const mockMyAssistant = jest.mocked(MyAssistant);
 const retry = jest.fn(async () => undefined);
-jest.mock("@/components/api-server-provider", () => ({
+jest.mock("@/lib/backend/lifecycle/api-server-provider", () => ({
   useApiServerRuntime: jest.fn(),
 }));
 const retryApi = jest.fn(async () => undefined);
@@ -71,9 +74,11 @@ describe("Chat page", () => {
     render(<ChatPage />);
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      error.retryable ? /^对话加载失败重新加载$/ : /^对话加载失败请稍后再试。$/,
+      error.retryable
+        ? /^暂时无法连接对话重试$/
+        : /^暂时无法连接对话请稍后再试。$/,
     );
-    const button = screen.queryByRole("button", { name: "重新加载" });
+    const button = screen.queryByRole("button", { name: "重试" });
     if (error.retryable) {
       expect(button).toBeInTheDocument();
       fireEvent.click(button!);
@@ -83,35 +88,7 @@ describe("Chat page", () => {
     }
   });
 
-  test.each([false, true])(
-    "retries the failed API before Agent reconciliation (API failure: %s)",
-    async (apiFails) => {
-      if (apiFails) retryApi.mockRejectedValueOnce(new Error());
-      mockUseRuntime.mockReturnValue({
-        state: {
-          phase: "failed",
-          error: { category: "runtimeReconciliationFailed", retryable: true },
-        },
-        retry,
-      });
-
-      render(<ChatPage />);
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        "本地服务未就绪。请确认 PostgreSQL 和 Qdrant 已就绪后重新加载。",
-      );
-      fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
-      expect(retryApi).toHaveBeenCalledTimes(1);
-      expect(retry).not.toHaveBeenCalled();
-      if (!apiFails)
-        await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
-    },
-  );
-
-  test("shows startup recovery when Agent reconciliation failed before the API status settled", async () => {
-    jest.mocked(useApiServerRuntime).mockReturnValue({
-      state: { phase: "waitingForReadiness" },
-      retry: retryApi,
-    });
+  test("shows generic recovery and delegates retry to the connection", () => {
     mockUseRuntime.mockReturnValue({
       state: {
         phase: "failed",
@@ -122,10 +99,10 @@ describe("Chat page", () => {
 
     render(<ChatPage />);
 
-    expect(screen.getByRole("alert")).toHaveTextContent("本地服务未就绪");
-    fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
-    expect(retryApi).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("alert")).toHaveTextContent("暂时无法连接对话");
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(retryApi).not.toHaveBeenCalled();
   });
 
   test("passes the validated connection to MyAssistant", () => {

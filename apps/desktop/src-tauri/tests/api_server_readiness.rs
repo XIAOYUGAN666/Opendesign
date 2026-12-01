@@ -1,4 +1,4 @@
-use desktop_core::api_server::{probe_api_server, ApiServerReadinessObservation};
+use desktop_core::backend::api::{probe_api_server, ApiServerReadinessObservation};
 use std::net::{Ipv4Addr, SocketAddr};
 
 #[test]

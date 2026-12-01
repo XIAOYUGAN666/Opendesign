@@ -8,7 +8,7 @@ import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { DesktopExternalLink } from "@/components/desktop-external-link";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
-import { parseWebReadArtifact } from "@/lib/agent-server/web-tool-contract";
+import { parseWebReadArtifact } from "@/features/chat/web-tool-contract";
 import { cn } from "@/lib/utils";
 import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
 import {

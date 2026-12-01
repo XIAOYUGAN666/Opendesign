@@ -94,7 +94,10 @@ await new Promise((resolve, reject) =>
         extensions: [".tsx", ".ts", ".js", ".json"],
         alias: {
           "@": path.join(desktopRoot, "src"),
-          "plugin-client": path.join(desktopRoot, "src/lib/plugins/client.ts"),
+          "plugin-client": path.join(
+            desktopRoot,
+            "src/features/plugins/client.ts",
+          ),
         },
       },
       module: {
@@ -887,7 +890,7 @@ testExeStartedAt = processStartedAt;
 const child = spawn(
   executable,
   [
-    "agent_server::lifecycle::tests::native_agent_http_webview_fixture",
+    "backend::agent::lifecycle::tests::native_agent_http_webview_fixture",
     "--ignored",
     "--exact",
     "--nocapture",

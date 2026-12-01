@@ -11,7 +11,7 @@ use super::{
     types::{validate_ingestions, KnowledgeIngestionPolicy},
     KnowledgeCommandError, KnowledgeErrorCategory, KnowledgeIngestionView,
 };
-use crate::api_server::{PublicApiAccessToken, TauriInternalApiToken};
+use crate::backend::api::{PublicApiAccessToken, TauriInternalApiToken};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 const POLICY_TIMEOUT: Duration = Duration::from_secs(5);

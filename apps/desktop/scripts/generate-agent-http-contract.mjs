@@ -9,7 +9,7 @@ const desktopRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
 );
-const outputRoot = path.join(desktopRoot, "src/lib/agent-server");
+const outputRoot = path.join(desktopRoot, "src/lib/backend/transport");
 const check = process.argv.includes("--check");
 const schema = JSON.parse(
   execFileSync(

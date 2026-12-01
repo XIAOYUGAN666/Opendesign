@@ -37,7 +37,7 @@ next-themes 是唯一 Light／Dark／System 主题 owner。页面、Portal、菜
 
 选中、hover、pressed、focus-visible、invalid、disabled 和 read-only 分别表达，焦点可以和选中同时存在。更多菜单和拖柄使用各自独立命中区、可访问名称和键盘路径；不隐藏唯一操作入口。
 
-侧边栏项目名与会话标题采用用户指定的局部例外：长标题以末尾渐隐代替省略号，指针进入标题后按 40 px/s 阅读，末尾最多 24 px 平滑减速并停留，指针进入该行即显示更多操作，不等待阅读结束；离开整行复位，不循环。短标题同样悬停即显示操作。该阅读时长取决于溢出距离，不套用普通 hover 的短过渡时间。键盘焦点进入行时直接显示操作，触屏保留可见入口，减少动态效果时直接定位末尾。复用 shadcn Sidebar/Menu 的行为，跨项目名与会话行共享 `components/chat/sidebar-title.tsx`，不改变任何业务状态。浏览器回归见 `tests/e2e/sidebar-title.spec.ts`；Windows WebView 的本次视觉验收仍待执行。
+侧边栏项目名与会话标题采用用户指定的局部例外：长标题以末尾渐隐代替省略号，指针进入标题后按 40 px/s 阅读，末尾最多 24 px 平滑减速并停留，指针进入该行即显示更多操作，不等待阅读结束；离开整行复位，不循环。短标题同样悬停即显示操作。该阅读时长取决于溢出距离，不套用普通 hover 的短过渡时间。键盘焦点进入行时直接显示操作，触屏保留可见入口，减少动态效果时直接定位末尾。复用 shadcn Sidebar/Menu 的行为，跨项目名与会话行共享 `features/chat/components/sidebar-title.tsx`，不改变任何业务状态。浏览器回归见 `tests/e2e/sidebar-title.spec.ts`；Windows WebView 的本次视觉验收仍待执行。
 
 ## Typography
 

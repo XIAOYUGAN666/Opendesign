@@ -1,4 +1,4 @@
-import { PluginsPage } from "@/components/plugins/plugins/plugins-page";
+import { PluginsPage } from "@/features/plugins/components/plugins/plugins-page";
 
 export default function Page() {
   return <PluginsPage />;

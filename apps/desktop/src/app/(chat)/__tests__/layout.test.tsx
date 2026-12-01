@@ -2,7 +2,7 @@ import userEvent from "@testing-library/user-event";
 import { render, screen } from "@testing-library/react";
 
 import ChatLayout from "@/app/(chat)/layout";
-import { SIDEPANEL_VISIBILITY_STORAGE_KEY } from "@/lib/chat/sidepanel-visibility-preference";
+import { SIDEPANEL_VISIBILITY_STORAGE_KEY } from "@/features/chat/sidepanel-visibility-preference";
 
 let mockThreadIsEmpty = false;
 let mockRuntimePhase = "ready";
@@ -15,12 +15,14 @@ jest.mock("@assistant-ui/react", () => ({
     }),
 }));
 
-jest.mock("@/components/MyAssistant", () => ({
+jest.mock("@/lib/backend/lifecycle/agent-runtime", () => ({
   useOptionalAgentServerRuntime: () => ({ state: { phase: mockRuntimePhase } }),
+}));
+jest.mock("@/features/workspaces/runtime", () => ({
   useOptionalWorkspaceExecutionRuntime: () => null,
 }));
 
-jest.mock("@/components/chat/task-presentation", () => ({
+jest.mock("@/features/chat/components/task-presentation", () => ({
   SubagentSelector: () => null,
   TaskPresentationProvider: ({ children }: { children: React.ReactNode }) =>
     children,

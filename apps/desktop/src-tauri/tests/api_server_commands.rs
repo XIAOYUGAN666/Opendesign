@@ -1,4 +1,4 @@
-use desktop_core::api_server::{
+use desktop_core::backend::api::{
     ApiServerErrorCategory, ApiServerLifecycleSnapshot, ApiServerPublicError,
 };
 use serde_json::json;

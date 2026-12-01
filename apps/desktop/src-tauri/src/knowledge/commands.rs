@@ -5,7 +5,7 @@ use super::{
     dialog::{KnowledgeFileDialog, NativeKnowledgeFileDialog},
     KnowledgeCommandError, KnowledgeErrorCategory, KnowledgeFileIntakeOutcome,
 };
-use crate::api_server::{ApiServerLifecycleSnapshot, ApiServerLifecycleState};
+use crate::backend::api::{ApiServerLifecycleSnapshot, ApiServerLifecycleState};
 
 #[tauri::command]
 pub async fn save_knowledge_document(
@@ -202,7 +202,7 @@ mod tests {
 
     use super::{pick_with_ports, validate_selection};
     use crate::{
-        api_server::{ApiServerLifecycleState, PublicApiAccessToken, TauriInternalApiToken},
+        backend::api::{ApiServerLifecycleState, PublicApiAccessToken, TauriInternalApiToken},
         knowledge::{
             client::KnowledgeIntakeClient,
             dialog::{KnowledgeDialogFuture, KnowledgeFileDialog},

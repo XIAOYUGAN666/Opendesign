@@ -97,9 +97,9 @@ test("status_count_and_tag_have_distinct_semantics", () => {
 });
 
 test("missing_avatar_or_image_has_accessible_fallback", () => {
-  expect(() => require("../aspect-ratio")).not.toThrow();
+  expect(() => require("@/components/ui/aspect-ratio")).not.toThrow();
   const { AspectRatio } =
-    require("../aspect-ratio") as typeof import("../aspect-ratio");
+    require("@/components/ui/aspect-ratio") as typeof import("@/components/ui/aspect-ratio");
 
   render(
     <>

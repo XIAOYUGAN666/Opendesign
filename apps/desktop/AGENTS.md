@@ -12,16 +12,14 @@
 
 ## Desktop Frontend 目录边界
 
-`src/app` 只保存路由文件：唯一 Root Layout、`(chat)` Route Group、nested layouts、`@sidepanel` Parallel Route、pages、`globals.css` 与就近 `__tests__/`。产品组件和通用代码位于 `src` 的同级目录：
+`src/app` 保存根布局、路由组、路径段、并行路由、`default.tsx` 回退、全局样式与就近测试。产品组件和通用代码位于 `src` 的同级目录。
 
-- `components/app-title-bar.tsx`：全局标题栏 UI；`components/MyAssistant.tsx`：唯一 assistant-ui runtime/provider 与 Thread composition；`lib/desktop/window.ts`：Tauri 窗口能力适配层；`components/app-sidebar.tsx`：shadcn 主侧边栏。
-- `components/chat/` 的 header、Task 与 `sidepanel/`：`(chat)` route segment 专属呈现组件；`components/chat/workspace-*`：Workspace picker、preflight、recovery 与 Thread tree 等产品域组合。
-- `components/assistant-ui/elements/`：assistant-ui 官方 registry source；`components/ui/`：shadcn 官方生成 source。
-- `components/MyAssistant.tsx`、`components/theme-provider.tsx`、`components/mode-toggle.tsx`：官方 runtime/Thread/theme composition。`MyAssistant.tsx` 同时导出供 Root Layout 使用的 `MyAssistantProvider` 与对话页使用的 `MyAssistant`，不建立第二个 runtime 文件。组件通过 `lib/desktop/window.ts` 使用窗口能力，不直接导入 Tauri Window API。
-- `hooks/`：官方 hooks、Agent Server lifecycle 与 Workspace catalog/selection/migration hooks；`lib/agent-server/`：typed lifecycle、Thread adapter 与 migration client；`lib/workspaces/`：Workspace API/selection/send gate；`lib/desktop/`：跨组件复用的 Desktop/Tauri 能力适配器。
-- `public/` 位于 Desktop 项目根目录，保存用户提供的真实静态资源，不创建假资源或 placeholder。
+- components/ 保存全局标题栏、导航和主题，以及 assistant-ui、shadcn 的既有生成路径。
+- features/ 按聊天、Workspace、知识库、附件、插件和权限放置功能组件、hooks、客户端、契约和就近测试。
+- lib/backend/ 维护生命周期订阅、状态转换和传输；lib/desktop/ 保存跨功能复用的原生接口。页面使用功能可用状态和恢复动作。
+- features/chat/MyAssistant.tsx 继续拥有唯一 assistant-ui Runtime 和 Thread 组合；public/ 保存真实静态资源。
 
-只保留一个包含 `html`/`body` 的 `src/app/layout.tsx`。`(chat)/layout.tsx` 通过隐式 `children` 与 `@sidepanel` slot 组合对话和按需子会话区域；主区域的 header/viewport 直接由 `(chat)/layout.tsx` 提供，`(chat)/page.tsx` 作为隐式 children slot；`@sidepanel/layout.tsx` 提供右侧区域布局。不要另建第二个 root layout、额外 runtime 文件或手写 router；唯一共享 runtime provider 是 `MyAssistant.tsx` 导出的 `MyAssistantProvider`。
+唯一的 `src/app/layout.tsx` 拥有 `html` 和 `body`。`(chat)` 将 `@sidepanel` 限定在首页，并为主区和右侧栏提供各自的 `default.tsx`。聊天功能模块拥有布局交互和唯一的 `MyAssistantProvider`。`knowledge/` 与 `plugins/` 直接对应各自的 URL 路径段。
 
 ## 官方组件 CLI 的 Windows 路径归位
 
@@ -49,7 +47,7 @@
 - 默认使用 Server Component；只有 hooks、browser/Tauri API、主题切换或 assistant-ui runtime 所需的边界添加 `"use client"`。
 - `next-themes` 是主题状态 owner，采用 Light/Dark/System 与 `attribute="class"`；不建立第二套主题 store。
 - assistant-ui 使用官方 Elements、`MyAssistant.tsx` 中的单一共享 runtime 和 LangGraph thread-list adapter；`MyAssistantProvider` 接收 Tauri 校验后的 connection，`MyAssistant` 渲染官方 Thread。
-- Tauri IPC 集中在 `lib/agent-server/agent-server-lifecycle.ts` 与 `lib/desktop/workspace.ts` 等 typed adapters；组件不调用 raw `invoke`。外部 response/event 必须 runtime validation，错误转换为安全边界表示。
+- Tauri IPC 集中在 `lib/backend/lifecycle/agent-server-lifecycle.ts` 与 `features/workspaces/desktop-client.ts` 等 typed adapters；组件不调用 raw `invoke`。外部 response/event 必须 runtime validation，错误转换为安全边界表示。
 - `OpenDesign` 保留为窗口和安装产物的品牌；运行字段、事件、E2E environment variable 和 browser storage key 使用 framework 官方或职责名称，不添加产品前缀。
 - 测试文件就近放在 owner 的 `__tests__/`；浏览器端流程只放 `tests/e2e/`，不把 E2E 当作 unit/component evidence。
 - 保持 `output: "export"`，Tauri 只加载 `out/`；不得添加依赖 Next Node server 的 Route Handler、Server Action、Middleware、ISR 或运行时 Image Optimization。

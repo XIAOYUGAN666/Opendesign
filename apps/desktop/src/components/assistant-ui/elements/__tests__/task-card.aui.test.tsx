@@ -7,7 +7,7 @@ import {
   type ThreadMessage,
   type ThreadMessageLike,
 } from "@assistant-ui/react";
-import { TaskCard, type TaskPart } from "../task-card.aui";
+import { TaskCard, type TaskPart } from "@/components/assistant-ui/elements/task-card.aui";
 
 const complete = { type: "complete", reason: "stop" } as const;
 

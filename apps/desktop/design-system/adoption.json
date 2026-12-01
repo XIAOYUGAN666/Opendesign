@@ -3,6 +3,34 @@
   "sourceSnapshot": "2026-11-04",
   "entries": [
     {
+      "file": "src/app/(chat)/layout.tsx",
+      "classification": "presentation",
+      "componentIds": [],
+      "exceptions": [],
+      "reviewed": true
+    },
+    {
+      "file": "src/app/(chat)/page.tsx",
+      "classification": "presentation",
+      "componentIds": [],
+      "exceptions": [],
+      "reviewed": true
+    },
+    {
+      "file": "src/app/(chat)/default.tsx",
+      "classification": "presentation",
+      "componentIds": [],
+      "exceptions": [],
+      "reviewed": true
+    },
+    {
+      "file": "src/app/(chat)/@sidepanel/default.tsx",
+      "classification": "presentation",
+      "componentIds": [],
+      "exceptions": [],
+      "reviewed": true
+    },
+    {
       "file": "src/app/(chat)/__tests__/page.test.tsx",
       "classification": "test-support",
       "componentIds": [],
@@ -10,7 +38,7 @@
       "reviewed": true
     },
     {
-      "file": "src/app/(chat)/page.tsx",
+      "file": "src/features/chat/components/chat-page.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [],
@@ -52,35 +80,35 @@
       "reviewed": true
     },
     {
-      "file": "src/app/(chat)/layout.tsx",
+      "file": "src/features/chat/components/chat-layout.tsx",
       "classification": "presentation",
       "componentIds": ["C027", "C029", "C046", "C047", "M005", "S093", "S094"],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/app/(knowledge)/__tests__/layout.test.tsx",
+      "file": "src/app/knowledge/__tests__/layout.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/app/(knowledge)/knowledge/__tests__/page.test.tsx",
+      "file": "src/app/knowledge/__tests__/page.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/app/(knowledge)/knowledge/page.tsx",
+      "file": "src/app/knowledge/page.tsx",
       "classification": "presentation",
       "componentIds": ["C031", "M063", "M064", "M107"],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/app/(knowledge)/layout.tsx",
+      "file": "src/app/knowledge/layout.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [],
@@ -276,21 +304,21 @@
       "reviewed": true
     },
     {
-      "file": "src/components/MyAssistant.tsx",
+      "file": "src/features/chat/MyAssistant.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/__tests__/MyAssistant.test.tsx",
+      "file": "src/features/chat/__tests__/MyAssistant.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/__tests__/api-server-provider.test.tsx",
+      "file": "src/lib/backend/lifecycle/__tests__/api-server-provider.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
@@ -311,7 +339,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/__tests__/attachment-runtime-contract.test.tsx",
+      "file": "src/features/attachments/__tests__/attachment-runtime-contract.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
@@ -332,14 +360,14 @@
       "reviewed": true
     },
     {
-      "file": "src/components/__tests__/thread-typing-indicator.test.tsx",
+      "file": "src/features/chat/__tests__/thread-typing-indicator.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/api-server-provider.tsx",
+      "file": "src/lib/backend/lifecycle/api-server-provider.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [],
@@ -1094,126 +1122,126 @@
       "reviewed": true
     },
     {
-      "file": "src/components/chat/__tests__/approval-presentation.test.tsx",
+      "file": "src/features/chat/components/__tests__/approval-presentation.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/__tests__/chat-header.test.tsx",
+      "file": "src/features/chat/components/__tests__/chat-header.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/__tests__/create-workspace-dialog.test.tsx",
+      "file": "src/features/workspaces/components/__tests__/create-workspace-dialog.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/__tests__/full-access-warning-dialog.test.tsx",
+      "file": "src/features/permissions/components/__tests__/full-access-warning-dialog.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/__tests__/official-assistant-ui-compatibility.test.tsx",
+      "file": "src/features/chat/components/__tests__/official-assistant-ui-compatibility.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/__tests__/permission-profile-selector.test.tsx",
+      "file": "src/features/permissions/components/__tests__/permission-profile-selector.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/__tests__/readonly-transcript.test.tsx",
+      "file": "src/features/chat/components/__tests__/readonly-transcript.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/__tests__/run-activity-presentation.test.tsx",
+      "file": "src/features/chat/components/__tests__/run-activity-presentation.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/__tests__/scoped-task-read.test.tsx",
+      "file": "src/features/chat/components/__tests__/scoped-task-read.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/__tests__/task-index.test.tsx",
+      "file": "src/features/chat/components/__tests__/task-index.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/__tests__/task-presentation.test.tsx",
+      "file": "src/features/chat/components/__tests__/task-presentation.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/__tests__/thread-item-loader.test.tsx",
+      "file": "src/features/chat/components/__tests__/thread-item-loader.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/__tests__/workspace-group-header.test.tsx",
+      "file": "src/features/workspaces/components/__tests__/workspace-group-header.test.tsx",
       "classification": "test-support",
       "componentIds": ["C043", "M059", "S095", "S096", "S097"],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/__tests__/workspace-picker.test.tsx",
+      "file": "src/features/workspaces/components/__tests__/workspace-picker.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/__tests__/workspace-preflight-bar.test.tsx",
+      "file": "src/features/workspaces/components/__tests__/workspace-preflight-bar.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/__tests__/workspace-recovery-action.test.tsx",
+      "file": "src/features/workspaces/components/__tests__/workspace-recovery-action.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/__tests__/workspace-thread-tree.test.tsx",
+      "file": "src/features/workspaces/components/__tests__/workspace-thread-tree.test.tsx",
       "classification": "test-support",
       "componentIds": ["C043", "M059", "S095", "S096", "S097"],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/approval-presentation.tsx",
+      "file": "src/features/chat/components/approval-presentation.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -1259,7 +1287,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/chat/chat-header.tsx",
+      "file": "src/features/chat/components/chat-header.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -1300,7 +1328,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/chat/create-workspace-dialog.tsx",
+      "file": "src/features/workspaces/components/create-workspace-dialog.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -1370,7 +1398,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/chat/full-access-warning-dialog.tsx",
+      "file": "src/features/permissions/components/full-access-warning-dialog.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -1424,7 +1452,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/chat/permission-profile-selector.tsx",
+      "file": "src/features/permissions/components/permission-profile-selector.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -1491,21 +1519,21 @@
       "reviewed": true
     },
     {
-      "file": "src/components/chat/run-activity-presentation.tsx",
+      "file": "src/features/chat/components/run-activity-presentation.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/sidepanel/__tests__/sidepanel-context.test.tsx",
+      "file": "src/features/chat/components/sidepanel/__tests__/sidepanel-context.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/sidepanel/sidepanel-content.tsx",
+      "file": "src/features/chat/components/sidepanel/sidepanel-content.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -1543,14 +1571,14 @@
       "reviewed": true
     },
     {
-      "file": "src/components/chat/sidepanel/sidepanel-context.tsx",
+      "file": "src/features/chat/components/sidepanel/sidepanel-context.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/sidepanel/sidepanel-header.tsx",
+      "file": "src/features/chat/components/sidepanel/sidepanel-header.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -1586,7 +1614,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/chat/task-presentation.tsx",
+      "file": "src/features/chat/components/task-presentation.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -1627,21 +1655,21 @@
       "reviewed": true
     },
     {
-      "file": "src/components/chat/thread-item-loader.tsx",
+      "file": "src/features/chat/components/thread-item-loader.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [
         {
           "pattern": "rounded-[1px]",
           "reason": "既有微型加载单元的像素几何；保持方形/圆角差异与原动画，不将其作为通用控件圆角。",
-          "source": "src/components/chat/thread-item-loader.tsx",
+          "source": "src/features/chat/components/thread-item-loader.tsx",
           "exitCondition": "有经实际渲染验证的共享微型单元几何角色后统一。"
         }
       ],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/thread-load-view.tsx",
+      "file": "src/features/chat/components/thread-load-view.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -1685,14 +1713,14 @@
       "reviewed": true
     },
     {
-      "file": "src/components/chat/thread-loading-context.tsx",
+      "file": "src/features/chat/components/thread-loading-context.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/workspace-group-header.tsx",
+      "file": "src/features/workspaces/components/workspace-group-header.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -1784,7 +1812,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/chat/workspace-picker.tsx",
+      "file": "src/features/workspaces/components/workspace-picker.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -1820,14 +1848,14 @@
       "reviewed": true
     },
     {
-      "file": "src/components/chat/workspace-preflight-bar.tsx",
+      "file": "src/features/workspaces/components/workspace-preflight-bar.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/chat/workspace-recovery-action.tsx",
+      "file": "src/features/workspaces/components/workspace-recovery-action.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -1863,7 +1891,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/chat/workspace-thread-tree.tsx",
+      "file": "src/features/workspaces/components/workspace-thread-tree.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -1955,49 +1983,49 @@
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/__tests__/document-table.test.tsx",
+      "file": "src/features/knowledge/components/__tests__/document-table.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/__tests__/knowledge-page.test.tsx",
+      "file": "src/features/knowledge/components/__tests__/knowledge-page.test.tsx",
       "classification": "test-support",
       "componentIds": ["C035", "M027", "S031", "S032", "S033"],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/__tests__/source-dialog.test.tsx",
+      "file": "src/features/knowledge/components/__tests__/source-dialog.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/catalog/__tests__/knowledge-form-dialog.test.tsx",
+      "file": "src/features/knowledge/components/catalog/__tests__/knowledge-form-dialog.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/catalog/__tests__/knowledge-list.test.tsx",
+      "file": "src/features/knowledge/components/catalog/__tests__/knowledge-list.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/catalog/knowledge-empty-state.tsx",
+      "file": "src/features/knowledge/components/catalog/knowledge-empty-state.tsx",
       "classification": "presentation",
       "componentIds": ["C034", "M026"],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/catalog/knowledge-form-dialog.tsx",
+      "file": "src/features/knowledge/components/catalog/knowledge-form-dialog.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -2067,7 +2095,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/catalog/knowledge-list.tsx",
+      "file": "src/features/knowledge/components/catalog/knowledge-list.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -2122,7 +2150,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/detail/document-info-dialog.tsx",
+      "file": "src/features/knowledge/components/detail/document-info-dialog.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -2172,7 +2200,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/detail/document-table.tsx",
+      "file": "src/features/knowledge/components/detail/document-table.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -2279,7 +2307,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/detail/knowledge-header.tsx",
+      "file": "src/features/knowledge/components/detail/knowledge-header.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -2328,7 +2356,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/ingestion/source-dialog.tsx",
+      "file": "src/features/knowledge/components/ingestion/source-dialog.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -2380,7 +2408,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/ingestion/url-dialog.tsx",
+      "file": "src/features/knowledge/components/ingestion/url-dialog.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -2450,7 +2478,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/knowledge-page.tsx",
+      "file": "src/features/knowledge/components/knowledge-page.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -2540,28 +2568,28 @@
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/reader/__tests__/chunk-content.test.tsx",
+      "file": "src/features/knowledge/components/reader/__tests__/chunk-content.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/reader/__tests__/chunk-editor-dialog.test.tsx",
+      "file": "src/features/knowledge/components/reader/__tests__/chunk-editor-dialog.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/reader/__tests__/document-reader.test.tsx",
+      "file": "src/features/knowledge/components/reader/__tests__/document-reader.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/reader/chunk-content.tsx",
+      "file": "src/features/knowledge/components/reader/chunk-content.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -2601,7 +2629,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/reader/chunk-editor-dialog.tsx",
+      "file": "src/features/knowledge/components/reader/chunk-editor-dialog.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -2689,7 +2717,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/reader/chunk-list.tsx",
+      "file": "src/features/knowledge/components/reader/chunk-list.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -2762,7 +2790,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/reader/document-reader.tsx",
+      "file": "src/features/knowledge/components/reader/document-reader.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -2809,7 +2837,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/reader/source-preview.tsx",
+      "file": "src/features/knowledge/components/reader/source-preview.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -2863,34 +2891,34 @@
         {
           "pattern": "bg-white",
           "reason": "PDF和原文HTML纸面保持原内容的浅底，不将工程/源文档按界面主题反色。外部工具栏仍使用共享主题。",
-          "source": "src/components/knowledge/reader/source-preview.tsx",
+          "source": "src/features/knowledge/components/reader/source-preview.tsx",
           "exitCondition": "只在原文渲染器有明确支持并验证源内容保真、对比和打印后变更。"
         },
         {
           "pattern": "body{font:16px/1.8 sans-serif;padding:24px;color:#171717}img,table{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:8px}",
           "reason": "既有隔离原文iframe的局部可读性CSS；空sandbox和CSP阻止继承应用字体，不宣称其是ADS界面字体。",
-          "source": "src/components/knowledge/reader/source-preview.tsx",
+          "source": "src/features/knowledge/components/reader/source-preview.tsx",
           "exitCondition": "单独改进源文档渲染时在不放宽sandbox/CSP下安全提供共享字体并验证原文保真。"
         }
       ],
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/shared/__tests__/knowledge-filter.test.tsx",
+      "file": "src/features/knowledge/components/shared/__tests__/knowledge-filter.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/shared/__tests__/status-badge.test.tsx",
+      "file": "src/features/knowledge/components/shared/__tests__/status-badge.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/shared/delete-dialog.tsx",
+      "file": "src/features/knowledge/components/shared/delete-dialog.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -2936,14 +2964,14 @@
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/shared/file-type-icon.tsx",
+      "file": "src/features/knowledge/components/shared/file-type-icon.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/shared/knowledge-filter.tsx",
+      "file": "src/features/knowledge/components/shared/knowledge-filter.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -3017,7 +3045,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/knowledge/shared/status-badge.tsx",
+      "file": "src/features/knowledge/components/shared/status-badge.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [],
@@ -3076,49 +3104,49 @@
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/__tests__/catalog-card.test.tsx",
+      "file": "src/features/plugins/components/__tests__/catalog-card.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/__tests__/catalog-navigation.test.tsx",
+      "file": "src/features/plugins/components/__tests__/catalog-navigation.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/__tests__/local-packages-page.test.tsx",
+      "file": "src/features/plugins/components/__tests__/local-packages-page.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/__tests__/plugin-action-concurrency.test.tsx",
+      "file": "src/features/plugins/components/__tests__/plugin-action-concurrency.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/__tests__/plugin-configuration.test.tsx",
+      "file": "src/features/plugins/components/__tests__/plugin-configuration.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/__tests__/plugin-connection-status.test.tsx",
+      "file": "src/features/plugins/components/__tests__/plugin-connection-status.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/__tests__/plugin-detail.test.tsx",
+      "file": "src/features/plugins/components/__tests__/plugin-detail.test.tsx",
       "classification": "test-support",
       "componentIds": [
         "C037",
@@ -3136,70 +3164,70 @@
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/__tests__/plugin-feedback.test.tsx",
+      "file": "src/features/plugins/components/__tests__/plugin-feedback.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/__tests__/plugin-icon.test.tsx",
+      "file": "src/features/plugins/components/__tests__/plugin-icon.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/__tests__/plugin-operation-progress.test.tsx",
+      "file": "src/features/plugins/components/__tests__/plugin-operation-progress.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/__tests__/plugin-preference-conflict.test.tsx",
+      "file": "src/features/plugins/components/__tests__/plugin-preference-conflict.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/__tests__/plugin-skills-panel.test.tsx",
+      "file": "src/features/plugins/components/__tests__/plugin-skills-panel.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/__tests__/plugin-tools.test.tsx",
+      "file": "src/features/plugins/components/__tests__/plugin-tools.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/__tests__/plugins-page.test.tsx",
+      "file": "src/features/plugins/components/__tests__/plugins-page.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/__tests__/rhino-detail.test.tsx",
+      "file": "src/features/plugins/components/__tests__/rhino-detail.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/__tests__/skill-preview-dialog.test.tsx",
+      "file": "src/features/plugins/components/__tests__/skill-preview-dialog.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/catalog-card.tsx",
+      "file": "src/features/plugins/components/catalog-card.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -3294,7 +3322,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/catalog-header.tsx",
+      "file": "src/features/plugins/components/catalog-header.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -3371,7 +3399,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/catalog-skeleton.tsx",
+      "file": "src/features/plugins/components/catalog-skeleton.tsx",
       "classification": "presentation",
       "componentIds": ["C031", "M063", "M064", "M107"],
       "exceptions": [
@@ -3385,21 +3413,21 @@
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/plugins/overview-list.tsx",
+      "file": "src/features/plugins/components/plugins/overview-list.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/plugins/plugin-actions.tsx",
+      "file": "src/features/plugins/components/plugins/plugin-actions.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/plugins/plugin-configuration-panel.tsx",
+      "file": "src/features/plugins/components/plugins/plugin-configuration-panel.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -3481,14 +3509,14 @@
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/plugins/plugin-detail-page.tsx",
+      "file": "src/features/plugins/components/plugins/plugin-detail-page.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/plugins/plugin-detail.tsx",
+      "file": "src/features/plugins/components/plugins/plugin-detail.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -3552,21 +3580,21 @@
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/plugins/plugin-icon.tsx",
+      "file": "src/features/plugins/components/plugins/plugin-icon.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/plugins/plugin-item.tsx",
+      "file": "src/features/plugins/components/plugins/plugin-item.tsx",
       "classification": "presentation",
       "componentIds": ["C035", "M027", "S031", "S032", "S033"],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/plugins/plugin-operation-progress.tsx",
+      "file": "src/features/plugins/components/plugins/plugin-operation-progress.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -3629,7 +3657,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/plugins/plugin-presentation.tsx",
+      "file": "src/features/plugins/components/plugins/plugin-presentation.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -3685,14 +3713,14 @@
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/plugins/plugin-runtime-provider.tsx",
+      "file": "src/features/plugins/components/plugins/plugin-runtime-provider.tsx",
       "classification": "presentation",
       "componentIds": ["C035", "M027", "S031", "S032", "S033"],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/plugins/plugin-skills-panel.tsx",
+      "file": "src/features/plugins/components/plugins/plugin-skills-panel.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -3751,7 +3779,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/plugins/plugin-tools-panel.tsx",
+      "file": "src/features/plugins/components/plugins/plugin-tools-panel.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -3814,14 +3842,14 @@
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/plugins/plugins-page.tsx",
+      "file": "src/features/plugins/components/plugins/plugins-page.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/skills/local-packages-page.tsx",
+      "file": "src/features/plugins/components/skills/local-packages-page.tsx",
       "classification": "presentation",
       "componentIds": [
         "C001",
@@ -3908,7 +3936,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/skills/skill-preview-dialog.tsx",
+      "file": "src/features/plugins/components/skills/skill-preview-dialog.tsx",
       "classification": "presentation",
       "componentIds": [
         "C031",
@@ -3943,7 +3971,7 @@
       "reviewed": true
     },
     {
-      "file": "src/components/plugins/skills/skills-page.tsx",
+      "file": "src/features/plugins/components/skills/skills-page.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [],
@@ -5582,63 +5610,63 @@
       "reviewed": true
     },
     {
-      "file": "src/hooks/__tests__/use-agent-server-lifecycle.test.tsx",
+      "file": "src/lib/backend/lifecycle/__tests__/use-agent-server-lifecycle.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/hooks/__tests__/use-api-server-lifecycle.test.tsx",
+      "file": "src/lib/backend/lifecycle/__tests__/use-api-server-lifecycle.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/hooks/__tests__/use-application-permission-profile.test.tsx",
+      "file": "src/features/permissions/hooks/__tests__/use-application-permission-profile.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/hooks/__tests__/use-attachment-resource.test.tsx",
+      "file": "src/features/attachments/hooks/__tests__/use-attachment-resource.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/hooks/__tests__/use-end-task-recovery.test.tsx",
+      "file": "src/features/chat/hooks/__tests__/use-end-task-recovery.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/hooks/__tests__/use-knowledge-catalog.test.tsx",
+      "file": "src/features/knowledge/hooks/__tests__/use-knowledge-catalog.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/hooks/__tests__/use-knowledge-chunks.test.tsx",
+      "file": "src/features/knowledge/hooks/__tests__/use-knowledge-chunks.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/hooks/__tests__/use-knowledge-detail.test.tsx",
+      "file": "src/features/knowledge/hooks/__tests__/use-knowledge-detail.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/hooks/__tests__/use-knowledge-ingestions.test.tsx",
+      "file": "src/features/knowledge/hooks/__tests__/use-knowledge-ingestions.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
@@ -5652,35 +5680,35 @@
       "reviewed": true
     },
     {
-      "file": "src/hooks/__tests__/use-plugin-lifecycle.test.tsx",
+      "file": "src/features/plugins/hooks/__tests__/use-plugin-lifecycle.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/hooks/__tests__/use-thread-refetch.test.tsx",
+      "file": "src/features/chat/hooks/__tests__/use-thread-refetch.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/hooks/__tests__/use-workspace-catalog.test.tsx",
+      "file": "src/features/workspaces/hooks/__tests__/use-workspace-catalog.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/hooks/__tests__/use-workspace-execution-readiness.test.tsx",
+      "file": "src/features/workspaces/hooks/__tests__/use-workspace-execution-readiness.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/hooks/__tests__/use-workspace-selection.test.tsx",
+      "file": "src/features/workspaces/hooks/__tests__/use-workspace-selection.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],

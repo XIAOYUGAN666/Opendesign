@@ -34,7 +34,7 @@ import {
 } from "@/components/ui/dialog";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
-import { useAttachmentSrc } from "@/hooks/use-attachment-src";
+import { useAttachmentSrc } from "@/features/attachments/hooks/use-attachment-src";
 import { cn } from "@/lib/utils";
 
 type AttachmentPreviewProps = {

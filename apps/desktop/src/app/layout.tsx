@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import { AppSidebar } from "@/components/app-sidebar";
-import { ApiServerProvider } from "@/components/api-server-provider";
-import { MyAssistantProvider } from "@/components/MyAssistant";
-import { PluginRuntimeProvider } from "@/components/plugins/plugins/plugin-runtime-provider";
+import { ApiServerProvider } from "@/lib/backend/lifecycle/api-server-provider";
+import { MyAssistantProvider } from "@/features/chat/MyAssistant";
+import { PluginRuntimeProvider } from "@/features/plugins/components/plugins/plugin-runtime-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TitleBar } from "@/components/app-title-bar";
 import { DesktopContextMenu } from "@/components/desktop-context-menu";

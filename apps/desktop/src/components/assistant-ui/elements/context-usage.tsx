@@ -2,11 +2,11 @@
 
 import { useLangChainState, useLangChainStream } from "@assistant-ui/react-langchain";
 import { useChannel } from "@langchain/react";
-import type { ContextUsageRecord } from "@/lib/agent-server/generated/presentation-contract";
-import { parseContextUsage } from "@/lib/agent-server/context-usage-contract";
+import type { ContextUsageRecord } from "@/features/chat/generated/presentation-contract";
+import { parseContextUsage } from "@/features/chat/context-usage-contract";
 import { ContextDisplay } from "./context-display";
-import { getUsagePercent } from "../utils/context-usage";
-import { formatTokenCount } from "../utils/tokens";
+import { getUsagePercent } from "@/components/assistant-ui/utils/context-usage";
+import { formatTokenCount } from "@/components/assistant-ui/utils/tokens";
 
 const CUSTOM_CHANNEL = ["custom"] as const;
 const tokenCountInK = new Intl.NumberFormat("zh-CN", {

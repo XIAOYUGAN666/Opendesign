@@ -30,26 +30,32 @@ apps/desktop/
 ├── src/
 │   ├── app/                             # routing-only
 │   │   ├── layout.tsx                   # 唯一 Root Layout
-│   │   └── (chat)/                      # Route Group
-│   │       ├── layout.tsx               # children + @sidepanel
-│   │       ├── page.tsx                 # `/` chat page
-│   │       └── @sidepanel/              # Parallel Route slot
-│   │           ├── layout.tsx
-│   │           └── page.tsx
+│   │   ├── (chat)/                      # `/` 与聊天并行路由
+│   │   │   ├── layout.tsx               # children + sidepanel
+│   │   │   ├── page.tsx
+│   │   │   ├── default.tsx
+│   │   │   └── @sidepanel/
+│   │   │       ├── layout.tsx
+│   │   │       ├── page.tsx
+│   │   │       └── default.tsx
+│   │   ├── knowledge/{layout,page}.tsx
+│   │   └── plugins/
+│   │       ├── layout.tsx
+│   │       ├── page.tsx
+│   │       └── skills/page.tsx
 │   ├── components/
-│   │   ├── MyAssistant.tsx              # 唯一 assistant-ui runtime/provider + Thread composition
 │   │   ├── app-title-bar.tsx            # 全局窗口标题栏
 │   │   ├── app-sidebar.tsx              # 全局主导航与 Thread List
-│   │   ├── chat/                        # 对话区域
-│   │   ├── chat/sidepanel/             # 只读子会话区域
 │   │   ├── assistant-ui/elements/       # 官方 registry source
 │   │   └── ui/                          # shadcn registry source
+│   ├── features/                       # 对话、Workspace、知识库、附件、插件、权限
+│   │   └── chat/MyAssistant.tsx         # 唯一 assistant-ui Runtime
 │   ├── hooks/
-│   └── lib/agent-server/
+│   └── lib/backend/                    # typed lifecycle 与传输
 └── src-tauri/
 ```
 
-`src/app` 只保存路由文件、special files、global CSS 与就近测试；应用代码按使用位置归入同级 `components`、`hooks` 和 `lib`。根布局负责全局主题、标题栏和主导航；Chat Layout 负责对话/产物 named slot。真实实现继续采用 static export，由 Tauri 加载 `out/`。
+`src/app` 只保存路由文件、special files、global CSS 与就近测试；应用代码按使用位置归入同级 `components`、`features`、`hooks` 和 `lib`。根布局负责全局主题、标题栏和主导航；Chat Layout 负责对话/产物 named slot。真实实现继续采用 static export，由 Tauri 加载 `out/`。
 
 ## 三条不可破坏的底线
 

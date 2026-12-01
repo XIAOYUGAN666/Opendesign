@@ -10,7 +10,7 @@ const mockUseThreadListStatus = jest.fn();
 const mockUsePathname = jest.fn(() => "/");
 const mockPush = jest.fn();
 const mockUseThreadLoading = jest.fn();
-jest.mock("@/components/chat/thread-loading-context", () => ({
+jest.mock("@/features/chat/components/thread-loading-context", () => ({
   useThreadLoading: () => mockUseThreadLoading(),
 }));
 
@@ -19,13 +19,17 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 
-jest.mock("@/components/MyAssistant", () => ({
-  useAgentServerRuntime: () => mockUseAgentServerRuntime(),
-  useWorkspaceRuntime: () => mockUseWorkspaceRuntime(),
+jest.mock("@/features/chat/MyAssistant", () => ({
   useThreadListStatus: () => mockUseThreadListStatus(),
 }));
+jest.mock("@/lib/backend/lifecycle/agent-runtime", () => ({
+  useAgentServerRuntime: () => mockUseAgentServerRuntime(),
+}));
+jest.mock("@/features/workspaces/runtime", () => ({
+  useWorkspaceRuntime: () => mockUseWorkspaceRuntime(),
+}));
 
-jest.mock("@/hooks/use-workspace-selection", () => ({
+jest.mock("@/features/workspaces/hooks/use-workspace-selection", () => ({
   useWorkspaceSelection: () => mockUseWorkspaceSelection(),
 }));
 

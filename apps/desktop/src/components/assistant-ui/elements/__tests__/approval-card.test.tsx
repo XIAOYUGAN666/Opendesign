@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ApprovalCard } from "../approval-card";
+import { ApprovalCard } from "@/components/assistant-ui/elements/approval-card";
 
 it("uses the official label props and renders only the supplied actions", async () => {
   const onDeny = jest.fn();

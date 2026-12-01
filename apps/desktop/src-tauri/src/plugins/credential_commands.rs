@@ -11,7 +11,7 @@ struct ValidatedSlot {
 
 #[tauri::command]
 pub(crate) async fn write_plugin_credential(
-    state: tauri::State<'_, crate::agent_server::AgentServerLifecycleState>,
+    state: tauri::State<'_, crate::backend::agent::AgentServerLifecycleState>,
     package_id: String,
     slot_id: String,
     value: Option<String>,

@@ -36,7 +36,7 @@ import { cn } from "@/lib/utils";
 import {
   readToolErrorArtifact,
   selectToolArtifact,
-} from "@/lib/agent-server/tool-artifact-contract";
+} from "@/features/chat/tool-artifact-contract";
 import type { LucideIcon } from "lucide-react";
 import {
   CollapsibleRoot as Collapsible,
@@ -46,8 +46,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Image } from "./image";
-import mediaResultSchema from "@/lib/agent-server/media-result.schema.generated.json";
-import type { MediaDeliveryArtifactV1 } from "@/lib/agent-server/media-result-contract.generated";
+import mediaResultSchema from "@/features/chat/media-result.schema.generated.json";
+import type { MediaDeliveryArtifactV1 } from "@/features/chat/media-result-contract.generated";
 
 const ANIMATION_DURATION = 200;
 

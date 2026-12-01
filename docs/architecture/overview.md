@@ -31,7 +31,7 @@ Tauri v2
           ├─ ThemeProvider + TitleBar
           └─ ApiServerProvider → MyAssistantProvider → SidebarProvider
               ├─ AppSidebar → New / Knowledge / Plugins / assistant-ui Thread List
-              ├─ src/app/(knowledge)/knowledge/page.tsx → /knowledge
+              ├─ src/app/knowledge/page.tsx → /knowledge
               └─ src/app/(chat)/layout.tsx
                   ├─ children → page.tsx (/)
                   │   └─ MyAssistant → assistant-ui Thread
@@ -50,7 +50,7 @@ Agent Server ── official AsyncE2BSandbox, profile-bound offline/online /work
 Agent Server ── standard MCP ──> connector
 ```
 
-`(chat)` 是 Route Group，`@artifact` 是 Parallel Route slot；它们只组织 composition，不改变公开 `/` URL。`src/app` 只保存 layouts、pages、global CSS 和就近 tests，其他应用代码位于 `src/components`、`src/hooks` 和 `src/lib`。
+`(chat)` 把 `@sidepanel` 及其回退限定在公开的 `/` 路由。`src/app` 保存布局、页面、回退、全局样式和就近测试。交互组件与业务代码位于 `src/components`、`src/features`、`src/hooks` 和 `src/lib`。
 
 开发态 bootstrap 顺序是：Tauri `Builder::setup` 从 `apps/backend` 先固定启动 FastAPI，在 loopback `/ok` 返回必需的 `ok=true`、`service=api-server`、`schemaVersion=1` 后把经校验的 URL 与 agent principal 注入 Agent Server child；API 失败时 Agent Server 仍可启动，但 Workspace execution fail closed。随后使用同一 Python 环境启动固定 `python -m langgraph_cli dev`，优先 `127.0.0.1:2024`、冲突时回退 ephemeral port，并按 LangGraph `/ok` 探测。Agent ready 后，Tauri 使用独立 runtime principal 调用固定 `/workspace-runtime/reconcile`。已启用或被用户显式连接的插件由 Host 校验制品、读取密钥并用匿名管道启动 connector；首次、120 秒周期及手动连接均由同一个 Host 控制器发起，再通过 Host snapshot 发布 Agent 可用性。应用退出按 connector、Agent Server、API Server 顺序清理。
 
@@ -58,9 +58,9 @@ Agent Server ── standard MCP ──> connector
 
 Windows Agent HTTP 的网络字节由 Tauri 受控转发，协议与权威状态仍由官方 SDK 和 Agent Server 拥有；请求绑定当前 lifecycle 连接及调用窗口，禁代理、重定向和通用目的地址，取消读取不取消任务。浏览器开发保留浏览器 HTTP。边界扩展及维护代价见 [ADR 0017](adr/0017-use-scoped-native-agent-http.md)。
 
-`src/lib/agent-server/agent-server-lifecycle.ts` 负责 `retry/getStatus/subscribe` Tauri command/event 的 typed validation 和 E2E client selection；`src/hooks/use-agent-server-lifecycle.ts` 负责页面可见的 selecting、booting、readiness、ready、failed 和显式 retry 状态。它们不在 React mount/refresh 时启动进程、不执行 model/tool、不监督进程，也不保存远端 thread/checkpoint 副本。
+`src/lib/backend/lifecycle/agent-server-lifecycle.ts` 负责 `retry/getStatus/subscribe` Tauri command/event 的 typed validation 和 E2E client selection；`src/lib/backend/lifecycle/use-agent-server-lifecycle.ts` 负责页面可见的 selecting、booting、readiness、ready、failed 和显式 retry 状态。它们不在 React mount/refresh 时启动进程、不执行 model/tool、不监督进程，也不保存远端 thread/checkpoint 副本。
 
-`src/components/MyAssistant.tsx` 在 lifecycle ready 后使用已校验的 `apiUrl` 与 `assistantId` 创建唯一的官方 assistant-ui LangGraph runtime。它导出的 `MyAssistantProvider` 包裹全局侧边栏与 route content，`MyAssistant` 只渲染官方 Thread；`src/lib/agent-server/thread-list-adapter.ts` 实现官方 remote thread adapter seam，将 `metadata.title` 和 `metadata.archived` 映射到 assistant-ui title/status，而不是另一套 runtime。`app-title-bar.tsx` 与 `app-sidebar.tsx` 拥有全局标题栏和主导航；`components/chat/` 拥有对话与产物区域叶子；`components/ui/` 和 `components/assistant-ui/elements/` 是官方生成源。
+`src/features/chat/MyAssistant.tsx` 在 lifecycle ready 后使用已校验的 `apiUrl` 与 `assistantId` 创建唯一的官方 assistant-ui LangGraph runtime。它导出的 `MyAssistantProvider` 包裹全局侧边栏与 route content，`MyAssistant` 只渲染官方 Thread；`src/features/chat/threads/thread-list-adapter.ts` 实现官方 remote thread adapter seam，将 `metadata.title` 和 `metadata.archived` 映射到 assistant-ui title/status，而不是另一套 runtime。`app-title-bar.tsx` 与 `app-sidebar.tsx` 拥有全局标题栏和主导航；`features/chat/components/` 拥有对话与产物区域叶子；`components/ui/` 和 `components/assistant-ui/elements/` 是官方生成源。
 
 Phase 2 的 Workspace-bound Thread 边界继续有效：api-server 提供 `agent-internal`
 runtime-binding validation，Agent Server 通过官方 Auth 保护不可变 Workspace metadata，

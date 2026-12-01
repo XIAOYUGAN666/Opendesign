@@ -9,15 +9,17 @@ import {
 import {
   MyAssistant,
   MyAssistantProvider,
-  useAgentServerRuntime,
+} from "../../src/features/chat/MyAssistant";
+import { useAgentServerRuntime } from "../../src/lib/backend/lifecycle/agent-runtime";
+import {
   useWorkspaceExecutionRuntime,
   useWorkspaceRuntime,
-} from "../../src/components/MyAssistant";
-import { ApiServerProvider } from "../../src/components/api-server-provider";
-import { PluginRuntimeProvider } from "../../src/components/plugins/plugins/plugin-runtime-provider";
-import { useThreadLoading } from "../../src/components/chat/thread-loading-context";
-import { disposeAgentServerFetch } from "../../src/lib/agent-server/http-transport";
-import type { AgentServerConnection } from "../../src/lib/agent-server/agent-server-contract";
+} from "../../src/features/workspaces/runtime";
+import { ApiServerProvider } from "../../src/lib/backend/lifecycle/api-server-provider";
+import { PluginRuntimeProvider } from "../../src/features/plugins/components/plugins/plugin-runtime-provider";
+import { useThreadLoading } from "../../src/features/chat/components/thread-loading-context";
+import { disposeAgentServerFetch } from "../../src/lib/backend/transport/http-transport";
+import type { AgentServerConnection } from "../../src/lib/backend/lifecycle/agent-server-contract";
 
 const messageSelector =
   '[data-slot="aui_user-message-root"], [data-slot="aui_assistant-message-root"]';

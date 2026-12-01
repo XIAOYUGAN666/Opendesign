@@ -20,8 +20,8 @@ import { DesktopExternalLink } from "@/components/desktop-external-link";
 import { Badge } from "@/components/ui/badge";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
-import { parseWebReadArtifact } from "@/lib/agent-server/web-tool-contract";
-import { hostOf, safeHref } from "../utils/href";
+import { parseWebReadArtifact } from "@/features/chat/web-tool-contract";
+import { hostOf, safeHref } from "@/components/assistant-ui/utils/href";
 
 const sourceVariants = cva(
   "inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium transition-colors motion-reduce:transition-none [&_svg]:size-3 [&_svg]:shrink-0",

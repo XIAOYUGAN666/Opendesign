@@ -12,14 +12,12 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import {
-  useAgentServerRuntime,
-  useWorkspaceRuntime,
-  useThreadListStatus,
-} from "@/components/MyAssistant";
-import { useWorkspaceSelection } from "@/hooks/use-workspace-selection";
-import { useThreadLoading } from "@/components/chat/thread-loading-context";
-import type { AgentServerLifecycleState } from "@/hooks/use-agent-server-lifecycle";
+import { useThreadListStatus } from "@/features/chat/MyAssistant";
+import { useAgentServerRuntime } from "@/lib/backend/lifecycle/agent-runtime";
+import { useWorkspaceRuntime } from "@/features/workspaces/runtime";
+import { useWorkspaceSelection } from "@/features/workspaces/hooks/use-workspace-selection";
+import { useThreadLoading } from "@/features/chat/components/thread-loading-context";
+import type { AgentServerLifecycleState } from "@/lib/backend/lifecycle/use-agent-server-lifecycle";
 import {
   Sidebar,
   SidebarContent,
@@ -34,19 +32,19 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { useAuiState } from "@assistant-ui/react";
-import { useWorkspaceActions } from "@/hooks/use-workspace-actions";
-import { WorkspaceThreadTree } from "@/components/chat/workspace-thread-tree";
+import { useWorkspaceActions } from "@/features/workspaces/hooks/use-workspace-actions";
+import { WorkspaceThreadTree } from "@/features/workspaces/components/workspace-thread-tree";
 import {
   WORKSPACE_THREAD_EXPAND_STEP,
   WORKSPACE_THREAD_INITIAL_LIMIT,
   workspaceThreadProjection,
   type WorkspaceThreadGroup,
-} from "@/lib/workspaces/workspace-thread-projection";
-import { selectionFromWorkspace } from "@/lib/workspaces/workspace-selection-store";
+} from "@/features/workspaces/workspace-thread-projection";
+import { selectionFromWorkspace } from "@/features/workspaces/workspace-selection-store";
 import {
   createThreadTitle,
   hasThreadTitle,
-} from "@/lib/agent-server/thread-title";
+} from "@/features/chat/threads/thread-title";
 const WORKSPACE_EXPANSION_STORAGE_KEY = "sidebar.workspace-expansion.v1";
 const subscribeToHydration = () => () => undefined;
 const getClientHydrationSnapshot = () => true;

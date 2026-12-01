@@ -17,7 +17,7 @@
 ## 结构与依赖
 
 - `main.rs` 只调用 library run entry；`lib.rs` 是唯一 composition root、managed state 和 command registration site。
-- `agent_server/commands.rs` 与 `api_server/commands.rs` 是薄 IPC adapter；各自 lifecycle 编排状态和单次启动；两个 `launcher.rs`、`loopback_port.rs`、readiness 与 `process_tree.rs` 分别封装固定命令、端口、HTTP readiness 和 Windows process-tree 清理。`knowledge/` 只拥有官方原生多文件 picker、strict policy/DTO 与直接提交 API internal intake 的窄 command；WebView 不接收路径、token 或 API endpoint。
+- `backend/lifecycle.rs` 协调启动、恢复及逆序退出；`backend/development.rs` 解析共用后端目录。角色目录中的 command 是薄 IPC adapter，各自 lifecycle 维护状态和单次启动；两个 `launcher.rs`、`loopback_port.rs`、readiness 与 `process_tree.rs` 分别封装固定命令、端口、HTTP readiness 和 Windows process-tree 清理。`knowledge/` 只拥有官方原生多文件 picker、strict policy/DTO 与直接提交 API internal intake 的窄 command；WebView 不接收路径、token 或 API endpoint。
 - 不恢复旧的 `commands/`、`services/`、`domain/`、`infrastructure/` 分层，除非未来新增 capability 的架构决策明确要求。
 
 ## IPC、state 与 async

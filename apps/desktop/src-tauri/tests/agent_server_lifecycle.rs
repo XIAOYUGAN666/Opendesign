@@ -1,4 +1,4 @@
-use desktop_core::agent_server::{AgentServerLifecycleSnapshot, AgentServerLifecycleState};
+use desktop_core::backend::agent::{AgentServerLifecycleSnapshot, AgentServerLifecycleState};
 
 #[tokio::test]
 async fn a_new_lifecycle_is_stopped_and_does_not_spawn_during_construction() {

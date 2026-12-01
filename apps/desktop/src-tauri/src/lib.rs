@@ -1,5 +1,4 @@
-pub mod agent_server;
-pub mod api_server;
+pub mod backend;
 pub mod knowledge;
 mod loopback_port;
 mod main_window;
@@ -8,15 +7,15 @@ mod plugins;
 mod process_tree;
 pub mod workspace;
 
-use agent_server::{
+use backend::agent::{
     commands::{get_agent_server_status, retry_agent_server},
     http_transport::{
         cancel_agent_http_request, create_agent_http_request, read_agent_http_body,
         send_agent_http_request,
     },
-    AgentServerApiToken, AgentServerLifecycleState, ApiServerEndpoint,
+    AgentServerLifecycleState,
 };
-use api_server::{
+use backend::api::{
     commands::{get_api_server_status, retry_api_server},
     ApiServerLifecycleState,
 };
@@ -27,43 +26,6 @@ use permission_profile::commands::{
 };
 use tauri::Manager;
 use workspace::{get_workspace_display, pick_workspace_folder};
-
-fn start_servers_on_app_setup(app: &tauri::AppHandle) {
-    let app_handle = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let api_server = app_handle.state::<ApiServerLifecycleState>();
-        let api_result = api_server.start_on_app_setup(&app_handle).await;
-        let api_endpoint = api_result
-            .as_ref()
-            .ok()
-            .and_then(|connection| ApiServerEndpoint::parse(connection.endpoint()).ok());
-        let api_agent_token: Option<AgentServerApiToken> = api_endpoint
-            .as_ref()
-            .and_then(|_| api_server.agent_access_token().ok().map(Into::into));
-        if let Err(error) = api_result.as_ref() {
-            eprintln!("[api-server][startup] {:?}", error.category);
-        }
-        let agent_server = app_handle.state::<AgentServerLifecycleState>();
-        let agent_result = agent_server
-            .start_on_app_setup(&app_handle, api_endpoint, api_agent_token)
-            .await;
-        if let Err(error) = agent_result.as_ref() {
-            eprintln!("[agent-server][startup] {:?}", error.category);
-        }
-    });
-}
-
-fn cleanup_agent_server_on_exit(app: &tauri::AppHandle) {
-    let lifecycle = app.state::<AgentServerLifecycleState>();
-    if let Err(error) = tauri::async_runtime::block_on(lifecycle.shutdown_for_exit()) {
-        eprintln!("[agent-server][shutdown] {error}");
-    }
-}
-
-fn cleanup_api_server_on_exit(app: &tauri::AppHandle) {
-    let lifecycle = app.state::<ApiServerLifecycleState>();
-    tauri::async_runtime::block_on(lifecycle.shutdown_for_exit());
-}
 
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -93,7 +55,7 @@ pub fn run() {
         })
         .setup(|app| {
             main_window::create(app)?;
-            start_servers_on_app_setup(app.handle());
+            backend::start(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -122,8 +84,7 @@ pub fn run() {
 
     app.run(|app, event| {
         if matches!(event, tauri::RunEvent::Exit) {
-            cleanup_agent_server_on_exit(app);
-            cleanup_api_server_on_exit(app);
+            backend::shutdown(app);
         }
     });
 }

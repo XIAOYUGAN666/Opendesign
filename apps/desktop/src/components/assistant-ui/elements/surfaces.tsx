@@ -3,7 +3,7 @@
 import type { ComponentProps } from "react";
 import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { useIsomorphicLayoutEffect } from "../utils/useIsomorphicLayoutEffect";
+import { useIsomorphicLayoutEffect } from "@/components/assistant-ui/utils/useIsomorphicLayoutEffect";
 
 export const paper =
   "bg-[var(--ds-surface-raised)] border border-[var(--ds-border)]";

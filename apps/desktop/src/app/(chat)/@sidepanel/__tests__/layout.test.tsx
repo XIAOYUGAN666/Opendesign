@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import SidePanelLayout from "@/app/(chat)/@sidepanel/layout";
-import { SidePanelProvider } from "@/components/chat/sidepanel/sidepanel-context";
+import { SidePanelProvider } from "@/features/chat/components/sidepanel/sidepanel-context";
 test("side panel uses the shared tab bar with no task tab until selected", () => {
   render(
     <SidePanelProvider>

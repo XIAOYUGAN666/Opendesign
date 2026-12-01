@@ -75,7 +75,7 @@ function Add-Violation {
 
 $obsoleteDesktopGuidancePatterns = [ordered]@{
   'obsolete Desktop target document' = 'frontend-target-architecture\.md'
-  'obsolete Desktop feature directory' = 'src[/\\]features|src/features'
+  'obsolete Desktop server directory' = '(?:src[/\\])?lib[/\\](?:api-server|agent-server)\b|src[/\\](?:api_server|agent_server)\b'
   'obsolete Desktop private directory' = '(^|[/\\])_(private|bootstrap|providers|shell|workbench)([/\\]|$)'
   'obsolete Desktop public location' = 'src[/\\]public|src/public'
   'obsolete Desktop dependency direction' = 'app\s*(?:→|->)\s*features\s*(?:→|->)\s*shared'

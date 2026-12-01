@@ -5,12 +5,12 @@ import {
   useThreadReadOnly,
 } from "./thread-readonly";
 
-import { PluginReferenceIcon } from "@/components/plugins/plugins/plugin-icon";
-import { ComposerPackageMenus } from "@/components/plugins/composer-package-menus";
-import { ThreadMcpStatus } from "@/components/chat/thread-mcp-status";
-import { useTaskIndex, isDelegatedActive } from "@/components/chat/task-presentation";
-import { createSubagentClient } from "@/lib/plugins/agent-client";
-import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
+import { PluginReferenceIcon } from "@/features/plugins/components/plugins/plugin-icon";
+import { ComposerPackageMenus } from "@/features/plugins/components/composer-package-menus";
+import { ThreadMcpStatus } from "@/features/chat/components/thread-mcp-status";
+import { useTaskIndex, isDelegatedActive } from "@/features/chat/components/task-presentation";
+import { createSubagentClient } from "@/features/plugins/agent-client";
+import type { AgentServerConnection } from "@/lib/backend/lifecycle/agent-server-contract";
 import {
   LexicalComposerInput,
   type DirectiveChipProps,
@@ -18,8 +18,8 @@ import {
 import {
   useCaptureAttachmentInput,
   usePasteAttachmentInput,
-} from "@/hooks/use-chat-attachment-adapter";
-import { useAttachmentResource } from "@/hooks/use-attachment-resource";
+} from "@/features/attachments/hooks/use-chat-attachment-adapter";
+import { useAttachmentResource } from "@/features/attachments/hooks/use-attachment-resource";
 import { ComposerTriggerPopover } from "./composer-trigger-popover.aui";
 import { ComposerSend } from "./composer";
 import { createDirectiveText } from "./directive-text.aui";
@@ -75,8 +75,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import type { paths as AgentAttachmentPaths } from "@/lib/agent-server/attachments-contract.generated";
-import { createComposerRunConfig } from "@/lib/agent-server/composer-run-config";
+import type { paths as AgentAttachmentPaths } from "@/features/attachments/control/attachments-contract.generated";
+import { createComposerRunConfig } from "@/features/chat/composer-run-config";
 import { ModelIcon } from "@lobehub/icons";
 import {
   ActionBarPrimitive,

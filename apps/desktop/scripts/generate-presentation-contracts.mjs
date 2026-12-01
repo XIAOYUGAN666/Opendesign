@@ -16,7 +16,7 @@ const exported = JSON.parse(
 );
 const output = path.join(
   root,
-  "src/lib/agent-server/generated/presentation-contract.ts",
+  "src/features/chat/generated/presentation-contract.ts",
 );
 const source = await format(
   (await compile(exported.schema, "PresentationContract", {
@@ -30,7 +30,7 @@ const source = await format(
 );
 const schemaOutput = path.join(
   root,
-  "src/lib/agent-server/generated/presentation-contract.schema.json",
+  "src/features/chat/generated/presentation-contract.schema.json",
 );
 const schemaSource = await format(JSON.stringify(exported.schema), {
   parser: "json",

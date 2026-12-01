@@ -93,13 +93,13 @@ fn native_agent_http_webview_fixture() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            crate::agent_server::commands::get_agent_server_status,
+            crate::backend::agent::commands::get_agent_server_status,
             get_api_server_status,
             get_application_permission_profile,
-            crate::agent_server::http_transport::create_agent_http_request,
-            crate::agent_server::http_transport::send_agent_http_request,
-            crate::agent_server::http_transport::read_agent_http_body,
-            crate::agent_server::http_transport::cancel_agent_http_request,
+            crate::backend::agent::http_transport::create_agent_http_request,
+            crate::backend::agent::http_transport::send_agent_http_request,
+            crate::backend::agent::http_transport::read_agent_http_body,
+            crate::backend::agent::http_transport::cancel_agent_http_request,
         ])
         .build(context)
         .expect("build isolated native fixture");

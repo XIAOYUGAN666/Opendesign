@@ -1,4 +1,4 @@
-use desktop_core::api_server::{development_api_server_command, sanitize_api_server_log_line};
+use desktop_core::backend::api::{development_api_server_command, sanitize_api_server_log_line};
 
 #[test]
 fn api_server_launcher_is_fixed_to_the_audited_uvicorn_command() {

@@ -43,7 +43,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   ThreadLoadSkeleton,
   ThreadLoadView,
-} from "@/components/chat/thread-load-view";
+} from "@/features/chat/components/thread-load-view";
 import {
   Combobox,
   ComboboxInput,

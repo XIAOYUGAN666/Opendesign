@@ -1,4 +1,4 @@
-use desktop_core::agent_server::{
+use desktop_core::backend::agent::{
     AgentServerConnection, AgentServerErrorCategory, AgentServerLifecycleSnapshot,
     AgentServerPublicError,
 };

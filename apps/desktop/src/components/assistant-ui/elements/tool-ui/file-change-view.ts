@@ -1,6 +1,6 @@
 import { structuredPatch } from "diff";
 import type { DiffLine } from "@/components/assistant-ui/elements/code-diff";
-import type { FileChangeRecordV1 } from "@/lib/agent-server/tool-artifact-contract";
+import type { FileChangeRecordV1 } from "@/features/chat/tool-artifact-contract";
 export type FileChangeView =
   | { kind: "unavailable"; reason: string }
   | { kind: "unchanged" }

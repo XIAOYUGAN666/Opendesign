@@ -1,8 +1,8 @@
 # Desktop 当前架构
 
-知识库在既有静态 `/knowledge` 和主侧栏右侧组合卡片目录、库文档及完整原文/分块 reader，使用同一 API lifecycle。Frontend 经 KnowledgeClient 提交目录/修订/状态/资产请求，本机选图和原件保存经窄 Tauri IPC；后台事实归 API/PostgreSQL。实现见 [页面](../src/components/knowledge/knowledge-page.tsx)、[reader](../src/components/knowledge/reader/document-reader.tsx)及[验证说明](../../../docs/development/testing.md#知识库管理与分块修订验证)。
+知识库在既有静态 `/knowledge` 和主侧栏右侧组合卡片目录、库文档及完整原文/分块 reader，使用同一 API lifecycle。Frontend 经 KnowledgeClient 提交目录/修订/状态/资产请求，本机选图和原件保存经窄 Tauri IPC；后台事实归 API/PostgreSQL。实现见 [页面](../src/features/knowledge/components/knowledge-page.tsx)、[reader](../src/features/knowledge/components/reader/document-reader.tsx)及[验证说明](../../../docs/development/testing.md#知识库管理与分块修订验证)。
 
-知识库正文搜索和诊断复用 Agent 的连接与原生 HTTP 传输，结果按已发布修订带回原文定位。目录、配置、编译产物及原件与预览由 Business API 提供。同版引用从原件元数据恢复阅读器，PDF 使用原页坐标，结构化预览使用文档、工作表、幻灯片或网页位置。实现见 [检索客户端](../src/lib/agent-server/knowledge-search-client.ts)和[引用阅读器](../src/components/knowledge/reader/reference-reader.tsx)。
+知识库正文搜索和诊断复用 Agent 的连接与原生 HTTP 传输，结果按已发布修订带回原文定位。目录、配置、编译产物及原件与预览由 Business API 提供。同版引用从原件元数据恢复阅读器，PDF 使用原页坐标，结构化预览使用文档、工作表、幻灯片或网页位置。实现见 [检索客户端](../src/features/knowledge/knowledge-search-client.ts)和[引用阅读器](../src/features/knowledge/components/reader/reference-reader.tsx)。
 
 同一 API 连接和知识库内，刷新期间及可重试错误后保留最近成功读取的详情。页面区分超时并提供重试，切换知识库或连接后清除上一份详情。
 
@@ -18,18 +18,18 @@
 
 UI 中“项目”对应唯一业务实体 `Workspace`；`WorkspaceBinding` 仅表示本地目录绑定。前端完整目录 `byId` 服务于已有会话，`listedWorkspaces` 服务于侧边栏及新草稿选择。隐藏入口只更新 `isListed`，不清除远端 Thread 绑定；未列出的项目会话投影至“未分组”，重新添加同一目录恢复原分组。
 
-| 代码路径（相对 `apps/desktop/src`）                                                                       | 职责                                            |
-| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `components/chat/workspace-thread-tree.tsx`                                                               | 项目与未分组会话、线程操作和分页                |
-| `components/chat/workspace-group-header.tsx`                                                              | 项目行、悬停菜单、重命名/删除弹窗和三行悬浮卡片 |
-| `components/chat/workspace-picker.tsx`、`workspace-preflight-bar.tsx`                                     | 草稿选择及状态，不显示目录来源标签              |
-| `components/chat/create-workspace-dialog.tsx`、`workspace-recovery-action.tsx`                            | 新建、同目录恢复及失效目录重连                  |
-| `hooks/use-workspace-catalog.ts`、`use-workspace-actions.ts`                                              | 完整目录、可见目录及服务器确认后的编辑同步      |
-| `hooks/use-workspace-selection.ts`、`use-workspace-execution-readiness.ts`                                | 草稿选择、不可变会话绑定和运行就绪              |
-| `lib/workspaces/workspace-selection-store.ts`、`workspace-thread-projection.ts`、`workspace-send-gate.ts` | 选择状态、分组投影和发送门禁                    |
-| `lib/api-server/workspace-contract.ts`、`workspaces-client.ts`                                            | `/api/v1/workspaces` DTO、校验与 HTTP           |
-| `lib/agent-server/workspace-runtime-contract.ts`、`workspace-runtime-client.ts`                           | `/workspace-runtime` 运行契约与 HTTP            |
-| `lib/desktop/workspace.ts`                                                                                | 原生目录选择及完整路径展示的 typed IPC          |
+| 代码路径（相对 `apps/desktop/src`）                                                                            | 职责                                            |
+| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `features/workspaces/components/workspace-thread-tree.tsx`                                                     | 项目与未分组会话、线程操作和分页                |
+| `features/workspaces/components/workspace-group-header.tsx`                                                    | 项目行、悬停菜单、重命名/删除弹窗和三行悬浮卡片 |
+| `features/workspaces/components/workspace-picker.tsx`、`workspace-preflight-bar.tsx`                           | 草稿选择及状态，不显示目录来源标签              |
+| `features/workspaces/components/create-workspace-dialog.tsx`、`workspace-recovery-action.tsx`                  | 新建、同目录恢复及失效目录重连                  |
+| `features/workspaces/hooks/use-workspace-catalog.ts`、`use-workspace-actions.ts`                               | 完整目录、可见目录及服务器确认后的编辑同步      |
+| `features/workspaces/hooks/use-workspace-selection.ts`、`use-workspace-execution-readiness.ts`                 | 草稿选择、不可变会话绑定和运行就绪              |
+| `features/workspaces/workspace-selection-store.ts`、`workspace-thread-projection.ts`、`workspace-send-gate.ts` | 选择状态、分组投影和发送门禁                    |
+| `features/workspaces/workspace-contract.ts`、`workspaces-client.ts`                                            | `/api/v1/workspaces` DTO、校验与 HTTP           |
+| `features/workspaces/workspace-runtime-contract.ts`、`workspace-runtime-client.ts`                             | `/workspace-runtime` 运行契约与 HTTP            |
+| `features/workspaces/desktop-client.ts`                                                                        | 原生目录选择及完整路径展示的 typed IPC          |
 
 `app-sidebar.tsx` 组合目录和 Thread store；`MyAssistant.tsx` 拥有唯一聊天 runtime；`thread-list-adapter.ts` 读写 `workspace_id` metadata。名称去首尾空白并限制 1–120 个字符，重命名不操作目录。悬浮卡片使用 `createdAt` 的本机时区和只存在于组件内存中的完整路径；路径只经 `get_workspace_display` IPC 读取，不进入普通目录 DTO、模型上下文或持久化存储。
 
@@ -37,7 +37,7 @@ UI 中“项目”对应唯一业务实体 `Workspace`；`WorkspaceBinding` 仅�
 
 `MyAssistant.tsx` 在唯一 assistant-ui Runtime 内拥有页面加载协调器，侧栏及插件入口统一进入 `loading / ready / failed`。协调器只保存目标身份与读取进度，不复制消息或任务状态。历史 hydration 与结束意图读回并行；必要审批核对完成才展示内容。隐藏页面不会卸载读取 owner，有效空线程正常进入空态。只读加载总期限为十秒，切换丢弃旧结果，失败页仅允许显式重读；运行、审批及结束请求不由重试重放。复用官方 Remote Thread List 默认保留已访问 Runtime 的行为，不在每次离开时 detach，也不引入额外消息缓存或 LRU。快速读取直接完成；持续超过 150 毫秒才显示加载页。恢复确认前已加载的目标内容保持不可交互，确认后启用操作。重读使用官方公开 `STREAM_CONTROLLER` 的原位 hydrate，保留 Composer 草稿及附件，不停止或重放任务。
 
-Windows Tauri 的所有 Agent clients 共享连接级 `lib/agent-server/http-transport.ts` fetch 适配器，官方 SDK 保持协议 owner。`src-tauri/src/agent_server/http_transport.rs` 的创建/发送/读取/取消 IPC 只转发当前 Agent 连接的网络字节，绑定窗口和 generation，强制 loopback、`no_proxy` 及禁止重定向。二进制按需读取和 AbortSignal 回收传输，不取消服务端任务；失败不静默回退到浏览器。DTO/Schema 由 Rust 生成，使用 `pnpm run check:agent-http-contracts` 检查。职责扩展及代价见 [ADR 0017](../../../docs/architecture/adr/0017-use-scoped-native-agent-http.md)。
+Windows Tauri 的所有 Agent clients 共享连接级 `lib/backend/transport/http-transport.ts` fetch 适配器，官方 SDK 保持协议 owner。`src-tauri/src/backend/agent/http_transport.rs` 的创建/发送/读取/取消 IPC 只转发当前 Agent 连接的网络字节，绑定窗口和 generation，强制 loopback、`no_proxy` 及禁止重定向。二进制按需读取和 AbortSignal 回收传输，不取消服务端任务；失败不静默回退到浏览器。DTO/Schema 由 Rust 生成，使用 `pnpm run check:agent-http-contracts` 检查。职责扩展及代价见 [ADR 0017](../../../docs/architecture/adr/0017-use-scoped-native-agent-http.md)。
 
 ## 分类工具呈现
 
@@ -57,6 +57,12 @@ Windows Tauri 的所有 Agent clients 共享连接级 `lib/agent-server/http-tra
 
 `usePackageSkillReferences(connection)` 将 Host 的包级技能引用与当前 Agent 确认状态对账，供 `MyAssistant` 使用；连接替换或摘要不一致时不展示旧引用。
 
+## 功能可用状态与恢复
+
+前端从功能模块获取连接中、可用或暂不可用的状态与恢复动作。对话、项目、知识检索、插件提示使用功能名称。目录与阅读器根据各自连接继续工作，检索暂不可用时保留目录和阅读入口。
+
+两套生命周期在 Rust 的 backend/ 下协调，共用 Python 后端路径，分别保持认证与就绪条件。对话初始化失败且依赖未就绪时，已有的重试命令先恢复依赖，再恢复对话。浏览器开发模式的重试执行连接探测。HTTP、IPC 命令和事件结构延续现有契约。
+
 ## 运行拓扑
 
 ```text
@@ -74,9 +80,9 @@ Tauri v2
                               ├─ (chat)/layout.tsx
                               │   ├─ page.tsx (implicit children slot)
                               │   │   └─ MyAssistant → assistant-ui Thread
-                              │   └─ @sidepanel/layout.tsx → page.tsx
+                              │   └─ @sidepanel/layout.tsx → page.tsx / default.tsx
                               │       └─ SidePanelHeader + scoped read-only Thread
-                              ├─ (knowledge)/knowledge/page.tsx → KnowledgePage
+                              ├─ knowledge/layout.tsx → page.tsx → KnowledgePage
                               └─ plugins/layout.tsx
                                   ├─ page.tsx → PluginsPage → CatalogHeader
                                   └─ skills/page.tsx → SkillsPage → CatalogHeader
@@ -108,9 +114,9 @@ Tauri application setup 在每个 Desktop process lifetime 中启动一次 `apps
 - `src/app/(chat)/layout.tsx` 接收 `children` 与 `@sidepanel`，组合唯一 UI provider 和官方 shadcn 双栏／Sheet。空 Thread 隐藏右栏；非空 Thread 按开闭偏好展示。宽度与只读边界见本节下文。
 - `TitleBar` 位于全局 `SidebarProvider` 之上；`AppSidebar` 使用 shadcn `Sidebar` 的 `collapsible="icon"`，固定在标题栏下方，展开宽度为 `16rem`、收起宽度为 `3rem`。
 - `MyAssistant.tsx` 导出的 `MyAssistantProvider` 使用 `use-agent-server-lifecycle.ts` 观察 lifecycle；ready 后只创建一个带 `RemoteThreadListAdapter` 的官方 `useStreamRuntime`，同时提供给 `AppSidebar` 与对话页面。
-- `(chat)/layout.tsx` 直接提供主聊天区域的 header 与 viewport，`(chat)/page.tsx` 是隐式 children slot；`ChatHeader` 在 lifecycle ready 且 Thread 非空时，从官方 active thread state 读取标题。`page.tsx` 在 ready 后挂载 `MyAssistant`。
+- `(chat)/layout.tsx` 与 `(chat)/page.tsx` 是服务端路由入口，分别把插槽和主区交给聊天功能组件。`chat-layout.tsx` 拥有主区标题栏、视口与宽窄布局。`ChatHeader` 在连接可用且 Thread 非空时读取官方 active thread state。`chat-page.tsx` 在连接可用后挂载 `MyAssistant`。
 - `@sidepanel/layout.tsx` 组合只读标题、关闭按钮与详情；`sidepanel-content.tsx` 仅负责 scoped 绑定和空／读取状态，不复制聊天 renderer。
-- `(chat)` 是 Route Group，不改变 `/` URL；`@sidepanel` 是 Parallel Route slot，不形成 URL segment。
+- `(chat)` 将 `@sidepanel` 限定在 `/`。完整加载时，未命中的主区回退到对话页面，未命中的右侧栏回退为空内容。`knowledge/` 与 `plugins/` 直接映射到 URL 路径段。
 - `plugins/layout.tsx` 以静态 Link 提供“插件／技能”二级导航；`plugins/page.tsx` 与 `plugins/skills/page.tsx` 分别形成 `/plugins`、`/plugins/skills`。两页使用唯一 `MyAssistantProvider` 与 SidebarProvider。卡片进入带面包屑的包详情页面，单项技能在弹窗中预览 Markdown；纯技能包显示在技能目录。
 - `(knowledge)/knowledge/page.tsx` 在静态 `Suspense` 边界内组合 `KnowledgePage` 并形成 `/knowledge`；可恢复选择只使用已校验的 `?base=<uuid>`。`ApiServerProvider` 是 Workspace 与 Knowledge 共用的唯一 API lifecycle owner，Knowledge route 不创建 assistant runtime、API state 副本或 Qdrant client。
 
@@ -130,7 +136,7 @@ Tauri application setup 在每个 Desktop process lifetime 中启动一次 `apps
 
 ## Phase 6 Approval Card（已接通）
 
-`components/chat/approval-presentation.tsx` 通过既有 `useStreamRuntime` 的公开
+`features/chat/components/approval-presentation.tsx` 通过既有 `useStreamRuntime` 的公开
 interrupt/respond hooks 读取当前 Thread。严格 parser 读取官方 JS SDK 的 `actionRequests/reviewConfigs` 与安全参数摘要；SDK 附带的 Python 字段别名不作为另一条读取路径。
 loading 或未知 interrupt 不提供发送/批准控件。官方 registry `ApprovalCard` 保持通用，
 产品 adapter 通过 generic `ViewportFooterInteraction` slot 替换 Composer/follow-up，
@@ -199,7 +205,7 @@ pending 可读但恢复必须拒绝，不能重建最新 scope 或代替原上�
 
 [ADR 0012](../../../docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md) 规定且当前 deterministic suite 已覆盖：Tauri 持有一枚与 UI/runtime token 不同的 memory-only Agent control credential，并以固定 GET/PUT/reset request 无状态代理 application-global permission profile。Tauri 不缓存 profile、不持有 grant/permit、不访问 LangGraph Store，也不拥有 review 或 tool execution policy。WebView 只能得到安全 typed DTO/error。
 
-Frontend 在 `MyAssistantProvider` 下以一个 global authority mirror 向每个新建或活动 Thread 供应同一 profile record；`components/chat/permission-profile-selector.tsx` 是直接产品组件，`thread.aui.tsx` 保持 generic，`MyAssistant.tsx` 仍是唯一 runtime/provider owner。profile、revision、grant、action、sandbox identity 不进入 `runConfig` 或 localStorage。Full Access 先经过可取消、presentation-only warning，再显示持久高风险视觉；保存只影响新运行；已有任务和待审批任务保留冻结权限。加载、保存及权威读取失败期间暂停新消息，保存失败后一律重新读取，成功后恢复 ready 并显示保存未确认提示；重新读取不发起第二次写入。真实 Tauri WebView、真实 reviewer/E2B 与 deterministic gate 已验证 Phase 5；Approval Card/user resume 已由 Phase 6 接通。
+Frontend 在 `MyAssistantProvider` 下以一个 global authority mirror 向每个新建或活动 Thread 供应同一 profile record；`features/permissions/components/permission-profile-selector.tsx` 是直接产品组件，`thread.aui.tsx` 保持 generic，`MyAssistant.tsx` 仍是唯一 runtime/provider owner。profile、revision、grant、action、sandbox identity 不进入 `runConfig` 或 localStorage。Full Access 先经过可取消、presentation-only warning，再显示持久高风险视觉；保存只影响新运行；已有任务和待审批任务保留冻结权限。加载、保存及权威读取失败期间暂停新消息，保存失败后一律重新读取，成功后恢复 ready 并显示保存未确认提示；重新读取不发起第二次写入。真实 Tauri WebView、真实 reviewer/E2B 与 deterministic gate 已验证 Phase 5；Approval Card/user resume 已由 Phase 6 接通。
 
 `full_access` 的 online E2B generation、kill-confirm 和下一次运行的 generation rotation 由 Agent Server 所有；Tauri 只代理固定 typed control commands，Frontend 不读取或持有 sandbox id、credential、raw path 或 generation state。默认策略变更不触发清理；online 任务结束后的回收仍由 Agent owner 负责。旧 Phase 5 实机证据保留为历史记录，不证明当前新运行默认语义的全部外部软件路径。
 
@@ -207,11 +213,11 @@ Frontend 在 `MyAssistantProvider` 下以一个 global authority mirror 向每�
 
 ## Lifecycle boundary
 
-`src/lib/agent-server/agent-server-lifecycle.ts` 是 lifecycle client selection 的窄边界，只保留 `retry/getStatus/subscribe` contract，并对 Tauri response/event 做 runtime validation。选择顺序固定为：Tauri runtime 永远使用 typed IPC；非 Tauri 的有效 Playwright E2E 配置使用既有 deterministic seam；非 Tauri、`NODE_ENV=development` 且 `NEXT_PUBLIC_BROWSER_DEV=1` 与严格 loopback URL 有效时使用 browser client；其余普通浏览器返回不可重试的“浏览器完整模式未启用”错误，绝不调用 Tauri IPC。
+`src/lib/backend/lifecycle/agent-server-lifecycle.ts` 是 lifecycle client selection 的窄边界，只保留 `retry/getStatus/subscribe` contract，并对 Tauri response/event 做 runtime validation。选择顺序固定为：Tauri runtime 永远使用 typed IPC；非 Tauri 的有效 Playwright E2E 配置使用既有 deterministic seam；非 Tauri、`NODE_ENV=development` 且 `NEXT_PUBLIC_BROWSER_DEV=1` 与严格 loopback URL 有效时使用 browser client；其余普通浏览器返回不可重试的“浏览器完整模式未启用”错误，绝不调用 Tauri IPC。
 
 `browser-agent-server-lifecycle.ts` 只连接一个已运行的 Agent Server：在固定三秒预算内请求 `${url}/ok`，再经 `@langchain/langgraph-sdk` 搜索 graph/name 为 `agent` 的 assistant。它不启动、停止、监管、轮询进程，`subscribe` 是空取消函数，`retry` 只重做探测。浏览器 client-only 错误为 `browserDevelopmentUnavailable`、`browserAgentServerUnavailable` 和 `browserAgentServerUnexpectedResponder`；它们不在 Rust IPC DTO 中，Tauri response 仍只能解析现有 public categories。主 Agent Server `langgraph.json` 的 CORS 只允许 `http://localhost:3000`、禁用 credentials；CORS 不是身份认证。
 
-`src/hooks/use-agent-server-lifecycle.ts` 将 client selection、当前 lifecycle snapshot、失败和显式 retry 转为共享 provider 可呈现状态；mount/refresh 不发启动命令，它也不拥有 process supervision 或复制 Agent Server state。production connection 由 Tauri 校验后交给 `MyAssistantProvider`，Playwright 与 browser development mode 才能使用显式 loopback connection。
+`src/lib/backend/lifecycle/use-agent-server-lifecycle.ts` 将 client selection、当前 lifecycle snapshot、失败和显式 retry 转为共享 provider 可呈现状态；mount/refresh 不发启动命令，它也不拥有 process supervision 或复制 Agent Server state。production connection 由 Tauri 校验后交给 `MyAssistantProvider`，Playwright 与 browser development mode 才能使用显式 loopback connection。
 
 Agent Server 持有官方市场、安装、配置、Skills 和 Thread MCP。Tauri 只处理固定 Agent/API 进程及凭据输入。详情使用 Agent 管理 HTTP，安装、设置和授权均在插件页完成。
 
@@ -223,13 +229,13 @@ Release 下载读取操作系统代理；origin 固定且只允许一跳 credent
 
 ## Phase 1–3 Workspace boundary
 
-`src-tauri/src/api_server/` 只监督固定 API child、生成每次 app lifetime 的 public/internal/agent principal、执行必需字段 `/ok` probe，并公开 `retry_api_server` / `get_api_server_status` 的安全 DTO。`src-tauri/src/workspace/` 只在 Rust 侧调原生 folder picker；选中后它以 Tauri internal principal 调用一次 folder-intent HTTP route，WebView 仅能收到安全 intent summary，不能得到 `PathBuf`、token 或 API endpoint。`build.rs` 与 `capabilities/default.json` 仅给 `main` window 五个 app commands：Agent retry/status、API retry/status 和 `pick_workspace_folder`；没有 dialog JS open、filesystem、HTTP、shell 或 general process permission。
+`src-tauri/src/backend/api/` 只监督固定 API child、生成每次 app lifetime 的 public/internal/agent principal、执行必需字段 `/ok` probe，并公开 `retry_api_server` / `get_api_server_status` 的安全 DTO。`src-tauri/src/workspace/` 只在 Rust 侧调原生 folder picker；选中后它以 Tauri internal principal 调用一次 folder-intent HTTP route，WebView 仅能收到安全 intent summary，不能得到 `PathBuf`、token 或 API endpoint。`build.rs` 与 `capabilities/default.json` 仅给 `main` window 五个 app commands：Agent retry/status、API retry/status 和 `pick_workspace_folder`；没有 dialog JS open、filesystem、HTTP、shell 或 general process permission。
 
-Frontend 已通过 `lib/api-server/` 的 public principal 接入 Workspace catalog，通过 `components/chat/workspace-*` 提供 managed/linked create、native picker、relink、selection 与 empty-Thread preflight；Workspace picker 使用 Base UI Combobox，只有“新建项目”入口，项目顺序保持 catalog 原序，选中项在原位高亮，超出固定高度时列表滚动。dialog 以零或一个安全 folder intent 决定默认位置的 managed create 或 linked create，managed create 需要名称，linked create 使用所选文件夹的安全 display name，relink 不创建新 Workspace；不可用 managed Workspace 的 relink 会在保留 Workspace identity 的前提下迁移为 linked binding。`WorkspacePreflightBar` 只作为初始空 Thread 的 Composer footer 注入：白色 Composer 在上，项目栏作为稍后移的低强调承托层在下，只显示项目选择、类型和紧凑恢复操作；不可发送原因由 Send 的可访问说明承载。对话开始后移除该 footer。`use-workspace-selection.ts` 只保存 Workspace/binding identity，不保存 message、checkpoint 或 raw path。`app-sidebar.tsx` 将官方 assistant-ui Thread store 投影为按 Workspace 分组的树，仍由官方 Thread List primitive 负责选择、分页和归档。
+Frontend 已通过 `features/workspaces/` 的 public client 接入 Workspace catalog，通过 `features/workspaces/components/workspace-*` 提供 managed/linked create、native picker、relink、selection 与 empty-Thread preflight；Workspace picker 使用 Base UI Combobox，只有“新建项目”入口，项目顺序保持 catalog 原序，选中项在原位高亮，超出固定高度时列表滚动。dialog 以零或一个安全 folder intent 决定默认位置的 managed create 或 linked create，managed create 需要名称，linked create 使用所选文件夹的安全 display name，relink 不创建新 Workspace；不可用 managed Workspace 的 relink 会在保留 Workspace identity 的前提下迁移为 linked binding。`WorkspacePreflightBar` 只作为初始空 Thread 的 Composer footer 注入：白色 Composer 在上，项目栏作为稍后移的低强调承托层在下，只显示项目选择、类型和紧凑恢复操作；不可发送原因由 Send 的可访问说明承载。对话开始后移除该 footer。`use-workspace-selection.ts` 只保存 Workspace/binding identity，不保存 message、checkpoint 或 raw path。`app-sidebar.tsx` 将官方 assistant-ui Thread store 投影为按 Workspace 分组的树，仍由官方 Thread List primitive 负责选择、分页和归档。
 
 ## Phase 2 Thread 与 Phase 3 运行边界
 
-`lib/agent-server/thread-list-adapter.ts` 创建或验证 Thread 时要求不可变的 `workspace_id` 与 `workspace_binding_version` metadata；stable retry 先重新读取远端 metadata 和 API runtime binding，验证一致后才绑定当前 Workspace。UI principal 不能重指派 Workspace，message、checkpoint、title 与 archive 继续由 Agent Server 拥有。
+`features/chat/threads/thread-list-adapter.ts` 创建或验证 Thread 时要求不可变的 `workspace_id` 与 `workspace_binding_version` metadata；stable retry 先重新读取远端 metadata 和 API runtime binding，验证一致后才绑定当前 Workspace。UI principal 不能重指派 Workspace，message、checkpoint、title 与 archive 继续由 Agent Server 拥有。
 
 Thread List 的标题与正文状态分别由 LangGraph thread metadata 和 checkpoint 提供。页面级加载协调器等待历史与必要的审批、结束回执读取；有效空 Thread 正常显示空态，不根据标题推断消息丢失。已访问 Thread 复用官方 Runtime；重试优先使用官方控制器原位 hydration，保留草稿和附件，不重发运行或审批。Frontend 不从列表中的缓存 `values` 拼接对话，也不覆盖 Agent Server 状态。现有开发态 in-memory 持久化仍不能提供生产级 durability。
 
@@ -241,7 +247,7 @@ Thread List 的标题与正文状态分别由 LangGraph thread metadata 和 chec
 
 ## assistant-ui 与产品区域
 
-`src/components/MyAssistant.tsx` 是唯一创建 LangGraph `useStreamRuntime` 和官方 `AssistantRuntimeProvider` 的应用边界。文件中的 `MyAssistantProvider` 按 `apiUrl + assistantId` memoize `RemoteThreadListAdapter`，将同一个 runtime 提供给全局侧边栏和对话区域；`MyAssistant` 只渲染官方 `components/assistant-ui/elements/thread.aui.tsx`。`src/lib/agent-server/thread-list-adapter.ts` 只是 assistant-ui 官方 `RemoteThreadListAdapter` extension point 的 LangGraph SDK 映射，不是第二个 runtime；Agent Server 仍然拥有远程 thread/checkpoint 权威状态。
+`src/features/chat/MyAssistant.tsx` 是唯一创建 LangGraph `useStreamRuntime` 和官方 `AssistantRuntimeProvider` 的应用边界。文件中的 `MyAssistantProvider` 按 `apiUrl + assistantId` memoize `RemoteThreadListAdapter`，将同一个 runtime 提供给全局侧边栏和对话区域；`MyAssistant` 只渲染官方 `components/assistant-ui/elements/thread.aui.tsx`。`src/features/chat/threads/thread-list-adapter.ts` 只是 assistant-ui 官方 `RemoteThreadListAdapter` extension point 的 LangGraph SDK 映射，不是第二个 runtime；Agent Server 仍然拥有远程 thread/checkpoint 权威状态。
 
 adapter 只将 LangGraph `metadata.title` 映射为 assistant-ui thread title，并将 `metadata.archived` 映射为 `regular`/`archived`，不改写 LangGraph `Thread.status`。`新对话…` 仅是无标题 UI fallback，不会保存到远端。新 thread 使用 assistant-ui 的自动命名操作；已加载、有消息、未运行且无标题的旧 thread 在打开时通过同一官方操作补名。已有 `metadata.title` 不覆盖，也不读取已废弃的品牌字段。
 
@@ -253,9 +259,9 @@ export function MyAssistant() {
 }
 ```
 
-`src/components/app-sidebar.tsx` 使用官方 `ThreadListPrimitive.New`；`components/chat/workspace-thread-tree.tsx` 通过官方 `ThreadListPrimitive.Items` 呈现同一 Thread store 的 Workspace 分组，当前线程高亮来自 assistant-ui active state。每个 Workspace folder 的展开状态和已加载 Thread 的完整预览状态、最近 Workspace 选择与每个 remote thread 的 Composer model/reasoning 选择都是 localStorage UI 偏好，不是 Agent state；后者只保存 remote ID、model ID 与 effort，当前选择作为下一次消息的 `runConfig.custom` 发送。
+`src/components/app-sidebar.tsx` 使用官方 `ThreadListPrimitive.New`；`features/workspaces/components/workspace-thread-tree.tsx` 通过官方 `ThreadListPrimitive.Items` 呈现同一 Thread store 的 Workspace 分组，当前线程高亮来自 assistant-ui active state。每个 Workspace folder 的展开状态和已加载 Thread 的完整预览状态、最近 Workspace 选择与每个 remote thread 的 Composer model/reasoning 选择都是 localStorage UI 偏好，不是 Agent state；后者只保存 remote ID、model ID 与 effort，当前选择作为下一次消息的 `runConfig.custom` 发送。
 
-`src/components/app-title-bar.tsx` 负责全局窗口标题栏 UI，`src/lib/desktop/window.ts` 提供跨组件复用的 Tauri 窗口能力；聊天 header、Task 呈现与 Workspace 组合位于 `components/chat/`，右侧只读子会话位于其 `sidepanel/`。`SidebarHeader`、`ChatHeader` 和 `SidePanelHeader` 使用 `h-12`；Thread 内容列最大 `50rem`，主 Composer 使用 `20rem` 理想最小宽度和 `48rem` 最大宽度，并在可用宽度不足时随对话区域安全收缩。`SidePanelProvider` 拥有按连接／Thread 隔离的选中 Task 和视图偏好，只把开关偏好持久化；它不复制权威 Agent 状态。宽窗使用可调整面板，窄窗使用 Sheet；选中子会话通过既有 Task 呈现读取，只读内容不提供发送或审批入口。此侧栏不代表通用产物编辑或持久化能力。
+`src/components/app-title-bar.tsx` 负责全局窗口标题栏 UI，`src/lib/desktop/window.ts` 提供跨组件复用的 Tauri 窗口能力；聊天 header、Task 呈现与 Workspace 组合位于 `features/chat/components/`，右侧只读子会话位于其 `sidepanel/`。`SidebarHeader`、`ChatHeader` 和 `SidePanelHeader` 使用 `h-12`；Thread 内容列最大 `50rem`，主 Composer 使用 `20rem` 理想最小宽度和 `48rem` 最大宽度，并在可用宽度不足时随对话区域安全收缩。`SidePanelProvider` 拥有按连接／Thread 隔离的选中 Task 和视图偏好，只把开关偏好持久化；它不复制权威 Agent 状态。宽窗使用可调整面板，窄窗使用 Sheet；选中子会话通过既有 Task 呈现读取，只读内容不提供发送或审批入口。此侧栏不代表通用产物编辑或持久化能力。
 
 ## 验证边界
 

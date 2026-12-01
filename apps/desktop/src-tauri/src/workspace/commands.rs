@@ -3,7 +3,7 @@ use super::{
     dialog::{NativeWorkspaceDialog, WorkspaceDialog},
     WorkspaceErrorCategory, WorkspaceFolderSelectionOutcome, WorkspacePublicError,
 };
-use crate::api_server::{ApiServerLifecycleSnapshot, ApiServerLifecycleState};
+use crate::backend::api::{ApiServerLifecycleSnapshot, ApiServerLifecycleState};
 
 #[tauri::command]
 pub async fn get_workspace_display(
@@ -79,7 +79,7 @@ mod tests {
 
     use super::{pick_with_ports, WorkspaceDialog, WorkspaceIntentClient};
     use crate::{
-        api_server::{ApiServerLifecycleState, TauriInternalApiToken},
+        backend::api::{ApiServerLifecycleState, TauriInternalApiToken},
         workspace::{
             WorkspaceErrorCategory, WorkspaceFolderIntentSummary, WorkspaceFolderSelectionOutcome,
             WorkspacePublicError,

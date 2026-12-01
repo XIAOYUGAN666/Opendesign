@@ -30,10 +30,10 @@ import {
   taskMeta,
   taskStateOf,
   useTaskElapsed,
-} from "../utils/task";
+} from "@/components/assistant-ui/utils/task";
 
 export type { TaskCardState } from "./task-card";
-export { TASK_PAGE_SIZE } from "../utils/task";
+export { TASK_PAGE_SIZE } from "@/components/assistant-ui/utils/task";
 
 export type TaskPart = ToolCallMessagePart & {
   readonly status: ToolCallMessagePartStatus;

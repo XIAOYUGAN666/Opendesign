@@ -5,7 +5,7 @@ import { CheckIcon, CopyIcon, Loader2Icon, XIcon } from "lucide-react";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { cn } from "@/lib/utils";
 import { ghostButton, mono, paper } from "./surfaces";
-import { clamp, take } from "../utils/range";
+import { clamp, take } from "@/components/assistant-ui/utils/range";
 
 export type AnsiColor =
   30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 90 | 91 | 92 | 93 | 94 | 95 | 96 | 97;

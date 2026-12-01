@@ -1,4 +1,4 @@
-use desktop_core::agent_server::{
+use desktop_core::backend::agent::{
     development_agent_server_command, sanitize_agent_server_log_line, ApiServerEndpoint,
 };
 
