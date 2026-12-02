@@ -105,7 +105,7 @@ uv run --frozen pytest -q tests/integration/agent/test_native_execution_roundtri
 
 安装态测试需要与本机 WebView2 版本匹配的 `msedgedriver.exe`、可在 PATH 找到的 `tauri-driver`、可创建临时数据库的本机 PostgreSQL 管理连接，以及使用测试数据的 Windows 环境。设置 `MSEDGEDRIVER_PATH` 和 `API_SERVER_TEST_ADMIN_URL` 后，从 `apps/desktop` 运行 `pnpm run test:native:permissions`。也可用 `NATIVE_PERMISSIONS_INSTALLER` 指定本次构建的调试安装包。脚本使用临时应用目录、实际随包 runner、独立库和自有 HTTP 目标，测试后清理这些资源。若已安装日常使用的 OpenDesign，使用独立的 Windows 测试环境。
 
-确定性模式使用固定模型和审核结果，覆盖人工批准与拒绝、自动允许与拒绝、审核失败、完全访问、页面刷新及受控重启。真实模型验收先在当前 `apps/backend/.env.agent` 配置主模型与审核模型，再运行下列命令。测试每次发送前确认选择 `GPT-6 Luna`，使用应用实际配置的审核模型，按文件内容及 HTTP 目标计数判断结果。
+确定性模式使用固定模型和审核结果，覆盖人工批准与拒绝、自动允许与拒绝、审核失败、完全访问、页面刷新及受控重启。真实模型验收先在当前 `apps/backend/.env.agent` 配置主模型与审核模型，再运行下列命令。测试每次发送前确认选择 `GPT-6 Luna`。自动写入按真实审核结果检查文件，联网按代理返回的 HTTP 状态检查目标收到的请求次数。
 
 ```powershell
 $env:NATIVE_PERMISSIONS_LIVE_GPT = '1'

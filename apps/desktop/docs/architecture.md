@@ -136,10 +136,10 @@ Tauri application setup 在每个 Desktop process lifetime 中启动一次 `apps
 
 ## 所有权
 
-| 单元                | 当前拥有                                                                                                                                                                      | 明确不拥有                                                                                                   |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Tauri Core          | window permission、开发态 Agent/API lifecycle、插件信任/安装/credential/software detection/connector process、Rhino Yak/Bridge lifecycle、native folder/file picker、退出清理 | Agent orchestration、checkpoint、tool schema、engineering business transaction、Rhino application start/stop |
-| MCP Connector       | 工程软件 API adapter、typed tool contract、validation、session、risk annotation、外部软件 error                                                                               | Agent orchestration、Desktop state、应用 lifecycle                                                           |
+| 单元          | 当前拥有                                                                                                                                                                      | 明确不拥有                                                                                                   |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Tauri Core    | window permission、开发态 Agent/API lifecycle、插件信任/安装/credential/software detection/connector process、Rhino Yak/Bridge lifecycle、native folder/file picker、退出清理 | Agent orchestration、checkpoint、tool schema、engineering business transaction、Rhino application start/stop |
+| MCP Connector | 工程软件 API adapter、typed tool contract、validation、session、risk annotation、外部软件 error                                                                               | Agent orchestration、Desktop state、应用 lifecycle                                                           |
 
 ## 权限审批卡
 
@@ -158,7 +158,6 @@ decision callbacks；待提交期间通过原生 fieldset 禁用，不把本地�
 Composer 区域只显示 Card，不增加全屏遮罩、结束任务、稍后处理或批量提交按钮。
 工具错误由实际工具呈现；无法关联工具的 run/transport 错误由对应轮次的
 `RunActivityHost` 经 `TranscriptFooter` 展示，不进入 Composer footer。
-
 
 页面刷新重新读取当前对话的审批。重启后，Agent 从新格式 checkpoint 和持久权限快照恢复原生工具审批，并核对原执行记录。命令进程已退出且结果未知时，界面显示实际执行状态。依赖 MCP 或技能运行资源的任务按对应功能的恢复能力处理。 [Agent 架构](../../backend/docs/agent.md) · [本机验收](../tests/native/README.md)
 

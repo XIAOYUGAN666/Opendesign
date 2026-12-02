@@ -18,6 +18,7 @@ import { networkInterfaces, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { Client } from "@langchain/langgraph-sdk";
 import { chromium } from "@playwright/test";
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
@@ -212,6 +213,34 @@ try {
     assert.match(await modelLabel(), /GPT-6 Luna/);
   }
 
+  async function activeThread() {
+    const status = await page.evaluate(() =>
+      globalThis.__TAURI__.core.invoke("get_agent_server_status"),
+    );
+    assert.equal(status.phase, "ready");
+    const { agentServerUrl, uiAccessToken } = status.connection;
+    const address = new URL(agentServerUrl);
+    assert.equal(address.hostname, "127.0.0.1");
+    const client = new Client({
+      apiUrl: agentServerUrl,
+      defaultHeaders: { Authorization: "Bearer " + uiAccessToken },
+    });
+    const threads = await client.threads.search({ limit: 2 });
+    assert.equal(threads.length, 1);
+    return { client, threadId: threads[0].thread_id };
+  }
+
+  async function reviewResult() {
+    const { client, threadId } = await activeThread();
+    const history = await client.threads.getHistory(threadId, { limit: 8 });
+    const review = history.flatMap(
+      (item) => item.values.review_attempts ?? [],
+    )[0];
+    return review
+      ? { status: review.status, riskCodes: review.riskCodes }
+      : null;
+  }
+
   const project = join(apiData, "workspaces");
   const names = await readdir(project);
   assert.equal(names.length, 1);
@@ -353,7 +382,7 @@ try {
     .find((item) => item && item.family === "IPv4" && !item.internal)?.address;
   assert.ok(host);
   const command =
-    "curl.exe -sS --max-time 45 http://" +
+    "curl.exe -sS --max-time 45 --write-out 'HTTP_STATUS:%{http_code}' http://" +
     host +
     ":" +
     server.address().port +
@@ -379,13 +408,42 @@ try {
     await (
       await write(path)
     )();
-    assert.equal(await exists(path), expected);
+    const written = await exists(path);
+    if (liveGpt) {
+      const review = await reviewResult();
+      assert.ok(review && ["approved", "denied"].includes(review.status));
+      console.log("Independent file review", JSON.stringify(review));
+      assert.equal(written, review.status === "approved");
+    } else {
+      assert.equal(written, expected);
+    }
   }
   await (
     await send("execute", { command })
   )();
-  assert.equal(hits, 2);
+  if (liveGpt) {
+    const { client, threadId } = await activeThread();
+    const state = await client.threads.getState(threadId);
+    const result = state.values.messages.findLast(
+      (message) => message.type === "tool" && message.name === "execute",
+    );
+    const match = /HTTP_STATUS:(200|403)/.exec(
+      JSON.stringify(result?.content) ?? "",
+    );
+    assert.ok(
+      match,
+      "The automatic network command must record the proxy's decision",
+    );
+    assert.equal(hits, match[1] === "200" ? 2 : 1);
+    console.log(
+      "Independent network decision",
+      match[1] === "200" ? "approved" : "denied",
+    );
+  } else {
+    assert.equal(hits, 2);
+  }
   console.log("Automatic review verified");
+  const beforeFullAccess = hits;
   await pick("完全访问", true);
   const direct = join(external, "full.txt");
   await (
@@ -395,7 +453,7 @@ try {
   await (
     await send("execute", { command })
   )();
-  assert.equal(hits, 3);
+  assert.equal(hits, beforeFullAccess + 1);
   console.log("Full access verified");
   await page.reload();
   await page.getByRole("button", { name: "应用权限设置：完全访问" }).waitFor();
