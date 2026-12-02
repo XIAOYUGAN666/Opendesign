@@ -11,48 +11,36 @@ from uuid import UUID
 from langchain_core.runnables import RunnableConfig
 from langgraph_sdk.runtime import ServerRuntime
 
-from src.agent.approvals.state_client import ApprovalStateClient
 from src.agent.graphs.composition import build_agent_graph
 from src.agent.runtime.inspection import get_inspection_graph
 from src.agent.subagents.collaboration.tasks import TaskRepository
-from src.agent.runtime.run_context import EffectiveRunContext, reviewer_route_for_profile
+from src.agent.runtime.run_context import EffectiveRunContext
+from src.agent.execution.backend import NativeWorkspaceScope
+from src.agent.execution.attachments import NativeAttachmentInputs
+from src.agent.workspace.thread_binding import ThreadBinding
 from src.agent.permission_profile.composition import (
     get_application_permission_profile_composition,
 )
 from src.agent.permission_profile.repository import (
-    PermissionProfileError,
     PermissionProfileRepository,
 )
 from src.agent.workspace.api_server_client import ApiServerWorkspaceClient
-from src.agent.workspace.approval_resume import ApprovalResumeResolver
 from src.agent.workspace.environment import (
     load_api_server_environment,
-    load_permission_profile_control_environment,
     load_workspace_control_environment,
 )
 from src.agent.workspace.resolver import WorkspaceRuntimeResolver
-from src.agent.workspace.sandbox.lifecycle import WorkspaceSandboxLifecycle
-from src.agent.workspace.sandbox.lifecycle import network_mode_for_profile
-from src.agent.workspace.sandbox.repository import SandboxStoreRepository
-from src.agent.workspace.session import (
-    WorkspaceExecutionSession,
-)
-from src.agent.workspace.workspace_draft import DraftReference
 from src.agent.workspace.thread_client import AgentRuntimeThreadClient
-from src.agent.workspace.filesystem.sync import WorkspaceSynchronizer
-from src.agent.workspace.lazy_backend import WorkspaceRunScope
-from src.agent.workspace.timing import RuntimeTiming
 from src.agent.subagents.collaboration.model import supports_collaboration_model
 from src.agent.attachments.client import AttachmentClient
 from src.agent.attachments.contracts_generated import AttachmentScope
-from src.agent.attachments.sandbox_inputs import AttachmentSandboxInputs
 from src.agent.attachments.backend import AttachmentBackend
 from src.agent.attachments.middleware import AttachmentMiddleware
 
 
 @dataclass(frozen=True, slots=True)
 class OpenWorkspaceExecution:
-    session: object
+    session: NativeWorkspaceScope
     effective_run_context: EffectiveRunContext
 
 
@@ -70,144 +58,35 @@ def _run_identifiers(config: RunnableConfig) -> tuple[UUID, UUID]:
 
 @contextlib.asynccontextmanager
 async def open_workspace_execution(*, config: RunnableConfig, runtime: ServerRuntime):
-    api_environment = load_api_server_environment(os.environ)
-    control_environment = load_workspace_control_environment(os.environ)
-    permission_environment = load_permission_profile_control_environment(os.environ)
-    thread_id, run_id = _run_identifiers(config)
+    thread_id, _ = _run_identifiers(config)
     scope = resolve_logical_scope(config.get("configurable", {}).get(PLUGIN_SCOPE_KEY), thread_id)
-    api = ApiServerWorkspaceClient(api_environment)
-    pending = await ApprovalStateClient(permission_environment).read_pending(thread_id)
-    resolver = WorkspaceRuntimeResolver(
-        AgentRuntimeThreadClient(control_environment), api
+    binding = (await WorkspaceRuntimeResolver(
+        AgentRuntimeThreadClient(load_workspace_control_environment(os.environ)),
+        ApiServerWorkspaceClient(load_api_server_environment(os.environ)),
+    ).resolve(thread_id)).binding
+    snapshot = await get_application_permission_profile_composition().service(
+        PermissionProfileRepository(runtime.store)
+    ).resolve_for_run(thread_id, scope.logical_run_id, ThreadBinding(
+        binding.workspace_id, binding.workspace_binding_version,
+    ))
+    native_resume_context = (
+        scope.runtime_context
+        if not scope.catalog.scope.allowed_bindings
+        and not scope.roles
+        and scope.skills.discovery_sources == ("/skills/",)
+        else None
     )
-    repository = SandboxStoreRepository(runtime.store)
-    synchronizer = WorkspaceSynchronizer(api)
-    if pending is None or pending.effective_run_context.logical_run_id != scope.logical_run_id:
-        profile = scope.permission_profile
-        if profile is None:
-            raise PermissionProfileError("PERMISSION_PROFILE_UNAVAILABLE")
-        resolved = await resolver.resolve(thread_id)
-        effective_run_context = EffectiveRunContext(
-            thread_id=thread_id,
-            logical_run_id=scope.logical_run_id,
-            plugin_scope_ref=scope.reference,
-            web_access_enabled=scope.web_access_enabled,
-            workspace_id=resolved.binding.workspace_id,
-            workspace_binding_version=resolved.binding.workspace_binding_version,
-            sandbox_network_mode=network_mode_for_profile(profile.profile),
-            permission_profile=profile.profile,
-            permission_profile_revision=profile.revision,
-            reviewer_route=reviewer_route_for_profile(profile.profile),
-        )
-        timing = RuntimeTiming(run_id=run_id, thread_id=thread_id)
-        timing.mark("run_admitted")
-
-        async def open_task_session() -> WorkspaceExecutionSession:
-            lifecycle = WorkspaceSandboxLifecycle(
-                repository=repository,
-                has_e2b_credential=bool(os.environ.get("E2B_API_KEY", "").strip()),
-            )
-            session = await WorkspaceExecutionSession.open_task(
-                api=api,
-                lifecycle=lifecycle,
-                synchronizer=synchronizer,
-                workspace_id=resolved.binding.workspace_id,
-                thread_id=thread_id,
-                run_id=run_id,
-                logical_run_id=effective_run_context.logical_run_id,
-                workspace_binding_version=resolved.binding.workspace_binding_version,
-                network_mode=network_mode_for_profile(profile.profile),
-                permission_profile_revision=profile.revision,
-                timing=timing,
-            )
-            if (
-                session.managed.record.network_mode
-                != network_mode_for_profile(profile.profile)
-                or session.managed.record.permission_profile_revision
-                != profile.revision
-            ):
-                raise PermissionProfileError("PERMISSION_PROFILE_UNAVAILABLE")
-            return session
-
-        session = WorkspaceRunScope(open_task_session, timing=timing)
-        session.effective_run_context = effective_run_context
-        async with session:
-            yield OpenWorkspaceExecution(
-                session=session,
-                effective_run_context=effective_run_context,
-            )
-    else:
-        resolution = await ApprovalResumeResolver(
-            api=api,
-            workspace_resolver=resolver,
-        ).resolve(
-            thread_id=thread_id,
-            pending=pending,
-        )
-        effective_run_context = resolution.effective_run_context
-        if (
-            effective_run_context.plugin_scope_ref != scope.reference
-            or effective_run_context.web_access_enabled != scope.web_access_enabled
-        ):
-            from src.agent.plugins.errors import PluginRuntimeError
-            raise PluginRuntimeError("scopeUnavailable")
-        timing = RuntimeTiming(run_id=run_id, thread_id=thread_id)
-        timing.mark("run_admitted")
-
-        async def open_resumed_task_session() -> WorkspaceExecutionSession:
-            lifecycle = WorkspaceSandboxLifecycle(
-                repository=repository,
-                has_e2b_credential=bool(os.environ.get("E2B_API_KEY", "").strip()),
-            )
-            resumed = await WorkspaceExecutionSession.open_task(
-                api=api,
-                lifecycle=lifecycle,
-                synchronizer=synchronizer,
-                workspace_id=effective_run_context.workspace_id,
-                thread_id=thread_id,
-                run_id=run_id,
-                logical_run_id=effective_run_context.logical_run_id,
-                draft_reference=resolution.draft_reference,
-                workspace_binding_version=effective_run_context.workspace_binding_version,
-                network_mode=effective_run_context.sandbox_network_mode,
-                permission_profile_revision=(
-                    effective_run_context.permission_profile_revision
-                ),
-                timing=timing,
-            )
-            if (
-                resumed.managed.record.network_mode
-                != effective_run_context.sandbox_network_mode
-                or resumed.managed.record.permission_profile_revision
-                != effective_run_context.permission_profile_revision
-            ):
-                raise PermissionProfileError("PERMISSION_PROFILE_UNAVAILABLE")
-            return resumed
-
-        async def finalize_pending_draft(reference: DraftReference) -> None:
-            await WorkspaceExecutionSession.commit_pending_draft(
-                api=api,
-                reference=reference,
-                workspace_id=effective_run_context.workspace_id,
-                thread_id=thread_id,
-                run_id=run_id,
-                workspace_binding_version=(
-                    effective_run_context.workspace_binding_version
-                ),
-            )
-
-        session = WorkspaceRunScope(
-            open_resumed_task_session,
-            timing=timing,
-            draft_reference=resolution.draft_reference,
-            draft_finalizer=finalize_pending_draft,
-        )
-        session.effective_run_context = effective_run_context
-        async with session:
-            yield OpenWorkspaceExecution(
-                session=session,
-                effective_run_context=effective_run_context,
-            )
+    effective = EffectiveRunContext(
+        threadId=thread_id, logicalRunId=scope.logical_run_id,
+        pluginScopeRef=scope.reference, webAccessEnabled=scope.web_access_enabled,
+        workspaceId=snapshot.workspace_id,
+        workspaceBindingVersion=snapshot.workspace_binding_version,
+        permissionProfile=snapshot.permission_profile,
+        permissionProfileRevision=snapshot.permission_profile_revision,
+        reviewerRoute=snapshot.reviewer_route, rulesRevision=snapshot.rules_revision,
+        nativeResumeContext=native_resume_context,
+    )
+    yield OpenWorkspaceExecution(NativeWorkspaceScope(effective, snapshot.rules), effective)
 
 
 @contextlib.asynccontextmanager
@@ -224,7 +103,7 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
             workspace_binding_version=context.workspace_binding_version,
         )
         attachment_client = AttachmentClient(load_api_server_environment(os.environ))
-        execution.session.attachment_inputs = AttachmentSandboxInputs(attachment_client, attachment_scope)
+        execution.session.inputs = NativeAttachmentInputs(attachment_client, attachment_scope, context)
         scope = resolve_logical_scope(context.plugin_scope_ref, context.thread_id)
         if scope.logical_run_id != context.logical_run_id:
             from src.agent.plugins.errors import PluginRuntimeError

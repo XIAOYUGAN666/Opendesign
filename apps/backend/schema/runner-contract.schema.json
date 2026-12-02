@@ -1,0 +1,770 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RunnerContract",
+  "type": "object",
+  "properties": {
+    "acknowledged": {
+      "$ref": "#/$defs/Acknowledged"
+    },
+    "cancel_execution": {
+      "$ref": "#/$defs/CancelExecution"
+    },
+    "close_run": {
+      "$ref": "#/$defs/CloseRun"
+    },
+    "execution_request": {
+      "$ref": "#/$defs/ExecutionRequest"
+    },
+    "execution_update": {
+      "$ref": "#/$defs/ExecutionUpdate"
+    },
+    "open_session": {
+      "$ref": "#/$defs/OpenSession"
+    },
+    "prepared_execution": {
+      "$ref": "#/$defs/PreparedExecution"
+    },
+    "read_execution": {
+      "$ref": "#/$defs/ReadExecution"
+    },
+    "resolve_network": {
+      "$ref": "#/$defs/ResolveNetwork"
+    },
+    "session_handle": {
+      "$ref": "#/$defs/SessionHandle"
+    },
+    "start_execution": {
+      "$ref": "#/$defs/StartExecution"
+    },
+    "write_stdin": {
+      "$ref": "#/$defs/WriteStdin"
+    }
+  },
+  "required": [
+    "open_session",
+    "session_handle",
+    "execution_request",
+    "prepared_execution",
+    "start_execution",
+    "read_execution",
+    "resolve_network",
+    "write_stdin",
+    "cancel_execution",
+    "close_run",
+    "execution_update",
+    "acknowledged"
+  ],
+  "$defs": {
+    "Acknowledged": {
+      "type": "object",
+      "properties": {
+        "accepted": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "accepted"
+      ]
+    },
+    "Action": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "argv": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "command"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "argv"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "list"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "read"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "content": {
+              "type": "string"
+            },
+            "expectedDigest": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "write"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path",
+            "content"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "edit"
+            },
+            "newString": {
+              "type": "string"
+            },
+            "oldString": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "replaceAll": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path",
+            "oldString",
+            "newString",
+            "replaceAll"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "glob"
+            },
+            "path": {
+              "type": "string"
+            },
+            "pattern": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path",
+            "pattern"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "glob": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "grep"
+            },
+            "maxCount": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "minimum": 0
+            },
+            "path": {
+              "type": "string"
+            },
+            "pattern": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path",
+            "pattern"
+          ]
+        }
+      ]
+    },
+    "CancelExecution": {
+      "type": "object",
+      "properties": {
+        "executionId": {
+          "$ref": "#/$defs/ExecutionId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "executionId"
+      ]
+    },
+    "CloseRun": {
+      "type": "object",
+      "properties": {
+        "bindingVersion": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "logicalRunId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "threadId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "workspaceId": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "threadId",
+        "logicalRunId",
+        "workspaceId",
+        "bindingVersion"
+      ]
+    },
+    "CommandRule": {
+      "type": "object",
+      "properties": {
+        "decision": {
+          "$ref": "#/$defs/Decision"
+        },
+        "prefix": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "prefix",
+        "decision"
+      ]
+    },
+    "Decision": {
+      "type": "string",
+      "enum": [
+        "allow",
+        "needsApproval",
+        "needsHumanApproval",
+        "forbidden"
+      ]
+    },
+    "ExecutionEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "host": {
+              "type": "string"
+            },
+            "port": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "protocol": {
+              "$ref": "#/$defs/NetworkProtocol"
+            },
+            "requestId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "requiresHuman": {
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "const": "networkApprovalRequired"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "requestId",
+            "protocol",
+            "host",
+            "port",
+            "requiresHuman"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "output"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "text"
+          ]
+        }
+      ]
+    },
+    "ExecutionId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "ExecutionRequest": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/Action"
+        },
+        "authorized": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RequestedScope"
+          }
+        },
+        "cwd": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "executionId": {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        "inputDirectory": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requested": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RequestedScope"
+          }
+        },
+        "session": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "timeoutSeconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "session",
+        "executionId",
+        "action"
+      ]
+    },
+    "ExecutionState": {
+      "type": "string",
+      "enum": [
+        "prepared",
+        "waiting",
+        "running",
+        "succeeded",
+        "failed",
+        "rejected",
+        "cancelled",
+        "unknown"
+      ]
+    },
+    "ExecutionUpdate": {
+      "type": "object",
+      "properties": {
+        "cursor": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "event": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionEvent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "executionId": {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        "exitCode": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32"
+        },
+        "state": {
+          "$ref": "#/$defs/ExecutionState"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "executionId",
+        "cursor",
+        "state"
+      ]
+    },
+    "NetworkProtocol": {
+      "type": "string",
+      "enum": [
+        "http",
+        "https",
+        "socks5"
+      ]
+    },
+    "OpenSession": {
+      "type": "object",
+      "properties": {
+        "bindingVersion": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "commandRules": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CommandRule"
+          }
+        },
+        "logicalRunId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "networkRules": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RequestedScope"
+          }
+        },
+        "profile": {
+          "$ref": "#/$defs/PermissionProfile"
+        },
+        "scopeRules": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ScopeRule"
+          }
+        },
+        "threadId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "workspaceId": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "threadId",
+        "logicalRunId",
+        "workspaceId",
+        "bindingVersion",
+        "profile"
+      ]
+    },
+    "PermissionProfile": {
+      "type": "string",
+      "enum": [
+        "ask_user",
+        "auto_review",
+        "full_access"
+      ]
+    },
+    "PreparedExecution": {
+      "type": "object",
+      "properties": {
+        "approvalId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "decision": {
+          "$ref": "#/$defs/Decision"
+        },
+        "executionId": {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RequestedScope"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "executionId",
+        "approvalId",
+        "decision",
+        "scopes"
+      ]
+    },
+    "ReadExecution": {
+      "type": "object",
+      "properties": {
+        "after": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "executionId": {
+          "$ref": "#/$defs/ExecutionId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "executionId"
+      ]
+    },
+    "RequestedScope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "write"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "read"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "host": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "network"
+            },
+            "port": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "protocol": {
+              "$ref": "#/$defs/NetworkProtocol"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "protocol",
+            "host",
+            "port"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "outsideSandbox"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "ResolveNetwork": {
+      "type": "object",
+      "properties": {
+        "allowed": {
+          "type": "boolean"
+        },
+        "executionId": {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        "requestId": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "executionId",
+        "requestId",
+        "allowed"
+      ]
+    },
+    "ScopeRule": {
+      "type": "object",
+      "properties": {
+        "decision": {
+          "$ref": "#/$defs/Decision"
+        },
+        "scope": {
+          "$ref": "#/$defs/RequestedScope"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "decision"
+      ]
+    },
+    "SessionHandle": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "handle"
+      ]
+    },
+    "StartExecution": {
+      "type": "object",
+      "properties": {
+        "approvalId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "approved": {
+          "type": "boolean"
+        },
+        "executionId": {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        "granted": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RequestedScope"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "executionId",
+        "approvalId",
+        "approved",
+        "granted"
+      ]
+    },
+    "WriteStdin": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "string"
+        },
+        "executionId": {
+          "$ref": "#/$defs/ExecutionId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "executionId",
+        "data"
+      ]
+    }
+  }
+}

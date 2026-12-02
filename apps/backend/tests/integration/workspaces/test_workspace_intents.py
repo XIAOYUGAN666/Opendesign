@@ -8,9 +8,9 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
-from src.interfaces.api.app_factory import configure_windows_asyncio_policy, create_app
 from src.infrastructure.config.settings import Settings
 from src.infrastructure.database.session import create_session_factory
+from src.interfaces.api.app_factory import configure_windows_asyncio_policy, create_app
 from src.modules.common.exceptions import WorkspaceIntentConsumed
 from src.modules.workspaces.schemas import WorkspaceCreate
 from src.modules.workspaces.service import WorkspaceService
@@ -43,13 +43,13 @@ def _clear_workspace_data(database_url: str) -> None:
     engine = create_engine(database_url)
     try:
         with engine.begin() as connection:
-            connection.execute(text("DELETE FROM workspace_apply_journal_steps"))
-            connection.execute(text("DELETE FROM workspace_apply_journals"))
-            connection.execute(text("DELETE FROM workspace_changes"))
-            connection.execute(text("DELETE FROM workspace_changesets"))
-            connection.execute(text("DELETE FROM workspace_run_leases"))
-            connection.execute(text("DELETE FROM workspace_snapshot_entries"))
-            connection.execute(text("DELETE FROM workspace_snapshots"))
+
+
+
+
+
+
+
             connection.execute(text("DELETE FROM workspace_folder_intents"))
             connection.execute(text("DELETE FROM workspace_bindings"))
             connection.execute(text("DELETE FROM workspaces"))

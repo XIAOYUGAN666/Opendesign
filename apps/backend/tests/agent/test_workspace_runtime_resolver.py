@@ -36,7 +36,7 @@ class _ApiClient:
 
 
 @pytest.mark.asyncio
-async def test_resolver_requires_thread_and_api_workspace_identity_to_match_before_any_lease() -> None:
+async def test_resolver_requires_thread_and_api_workspace_identity_to_match() -> None:
     workspace_id = uuid4()
     thread = WorkspaceRuntimeThread(
         thread_id=uuid4(),
@@ -52,7 +52,6 @@ async def test_resolver_requires_thread_and_api_workspace_identity_to_match_befo
             workspace_binding_version=3,
             workspace_status="active",
             binding_availability="available",
-            sync_policy_version=1,
         )
     )
     resolver = WorkspaceRuntimeResolver(_ThreadClient(thread), api)

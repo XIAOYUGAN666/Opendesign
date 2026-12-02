@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import ssl
-from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -44,7 +43,7 @@ async def test_runtime_requests_reuse_pool_without_caching_identity(monkeypatch)
             current = environment(port, token)
             await asyncio.gather(
                 AgentRuntimeThreadClient(current)._request(uuid4()),
-                ApiServerWorkspaceClient(current).list_unresolved_workspace_run_leases(),
+                ApiServerWorkspaceClient(current)._request("GET", "/api/internal/v1/workspaces/current/runtime-binding"),
             )
         assert len(created) == 1
         assert not created[0].is_closed
@@ -122,11 +121,11 @@ async def test_warm_concurrent_runtime_reads_do_not_construct_clients(monkeypatc
         monkeypatch.setattr(http_client.httpx, "AsyncHTTPTransport", forbidden)
         monkeypatch.setattr(ssl, "create_default_context", forbidden)
 
-        async def readiness_and_end():
+        async def read_binding_and_thread():
             async with http_client.workspace_runtime_sdk_client(environment()):
                 await asyncio.gather(
                     AgentRuntimeThreadClient(environment())._request(uuid4()),
-                    ApiServerWorkspaceClient(environment()).list_unresolved_workspace_run_leases(),
+                    ApiServerWorkspaceClient(environment())._request("GET", "/api/internal/v1/workspaces/current/runtime-binding"),
                 )
 
         async def heartbeat():
@@ -134,7 +133,7 @@ async def test_warm_concurrent_runtime_reads_do_not_construct_clients(monkeypatc
                 ticks.append(True)
                 await asyncio.sleep(0)
 
-        await asyncio.gather(heartbeat(), *(readiness_and_end() for _ in range(10)))
+        await asyncio.gather(heartbeat(), *(read_binding_and_thread() for _ in range(10)))
     assert len(requests) == 20
     assert len(ticks) == 10
 
@@ -150,7 +149,7 @@ async def test_injected_transport_stays_outside_application_pool():
     transport = Transport(lambda _: httpx.Response(200, json=[]))
     async with http_client.workspace_http_client_lifespan():
         async with http_client.workspace_http_client() as pooled:
-            await ApiServerWorkspaceClient(environment(), transport=transport).list_unresolved_workspace_run_leases()
+            await ApiServerWorkspaceClient(environment(), transport=transport)._request("GET", "/api/internal/v1/workspaces/current/runtime-binding")
             assert transport.closed
             assert not pooled.is_closed
 
@@ -219,7 +218,7 @@ async def test_pooled_raw_and_sdk_clients_reject_cookies_across_requests(monkeyp
     monkeypatch.setattr(http_client.httpx, "AsyncClient", create)
     async with http_client.workspace_http_client_lifespan():
         await AgentRuntimeThreadClient(environment())._request(uuid4())
-        await ApiServerWorkspaceClient(environment()).list_unresolved_workspace_run_leases()
+        await ApiServerWorkspaceClient(environment())._request("GET", "/api/internal/v1/workspaces/current/runtime-binding")
         await asyncio.gather(*(AgentRuntimeThreadClient(environment())._request(uuid4()) for _ in range(4)))
         async with http_client.workspace_http_client() as raw:
             assert list(raw.cookies.jar) == []
@@ -281,7 +280,7 @@ async def test_lifespan_attempts_all_closes_and_preserves_initial_error(monkeypa
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("failure", [None, "binding", "thread-metadata", "recovery-lease-store"])
+@pytest.mark.parametrize("failure", [None, "binding", "thread-metadata"])
 async def test_readiness_timing_is_safe_and_emitted_on_failure(monkeypatch, caplog, failure):
     from starlette.requests import Request
     from src.interfaces.langgraph.routes import workspace_runtime
@@ -307,18 +306,8 @@ async def test_readiness_timing_is_safe_and_emitted_on_failure(monkeypatch, capl
             raise WorkspaceRuntimeClientError("WORKSPACE_RUNTIME_THREAD_UNAVAILABLE")
         return SimpleNamespace(metadata=await binding())
 
-    async def inspect(*_, **__):
-        if failure == "recovery-lease-store":
-            raise WorkspaceRuntimeClientError("API_SERVER_UNAVAILABLE")
-        return SimpleNamespace(reason=None, lease=None)
-
-    @asynccontextmanager
-    async def recovery():
-        yield SimpleNamespace(inspect=inspect)
-
     monkeypatch.setattr(workspace_runtime, "get_runtime_binding", binding)
     monkeypatch.setattr(workspace_runtime.AgentRuntimeThreadClient, "get_workspace_thread", thread)
-    monkeypatch.setattr(workspace_runtime, "_recovery_service", recovery)
     request = Request({
         "type": "http", "method": "GET", "path": "/readiness",
         "path_params": {"workspace_id": str(workspace_id)},
@@ -327,7 +316,7 @@ async def test_readiness_timing_is_safe_and_emitted_on_failure(monkeypatch, capl
     })
     await workspace_runtime.readiness(request)
     records = [record for record in caplog.records if record.name == "src.agent.workspace.read_timing"]
-    stages = ["binding", "thread-metadata", "recovery-lease-store"]
+    stages = ["binding", "thread-metadata"]
     expected = stages if failure is None else stages[:stages.index(failure) + 1]
     assert [record.stage for record in records] == expected + ["readiness"]
     assert all(record.elapsed_ms >= 0 for record in records)
@@ -352,7 +341,7 @@ async def test_raw_request_timing_finally_does_not_log_exception_details(caplog,
         if kind == "thread":
             await AgentRuntimeThreadClient(environment(), transport=transport)._request(uuid4())
         else:
-            await ApiServerWorkspaceClient(environment(), transport=transport).list_unresolved_workspace_run_leases()
+            await ApiServerWorkspaceClient(environment(), transport=transport)._request("GET", "/api/internal/v1/workspaces/current/runtime-binding")
     records = [record for record in caplog.records if record.name == "src.agent.workspace.read_timing"]
     assert [record.stage for record in records] == [f"{kind}-request"]
     assert records[0].elapsed_ms >= 0

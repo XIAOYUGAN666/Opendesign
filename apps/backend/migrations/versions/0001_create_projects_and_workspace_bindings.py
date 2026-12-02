@@ -54,7 +54,6 @@ def upgrade() -> None:
         sa.Column("canonical_root_key_private", sa.String(), nullable=False),
         sa.Column("display_name", sa.String(length=255), nullable=False),
         sa.Column("binding_version", sa.Integer(), nullable=False),
-        sa.Column("sync_policy_version", sa.Integer(), server_default="1", nullable=False),
         sa.Column("status", sa.String(length=16), server_default="active", nullable=False),
         sa.Column("last_validated_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
@@ -76,9 +75,6 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint(
             "binding_version > 0", name="workspace_bindings_binding_version_positive"
-        ),
-        sa.CheckConstraint(
-            "sync_policy_version > 0", name="workspace_bindings_sync_policy_version_positive"
         ),
         sa.CheckConstraint(
             "char_length(canonical_root_private) > 0",

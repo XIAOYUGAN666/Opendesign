@@ -9,7 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 ToolRisk = Literal["read_only", "write", "destructive", "unknown"]
-ActionKind = Literal["internal", "file_read", "file_write", "execute", "mcp", "web_read"]
+ActionKind = Literal["internal", "file_read", "file_write", "execute", "permissions", "mcp", "web_read"]
 RiskCode = Literal[
     "PROMPT_INJECTION",
     "DATA_EXFILTRATION",

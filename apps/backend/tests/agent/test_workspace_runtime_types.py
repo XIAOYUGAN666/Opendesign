@@ -27,7 +27,6 @@ def test_runtime_contract_types_are_frozen_and_reject_unknown_wire_fields() -> N
             "workspaceBindingVersion": 3,
             "workspaceStatus": "active",
             "bindingAvailability": "available",
-            "syncPolicyVersion": 1,
         }
     )
     thread = WorkspaceRuntimeThread(thread_id=uuid4(), metadata=metadata)
@@ -41,7 +40,6 @@ def test_runtime_contract_types_are_frozen_and_reject_unknown_wire_fields() -> N
                 "workspaceBindingVersion": 3,
                 "workspaceStatus": "active",
                 "bindingAvailability": "available",
-                "syncPolicyVersion": 1,
                 "privatePath": "C:/must-not-cross-boundary",
             }
         )

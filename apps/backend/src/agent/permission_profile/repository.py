@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ValidationError
 
+from src.agent.permission_profile.rules import WORKSPACE_RULES_NAMESPACE, WorkspacePermissionRules
 from src.agent.permission_profile.types import (
     PROFILE_KEY,
     PROFILE_NAMESPACE,
@@ -116,6 +117,19 @@ class PermissionProfileRepository:
 
     async def put_thread(self, thread_id: UUID, record: ThreadPermissionSelection) -> None:
         await self._put(THREAD_PROFILE_NAMESPACE, str(thread_id), record.storage_value())
+
+    async def get_rules(self, workspace_id: UUID) -> WorkspacePermissionRules | None:
+        snapshot = await self._get(WORKSPACE_RULES_NAMESPACE, str(workspace_id), WorkspacePermissionRules)
+        if snapshot is not None and snapshot.workspace_id != workspace_id:
+            raise PermissionProfileError("PERMISSION_PROFILE_UNAVAILABLE")
+        return snapshot
+
+    async def put_rules(self, snapshot: WorkspacePermissionRules) -> None:
+        await self._put(
+            WORKSPACE_RULES_NAMESPACE,
+            str(snapshot.workspace_id),
+            snapshot.model_dump(mode="json", by_alias=True),
+        )
 
     async def get_run(self, thread_id: UUID, run_id: UUID) -> RunPermissionSnapshot | None:
         snapshot = await self._get(

@@ -24,7 +24,6 @@ def test_file_change_artifact_preserves_execution_and_original_artifact():
             "taskToolCallId": None,
             "sourceMessageId": "ai",
             "toolCallId": "call-a",
-            "sandboxGeneration": 1,
         },
     }
     wrapped = attach_file_change(original, record)
@@ -47,7 +46,6 @@ def test_failed_identity_and_oversized_images_never_enter_public_evidence():
         task_tool_call_id=None,
         source_message_id="ai",
         tool_call_id="call-a",
-        sandbox_generation=1,
     )
     with pytest.raises(ValidationError):
         AvailableFileChange(
@@ -79,7 +77,6 @@ def test_file_change_never_persists_a_path_escaping_its_virtual_root():
         task_tool_call_id=None,
         source_message_id="ai",
         tool_call_id="call-a",
-        sandbox_generation=1,
     )
     with pytest.raises(ValidationError):
         UnavailableFileChange(

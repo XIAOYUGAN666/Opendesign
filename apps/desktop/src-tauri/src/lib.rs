@@ -1,4 +1,5 @@
 pub mod backend;
+mod execution;
 pub mod knowledge;
 mod loopback_port;
 mod main_window;
@@ -21,8 +22,9 @@ use backend::api::{
 };
 use knowledge::{pick_knowledge_chunk_image, pick_knowledge_files, save_knowledge_document};
 use permission_profile::commands::{
-    get_application_permission_profile, reset_application_permission_profile,
-    set_application_permission_profile,
+    get_application_permission_profile, get_thread_permission_profile,
+    reset_application_permission_profile, set_application_permission_profile,
+    set_thread_permission_profile, workspace_permission_rules,
 };
 use tauri::Manager;
 use workspace::{get_workspace_display, pick_workspace_folder};
@@ -41,6 +43,9 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_mcp_bridge::init_with_config(
         tauri_plugin_mcp_bridge::Config::localhost_only(),
     ));
+
+    #[cfg(windows)]
+    let builder = builder.manage(execution::ExecutionRunner::default());
 
     let app = builder
         .manage(AgentServerLifecycleState::new())
@@ -77,6 +82,9 @@ pub fn run() {
             get_application_permission_profile,
             set_application_permission_profile,
             reset_application_permission_profile,
+            get_thread_permission_profile,
+            set_thread_permission_profile,
+            workspace_permission_rules,
             crate::plugins::credential_commands::write_plugin_credential
         ])
         .build(tauri::generate_context!())

@@ -17,9 +17,6 @@ export type WorkspaceRuntimeContextValue = {
 export type WorkspaceExecutionRuntimeContextValue = {
   readonly state: WorkspaceExecutionReadinessState;
   readonly refresh: () => void;
-  readonly exportChangeSet: () => Promise<void>;
-  readonly abandonChangeSet: () => Promise<void>;
-  readonly recoverChangeSet: () => Promise<void>;
 };
 
 export const WorkspaceRuntimeContext = createContext<

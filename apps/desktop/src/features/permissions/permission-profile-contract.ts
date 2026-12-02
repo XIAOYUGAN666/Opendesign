@@ -65,6 +65,7 @@ function isUtcTimestamp(value: unknown): value is string {
 
 export function parseApplicationPermissionProfile(
   value: unknown,
+  minimumRevision = 1,
 ): ApplicationPermissionProfile {
   const profile = isRecord(value) ? value.profile : undefined;
   const revision = isRecord(value) ? value.revision : undefined;
@@ -82,7 +83,7 @@ export function parseApplicationPermissionProfile(
     !PROFILES.includes(profile as PermissionProfile) ||
     typeof revision !== "number" ||
     !Number.isSafeInteger(revision) ||
-    revision < 1 ||
+    revision < minimumRevision ||
     schemaVersion !== 1 ||
     !isUtcTimestamp(updatedAt)
   ) {
@@ -99,11 +100,14 @@ export function parseApplicationPermissionProfile(
 
 export function parseApplicationPermissionProfileSnapshot(
   value: unknown,
+  minimumRevision = 1,
 ): ApplicationPermissionProfileSnapshot {
   if (!isRecord(value) || !hasExactKeys(value, ["record"])) {
     throw new Error("Invalid application permission profile snapshot");
   }
-  return { record: parseApplicationPermissionProfile(value.record) };
+  return {
+    record: parseApplicationPermissionProfile(value.record, minimumRevision),
+  };
 }
 
 export function parsePermissionProfilePublicError(

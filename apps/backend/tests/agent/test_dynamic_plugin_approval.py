@@ -150,7 +150,6 @@ def _graph(monkeypatch, registry, scripted, *, tools=()):
         logical_run_id=uuid4(),
         workspace_id=uuid4(),
         workspace_binding_version=1,
-        sandbox_network_mode="online",
         permission_profile="full_access",
         permission_profile_revision=1,
         reviewer_route="none",

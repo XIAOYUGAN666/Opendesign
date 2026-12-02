@@ -13,7 +13,6 @@ import type {
 } from "@/features/workspaces/workspace-runtime-contract";
 
 const NORMAL_REFRESH_MS = 30_000;
-const ACTIVE_REFRESH_MS = 5_000;
 
 export type WorkspaceExecutionReadinessState =
   | { readonly phase: "idle"; readonly readiness: null }
@@ -58,15 +57,6 @@ function safeError(value: unknown): WorkspaceRuntimeClientError {
     return value as WorkspaceRuntimeClientError;
   }
   return { category: "unavailable" };
-}
-
-function refreshInterval(state: WorkspaceExecutionReadinessState): number {
-  const reason = state.readiness?.reason;
-  return reason === "WORKSPACE_BUSY" ||
-    reason === "WORKSPACE_SYNC_CONFLICT" ||
-    reason === "WORKSPACE_APPLY_RECOVERY_REQUIRED"
-    ? ACTIVE_REFRESH_MS
-    : NORMAL_REFRESH_MS;
 }
 
 export function useWorkspaceExecutionReadiness({
@@ -148,9 +138,9 @@ export function useWorkspaceExecutionReadiness({
 
   useEffect(() => {
     if (!requestKey) return;
-    const interval = globalThis.setInterval(refresh, refreshInterval(state));
+    const interval = globalThis.setInterval(refresh, NORMAL_REFRESH_MS);
     return () => globalThis.clearInterval(interval);
-  }, [refresh, requestKey, state]);
+  }, [refresh, requestKey]);
 
   useEffect(() => {
     if (!requestKey) return;

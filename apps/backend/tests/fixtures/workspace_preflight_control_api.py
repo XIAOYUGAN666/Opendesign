@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-import io
-import json
 from uuid import UUID
-from zipfile import ZIP_STORED, ZipFile
 
 from langgraph_sdk import Auth
 from src.agent.runtime.run_config import GRAPH_SCHEMA_VERSION
@@ -15,10 +12,6 @@ from starlette.routing import Route
 
 _UI_TOKENS = frozenset(
     {"browser-development-access-token", "e2e-development-access-token"}
-)
-_CHANGESET_ID = UUID("33333333-3333-4333-8333-333333333333")
-_ACTIONABLE_REASONS = frozenset(
-    {"WORKSPACE_SYNC_CONFLICT", "WORKSPACE_APPLY_RECOVERY_REQUIRED"}
 )
 _state_by_workspace: dict[UUID, str | None] = {}
 
@@ -61,9 +54,6 @@ def _readiness_payload(workspace_id: UUID, binding_version: int) -> dict[str, ob
         "workspaceBindingVersion": binding_version,
         "ready": reason is None,
         "reason": reason,
-        "occupiedThreadId": None,
-        "changeSetId": str(_CHANGESET_ID) if reason in _ACTIONABLE_REASONS else None,
-        "expiresAt": None,
     }
 
 
@@ -95,63 +85,10 @@ async def set_fixture_state(request: Request) -> Response:
     reason = payload.get("reason") if isinstance(payload, dict) else object()
     if reason is not None and (
         not isinstance(reason, str)
-        or reason not in _ACTIONABLE_REASONS | {"WORKSPACE_BUSY"}
+        or reason not in {"WORKSPACE_BINDING_CHANGED", "WORKSPACE_UNAVAILABLE"}
     ):
         return Response(status_code=422)
     _state_by_workspace[workspace_id] = reason
-    return Response(status_code=204)
-
-
-def _associated(request: Request) -> UUID | None:
-    workspace_id = _workspace_id(request)
-    try:
-        changeset_id = UUID(request.path_params["changeset_id"])
-    except (KeyError, ValueError):
-        return None
-    if workspace_id is None or changeset_id != _CHANGESET_ID:
-        return None
-    if _state_by_workspace.get(workspace_id) not in _ACTIONABLE_REASONS:
-        return None
-    return workspace_id
-
-
-async def export_changeset(request: Request) -> Response:
-    if not _authorized(request):
-        return Response(status_code=403)
-    workspace_id = _associated(request)
-    if workspace_id is None:
-        return Response(status_code=404)
-    archive = io.BytesIO()
-    with ZipFile(archive, mode="w", compression=ZIP_STORED) as output:
-        output.writestr(
-            "changeset.json",
-            json.dumps(
-                {
-                    "schemaVersion": 1,
-                    "changesetId": str(_CHANGESET_ID),
-                    "operations": [],
-                },
-                separators=(",", ":"),
-            ).encode("utf-8"),
-        )
-    content = archive.getvalue()
-    return Response(
-        content,
-        media_type="application/zip",
-        headers={
-            "Content-Disposition": f'attachment; filename="workspace-changeset-{_CHANGESET_ID}.zip"',
-            "Content-Length": str(len(content)),
-        },
-    )
-
-
-async def clear_actionable_state(request: Request) -> Response:
-    if not _authorized(request):
-        return Response(status_code=403)
-    workspace_id = _associated(request)
-    if workspace_id is None:
-        return Response(status_code=404)
-    _state_by_workspace[workspace_id] = None
     return Response(status_code=204)
 
 
@@ -184,21 +121,6 @@ app = Starlette(
         Route(
             "/_fixture/workspace-runtime/workspaces/{workspace_id}/state",
             set_fixture_state,
-            methods=["POST"],
-        ),
-        Route(
-            "/workspace-runtime/workspaces/{workspace_id}/changesets/{changeset_id}/export",
-            export_changeset,
-            methods=["GET"],
-        ),
-        Route(
-            "/workspace-runtime/workspaces/{workspace_id}/changesets/{changeset_id}/abandon",
-            clear_actionable_state,
-            methods=["POST"],
-        ),
-        Route(
-            "/workspace-runtime/workspaces/{workspace_id}/changesets/{changeset_id}/recover",
-            clear_actionable_state,
             methods=["POST"],
         ),
     ]

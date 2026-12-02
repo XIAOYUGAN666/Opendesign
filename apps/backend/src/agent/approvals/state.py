@@ -5,6 +5,8 @@ from typing import Annotated, NotRequired
 from langchain.agents.middleware import AgentState
 from langchain.agents.middleware.types import OmitFromInput
 
+from src.agent.tools.request_permissions import merge_native_grants
+
 
 class ApprovalMiddlewareState(AgentState):
     collaboration_approval_resume: NotRequired[str | None]
@@ -22,4 +24,6 @@ class ApprovalMiddlewareState(AgentState):
         Annotated[list[dict[str, object]], OmitFromInput]
     ]
     review_attempts: NotRequired[Annotated[list[dict[str, object]], OmitFromInput]]
-    workspace_draft: NotRequired[Annotated[dict[str, object] | None, OmitFromInput]]
+    native_permission_grants: NotRequired[
+        Annotated[list[dict[str, object]], merge_native_grants, OmitFromInput]
+    ]

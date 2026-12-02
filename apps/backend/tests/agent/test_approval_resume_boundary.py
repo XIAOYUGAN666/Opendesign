@@ -36,7 +36,6 @@ from src.interfaces.langgraph.approval_resume import (
     ApprovalResumeError,
     ApprovalResumeMiddleware,
 )
-from src.agent.workspace.workspace_draft import DraftReference
 
 
 def test_official_state_read_allows_cold_graph_load_but_stays_bounded() -> None:
@@ -199,10 +198,6 @@ def effective(thread_id: UUID) -> EffectiveRunContext:
         logical_run_id=uuid4(),
         workspace_id=uuid4(),
         workspace_binding_version=1,
-        workspace_snapshot_id=uuid4(),
-        workspace_run_lease_id=uuid4(),
-        sandbox_generation=1,
-        sandbox_network_mode="offline",
         permission_profile="ask_user",
         permission_profile_revision=1,
         reviewer_route="human",
@@ -437,50 +432,6 @@ async def test_state_client_reads_only_a_strict_current_approval_snapshot() -> N
     assert snapshot.interrupts[0].payload == payload()
 
 
-@pytest.mark.asyncio
-async def test_state_client_reads_only_a_task_bound_draft_reference() -> None:
-    thread_id = uuid4()
-    base_context = effective(thread_id)
-    reference = DraftReference(
-        task_id=uuid4(),
-        logical_run_id=base_context.logical_run_id,
-        overlay_version=4,
-        interrupt_id="sealed-stage-1",
-    )
-    context = base_context.model_copy(
-        update={
-            "workspace_task_id": reference.task_id,
-            "workspace_overlay_version": 3,
-        }
-    )
-    environment = PermissionProfileControlEnvironment(
-        agent_server_url="http://127.0.0.1:2024",
-        agent_server_runtime_token=SecretStr("runtime-token"),
-    )
-
-    class ResponseClient(ApprovalStateClient):
-        async def _get_state(self, requested_thread_id: UUID):
-            assert requested_thread_id == thread_id
-            return {
-                "values": {
-                    "effective_run_context": context.storage_value(),
-                    "workspace_draft": reference.storage_value(),
-                },
-                "tasks": [
-                    {
-                        "interrupts": [
-                            {
-                                "id": "real-interrupt",
-                                "value": payload().model_dump(mode="json"),
-                            }
-                        ]
-                    }
-                ],
-            }
-
-    snapshot = await ResponseClient(environment).read_pending(thread_id)
-    assert snapshot is not None
-    assert snapshot.workspace_draft == reference
 
 
 @pytest.mark.parametrize("config", [None, {"max_concurrency": 99, "tags": ["protocol-resume"]}])
@@ -1121,7 +1072,6 @@ async def test_completed_error_text_does_not_identify_an_end_receipt(
     from src.agent.approvals.types import ActionIdentity
     from src.interfaces.langgraph.thread_execution_contract import EndTaskRequestV1
     from src.interfaces.langgraph.approval_resume import _EndIntent
-    from src.agent.workspace.session import WorkspaceExecutionSession
 
     thread = uuid4()
     context = effective(thread)
@@ -1182,10 +1132,8 @@ async def test_completed_error_text_does_not_identify_an_end_receipt(
         async def update_for_end(self, thread_id, checkpoint, patch, as_node):
             writes.append(patch)
             return {'checkpoint':{'checkpoint_id':'next-checkpoint'},'values':values,'next':[],'tasks':[],'interrupts':[]}
-    async def incomplete_owner(pending): return False
-    monkeypatch.setattr(WorkspaceExecutionSession, 'abandon_pending_draft', incomplete_owner)
     coordinator = ApprovalResumeCoordinator(Client())
     coordinator._ending[thread] = _EndIntent(request, snapshot, {'messages':[completed],'pending_permission_actions':[],'execution_permits':[]}, request.checkpointId, (identity,))
     result = await coordinator.end_task(request)
     assert (writes[0] is None) is own_receipt
-    assert result.status == ('externalResultUnknown' if own_receipt else 'ending')
+    assert result.status == ('externalResultUnknown' if own_receipt else 'ended')

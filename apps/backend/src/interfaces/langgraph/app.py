@@ -5,13 +5,8 @@ from starlette.routing import Route
 from src.interfaces.langgraph.routes.attachments import routes as attachment_routes
 from src.interfaces.langgraph.routes.knowledge_search import routes as knowledge_search_routes
 
-from src.interfaces.langgraph.routes.workspace_runtime import (
-    abandon_changeset,
-    export_changeset,
-    readiness,
-    reconcile,
-    recover_changeset,
-)
+from src.interfaces.langgraph.routes.workspace_runtime import readiness
+from src.interfaces.langgraph.routes.permission_rules import routes as permission_rule_routes
 from src.interfaces.langgraph.routes.permission_profile import (
     get_application_permission_profile,
     reset_application_permission_profile,
@@ -33,6 +28,7 @@ app = Starlette(
         *subagent_routes,
         *attachment_routes,
         *knowledge_search_routes,
+        *permission_rule_routes,
         Route(
             "/application/permission-profile",
             get_application_permission_profile,
@@ -53,26 +49,10 @@ app = Starlette(
             thread_permission_profile,
             methods=["GET", "PUT"],
         ),
-        Route("/workspace-runtime/reconcile", reconcile, methods=["POST"]),
         Route(
             "/workspace-runtime/workspaces/{workspace_id}/readiness",
             readiness,
             methods=["GET"],
-        ),
-        Route(
-            "/workspace-runtime/workspaces/{workspace_id}/changesets/{changeset_id}/export",
-            export_changeset,
-            methods=["GET"],
-        ),
-        Route(
-            "/workspace-runtime/workspaces/{workspace_id}/changesets/{changeset_id}/abandon",
-            abandon_changeset,
-            methods=["POST"],
-        ),
-        Route(
-            "/workspace-runtime/workspaces/{workspace_id}/changesets/{changeset_id}/recover",
-            recover_changeset,
-            methods=["POST"],
         ),
     ],
     lifespan=lifespan,

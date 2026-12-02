@@ -10,7 +10,6 @@ export type WorkspaceBindingSummary = {
   readonly displayPath: string;
   readonly status: WorkspaceBindingStatus;
   readonly bindingVersion: number;
-  readonly syncPolicyVersion: number;
   readonly lastValidatedAt: string | null;
 };
 
@@ -95,7 +94,6 @@ function parseWorkspaceBinding(value: unknown): WorkspaceBindingSummary {
       "displayPath",
       "status",
       "bindingVersion",
-      "syncPolicyVersion",
       "lastValidatedAt",
     ]) ||
     !isUuid(value.id) ||
@@ -105,7 +103,6 @@ function parseWorkspaceBinding(value: unknown): WorkspaceBindingSummary {
     !/^…\/[^/\\]+$/u.test(value.displayPath as string) ||
     !isOneOf(value.status, BINDING_STATUSES) ||
     !isPositiveInteger(value.bindingVersion) ||
-    !isPositiveInteger(value.syncPolicyVersion) ||
     !isOptionalTimestamp(value.lastValidatedAt)
   ) {
     throw new Error("Invalid Workspace summary");
@@ -118,7 +115,6 @@ function parseWorkspaceBinding(value: unknown): WorkspaceBindingSummary {
     displayPath: value.displayPath as string,
     status: value.status,
     bindingVersion: value.bindingVersion,
-    syncPolicyVersion: value.syncPolicyVersion,
     lastValidatedAt: value.lastValidatedAt,
   };
 }

@@ -1,4 +1,79 @@
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RuleDecision {
+    Allow,
+    NeedsHumanApproval,
+    Forbidden,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum RuleDefinition {
+    Command {
+        prefix: Vec<String>,
+        decision: RuleDecision,
+    },
+    Read {
+        path: String,
+        decision: RuleDecision,
+    },
+    Write {
+        path: String,
+        decision: RuleDecision,
+    },
+    Network {
+        protocol: RuleProtocol,
+        host: String,
+        port: u16,
+        decision: RuleDecision,
+    },
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RuleProtocol {
+    Http,
+    Https,
+    Socks5,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceRule {
+    id: Uuid,
+    rule: RuleDefinition,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceRules {
+    pub workspace_id: Uuid,
+    pub binding_version: u32,
+    pub revision: u64,
+    pub rules: Vec<WorkspaceRule>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(
+    tag = "action",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum WorkspaceRulesAction {
+    List,
+    Save {
+        expected_revision: u64,
+        rule: RuleDefinition,
+    },
+    Remove {
+        expected_revision: u64,
+        rule_id: Uuid,
+    },
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -24,14 +99,14 @@ pub struct ApplicationPermissionProfileSnapshot {
 }
 
 impl ApplicationPermissionProfileSnapshot {
-    pub(crate) fn is_valid(&self) -> bool {
-        self.record.is_valid()
+    pub(crate) fn is_valid(&self, minimum_revision: u64) -> bool {
+        self.record.is_valid(minimum_revision)
     }
 }
 
 impl ApplicationPermissionProfile {
-    pub(crate) fn is_valid(&self) -> bool {
-        self.revision >= 1
+    pub(crate) fn is_valid(&self, minimum_revision: u64) -> bool {
+        self.revision >= minimum_revision
             && self.schema_version == 1
             && self.updated_at.ends_with('Z')
             && self.updated_at.contains('T')

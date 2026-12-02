@@ -300,7 +300,7 @@ def test_actual_agent_server_worker_and_compiled_task_apply_concurrency_three(
     with running_agent_server(
         tmp_path,
         workspace_root=workspace,
-        extra_env={"PYTHONPATH": str(workspace), "E2B_API_KEY": "fixture-only"},
+        extra_env={"PYTHONPATH": str(workspace)},
     ) as server:
         client = get_sync_client(
             url=server.url, headers={"Authorization": "Bearer " + server.ui_token}

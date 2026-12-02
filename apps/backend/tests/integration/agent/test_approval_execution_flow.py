@@ -1,331 +1,297 @@
 from __future__ import annotations
 
-import json
-import os
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
-from copy import deepcopy
 from pathlib import Path
-from threading import Barrier
+from typing import Any, ClassVar
+from uuid import uuid4
 
-import httpx
 import pytest
-from langgraph_sdk import get_sync_client
+from deepagents.middleware.filesystem import FilesystemMiddleware
+from langchain.agents import create_agent
+from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
+from langchain_core.messages import AIMessage, ToolMessage
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.store.memory import InMemoryStore
+from langgraph.types import Command
 
-from src.agent.approvals.interrupts import ApprovalInterruptPayload
-from src.agent.workspace.sandbox.policy import SANDBOX_RETENTION_POLICY_ENV
-from tests.support.workspace_runtime_stack import running_workspace_runtime_stack
-
-
-def assert_frozen_authority_preserved(pending: dict, finished: dict) -> None:
-    # A resumed tool can open the previously lazy Workspace execution session.
-    resources = {
-        "workspaceTaskId", "workspaceOverlayVersion", "workspaceSnapshotId",
-        "workspaceRunLeaseId", "sandboxGeneration",
-    }
-    assert set(pending) == set(finished)
-    for key, value in pending.items():
-        if key not in resources or value is not None:
-            assert finished[key] == value, key
+from src.agent.approvals.middleware import ApprovalPolicyMiddleware
+from src.agent.approvals.reviewer import ReviewerDecision
+from src.agent.execution.backend import NativeWorkspaceScope
+from src.agent.runtime.run_context import EffectiveRunContext, reviewer_route_for_profile
+from src.agent.tools.request_permissions import execute_outside_sandbox, request_permissions
+from src.agent.workspace.middleware.middleware import WorkspaceSessionMiddleware
+from tests.integration.agent.test_native_execution_roundtrip import runner
 
 
-@pytest.mark.parametrize("prompt", ["repeat exact", "mixed batch"])
-def test_exact_subsequent_grant_and_ordered_mixed_batch(
-    tmp_path: Path, prompt: str
-) -> None:
-    with running_workspace_runtime_stack(tmp_path, approval=True) as stack:
-        workspace = stack.create_workspace()
-        thread = str(stack.create_bound_thread(workspace))
-        headers = {"Authorization": f"Bearer {stack.agent.ui_token}"}
-        client = get_sync_client(url=stack.agent.url, headers=headers)
-        first = client.runs.wait(
-            thread,
-            "agent",
-            input={"messages": [{"role": "user", "content": prompt}]},
-            durability="sync",
-        )
-        assert "__error__" not in first
-        pending = client.threads.get_state(thread)
-        interrupt = next(
-            item for task in pending["tasks"] for item in task.get("interrupts", [])
-        )
-        decisions = (
-            [{"type": "approve"}]
-            if prompt == "repeat exact"
-            else [{"type": "reject"}, {"type": "approve"}]
-        )
-        response = {"decisions": decisions}
-        if prompt == "repeat exact":
-            response["grant_requests"] = ["phase6-repeat-0"]
-        body = {
-            "assistant_id": "agent",
-            "command": {"resume": {interrupt["id"]: response}},
-            "durability": "sync",
-        }
-        protocol_body = {
-            "id": 1,
-            "method": "input.respond",
-            "params": {
-                "namespace": [],
-                "interrupt_id": interrupt["id"],
-                "response": response,
-            },
-        }
-        with httpx.Client(
-            base_url=stack.agent.url, headers=headers, timeout=30
-        ) as http:
-            if prompt == "mixed batch":
-                for invalid in [
-                    decisions[:1],
-                    decisions + [{"type": "approve"}],
-                    [{"type": "edit"}, decisions[1]],
-                ]:
-                    malformed = deepcopy(body)
-                    malformed["command"]["resume"][interrupt["id"]]["decisions"] = (
-                        invalid
-                    )
-                    assert (
-                        http.post(
-                            f"/threads/{thread}/runs/wait", json=malformed
-                        ).status_code
-                        == 422
-                    )
-                    assert not (workspace.workspace_root / "approval.txt").exists()
-                    assert not (workspace.workspace_root / "denied.txt").exists()
-            prior_run_ids = {run["run_id"] for run in client.runs.list(thread)}
-            result = http.post(f"/threads/{thread}/commands", json=protocol_body)
-            assert result.status_code == 200, result.text
-            assert result.json() == {
-                "type": "success",
-                "id": 1,
-                "result": {},
-                "meta": {},
-            }
-            resumed = next(
-                run
-                for run in client.runs.list(thread)
-                if run["run_id"] not in prior_run_ids
-            )
-            joined = client.runs.join(thread, resumed["run_id"])
-            assert "__error__" not in joined
-        final = client.threads.get_state(thread)
-        assert not [
-            item for task in final["tasks"] for item in task.get("interrupts", [])
-        ]
-        assert_frozen_authority_preserved(
-            pending["values"]["effective_run_context"],
-            final["values"]["effective_run_context"],
-        )
-        grants = final["values"].get("thread_approval_grants", [])
-        assert len(grants) == (1 if prompt == "repeat exact" else 0)
-        if grants:
-            assert grants[0]["sourceInterruptId"] == interrupt["id"]
-        assert (
-            workspace.workspace_root / "approval.txt"
-        ).read_bytes() == b"approved\n" * (2 if prompt == "repeat exact" else 1)
-        assert not (workspace.workspace_root / "denied.txt").exists()
-        assert len(list((stack.test_root / "sandbox-provider").glob("*.json"))) == 1
-        assert stack.readiness(workspace)["ready"] is True
+class ScriptedModel(FakeMessagesListChatModel):
+    profile: ClassVar[dict[str, Any]] = {"tool_calling": True}
+
+    def bind_tools(self, tools: Any, **kwargs: Any):
+        return self
 
 
-@pytest.mark.parametrize("option", ["deny", "once", "thread"])
-@pytest.mark.parametrize("restart", [False, True])
-def test_production_approval_reconnects_exact_session_and_applies_once(
-    tmp_path: Path, option: str, restart: bool
-) -> None:
-    with (
-        running_workspace_runtime_stack(tmp_path, approval=True) as stack,
-        ExitStack() as contexts,
-    ):
-        workspace = stack.create_workspace()
-        thread_id = str(stack.create_bound_thread(workspace))
-        headers = {"Authorization": f"Bearer {stack.agent.ui_token}"}
-        client = get_sync_client(url=stack.agent.url, headers=headers)
-        started = client.runs.wait(
-            thread_id,
-            "agent",
-            input={"messages": [{"role": "user", "content": "write fixture"}]},
-            durability="sync",
-        )
-        if "__error__" in started:
-            diagnostics = stack.agent.output_path.read_text(
-                encoding="utf-8", errors="replace"
-            )
-            errors = [
-                line
-                for line in diagnostics.splitlines()
-                if line.startswith(
-                    (
-                        "AttributeError:",
-                        "TypeError:",
-                        "ValueError:",
-                        "RuntimeError:",
-                        "BlockingError:",
-                        "PermissionError:",
-                    )
-                )
-            ]
-            pytest.fail(str(started["__error__"]) + " underlying=" + repr(errors[-4:]))
-        pending = client.threads.get_state(thread_id)
-        interrupts = [
-            item for task in pending["tasks"] for item in task.get("interrupts", [])
-        ]
-        assert len(interrupts) == 1
-        interrupt = interrupts[0]
-        payload = ApprovalInterruptPayload.model_validate(interrupt["value"])
-        frozen = pending["values"]["effective_run_context"]
-        assert not (workspace.workspace_root / "approval.txt").exists()
-        if restart:
-            contexts.enter_context(stack.restarted_agent())
-            headers = {"Authorization": f"Bearer {stack.agent.ui_token}"}
-            client = get_sync_client(url=stack.agent.url, headers=headers)
-            hydrated = client.threads.get_state(thread_id)
-            assert [
-                item
-                for task in hydrated["tasks"]
-                for item in task.get("interrupts", [])
-            ] == interrupts
-            assert hydrated["values"]["effective_run_context"] == frozen
-        body = {
-            "assistant_id": "agent",
-            "command": {
-                "resume": {
-                    interrupt["id"]: {
-                        "decisions": [
-                            {"type": "reject" if option == "deny" else "approve"}
-                            for action in payload.actions
-                        ],
-                        "grant_requests": [
-                            action.tool_call_id for action in payload.actions
-                        ]
-                        if option == "thread"
-                        else [],
-                    },
-                }
-            },
-            "durability": "sync",
-        }
-        with httpx.Client(
-            base_url=stack.agent.url, headers=headers, timeout=30
-        ) as http:
-            assert (
-                http.post(
-                    f"/threads/{thread_id}/runs/wait",
-                    json={"assistant_id": "agent", "input": {"messages": []}},
-                ).status_code
-                == 409
-            )
-            result = http.post(f"/threads/{thread_id}/runs/wait", json=body)
-            if restart:
-                assert result.status_code == 409
-                assert result.json()["detail"] == "scopeUnavailable"
-                latest = client.threads.get_state(thread_id)
-                assert latest["values"]["effective_run_context"] == frozen
-                assert not (workspace.workspace_root / "approval.txt").exists()
-                return
-            assert result.status_code == 200, result.text
-            finished = client.threads.get_state(thread_id)
-            assert not [
-                item
-                for task in finished["tasks"]
-                for item in task.get("interrupts", [])
-            ]
-            assert_frozen_authority_preserved(frozen, finished["values"]["effective_run_context"])
-            assert (
-                http.post(f"/threads/{thread_id}/runs/wait", json=body).status_code
-                == 409
-            )
-        if option == "deny":
-            assert not (workspace.workspace_root / "approval.txt").exists()
-            assert any(
-                message.get("type") == "tool"
-                and message.get("tool_call_id") == payload.actions[0].tool_call_id
-                for message in finished["values"]["messages"]
-            )
-        else:
-            assert (
-                workspace.workspace_root / "approval.txt"
-            ).read_bytes() == b"approved\n"
-        grants = finished["values"].get("thread_approval_grants", [])
-        assert len(grants) == (1 if option == "thread" else 0)
-        if grants:
-            assert grants[0]["sourceInterruptId"] == interrupt["id"]
-        assert stack.readiness(workspace)["ready"] is True
-        assert len(list((stack.test_root / "sandbox-provider").glob("*.json"))) == (0 if option == "deny" else 1)
-
-
-def test_twenty_real_http_duplicate_resume_races(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Each race uses a distinct Thread. Keep the isolated sandbox fixture below
-    # its configured capacity so the assertions exercise resume deduplication.
-    policy = json.loads(os.environ[SANDBOX_RETENTION_POLICY_ENV])
-    policy.update(
-        idleGraceSeconds=600,
-        followUpGapP75Seconds=600,
-        followUpGapP95Seconds=1200,
-        maxLiveInstances=20,
-        simultaneousLiveP95=19,
-        providerQuota=20,
+async def test_human_file_approval_uses_the_native_runner(monkeypatch, tmp_path: Path):
+    workspace = tmp_path / "workspace"
+    outside = tmp_path / "outside"
+    workspace.mkdir()
+    outside.mkdir()
+    target = outside / "approved.txt"
+    thread_id = uuid4()
+    effective = EffectiveRunContext(
+        thread_id=thread_id,
+        logical_run_id=uuid4(),
+        workspace_id=uuid4(),
+        workspace_binding_version=3,
+        permission_profile="ask_user",
+        permission_profile_revision=1,
+        reviewer_route=reviewer_route_for_profile("ask_user"),
+        web_access_enabled=False,
     )
-    monkeypatch.setenv(SANDBOX_RETENTION_POLICY_ENV, json.dumps(policy))
-    with running_workspace_runtime_stack(tmp_path, approval=True) as stack:
-        headers = {"Authorization": f"Bearer {stack.agent.ui_token}"}
-        client = get_sync_client(url=stack.agent.url, headers=headers)
+    async with runner(workspace, tmp_path / "receipts") as (endpoint, token):
+        monkeypatch.setenv("EXECUTION_RUNNER_URL", endpoint)
+        monkeypatch.setenv("EXECUTION_RUNNER_TOKEN", token)
+        scope = NativeWorkspaceScope(effective)
+        model = ScriptedModel(
+            responses=[
+                AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "write_file",
+                            "id": "requested-file",
+                            "args": {"file_path": str(target), "content": "approved evidence"},
+                        }
+                    ],
+                ),
+                AIMessage(content="done"),
+            ]
+        )
+        graph = create_agent(
+            model=model,
+            middleware=[
+                ApprovalPolicyMiddleware(workspace_scope=scope),
+                WorkspaceSessionMiddleware(scope, effective),
+                FilesystemMiddleware(backend=scope.backend, tools=["read_file", "write_file"]),
+            ],
+            checkpointer=InMemorySaver(),
+            store=InMemoryStore(),
+        )
+        config = {"configurable": {"thread_id": str(thread_id)}}
+        result = await graph.ainvoke(
+            {"messages": [{"role": "user", "content": "Save this outside."}]}, config
+        )
+        (interrupt,) = result["__interrupt__"]
+        assert len(interrupt.value["action_requests"]) == 1
+        assert not target.exists()
+        result = await graph.ainvoke(
+            Command(resume={interrupt.id: {"decisions": [{"type": "approve"}]}}), config
+        )
+        assert target.read_text(encoding="utf-8") == "approved evidence"
+        messages = [message for message in result["messages"] if isinstance(message, ToolMessage)]
+        assert [(message.tool_call_id, message.status) for message in messages] == [
+            ("requested-file", "success")
+        ]
 
-        def submit(thread, body, barrier):
-            barrier.wait(timeout=10)
-            return httpx.post(
-                f"{stack.agent.url}/threads/{thread}/runs/wait",
-                headers=headers,
-                json=body,
-                timeout=30,
-            )
 
-        for iteration in range(20):
-            workspace = stack.create_workspace()
-            thread = str(stack.create_bound_thread(workspace))
-            first = client.runs.wait(
-                thread,
-                "agent",
-                input={"messages": [{"role": "user", "content": "bounded race"}]},
-                durability="sync",
-            )
-            assert "__error__" not in first
-            pending = client.threads.get_state(thread)
-            interrupt = next(
-                item for task in pending["tasks"] for item in task.get("interrupts", [])
-            )
-            body = {
-                "assistant_id": "agent",
-                "command": {
-                    "resume": {
-                        interrupt["id"]: {
-                            "decisions": [
-                                {"type": "approve"},
-                            ],
-                        },
-                    }
-                },
-                "durability": "sync",
+@pytest.mark.parametrize("decision", ["allow", "deny", "failure"])
+async def test_automatic_review_determines_the_real_write(monkeypatch, tmp_path: Path, decision):
+    workspace = tmp_path / "workspace"
+    outside = tmp_path / "outside"
+    workspace.mkdir()
+    outside.mkdir()
+    target = outside / "reviewed.txt"
+    thread_id = uuid4()
+    effective = EffectiveRunContext(
+        thread_id=thread_id,
+        logical_run_id=uuid4(),
+        workspace_id=uuid4(),
+        workspace_binding_version=3,
+        permission_profile="auto_review",
+        permission_profile_revision=1,
+        reviewer_route="automatic",
+        web_access_enabled=False,
+    )
+    reviews = []
+
+    class Reviewer:
+        async def ainvoke(self, messages):
+            assert not target.exists()
+            reviews.append(messages)
+            if decision == "failure":
+                raise TimeoutError
+            return {
+                "parsed": ReviewerDecision(
+                    decision=decision, risk_codes=["NONE"], reason="Fixture decision"
+                )
             }
-            barrier = Barrier(2)
 
-            with ThreadPoolExecutor(max_workers=2) as executor:
-                futures = [
-                    executor.submit(submit, thread, body, barrier) for _ in range(2)
+    async with runner(workspace, tmp_path / "receipts") as (endpoint, token):
+        monkeypatch.setenv("EXECUTION_RUNNER_URL", endpoint)
+        monkeypatch.setenv("EXECUTION_RUNNER_TOKEN", token)
+        scope = NativeWorkspaceScope(effective)
+        graph = create_agent(
+            model=ScriptedModel(
+                responses=[
+                    AIMessage(
+                        content="",
+                        tool_calls=[
+                            {
+                                "name": "write_file",
+                                "id": "reviewed-file",
+                                "args": {"file_path": str(target), "content": "reviewed evidence"},
+                            }
+                        ],
+                    ),
+                    AIMessage(content="done"),
                 ]
-                responses = [future.result() for future in futures]
-            assert sorted(response.status_code for response in responses) == [200, 409]
-            accepted = next(response for response in responses if response.status_code == 200)
-            result = accepted.json()
-            assert "__error__" not in result, (iteration, result.get("__error__"))
-            assert (workspace.workspace_root / "approval.txt").exists(), iteration
-            assert (
-                workspace.workspace_root / "approval.txt"
-            ).read_bytes() == b"approved\n"
-            assert_frozen_authority_preserved(
-                pending["values"]["effective_run_context"],
-                client.threads.get_state(thread)["values"]["effective_run_context"],
-            )
-        assert len(list((stack.test_root / "sandbox-provider").glob("*.json"))) == 20
+            ),
+            middleware=[
+                ApprovalPolicyMiddleware(workspace_scope=scope, reviewer=Reviewer()),
+                WorkspaceSessionMiddleware(scope, effective),
+                FilesystemMiddleware(backend=scope.backend, tools=["read_file", "write_file"]),
+            ],
+            checkpointer=InMemorySaver(),
+            store=InMemoryStore(),
+        )
+        result = await graph.ainvoke(
+            {"messages": [{"role": "user", "content": "Save this outside."}]},
+            {"configurable": {"thread_id": str(thread_id)}},
+        )
+        assert not result.get("__interrupt__")
+        assert len(reviews) == 1
+        assert target.exists() is (decision == "allow")
+
+
+async def test_approved_folder_grant_runs_next_write_without_a_second_approval(
+    monkeypatch, tmp_path
+):
+    workspace = tmp_path / "workspace"
+    outside = tmp_path / "outside"
+    workspace.mkdir()
+    outside.mkdir()
+    target = outside / "granted.txt"
+    thread_id = uuid4()
+    effective = EffectiveRunContext(
+        thread_id=thread_id,
+        logical_run_id=uuid4(),
+        workspace_id=uuid4(),
+        workspace_binding_version=3,
+        permission_profile="ask_user",
+        permission_profile_revision=1,
+        reviewer_route="human",
+        web_access_enabled=False,
+    )
+    async with runner(workspace, tmp_path / "receipts") as (endpoint, token):
+        monkeypatch.setenv("EXECUTION_RUNNER_URL", endpoint)
+        monkeypatch.setenv("EXECUTION_RUNNER_TOKEN", token)
+        scope = NativeWorkspaceScope(effective)
+        graph = create_agent(
+            model=ScriptedModel(
+                responses=[
+                    AIMessage(
+                        content="",
+                        tool_calls=[
+                            {
+                                "name": "request_permissions",
+                                "id": "grant-folder",
+                                "args": {
+                                    "scopes": [{"kind": "write", "path": str(outside)}],
+                                    "lifetime": "turn",
+                                },
+                            }
+                        ],
+                    ),
+                    AIMessage(
+                        content="",
+                        tool_calls=[
+                            {
+                                "name": "write_file",
+                                "id": "save-file",
+                                "args": {"file_path": str(target), "content": "granted evidence"},
+                            }
+                        ],
+                    ),
+                    AIMessage(content="done"),
+                ]
+            ),
+            tools=[request_permissions],
+            middleware=[
+                ApprovalPolicyMiddleware(workspace_scope=scope),
+                WorkspaceSessionMiddleware(scope, effective),
+                FilesystemMiddleware(backend=scope.backend, tools=["read_file", "write_file"]),
+            ],
+            checkpointer=InMemorySaver(),
+            store=InMemoryStore(),
+        )
+        config = {"configurable": {"thread_id": str(thread_id)}}
+        result = await graph.ainvoke(
+            {"messages": [{"role": "user", "content": "Request folder access."}]}, config
+        )
+        (pending,) = result["__interrupt__"]
+        assert pending.value["action_requests"][0]["name"] == "request_permissions"
+        assert not target.exists()
+        result = await graph.ainvoke(
+            Command(resume={pending.id: {"decisions": [{"type": "approve"}]}}), config
+        )
+        assert not result.get("__interrupt__")
+        assert target.read_text(encoding="utf-8") == "granted evidence"
+
+
+async def test_outside_sandbox_command_runs_only_after_its_own_approval(monkeypatch, tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    target = tmp_path / "one-command.txt"
+    effective = EffectiveRunContext(
+        thread_id=uuid4(),
+        logical_run_id=uuid4(),
+        workspace_id=uuid4(),
+        workspace_binding_version=3,
+        permission_profile="ask_user",
+        permission_profile_revision=1,
+        reviewer_route="human",
+        web_access_enabled=False,
+    )
+    quoted = str(target).replace("'", "''")
+    async with runner(workspace, tmp_path / "receipts") as (endpoint, token):
+        monkeypatch.setenv("EXECUTION_RUNNER_URL", endpoint)
+        monkeypatch.setenv("EXECUTION_RUNNER_TOKEN", token)
+        scope = NativeWorkspaceScope(effective)
+        graph = create_agent(
+            model=ScriptedModel(
+                responses=[
+                    AIMessage(
+                        content="",
+                        tool_calls=[
+                            {
+                                "name": "execute_outside_sandbox",
+                                "id": "test-command",
+                                "args": {
+                                    "command": f"[IO.File]::WriteAllText('{quoted}', 'approved command')",
+                                    "justification": "Save the explicitly requested temporary file.",
+                                },
+                            }
+                        ],
+                    ),
+                    AIMessage(content="done"),
+                ]
+            ),
+            tools=[execute_outside_sandbox],
+            middleware=[
+                ApprovalPolicyMiddleware(workspace_scope=scope),
+                WorkspaceSessionMiddleware(scope, effective),
+            ],
+            checkpointer=InMemorySaver(),
+            store=InMemoryStore(),
+        )
+        config = {"configurable": {"thread_id": str(effective.thread_id)}}
+        state = await graph.ainvoke(
+            {"messages": [{"role": "user", "content": "Save the temporary file."}]}, config
+        )
+        (pending,) = state["__interrupt__"]
+        assert pending.value["action_requests"][0]["name"] == "execute_outside_sandbox"
+        assert not target.exists()
+        state = await graph.ainvoke(
+            Command(resume={pending.id: {"decisions": [{"type": "approve"}]}}), config
+        )
+        assert not state.get("__interrupt__")
+        assert target.read_text(encoding="utf-8") == "approved command"
+        assert effective.permission_profile == "ask_user"

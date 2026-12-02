@@ -60,7 +60,6 @@ from src.modules.knowledge.research import ResearchService
 from src.modules.knowledge.retrieval.profile import production_representation_profile
 from src.modules.knowledge.revisions import KnowledgeRevisionPublisher
 from src.modules.knowledge.service import KnowledgeService, resume_source_under_claim
-from src.modules.workspaces.filesystem.task_expiry import WorkspaceTaskExpiry
 
 logger = logging.getLogger(__name__)
 
@@ -161,15 +160,6 @@ def _default_knowledge_integrations(
         enrichment=embeddings,
         dense=embeddings,
     )
-
-
-async def _run_workspace_task_expiry(expiry: WorkspaceTaskExpiry) -> None:
-    while True:
-        await asyncio.sleep(900)
-        try:
-            await expiry.expire_batch(limit=64)
-        except Exception:  # noqa: BLE001 -- expiry retry logs no private database exception.
-            logger.error("workspace task expiry sweep failed")
 
 
 def _correlation_id(request: Request) -> UUID:
@@ -384,16 +374,6 @@ def create_app(
                 app.state.attachment_extraction = extraction
                 stack.push_async_callback(_complete_cleanup, extraction.stop)
                 await extraction.start()
-                expiry_task = asyncio.create_task(
-                    _run_workspace_task_expiry(app.state.workspace_task_expiry),
-                    name="workspace-task-expiry",
-                )
-
-                async def stop_expiry() -> None:
-                    expiry_task.cancel()
-                    await asyncio.gather(expiry_task, return_exceptions=True)
-
-                stack.push_async_callback(_complete_cleanup, stop_expiry)
                 app.state.knowledge_ready = integrations is not None and worker is not None
             except Exception:  # noqa: BLE001 -- startup exceptions may contain credentials/URLs.
                 raise RuntimeError("api_server_startup_failed") from None
@@ -415,10 +395,6 @@ def create_app(
     owned_database_engine = app.state.session_factory.kw["bind"]
     app.state.attachment_settings = active_settings
     app.state.api_server_data_dir = resolve_api_server_data_dir(active_settings.api_server_data_dir)
-    app.state.workspace_task_expiry = WorkspaceTaskExpiry(
-        app.state.session_factory,
-        app.state.api_server_data_dir,
-    )
     app.state.knowledge_artifact_root = app.state.api_server_data_dir / "knowledge"
     app.state.knowledge_integrations = knowledge_integrations
     app.state.knowledge_service = None

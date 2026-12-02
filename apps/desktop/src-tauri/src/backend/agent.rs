@@ -2,7 +2,6 @@ use std::{future::Future, pin::Pin};
 
 pub(crate) type AgentServerFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-pub mod client;
 pub mod commands;
 pub mod http_transport;
 mod launcher;

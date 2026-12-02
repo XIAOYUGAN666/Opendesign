@@ -727,7 +727,9 @@ function ApprovalChoices({
                   .filter(Boolean)
                   .join(" ")}
                 denyLabel="拒绝"
-                allowOnceLabel="允许一次"
+                allowOnceLabel={
+                  action.display.title === "申请权限" ? "允许" : "允许一次"
+                }
                 alwaysAllowLabel={`在本对话中允许：${action.grant_descriptor?.display ?? ""}`}
                 onDeny={() =>
                   choose(item.interruptId, action.tool_call_id, "deny")

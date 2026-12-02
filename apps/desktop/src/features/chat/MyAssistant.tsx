@@ -109,6 +109,8 @@ import {
 } from "@/features/workspaces/runtime";
 import { useApiServerRuntime } from "@/lib/backend/lifecycle/api-server-provider";
 import { PermissionProfileSelector } from "@/features/permissions/components/permission-profile-selector";
+import { PermissionSettings } from "@/features/permissions/components/permission-settings";
+import { createConversationPermissionSelections } from "@/features/permissions/permission-profile-client";
 import { ComposerLayoutContext } from "@/components/assistant-ui/elements/composer";
 import {
   WorkspacePreflightBar,
@@ -208,6 +210,9 @@ const AgentWebAccessContext = createContext<ComposerWebAccessState | undefined>(
 const ApplicationPermissionProfileContext = createContext<
   ApplicationPermissionProfileController | undefined
 >(undefined);
+const DefaultPermissionProfileContext = createContext<
+  ApplicationPermissionProfileController | undefined
+>(undefined);
 const ApprovalTaskRuntimeContext = createContext<
   ApprovalTaskRuntime | undefined
 >(undefined);
@@ -223,13 +228,30 @@ function WorkspaceComposerFooter() {
 function PermissionProfileComposerAction() {
   const { compact } = useContext(ComposerLayoutContext);
   const { state, setProfile, retry } = useApplicationPermissionProfileRuntime();
+  const defaults = useContext(DefaultPermissionProfileContext);
+  const { selection } = useWorkspaceSelection();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   return (
-    <PermissionProfileSelector
-      state={state}
-      iconOnly={compact}
-      onSelect={setProfile}
-      onRetry={retry}
-    />
+    <>
+      <PermissionProfileSelector
+        state={state}
+        iconOnly={compact}
+        onSelect={setProfile}
+        onRetry={retry}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+      {defaults && settingsOpen ? (
+        <PermissionSettings
+          open={settingsOpen}
+          defaults={defaults}
+          binding={selection}
+          onOpenChange={(open) => {
+            setSettingsOpen(open);
+            if (!open) void retry();
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -859,6 +881,9 @@ function ReadyAssistantRuntime({
     [apiConnection, connection],
   );
   const [listStatus, setListStatus] = useState<ThreadListRequestStatus>("idle");
+  const [permissionSelections] = useState(
+    createConversationPermissionSelections,
+  );
   const onListStatusChange = useCallback(
     (status: ThreadListRequestStatus) => setListStatus(status),
     [],
@@ -871,12 +896,14 @@ function ReadyAssistantRuntime({
         uiAccessToken: connection.uiAccessToken,
         selection: selectionStore,
         onListStatusChange,
+        initializePermissionSelection: permissionSelections.initialize,
       }),
     [
       connection.agentServerUrl,
       connection.assistantId,
       connection.uiAccessToken,
       onListStatusChange,
+      permissionSelections,
       selectionStore,
     ],
   );
@@ -947,7 +974,9 @@ function ReadyAssistantRuntime({
           taskRuntime={taskRuntime}
         >
           <AttachmentInputContext.Provider value={attachmentController}>
-            <ApplicationPermissionProfileRuntimeProvider>
+            <ApplicationPermissionProfileRuntimeProvider
+              selections={permissionSelections}
+            >
               <WorkspaceExecutionRuntimeProvider connection={connection}>
                 <MissingThreadTitleBackfill runtime={runtime} />
                 <AgentModelSelectionProvider>
@@ -971,12 +1000,36 @@ function ReadyAssistantRuntime({
 
 function ApplicationPermissionProfileRuntimeProvider({
   children,
-}: PropsWithChildren) {
-  const controller = useApplicationPermissionProfile();
+  selections,
+}: PropsWithChildren<{
+  selections: ReturnType<typeof createConversationPermissionSelections>;
+}>) {
+  const localId = useAuiState((state) => state.threads.mainThreadId);
+  const remoteId = useAuiState(
+    (state) =>
+      state.threads.threadItems.find(
+        (thread) => thread.id === state.threads.mainThreadId,
+      )?.remoteId,
+  );
+  const client = useMemo(
+    () =>
+      remoteId
+        ? selections.thread(remoteId)
+        : localId
+          ? selections.draft(localId)
+          : selections.application,
+    [localId, remoteId, selections],
+  );
+  const controller = useApplicationPermissionProfile({ client });
+  const defaults = useApplicationPermissionProfile({
+    client: selections.application,
+  });
   return (
-    <ApplicationPermissionProfileContext.Provider value={controller}>
-      {children}
-    </ApplicationPermissionProfileContext.Provider>
+    <DefaultPermissionProfileContext.Provider value={defaults}>
+      <ApplicationPermissionProfileContext.Provider value={controller}>
+        {children}
+      </ApplicationPermissionProfileContext.Provider>
+    </DefaultPermissionProfileContext.Provider>
   );
 }
 
@@ -1005,62 +1058,9 @@ function WorkspaceExecutionRuntimeProvider({
       threadId: activeThreadId,
       client: workspaceRuntimeClient,
     });
-  const requireChangeSetAction = useCallback(() => {
-    const readiness = executionReadiness.readiness;
-    if (!selection || !readiness?.changeSetId) return null;
-    return {
-      client: workspaceRuntimeClient,
-      workspaceId: selection.workspaceId,
-      changeSetId: readiness.changeSetId,
-    };
-  }, [executionReadiness.readiness, workspaceRuntimeClient, selection]);
-  const exportChangeSet = useCallback(async () => {
-    const action = requireChangeSetAction();
-    if (!action) return;
-    const { blob, filename } = await action.client.exportChangeSet(
-      action.workspaceId,
-      action.changeSetId,
-    );
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = filename;
-    link.click();
-    globalThis.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
-  }, [requireChangeSetAction]);
-  const abandonChangeSet = useCallback(async () => {
-    const action = requireChangeSetAction();
-    if (!action) return;
-    await action.client.abandonChangeSet(
-      action.workspaceId,
-      action.changeSetId,
-    );
-    refreshExecutionReadiness();
-  }, [refreshExecutionReadiness, requireChangeSetAction]);
-  const recoverChangeSet = useCallback(async () => {
-    const action = requireChangeSetAction();
-    if (!action) return;
-    await action.client.recoverChangeSet(
-      action.workspaceId,
-      action.changeSetId,
-    );
-    refreshExecutionReadiness();
-  }, [refreshExecutionReadiness, requireChangeSetAction]);
   const value = useMemo<WorkspaceExecutionRuntimeContextValue>(
-    () => ({
-      state: executionReadiness,
-      refresh: refreshExecutionReadiness,
-      exportChangeSet,
-      abandonChangeSet,
-      recoverChangeSet,
-    }),
-    [
-      abandonChangeSet,
-      executionReadiness,
-      exportChangeSet,
-      refreshExecutionReadiness,
-      recoverChangeSet,
-    ],
+    () => ({ state: executionReadiness, refresh: refreshExecutionReadiness }),
+    [executionReadiness, refreshExecutionReadiness],
   );
 
   return (
@@ -1530,9 +1530,7 @@ export function MyAssistant() {
               }
               steerTarget={steerTarget}
               steerDisabledReason={
-                sendGate.allowed || sendGate.reasonCode === "WORKSPACE_BUSY"
-                  ? undefined
-                  : sendGate.reason
+                sendGate.allowed ? undefined : sendGate.reason
               }
             />
           </ComposerRunControlContext.Provider>

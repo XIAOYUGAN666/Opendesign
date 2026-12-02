@@ -66,10 +66,6 @@ def control_environment(monkeypatch: pytest.MonkeyPatch):
     return store
 
 
-async def _empty_leases() -> tuple[object, ...]:
-    return ()
-
-
 async def _request(
     method: str,
     path: str,
@@ -88,6 +84,42 @@ async def _request(
             headers={"authorization": f"Bearer {token}", "host": host},
             json=payload,
         )
+
+
+async def test_workspace_rules_are_bound_to_the_current_folder_and_can_be_revoked(
+    control_environment, monkeypatch
+):
+    from src.agent.workspace.api_client import WorkspaceRuntimeBindingError
+    from src.interfaces.langgraph.routes import permission_rules
+
+    workspace_id = uuid4()
+    active_version = 3
+
+    async def require_current(workspace, version):
+        assert workspace == workspace_id
+        if version != active_version:
+            raise WorkspaceRuntimeBindingError("WORKSPACE_BINDING_CHANGED")
+
+    monkeypatch.setattr(permission_rules, "get_runtime_binding", require_current)
+    base = f"/application/permission-rules/workspaces/{workspace_id}"
+    assert (await _request("GET", f"{base}?bindingVersion=3", token="ui-token")).status_code == 403
+    saved = await _request(
+        "POST", f"{base}?bindingVersion=3",
+        payload={"expectedRevision": 0, "rule": {
+            "kind": "network", "protocol": "https", "host": "example.org", "port": 443,
+            "decision": "allow",
+        }},
+    )
+    assert saved.status_code == 200
+    assert saved.json()["revision"] == 1
+    rule_id = saved.json()["rules"][0]["id"]
+    stale = await _request("DELETE", f"{base}/{rule_id}?bindingVersion=3&expectedRevision=0")
+    assert stale.status_code == 409
+    removed = await _request("DELETE", f"{base}/{rule_id}?bindingVersion=3&expectedRevision=1")
+    assert removed.json()["rules"] == []
+    active_version = 4
+    assert (await _request("GET", f"{base}?bindingVersion=3")).status_code == 409
+    assert (await _request("GET", f"{base}?bindingVersion=4")).json()["rules"] == []
 
 
 @pytest.mark.asyncio

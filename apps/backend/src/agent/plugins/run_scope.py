@@ -4,7 +4,7 @@ import asyncio
 import os
 import re
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from uuid import UUID, uuid4
 
 from src.agent.workspace.environment import load_permission_profile_control_environment
@@ -37,7 +37,7 @@ class LogicalPluginScope:
 
 async def capture_logical_scope(
     thread_id, logical_run_id, *, web_access_enabled=False, plugin_references=(),
-    tool_limit=None, restored_reference=None, approval_snapshot=None,
+    tool_limit=None, restored_reference=None, approval_snapshot=None, native_recovery=False,
 ):
     if type(web_access_enabled) is not bool:
         raise ValueError("INVALID_RUNTIME_CONTEXT")
@@ -73,6 +73,8 @@ async def capture_logical_scope(
         else:
             connectors = frozenset(connector for connector, _ in tool_limit)
             admitted = await runtime.admit(thread, plugin_references, connector_limit=connectors)
+        if native_recovery:
+            admitted = replace(admitted, packages=())
         catalog = RunPluginCatalog(runtime, admitted, tool_limit=tool_limit)
         if approval_snapshot is not None:
             await catalog.restore_approval_calls(approval_snapshot)

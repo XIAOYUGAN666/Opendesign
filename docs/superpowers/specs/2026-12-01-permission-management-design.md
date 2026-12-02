@@ -32,7 +32,7 @@ OpenDesign 在单人 Windows 主机上直接使用真实项目目录。**请求�
 | 命令规则和审批决定 | `core/src/exec_policy.rs`、`execpolicy/src/lib.rs` 导出的 `execpolicy-rules/src/`、`shell-command/src/`、`core/src/tools/{approvals,orchestrator}.rs` 的相关分支 | `command_policy.rs` 和 `command_policy/{rules,shell,approval}.rs` 搬入实际 argv 解析、规则匹配、无匹配决策及扩大权限的判定。Agent 继续通过现有审核模型或 LangGraph 中断取得决定 |
 | Windows 沙箱和完全访问 | `sandboxing/src/manager.rs` 的执行选择与直接启动分支、`core/src/{exec,spawn}.rs` 的子进程启动、`mxc-sandbox/src/{lib,availability,native,policy,transport,windows}.rs` | `windows.rs` 拥有 `WindowsMxc` 和 `None` 两条执行路径。`mxc/` 拥有探测、策略翻译、helper 传输和原生创建。`process.rs` 与 `filesystem.rs` 在选定的路径上执行 |
 | Windows 共用的路径与环境处理 | `utils/{absolute-path,path-uri}/`、`windows-sandbox-rs/src/{environment_transport,deny_read_resolver,path_normalization}.rs` 中实际用到的实现 | `mxc/{paths,environment_transport}.rs` 及其本地调用方处理路径、拒绝项和子进程环境。只搬 MXC 使用的共用函数，仍只交付一种受限后端 |
-| 受管代理和目的地审批 | `network-proxy/src/`、`network-policy-types/src/`、`core/src/tools/network_approval.rs` | `network_proxy/` 搬入实际代理监听、HTTP/CONNECT、SOCKS5、域名和网络规则判定。`network.rs` 把协议、主机、端口及原请求交给本机审批流程 |
+| 受管代理和目的地审批 | `network-proxy/src/`、`network-policy-types/src/`、`core/src/tools/network_approval.rs` | `network_proxy/` 搬入实际代理监听、HTTP/CONNECT、SOCKS5、域名和网络规则判定。`network_proxy/mod.rs` 把协议、主机、端口及原请求交给本机审批流程 |
 | 行为用例与来源声明 | `mxc-sandbox/src/{policy_tests,transport_tests}.rs`、`core/src/{exec_policy_tests,tools/network_approval_tests}.rs`、代理的目的地与连接用例、Codex 根目录的 `LICENSE` 与 `NOTICE` | 用例和输入保存在本地模块及 `execution-runner/tests/`。原始许可证和声明放在 `execution-runner/licenses/codex/` 并作为安装包资源分发，改动过的复制文件标明本项目的修改。 [LICENSE](https://github.com/openai/codex/blob/main/LICENSE) · [NOTICE](https://github.com/openai/codex/blob/main/NOTICE) |
 
 构建、测试和运行均使用本仓这份源码。移入代码保留原始版权和适用的第三方声明，后续修复直接提交到 OpenDesign，是否采纳 Codex 后续改动由项目自行决定。实施中清除对应的外部 crate 引用、指向外部 checkout 的 `path`、Git 子模块或构建时下载。`mxc-sdk` 是 **Microsoft** 提供的 MXC V1 SDK，Windows 提供 PSEC/BaseContainer 能力。这是本项目自行管理的第三方依赖和系统接口。OpenDesign 自己的 `Cargo.lock` 记录实际第三方依赖的解析结果，不引用 Codex 的提交或锁文件。 [Microsoft MXC](https://github.com/microsoft/mxc)
@@ -88,338 +88,404 @@ OpenDesign 沿用现有工具开关和偏好。停用的工具不能调用。对
 OpenDesign/
 ├── apps/
 │   ├── backend/
-│   │   ├── src/
-│   │   │   ├── agent/
-│   │   │   │   ├── permission_profile/
-│   │   │   │   │   ├── types.py  [改] 三档及默认、对话选择的公共字段
-│   │   │   │   │   ├── repository.py  [改] 应用与对话的独立 Store 记录
-│   │   │   │   │   ├── service.py  [改] 默认值、对话选择、版本冲突与轮次快照
-│   │   │   │   │   └── composition.py  [改]
-│   │   │   │   ├── approvals/
-│   │   │   │   │   ├── types.py  [改]
-│   │   │   │   │   ├── normalizer.py  [改]
-│   │   │   │   │   ├── policy.py  [改] 合并用户工具规则和原生审批结果
-│   │   │   │   │   ├── grants.py  [改] 一次、本轮、本对话的授权范围
-│   │   │   │   │   ├── gate.py  [改] 动作身份、准入与回执查询
-│   │   │   │   │   ├── audit.py  [改]
-│   │   │   │   │   ├── reviewer.py  [改] 独立审核调用与终态
-│   │   │   │   │   ├── redaction.py  [改]
-│   │   │   │   │   ├── interrupts.py  [改]
-│   │   │   │   │   ├── presentation.py  [改]
-│   │   │   │   │   ├── middleware.py  [改]
-│   │   │   │   │   ├── factory.py  [改]
-│   │   │   │   │   ├── state.py  [改]
-│   │   │   │   │   ├── state_client.py  [改]
-│   │   │   │   │   ├── web_dispatch.py  [改] 获准目标与实际 Web 调用绑定
-│   │   │   │   │   └── rules.py  [新] 持久项目规则的保存、匹配、撤销
-│   │   │   │   ├── execution/
-│   │   │   │   │   ├── session.py  [新] 本轮会话、进程事件与恢复
-│   │   │   │   │   ├── runner_client.py  [新] 按 runner 发布的契约调用私有 MCP
-│   │   │   │   │   ├── __init__.py  [新] 本机执行包
-│   │   │   │   │   └── contracts_generated.py  [生] 由 runner 的 JSON Schema 生成 Python 类型
-│   │   │   │   ├── tools/
-│   │   │   │   │   ├── factory.py  [改]
-│   │   │   │   │   ├── web.py  [改]
-│   │   │   │   │   ├── request_permissions.py  [新] 结构化文件与网络授权申请
-│   │   │   │   │   └── client.py  [改] Web 工具发往实际服务的请求与授权对应
-│   │   │   │   ├── runtime/
-│   │   │   │   │   └── run_context.py  [改] 冻结本轮档位、绑定与规则版本
-│   │   │   │   ├── graphs/
-│   │   │   │   │   ├── main.py  [改]
-│   │   │   │   │   ├── assembly.py  [改]
-│   │   │   │   │   ├── composition.py  [改]
-│   │   │   │   │   ├── plugin_subagent.py  [改] 移除远程网络档位，沿用当前运行的权限快照
-│   │   │   │   │   └── backend/
-│   │   │   │   │       └── factory.py  [改] 项目文件和命令接入单一本机 backend
-│   │   │   │   ├── middleware/
-│   │   │   │   │   └── file_change.py  [改]
-│   │   │   │   ├── workspace/
-│   │   │   │   │   ├── session.py  [改]
-│   │   │   │   │   ├── lazy_backend.py  [改]
-│   │   │   │   │   ├── approval_resume.py  [改]
-│   │   │   │   │   ├── environment.py  [改]
-│   │   │   │   │   ├── types.py  [改]
-│   │   │   │   │   ├── api_client.py  [改]
-│   │   │   │   │   ├── api_server_client.py  [改]
-│   │   │   │   │   ├── middleware/
-│   │   │   │   │   │   ├── factory.py  [改]
-│   │   │   │   │   │   └── middleware.py  [改]
-│   │   │   │   │   └── filesystem/
-│   │   │   │   │       └── file_capture.py  [改]
-│   │   │   │   └── attachments/
-│   │   │   │       ├── backend.py  [改]
-│   │   │   │       ├── middleware.py  [改]
-│   │   │   │       └── local_inputs.py  [新] 把本轮所选附件交给本机文件工具
-│   │   │   ├── interfaces/
-│   │   │   │   ├── langgraph/
-│   │   │   │   │   ├── app.py  [改]
-│   │   │   │   │   ├── auth.py  [改]
-│   │   │   │   │   ├── lifespan.py  [改]
-│   │   │   │   │   ├── run_requests.py  [改]
-│   │   │   │   │   ├── approval_resume.py  [改] 从原中断及执行 ID 继续
-│   │   │   │   │   ├── thread_execution_contract.py  [改]
-│   │   │   │   │   └── routes/
-│   │   │   │   │       ├── permission_profile.py  [改]
-│   │   │   │   │       ├── workspace_runtime.py  [改]
-│   │   │   │   │       └── permission_rules.py  [新] 项目规则的私有控制端点
-│   │   │   │   └── api/
-│   │   │   │       └── app_factory.py  [改]
-│   │   │   └── modules/
-│   │   │       ├── workspaces/
-│   │   │       │   ├── internal_routes.py  [改]
-│   │   │       │   ├── models.py  [改]
-│   │   │       │   ├── schemas.py  [改]
-│   │   │       │   ├── service.py  [改]
-│   │   │       │   ├── crud.py  [改]
-│   │   │       │   ├── enums.py  [改]
-│   │   │       │   └── filesystem/
-│   │   │       │       └── path_policy.py  [改] 保留目录绑定所需的路径规则
-│   │   │       └── common/
-│   │   │           └── exceptions.py  [改]
-│   │   ├── pyproject.toml  [改]
-│   │   ├── agent.env.example  [改]
-│   │   ├── uv.lock  [生]
-│   │   ├── scripts/
-│   │   │   ├── export_approval_contract.py  [改]
-│   │   │   ├── export_presentation_contracts.py  [改]
-│   │   │   └── generate_runner_contracts.py  [新] 复用后端已有 Pydantic 模型生成流程
-│   │   ├── tests/
-│   │   │   ├── agent/
-│   │   │   │   ├── test_application_permission_profile.py  [改]
-│   │   │   │   ├── test_approval_grants.py  [改]
-│   │   │   │   ├── test_approval_reviewer.py  [改]
-│   │   │   │   ├── test_effective_run_context.py  [改] 换档和恢复沿用各自轮次
-│   │   │   │   ├── test_dynamic_plugin_approval.py  [改] 用已有测试工具验证设置叠加和单次派发
-│   │   │   │   ├── test_lazy_workspace_backend.py  [改] 保留技能挂载与惰性启动，去除远程用例
-│   │   │   │   ├── test_approval_gate.py  [改] 重复批准与结果待确认
-│   │   │   │   ├── test_approval_policy.py  [新] 承接旧 Phase 4 用例中有效的策略行为
-│   │   │   │   ├── test_permission_rules.py  [新] 显式规则、规则时效与撤销
-│   │   │   │   └── test_web_approval.py  [改] 内置 Web 的真实目标与放行次数
-│   │   │   ├── integration/
-│   │   │   │   ├── agent/
-│   │   │   │   │   ├── test_approval_execution_flow.py  [改]
-│   │   │   │   │   ├── test_permission_profile_restart.py  [改]
-│   │   │   │   │   ├── test_file_change_roundtrip.py  [改]
-│   │   │   │   │   └── test_native_execution_roundtrip.py  [新] Agent 与真实 runner 的往返
-│   │   │   │   └── workspaces/
-│   │   │   │       ├── test_workspace_runtime_binding.py  [改]
-│   │   │   │       └── test_workspace_migrations.py  [改] 空库单 head，远程表消失
-│   │   │   └── live/
-│   │   │       ├── test_permission_reviewer.py  [改]
-│   │   │       ├── test_chat_attachments.py  [改]
-│   │   │       └── test_file_change_capture.py  [改]
 │   │   ├── docs/
 │   │   │   ├── agent.md  [改]
 │   │   │   └── api.md  [改]
-│   │   ├── AGENTS.md  [改]
+│   │   ├── migrations/
+│   │   │   └── versions/
+│   │   │       ├── 0001_create_projects_and_workspace_bindings.py  [改]
+│   │   │       ├── 0005_create_knowledge_records.py  [改]
+│   │   │       ├── 0007_create_chat_attachments.py  [改]
+│   │   │       ├── 0008_unify_workspace_identity.py  [改]
+│   │   │       ├── 0010_knowledge_revision_model.py  [改]
+│   │   │       └── e5d4966e2ece_knowledge_canonical_and_generation_.py  [改]
 │   │   ├── schema/
-│   │   │   └── runner-contract.schema.json  [生] 运行已构建 runner 的 --print-contract 导出
-│   │   └── migrations/
-│   │       └── versions/
-│   │           ├── 0005_create_knowledge_records.py  [改] 重接远程专用迁移后的 revision
-│   │           ├── 0007_create_chat_attachments.py  [改] 重接 revision，保留聊天附件
-│   │           ├── 0008_unify_workspace_identity.py  [改] 仅保留生效的项目、绑定及共享标识
-│   │           ├── 0010_knowledge_revision_model.py  [改] 重接知识库 revision
-│   │           └── e5d4966e2ece_knowledge_canonical_and_generation_.py  [改] 连接保留的上一知识库 revision
+│   │   │   └── runner-contract.schema.json  [生]
+│   │   ├── scripts/
+│   │   │   └── generate_runner_contracts.py  [新]
+│   │   ├── src/
+│   │   │   ├── agent/
+│   │   │   │   ├── approvals/
+│   │   │   │   │   ├── gate.py  [改]
+│   │   │   │   │   ├── middleware.py  [改]
+│   │   │   │   │   ├── normalizer.py  [改]
+│   │   │   │   │   ├── policy.py  [改]
+│   │   │   │   │   ├── presentation.py  [改]
+│   │   │   │   │   ├── reviewer.py  [改]
+│   │   │   │   │   ├── state.py  [改]
+│   │   │   │   │   ├── state_client.py  [改]
+│   │   │   │   │   └── types.py  [改]
+│   │   │   │   ├── attachments/
+│   │   │   │   │   └── middleware.py  [改]
+│   │   │   │   ├── execution/
+│   │   │   │   │   ├── __init__.py  [新]
+│   │   │   │   │   ├── approval.py  [新] 网络审批与原请求关联
+│   │   │   │   │   ├── attachments.py  [新] 本轮附件原件
+│   │   │   │   │   ├── backend.py  [新] 本机文件与命令接入 Deep Agents
+│   │   │   │   │   ├── contracts_generated.py  [生]
+│   │   │   │   │   ├── runner_client.py  [新] 私有 MCP 客户端
+│   │   │   │   │   └── session.py  [新] 运行会话、进程事件和回执
+│   │   │   │   ├── graphs/
+│   │   │   │   │   ├── backend/
+│   │   │   │   │   │   └── factory.py  [改]
+│   │   │   │   │   ├── assembly.py  [改]
+│   │   │   │   │   ├── composition.py  [改]
+│   │   │   │   │   ├── main.py  [改]
+│   │   │   │   │   └── plugin_subagent.py  [改]
+│   │   │   │   ├── middleware/
+│   │   │   │   │   ├── file_change.py  [改]
+│   │   │   │   │   └── user_input.py  [改]
+│   │   │   │   ├── permission_profile/
+│   │   │   │   │   ├── composition.py  [改]
+│   │   │   │   │   ├── repository.py  [改]
+│   │   │   │   │   ├── rules.py  [新] 命令、目录和网络规则
+│   │   │   │   │   ├── service.py  [改] 应用默认值、对话选择和冻结运行
+│   │   │   │   │   └── types.py  [改]
+│   │   │   │   ├── plugins/
+│   │   │   │   │   └── run_scope.py  [改]
+│   │   │   │   ├── runtime/
+│   │   │   │   │   ├── run_config.py  [改]
+│   │   │   │   │   └── run_context.py  [改]
+│   │   │   │   ├── tools/
+│   │   │   │   │   └── request_permissions.py  [新]
+│   │   │   │   └── workspace/
+│   │   │   │       ├── middleware/
+│   │   │   │       │   ├── factory.py  [改]
+│   │   │   │       │   └── middleware.py  [改]
+│   │   │   │       ├── api_client.py  [改]
+│   │   │   │       ├── api_server_client.py  [改]
+│   │   │   │       ├── environment.py  [改]
+│   │   │   │       ├── http_client.py  [改]
+│   │   │   │       └── types.py  [改]
+│   │   │   ├── interfaces/
+│   │   │   │   ├── api/
+│   │   │   │   │   ├── internal/
+│   │   │   │   │   │   └── v1/
+│   │   │   │   │   │       └── __init__.py  [改]
+│   │   │   │   │   └── app_factory.py  [改]
+│   │   │   │   └── langgraph/
+│   │   │   │       ├── routes/
+│   │   │   │       │   ├── permission_profile.py  [改]
+│   │   │   │       │   ├── permission_rules.py  [新]
+│   │   │   │       │   └── workspace_runtime.py  [改]
+│   │   │   │       ├── app.py  [改]
+│   │   │   │       ├── approval_resume.py  [改]
+│   │   │   │       ├── auth.py  [改]
+│   │   │   │       └── lifespan.py  [改]
+│   │   │   └── modules/
+│   │   │       ├── common/
+│   │   │       │   └── exceptions.py  [改]
+│   │   │       └── workspaces/
+│   │   │           ├── filesystem/
+│   │   │           │   └── path_policy.py  [改]
+│   │   │           ├── crud.py  [改]
+│   │   │           ├── enums.py  [改]
+│   │   │           ├── internal_routes.py  [改]
+│   │   │           ├── models.py  [改]
+│   │   │           ├── schemas.py  [改]
+│   │   │           └── service.py  [改]
+│   │   ├── tests/
+│   │   │   ├── agent/
+│   │   │   │   ├── test_agent_export.py  [改]
+│   │   │   │   ├── test_approval_action_normalizer.py  [改]
+│   │   │   │   ├── test_approval_grants.py  [改]
+│   │   │   │   ├── test_approval_hitl.py  [改]
+│   │   │   │   ├── test_approval_interrupt_contract.py  [改]
+│   │   │   │   ├── test_approval_middleware.py  [改]
+│   │   │   │   ├── test_approval_presentation.py  [改]
+│   │   │   │   ├── test_approval_resume_boundary.py  [改]
+│   │   │   │   ├── test_dependency_baseline.py  [改]
+│   │   │   │   ├── test_dynamic_plugin_approval.py  [改]
+│   │   │   │   ├── test_effective_run_context.py  [改]
+│   │   │   │   ├── test_file_change_artifact.py  [改]
+│   │   │   │   ├── test_graph_factory_access_context.py  [改]
+│   │   │   │   ├── test_inspection_graph_startup.py  [改]
+│   │   │   │   ├── test_knowledge_subagent_fixture.py  [改]
+│   │   │   │   ├── test_legacy_backend_removed.py  [改]
+│   │   │   │   ├── test_native_permission_policy.py  [新]
+│   │   │   │   ├── test_official_api_compatibility.py  [改]
+│   │   │   │   ├── test_params.py  [改]
+│   │   │   │   ├── test_phase4_interface_characterization.py  [改]
+│   │   │   │   ├── test_run_activity.py  [改]
+│   │   │   │   ├── test_run_config.py  [改]
+│   │   │   │   ├── test_subagent_concurrency.py  [改]
+│   │   │   │   ├── test_web_approval.py  [改]
+│   │   │   │   ├── test_web_tool_lifespan.py  [改]
+│   │   │   │   ├── test_web_tools.py  [改]
+│   │   │   │   ├── test_workspace_http_client_lifespan.py  [改]
+│   │   │   │   ├── test_workspace_runtime_clients.py  [改]
+│   │   │   │   ├── test_workspace_runtime_environment.py  [改]
+│   │   │   │   ├── test_workspace_runtime_http_pool.py  [改]
+│   │   │   │   ├── test_workspace_runtime_resolver.py  [改]
+│   │   │   │   ├── test_workspace_runtime_types.py  [改]
+│   │   │   │   └── test_workspace_session_middleware.py  [改]
+│   │   │   ├── fixtures/
+│   │   │   │   ├── knowledge_publication_server.py  [改]
+│   │   │   │   ├── native_permissions_agent.py  [新]
+│   │   │   │   ├── start_workspace_preflight_e2e.ps1  [改]
+│   │   │   │   ├── subagent_concurrency_server.py  [改]
+│   │   │   │   ├── tool_activity_cases.py  [改]
+│   │   │   │   ├── web_tools_agent.py  [新]
+│   │   │   │   ├── workspace_preflight_control_api.py  [改]
+│   │   │   │   └── workspace_preflight_http_app.py  [改]
+│   │   │   ├── integration/
+│   │   │   │   ├── agent/
+│   │   │   │   │   ├── test_approval_execution_flow.py  [改]
+│   │   │   │   │   ├── test_collaboration_approval.py  [改]
+│   │   │   │   │   ├── test_native_execution_roundtrip.py  [新]
+│   │   │   │   │   ├── test_permission_profile_restart.py  [改]
+│   │   │   │   │   ├── test_plugin_runtime_discovery.py  [改]
+│   │   │   │   │   ├── test_plugin_task_end.py  [改]
+│   │   │   │   │   ├── test_web_tools_roundtrip.py  [改]
+│   │   │   │   │   ├── test_workspace_runtime_control_api.py  [改]
+│   │   │   │   │   └── test_workspace_thread_authorization.py  [改]
+│   │   │   │   ├── knowledge/
+│   │   │   │   │   └── test_knowledge_migrations.py  [改]
+│   │   │   │   └── workspaces/
+│   │   │   │       ├── test_workspace_intents.py  [改]
+│   │   │   │       ├── test_workspace_migrations.py  [改]
+│   │   │   │       ├── test_workspace_relink.py  [改]
+│   │   │   │       ├── test_workspace_runtime_binding.py  [改]
+│   │   │   │       ├── test_workspace_security.py  [改]
+│   │   │   │       └── test_workspaces_api.py  [改]
+│   │   │   ├── live/
+│   │   │   │   └── test_chat_attachments.py  [改]
+│   │   │   ├── support/
+│   │   │   │   ├── agent_server_process.py  [改]
+│   │   │   │   ├── plugin_system_probe.py  [改]
+│   │   │   │   ├── web_tools_hermetic_guard.py  [改]
+│   │   │   │   ├── with_native_permission_database.py  [新]
+│   │   │   │   └── workspace_runtime_stack.py  [改]
+│   │   │   ├── unit/
+│   │   │   │   └── workspaces/
+│   │   │   │       ├── test_schemas.py  [改]
+│   │   │   │       └── test_workspace_service.py  [改]
+│   │   │   └── conftest.py  [改]
+│   │   ├── AGENTS.md  [改]
+│   │   ├── agent.env.example  [改]
+│   │   ├── pyproject.toml  [改]
+│   │   └── uv.lock  [生]
 │   └── desktop/
-│       ├── src/
-│       │   ├── features/
-│       │   │   ├── permissions/
-│       │   │   │   ├── permission-profile-client.ts  [改]
-│       │   │   │   ├── permission-profile-contract.ts  [改]
-│       │   │   │   ├── hooks/
-│       │   │   │   │   ├── use-application-permission-profile.ts  [改]
-│       │   │   │   │   └── __tests__/
-│       │   │   │   │       └── use-application-permission-profile.test.tsx  [改] 并发窗口与首次发送
-│       │   │   │   ├── full-access-warning-preference.ts  [改]
-│       │   │   │   └── components/
-│       │   │   │       ├── permission-profile-selector.tsx  [改] 图标、四字、三个选项
-│       │   │   │       ├── full-access-warning-dialog.tsx  [改] 主动开启完全访问时确认一次
-│       │   │   │       ├── permission-settings.tsx  [新] 默认档位、项目规则管理
-│       │   │   │       └── __tests__/
-│       │   │   │           ├── permission-profile-selector.test.tsx  [改]
-│       │   │   │           └── full-access-warning-dialog.test.tsx  [改]
-│       │   │   ├── chat/
-│       │   │   │   ├── MyAssistant.tsx  [改]
-│       │   │   │   ├── composer-run-config.ts  [改]
-│       │   │   │   ├── approval-contract.ts  [改]
-│       │   │   │   ├── components/
-│       │   │   │   │   ├── approval-presentation.tsx  [改]
-│       │   │   │   │   ├── chat-header.tsx  [改]
-│       │   │   │   │   └── __tests__/
-│       │   │   │   │       └── chat-header.test.tsx  [改] 移除已退役的沙箱状态
-│       │   │   │   ├── tool-artifact-contract.ts  [改] 使用本机文件调用身份
-│       │   │   │   ├── __tests__/
-│       │   │   │   │   └── tool-artifact-contract.test.ts  [改] 去除远程 generation 字段
-│       │   │   │   └── generated/
-│       │   │   │       ├── approval-contract.ts  [生] 审批及档位契约
-│       │   │   │       ├── presentation-contract.ts  [生] 动作与错误展示类型
-│       │   │   │       └── presentation-contract.schema.json  [生] 展示契约的类型源导出结果
-│       │   │   └── workspaces/
-│       │   │       ├── workspace-runtime-client.ts  [改]
-│       │   │       ├── workspace-runtime-contract.ts  [改]
-│       │   │       ├── __tests__/
-│       │   │       │   └── workspace-runtime-contract.test.ts  [改] 替换远程清理错误 fixture
-│       │   │       ├── workspace-send-gate.ts  [改]
-│       │   │       ├── hooks/
-│       │   │       │   └── use-workspace-execution-readiness.ts  [改]
-│       │   │       └── components/
-│       │   │           ├── workspace-preflight-bar.tsx  [改]
-│       │   │           └── workspace-recovery-action.tsx  [改]
-│       │   └── components/
-│       │       └── assistant-ui/
-│       │           └── elements/
-│       │               ├── composer.tsx  [改]
-│       │               ├── approval-card.tsx  [改]
-│       │               └── __tests__/
-│       │                   └── tool-fallback.aui.test.tsx  [改] 文件变更示例使用本机身份
-│       ├── src-tauri/
-│       │   ├── Cargo.toml  [改]
-│       │   ├── build.rs  [改]
-│       │   ├── tauri.conf.json  [改]
-│       │   ├── capabilities/
-│       │   │   └── default.json  [改]
-│       │   ├── Cargo.lock  [生]
-│       │   ├── src/
-│       │   │   ├── lib.rs  [改]
-│       │   │   ├── backend/
-│       │   │   │   └── agent/
-│       │   │   │       ├── launcher.rs  [改]
-│       │   │   │       ├── lifecycle.rs  [改]
-│       │   │   │       └── client.rs  [改]
-│       │   │   ├── permission_profile/
-│       │   │   │   ├── commands.rs  [改]
-│       │   │   │   ├── client.rs  [改]
-│       │   │   │   └── types.rs  [改]
-│       │   │   ├── workspace/
-│       │   │   │   └── client.rs  [改]
-│       │   │   └── execution/
-│       │   │       ├── mod.rs  [新]
-│       │   │       ├── launcher.rs  [新] 启动和回收 runner 及私有管道
-│       │   │       └── binding.rs  [新] 以版本校验真实项目根，仅传给 runner
-│       │   ├── crates/
-│       │   │   └── execution-runner/
-│       │   │       ├── Cargo.toml  [新]
-│       │   │       ├── src/
-│       │   │       │   ├── main.rs  [新] 服务、文件 helper、MXC helper、契约导出入口
-│       │   │       │   ├── server.rs  [新] 用同一类型发布 tools/list 与结构化结果
-│       │   │       │   ├── session.rs  [新] 会话句柄、执行生命周期与查询
-│       │   │       │   ├── windows.rs  [复制] 执行选择和无沙箱启动，接本仓 mxc 模块
-│       │   │       │   ├── filesystem.rs  [新] 按有效策略读写真实文件
-│       │   │       │   ├── network.rs  [新] 受管代理及运行中的目的地审批
-│       │   │       │   ├── process.rs  [复制] 普通令牌启动和管道，接本仓的输入、退出和停止处理
-│       │   │       │   ├── lib.rs  [新] 供同一程序与集成测试使用的模块入口
-│       │   │       │   ├── protocol.rs  [新] MCP 工具的输入、输出和执行事件类型
-│       │   │       │   ├── receipts.rs  [新] 按 executionId 持久登记实际派发与结果
-│       │   │       │   ├── permissions.rs  [复制] 权限配置和授予范围的本地类型
-│       │   │       │   ├── command_policy.rs  [复制] 本机命令决定与有效执行范围
-│       │   │       │   ├── command_policy/
-│       │   │       │   │   ├── rules.rs  [复制] 规则、匹配及无匹配分支
-│       │   │       │   │   ├── shell.rs  [复制] Windows 程序参数和 PowerShell 解析
-│       │   │       │   │   └── approval.rs  [复制] 审批要求和扩大范围的判定
-│       │   │       │   ├── mxc/
-│       │   │       │   │   ├── mod.rs  [复制] 本地 helper 参数与入口
-│       │   │       │   │   ├── availability.rs  [复制] 调用 Microsoft SDK 探测
-│       │   │       │   │   ├── native.rs  [复制] SDK 启动和完成
-│       │   │       │   │   ├── policy.rs  [复制] 文件、网络、元数据策略翻译
-│       │   │       │   │   ├── transport.rs  [复制] 父子进程请求传输
-│       │   │       │   │   ├── windows.rs  [复制] OS 路径、环境和进程准备
-│       │   │       │   │   ├── paths.rs  [复制] 共用路径、卷和拒绝项解析
-│       │   │       │   │   ├── environment_transport.rs  [复制] launcher 专用的环境传递
-│       │   │       │   │   ├── policy_tests.rs  [复制] 文件、网络策略用例
-│       │   │       │   │   └── transport_tests.rs  [复制] helper 请求往返用例
-│       │   │       │   └── network_proxy/
-│       │   │       │       ├── mod.rs  [复制] 导出本地代理与审批接口
-│       │   │       │       ├── proxy.rs  [复制] 创建本地代理、监听及受管网络上下文
-│       │   │       │       ├── connect_policy.rs  [复制] 核对实际连接目标
-│       │   │       │       ├── state.rs  [复制] 代理生效的规则与未决请求状态
-│       │   │       │       ├── policy.rs  [复制] 规范化网络目标并匹配规则
-│       │   │       │       ├── network_policy.rs  [复制] 协议、目标、端口与决定
-│       │   │       │       ├── domain_matcher.rs  [复制] 目的地匹配
-│       │   │       │       ├── http_proxy.rs  [复制] HTTP 和 CONNECT 处理入口
-│       │   │       │       ├── http_proxy/
-│       │   │       │       │   └── host_header_tests.rs  [复制] 保留原 HTTP 目标用例
-│       │   │       │       └── socks5.rs  [复制] SOCKS5 请求及同一目的地策略
-│       │   │       ├── tests/
-│       │   │       │   ├── filesystem.rs  [新]
-│       │   │       │   ├── network.rs  [新]
-│       │   │       │   ├── process_lifecycle.rs  [新]
-│       │   │       │   ├── command_policy.rs  [新] 本仓的 Windows 命令回归用例
-│       │   │       │   └── protocol.rs  [新] MCP 契约、状态恢复与执行去重
-│       │   │       └── licenses/
-│       │   │           └── codex/
-│       │   │               ├── LICENSE  [复制] 保留原许可证并随包分发
-│       │   │               └── NOTICE  [复制] 保留适用的版权和第三方声明
-│       │   ├── tests/
-│       │   │   ├── permission_profile_commands.rs  [改]
-│       │   │   ├── minimal_ipc_surface.rs  [改]
-│       │   │   └── native_execution_lifecycle.rs  [新] 私有绑定、启动失败与退出清理
-│       │   ├── AGENTS.md  [改]
-│       │   ├── gen/
-│       │   │   └── schemas/
-│       │   │       ├── acl-manifests.json  [生] Tauri 命令清单
-│       │   │       ├── capabilities.json  [生] Tauri 能力清单
-│       │   │       ├── desktop-schema.json  [生] 桌面 schema
-│       │   │       └── windows-schema.json  [生] Windows schema
-│       │   └── permissions/
-│       │       └── autogenerated/  [生] 由 build.rs 生成每个命令的权限文件
-│       ├── scripts/
-│       │   ├── build-execution-runner.mjs  [新] 按 Windows target triple 交付 sidecar
-│       │   ├── native-permissions.mjs  [新] 驱动实际 WebView 与随包交付的 runner
-│       │   └── native-agent-http.mjs  [改] 移除现有桌面传输夹具中的远程状态
-│       ├── package.json  [改]
-│       ├── playwright.config.ts  [改]
-│       ├── tests/
-│       │   ├── e2e/
-│       │   │   ├── permission-profile.spec.ts  [改]
-│       │   │   ├── approval-presentation.spec.ts  [改]
-│       │   │   ├── workspace-preflight.spec.ts  [改]
-│       │   │   └── local-execution.spec.ts  [新]
-│       │   └── native/
-│       │       └── README.md  [改] 原生套件的实际入口、条件与取证方法
 │       ├── docs/
 │       │   ├── architecture.md  [改]
+│       │   ├── design-system.md  [改]
 │       │   ├── frontend-engineering.md  [改]
 │       │   └── tauri-engineering.md  [改]
-│       └── AGENTS.md  [改]
+│       ├── scripts/
+│       │   ├── build-execution-runner.mjs  [新]
+│       │   ├── native-agent-http.mjs  [改]
+│       │   └── native-permissions.mjs  [新] 安装版真机验收
+│       ├── src/
+│       │   ├── components/
+│       │   │   ├── __tests__/
+│       │   │   │   └── app-sidebar.test.tsx  [改]
+│       │   │   └── assistant-ui/
+│       │   │       └── elements/
+│       │   │           └── __tests__/
+│       │   │               └── tool-fallback.aui.test.tsx  [改]
+│       │   ├── features/
+│       │   │   ├── chat/
+│       │   │   │   ├── __tests__/
+│       │   │   │   │   └── tool-artifact-contract.test.ts  [改]
+│       │   │   │   ├── components/
+│       │   │   │   │   ├── __tests__/
+│       │   │   │   │   │   └── chat-header.test.tsx  [改]
+│       │   │   │   │   ├── approval-presentation.tsx  [改]
+│       │   │   │   │   └── chat-header.tsx  [改]
+│       │   │   │   ├── generated/
+│       │   │   │   │   ├── presentation-contract.schema.json  [生]
+│       │   │   │   │   └── presentation-contract.ts  [生]
+│       │   │   │   ├── threads/
+│       │   │   │   │   └── thread-list-adapter.ts  [改]
+│       │   │   │   ├── MyAssistant.tsx  [改]
+│       │   │   │   └── tool-artifact-contract.ts  [改]
+│       │   │   ├── permissions/
+│       │   │   │   ├── components/
+│       │   │   │   │   ├── __tests__/
+│       │   │   │   │   │   ├── full-access-warning-dialog.test.tsx  [改]
+│       │   │   │   │   │   └── permission-profile-selector.test.tsx  [改]
+│       │   │   │   │   ├── full-access-warning-dialog.tsx  [改]
+│       │   │   │   │   ├── permission-profile-selector.tsx  [改]
+│       │   │   │   │   └── permission-settings.tsx  [新] 默认档位和已保存规则管理
+│       │   │   │   ├── permission-profile-client.ts  [改]
+│       │   │   │   ├── permission-profile-contract.ts  [改]
+│       │   │   │   └── permission-rules-client.ts  [新]
+│       │   │   └── workspaces/
+│       │   │       ├── __tests__/
+│       │   │       │   ├── workspace-runtime-client.test.ts  [改]
+│       │   │       │   ├── workspace-runtime-contract.test.ts  [改]
+│       │   │       │   ├── workspace-send-gate.test.ts  [改]
+│       │   │       │   ├── workspace-thread-projection.test.ts  [改]
+│       │   │       │   └── workspaces-client.test.ts  [改]
+│       │   │       ├── components/
+│       │   │       │   └── __tests__/
+│       │   │       │       ├── create-workspace-dialog.test.tsx  [改]
+│       │   │       │       ├── workspace-group-header.test.tsx  [改]
+│       │   │       │       ├── workspace-picker.test.tsx  [改]
+│       │   │       │       ├── workspace-preflight-bar.test.tsx  [改]
+│       │   │       │       └── workspace-thread-tree.test.tsx  [改]
+│       │   │       ├── hooks/
+│       │   │       │   ├── __tests__/
+│       │   │       │   │   ├── use-workspace-catalog.test.tsx  [改]
+│       │   │       │   │   └── use-workspace-execution-readiness.test.tsx  [改]
+│       │   │       │   └── use-workspace-execution-readiness.ts  [改]
+│       │   │       ├── runtime.ts  [改]
+│       │   │       ├── workspace-contract.ts  [改]
+│       │   │       ├── workspace-runtime-client.ts  [改]
+│       │   │       ├── workspace-runtime-contract.ts  [改]
+│       │   │       └── workspace-send-gate.ts  [改]
+│       │   └── lib/
+│       │       └── backend/
+│       │           └── lifecycle/
+│       │               └── __tests__/
+│       │                   └── api-server-contract.test.ts  [改]
+│       ├── src-tauri/
+│       │   ├── capabilities/
+│       │   │   └── default.json  [改]
+│       │   ├── crates/
+│       │   │   └── execution-runner/
+│       │   │       ├── licenses/
+│       │   │       │   └── codex/
+│       │   │       │       ├── LICENSE  [新]
+│       │   │       │       └── NOTICE  [新]
+│       │   │       ├── src/
+│       │   │       │   ├── command_policy/
+│       │   │       │   │   ├── rules/
+│       │   │       │   │   │   ├── absolute_path.rs  [复制]
+│       │   │       │   │   │   ├── decision.rs  [复制]
+│       │   │       │   │   │   ├── error.rs  [复制]
+│       │   │       │   │   │   ├── executable_name.rs  [复制]
+│       │   │       │   │   │   ├── policy.rs  [复制]
+│       │   │       │   │   │   └── rule.rs  [复制]
+│       │   │       │   │   ├── shell/
+│       │   │       │   │   │   ├── fixtures/
+│       │   │       │   │   │   │   └── powershell_lowering.json  [复制]
+│       │   │       │   │   │   ├── powershell_tree_sitter.rs  [复制]
+│       │   │       │   │   │   ├── powershell_tree_sitter_tests.rs  [复制]
+│       │   │       │   │   │   └── windows_dangerous_commands.rs  [复制]
+│       │   │       │   │   ├── rules.rs  [复制]
+│       │   │       │   │   └── shell.rs  [复制]
+│       │   │       │   ├── mxc/
+│       │   │       │   │   ├── availability.rs  [复制]
+│       │   │       │   │   ├── cmd_script.rs  [复制]
+│       │   │       │   │   ├── cmd_script_tests.rs  [复制]
+│       │   │       │   │   ├── environment_transport.rs  [复制]
+│       │   │       │   │   ├── environment_transport_tests.rs  [复制]
+│       │   │       │   │   ├── mod.rs  [复制]
+│       │   │       │   │   ├── native.rs  [复制]
+│       │   │       │   │   ├── policy.rs  [复制]
+│       │   │       │   │   ├── transport.rs  [复制]
+│       │   │       │   │   └── windows.rs  [复制]
+│       │   │       │   ├── network_proxy/
+│       │   │       │   │   ├── domain_matcher.rs  [新]
+│       │   │       │   │   ├── http_proxy.rs  [新]
+│       │   │       │   │   ├── mod.rs  [新]
+│       │   │       │   │   └── socks5.rs  [新]
+│       │   │       │   ├── process/
+│       │   │       │   │   └── job.rs  [新]
+│       │   │       │   ├── command_policy.rs  [新]
+│       │   │       │   ├── filesystem.rs  [新]
+│       │   │       │   ├── lib.rs  [新]
+│       │   │       │   ├── main.rs  [新]
+│       │   │       │   ├── process.rs  [新] MXC 和原生进程分发
+│       │   │       │   ├── protocol.rs  [新] 执行器权威接口类型
+│       │   │       │   ├── receipts.rs  [新] 持久回执和重复派发防护
+│       │   │       │   ├── server.rs  [新]
+│       │   │       │   └── session.rs  [新] 准备、审批范围、执行和取消
+│       │   │       ├── tests/
+│       │   │       │   ├── command_policy.rs  [新]
+│       │   │       │   ├── network_proxy/mod.rs  [新]
+│       │   │       │   ├── process_lifecycle.rs  [新]
+│       │   │       │   └── protocol.rs  [新]
+│       │   │       └── Cargo.toml  [新]
+│       │   ├── gen/
+│       │   │   └── schemas/
+│       │   │       ├── acl-manifests.json  [生]
+│       │   │       ├── capabilities.json  [生]
+│       │   │       ├── desktop-schema.json  [生]
+│       │   │       └── windows-schema.json  [生]
+│       │   ├── permissions/
+│       │   │   └── autogenerated/
+│       │   │       ├── get_thread_permission_profile.toml  [生]
+│       │   │       ├── set_thread_permission_profile.toml  [生]
+│       │   │       └── workspace_permission_rules.toml  [生]
+│       │   ├── src/
+│       │   │   ├── backend/
+│       │   │   │   ├── agent/
+│       │   │   │   │   ├── launcher.rs  [改]
+│       │   │   │   │   ├── lifecycle.rs  [改]
+│       │   │   │   │   └── types.rs  [改]
+│       │   │   │   ├── api/
+│       │   │   │   │   └── launcher.rs  [改]
+│       │   │   │   ├── agent.rs  [改]
+│       │   │   │   └── lifecycle.rs  [改]
+│       │   │   ├── execution/
+│       │   │   │   └── launcher.rs  [新] 随包执行器和私有目录解析
+│       │   │   ├── permission_profile/
+│       │   │   │   ├── client.rs  [改]
+│       │   │   │   ├── commands.rs  [改]
+│       │   │   │   ├── mod.rs  [改]
+│       │   │   │   └── types.rs  [改]
+│       │   │   ├── workspace/
+│       │   │   │   └── mod.rs  [改]
+│       │   │   ├── execution.rs  [新]
+│       │   │   └── lib.rs  [改]
+│       │   ├── tests/
+│       │   │   └── minimal_ipc_surface.rs  [改]
+│       │   ├── Cargo.lock  [生]
+│       │   ├── Cargo.toml  [改]
+│       │   ├── build.rs  [改]
+│       │   └── tauri.conf.json  [改]
+│       ├── tests/
+│       │   ├── e2e/
+│       │   │   ├── dlubal-rfem-plugin-tauri-checklist.md  [改]
+│       │   │   ├── official-assistant-ui-tauri-checklist.md  [改]
+│       │   │   ├── permission-profile.spec.ts  [改]
+│       │   │   └── tool-activity-tauri-checklist.md  [改]
+│       │   └── native/
+│       │       └── README.md  [改]
+│       └── package.json  [改]
 ├── docs/
 │   ├── architecture/
 │   │   ├── adr/
-│   │   │   ├── 0021-local-execution-and-permission-profiles.md  [新]
-│   │   │   ├── README.md  [改]
 │   │   │   ├── 0006-use-an-application-global-permission-profile.md  [改]
 │   │   │   ├── 0009-enforce-project-bound-thread-metadata.md  [改]
 │   │   │   ├── 0012-gate-model-tools-with-action-bound-permits.md  [改]
-│   │   │   └── 0016-use-local-chat-attachments.md  [改]
+│   │   │   ├── 0016-use-local-chat-attachments.md  [改]
+│   │   │   ├── 0021-local-execution-and-permission-profiles.md  [新]
+│   │   │   └── README.md  [改]
 │   │   ├── overview.md  [改]
-│   │   ├── target-architecture.md  [改]
-│   │   └── target-api-server.md  [改]
+│   │   ├── target-api-server.md  [改]
+│   │   └── target-architecture.md  [改]
 │   ├── development/
 │   │   ├── setup.md  [改]
 │   │   └── testing.md  [改]
+│   ├── superpowers/
+│   │   └── plans/
+│   │       └── 2026-12-02-windows-permission-management.md  [改]
+│   ├── CHANGELOG.md  [改]
 │   ├── README.md  [改]
-│   ├── status.md  [改]
-│   └── CHANGELOG.md  [改]
-├── AGENTS.md  [改]
-└── scripts/
-    ├── check-docs.ps1  [改]
-    └── tests/
-        └── check-docs.ps1  [改]
+│   └── status.md  [改]
+├── scripts/
+│   ├── tests/
+│   │   └── check-docs.ps1  [改]
+│   └── check-docs.ps1  [改]
+└── .gitignore  [改]
 ~~~
 
 ### 5.2 代码说明书
 
-下表是目标接口的代码说明。现有入口继续用本仓库的名字，新符号在对应实现任务中建立。MCP 字段使用小驼峰，Rust 和 Python 通过序列化别名与之对应。runner 发布一份 Rust 类型生成的 JSON Schema，Python 使用生成模型。三档配置和聊天审批的权威类型在 Agent，TypeScript 使用仓库已有导出流程。
+下表列出实现的接口和状态所有者。MCP 字段使用小驼峰，Rust 和 Python 通过序列化别名与之对应。runner 发布一份 Rust 类型生成的 JSON Schema，Python 使用生成模型。三档配置和聊天审批的权威类型在 Agent，TypeScript 使用仓库已有导出流程。
 
-| 谁调用谁 | 文件与目标签名 | 输入、结果和失败归属 |
+| 谁调用谁 | 文件与签名 | 输入、结果和失败归属 |
 | --- | --- | --- |
 | 发送区 → Tauri → Agent | `permission_profile/service.py` 的 `set_thread_profile(thread_id, profile, expected_revision) -> ThreadPermissionSelection`，沿用 `ApplicationPermissionProfileService.update` 更新应用默认值 | 私有 `GET/PUT /application/permission-profile/threads/{thread_id}`。尚无对话选择时自身 revision 为 0，新建时带 0，后续带已读版本。版本冲突返回 409 和刷新入口。UI 以服务端返回值勾选 |
-| 新运行 → Agent Store/checkpoint | `permission_profile/service.py` 的 `resolve_for_run(thread_id, logical_run_id, binding) -> EffectiveRunContext`，类型在 `runtime/run_context.py` | 按对话选择、应用默认、内置默认解析，冻结档位、规则版本、项目和绑定版本。恢复以原 `logicalRunId` 取同一快照，旧开发 schema 不参与 |
-| Agent → runner → Tauri | `runner_client.py` 的 `open_session(binding, run) -> SessionHandle`，`execution/binding.rs` 对照 `workspace-display` | 私有 MCP 传项目 ID、绑定版本和运行身份。Tauri 验证目录后经私有管道回答 runner。Agent 只得到不透明句柄，已重新绑定返回绑定冲突 |
-| Agent → 原生命令判定 | `runner_client.py` 的 `prepare(request) -> PreparedExecution`，Rust 在 `command_policy.rs`、`windows.rs` 实现 | 输入句柄、稳定的 `executionId`、动作、工作目录和申请范围。返回直接执行、询问、必须人工或拒绝，以及实际执行范围。此步不启动命令。返回值明确区分本次是否已获准在沙箱外执行 |
-| Agent → 用户或审核模型 | `approvals/policy.py` 的 `PermissionPolicy.evaluate`，`approvals/rules.py` 的 `match_rule(action, snapshot)`，`approvals/gate.py` 的 `ExecutionGate.dispatch` | 项目规则按绑定和真实操作匹配。动作批准、`request_permissions` 的 `turn/session` 和用户主动保存的项目规则各有生命周期。`session` 在此指对话。用户明确设为询问的工具进人工分支，即便处于完全访问 |
-| 获准动作 → Windows | `runner_client.py` 的 `execute(execution_id, grant) -> ExecutionUpdate`，`windows.rs` 选择本机分支，`filesystem.rs` 与 `process.rs` 分别处理文件和进程 | 受限分支调用本地 `crate::mxc::{is_available,create_command_args,run_main}`，runner 先分发自己的 helper 再启动 MCP 服务。完全访问使用直接启动分支，系统拒绝与普通退出码分别返回 |
-| 运行中代理 → Agent → 同一请求 | `network.rs` 发出 `networkApprovalRequired`，`resolve_network(execution_id, request_id, decision) -> ExecutionUpdate` | 带协议、主机、端口、原因和执行 ID。审批卡恢复时回答原请求，代理按决定继续连接或拒绝。只批准一个目的地时，其他目的地仍按其自己的规则匹配 |
+| 新运行 → Agent Store/checkpoint | `permission_profile/service.py` 的 `resolve_for_run(thread_id, logical_run_id, binding) -> RunPermissionSnapshot`，类型在 `runtime/run_context.py` | 按对话选择、应用默认、内置默认解析，冻结档位、规则版本、项目和绑定版本。恢复以原 `logicalRunId` 取同一快照，旧开发 schema 不参与 |
+| Agent → runner → Tauri | `runner_client.py` 的 `open_session(request) -> SessionHandle`，`execution/launcher.rs` 对照 `workspace-display` | 私有 MCP 传项目 ID、绑定版本和运行身份。Tauri 验证目录后经私有管道回答 runner。Agent 只得到不透明句柄，已重新绑定返回绑定冲突 |
+| Agent → 原生命令判定 | `runner_client.py` 的 `prepare(request) -> PreparedExecution`，Rust 在 `command_policy.rs`、`windows.rs` 实现 | 输入句柄、稳定的 `executionId`、动作、工作目录和申请范围。返回直接执行、询问、必须人工或拒绝，以及实际执行范围。此步不启动命令 |
+| Agent → 用户或审核模型 | `approvals/policy.py` 的 `PermissionPolicy.evaluate`，`permission_profile/rules.py` 的 `match_rule(action, snapshot)`，`approvals/gate.py` 的 `ExecutionGate.dispatch` | 项目规则按绑定和真实操作匹配。动作批准、`request_permissions` 的 `turn/session` 和用户主动保存的项目规则各有生命周期。`session` 在此指对话。用户明确设为询问的工具进人工分支，即便处于完全访问 |
+| 获准动作 → Windows | `runner_client.py` 的 `execute(StartExecution) -> ExecutionUpdate`，`windows.rs` 选择本机分支，`filesystem.rs` 与 `process.rs` 分别处理文件和进程 | 受限分支调用本地 `crate::mxc::{is_available,create_command_args,run_main}`，runner 先分发自己的 helper 再启动 MCP 服务。完全访问使用直接启动分支，系统拒绝与普通退出码分别返回 |
+| 运行中代理 → Agent → 同一请求 | `network_proxy/mod.rs` 发出 `networkApprovalRequired`，`resolve_network(execution_id, request_id, decision) -> ExecutionUpdate` | 带协议、主机、端口、原因和执行 ID。审批卡恢复时回答原请求，代理按决定继续连接或拒绝。只批准一个目的地时，其他目的地仍按其自己的规则匹配 |
 | UI 停止或重新连接 → Agent → runner | `get_execution(execution_id, after) -> ExecutionUpdate`、`write_stdin(execution_id, data)`、`cancel(execution_id)`、`close_session(handle)`，`receipts.rs` 持有原生派发回执 | `executionId` 复用 `attempt_key(ActionIdentity)` 的 64 个十六进制字符的摘要。runner 在自身持久回执中以此为唯一键。进程已退出可回读状态，已派发但无法证实结果则标为 `unknown` |
 | 权限设置 → Agent | `routes/permission_rules.py`，`GET/POST /application/permission-rules/workspaces/{workspace_id}`、`DELETE /application/permission-rules/workspaces/{workspace_id}/{rule_id}` | Tauri 代理窄 IPC 给设置界面。列出、保存、撤销本项目的命令、目录和网络规则。绑定或规则版本冲突时刷新 |
 
@@ -440,7 +506,7 @@ OpenDesign/
 }
 ~~~
 
-`command_policy.rs` 直接调用本仓 `command_policy::rules` 与 `command_policy::shell` 中复制来的规则匹配和命令解析实现。`network.rs` 调用本仓 `network_proxy` 的 `NetworkPolicyDecider`，以协议、主机及端口关联原请求和 Agent。`network_proxy/proxy.rs` 的 `ManagedNetworkSandboxContext` 同时供 MXC 使用。今后这些本地模块的接口、行为和回归用例随 OpenDesign 一起维护。
+`command_policy.rs` 调用本仓 `command_policy::rules` 与 `command_policy::shell` 的规则匹配和解析实现。`network_proxy/mod.rs` 按协议、主机及端口匹配授权，`session.rs` 持有当前运行的待批连接，`process.rs` 将代理地址交给沙箱。接口、实现和回归用例在本仓维护。
 
 ## 6. 删除清单
 
@@ -469,9 +535,9 @@ OpenDesign/
 
 ## 7. 本机端到端验收
 
-保留本机 E2E。浏览器测试能证明菜单、四字标签和审批卡正确。真实桌面测试要从 WebView 发起请求，经过 Agent 和 runner，并从 Windows 文件、进程或目标服务器读回结果。两类结果分开记录。以下是实现后要运行的验收，本次 spec 修改不代表这些场景已经通过。
+保留本机 E2E。浏览器测试能证明菜单、四字标签和审批卡正确。真实桌面测试要从 WebView 发起请求，经过 Agent 和 runner，并从 Windows 文件、进程或目标服务器读回结果。两类结果分开记录。实际结果见[当前状态](../../status.md#windows-本机三档权限)及[本机验证](../../../apps/desktop/tests/native/README.md)。
 
-在当前开发用的 Windows 主机上，用现有工具链正常构建 OpenDesign，保留已安装的 Codex 及现有配置。从 OpenDesign 的发送区开始验收。准备一个真实临时项目、两个位于**所有可写根和获准临时目录之外**的目标目录，以及两个可观察请求的非回环网络目标。允许和拒绝要在落盘内容、请求计数、进程状态上可判定。用确定性的应答验证路由，再用已配置的真实审核模型确认一次本机操作的决定。
+在当前开发用的 Windows 主机上构建并安装 OpenDesign，从实际发送区验收。准备一个真实临时项目、两个位于**所有可写根和获准临时目录之外**的目标目录，以及两个可观察请求的非回环网络目标。允许和拒绝要在落盘内容、请求计数、进程状态上可判定。用确定性的应答验证路由，再用已配置的真实审核模型确认一次本机操作的决定。
 
 | 验收流程 | 通过条件 |
 | --- | --- |

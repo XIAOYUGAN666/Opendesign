@@ -8,9 +8,9 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 
-from src.interfaces.api.app_factory import create_app
 from src.infrastructure.config.settings import Settings
 from src.infrastructure.logging.configuration import SensitiveValueRedactingFilter
+from src.interfaces.api.app_factory import create_app
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
 PUBLIC_TOKEN = "public-token-security-marker-771"

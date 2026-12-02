@@ -72,7 +72,7 @@ async def test_agent_factory_compiles_the_introspection_graph_only_when_entered(
         deepseek_api_key="inspection-only",
     )
     assert calls[0][1]["logger"].name == "agent"
-    assert calls[0][1]["sandbox"] is None
+    assert calls[0][1]["backend"] is None
     assert calls[0][1]["workspace_execution"] is True
 
 

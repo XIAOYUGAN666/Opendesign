@@ -100,7 +100,6 @@ node tests/e2e/compatibility/scoped-values-replay.mjs
 - [x] 搜索框与 assistant-ui 聊天框均以真实 OS `n`、`i` 按键出现中文候选并用空格提交“你”；实际 WebView 记录 compositionstart、compositionupdate 与 compositionend，聊天框保留中文草稿。搜索框合成文本与聊天框中文分别完成 Ctrl+A／Ctrl+X／Ctrl+V，清空及恢复结果符合预期；未读取用户原有剪贴板内容。
 - [x] 选择既有测试项目后，原生聊天通过当前 DeepSeek Flash／High 配置发送一条明确禁止工具及文件操作的合成消息，实际返回“原生验收通过”。保留此验收会话；该结果只证明本次文本运行，不代表任意工具、审批恢复或工程操作成功。
 - [x] 经用户明确批准，在一次性实例安装官方签名 RFEM 0.1.3（171,802,422 字节；SHA-256 `663ef65c1b45b994541210e0fbadb4e322bfc2144011e189e67848d3dcce30f1`），真实 operation 成功，安装后停用、无 Key，正常重启仍保留原成功回执和版本。静态无工具／脚本技能包经真实文件夹 picker、内容 hash 核对和信任确认导入，重启后摘要与公开读取内容一致。未改变日常包状态。
-- [x] 新官方 ApprovalCard 使用生产静态页面、真实 Tauri／API／Agent 和隔离 PostgreSQL 0011：拒绝不写文件；一次允许后拒绝余项仅写一次 `approved\n`（9 字节）；会话内精确授权两次写入共 18 字节。刷新与切页保留精确 pending；同 tick 重复激活仅一次恢复；Card 位于 Composer 区域，3 个决定、0 全屏 dialog、0 多余控制。模型／E2B 为受控边界，不代表 live Provider 或工程操作。
 - [x] 最终 Card 经官方 Computer Use 原生 Size 菜单和右边拖动，在 871×611 窗口无文档横向溢出，三个按钮换行后仍可达；随后最大化窗口，以允许的 Tauri WebView zoom 100%／125%／150% 验证实际 DPR 和几何。CDP 在实际 WebView 检查 System light／dark 和 reduced motion，恢复媒体与 zoom 后继续拒绝并验证无写入。没有改变 Windows 全局 DPI／主题。
 - [x] 日常库在用户明确许可后由维护命令升级 0011；可空 stage lease 外键不猜测历史回填。当前整进程重启丢失冻结 scope 的 pending 只可读、恢复拒绝，是既有 fail-closed 边界；页面刷新恢复通过不外推为任意进程续跑。
 

@@ -656,7 +656,7 @@ def _isolated_web_stack(tmp_path, monkeypatch, *, search_key=FIXTURE_KEY):
     database_port = urlsplit(admin_url).port
     with patch.dict(os.environ, test_environment, clear=True):
         try:
-            with running_workspace_runtime_stack(tmp_path, approval=True) as stack:
+            with running_workspace_runtime_stack(tmp_path) as stack:
                 yield stack, log, audit, database_port
         finally:
             for label, source in (("Model construction and invocation evidence", log.with_suffix(".models.jsonl")),
@@ -713,7 +713,6 @@ def test_search_fetch_approval_resume_roundtrip(isolated_web_stack, approve):
                 ["search"] if operation == "search" and approve else
                 ["search", "fetch"] if approve else []
             )
-        assert not list((stack.test_root / "sandbox-provider").glob("*.json"))
         if approve:
             messages = state["values"]["messages"]
             artifacts = [m["artifact"] for m in messages if m.get("type") == "tool"]
@@ -825,7 +824,6 @@ def test_search_fetch_approval_resume_roundtrip_modes(isolated_web_stack):
         _, thread, state = _begin(stack, prompt)
         assert not _pending(state) and len(_calls(log)) == offset
         assert _attempts(stack, thread) == []
-    assert not list((stack.test_root / "sandbox-provider").glob("*.json"))
 
 
 def test_web_parallel_claim_cancel_and_scope_isolation(isolated_web_stack):
@@ -874,7 +872,6 @@ def test_web_parallel_claim_cancel_and_scope_isolation(isolated_web_stack):
     assert len(_calls(log)) == offset + 1
     assert _post_command(stack, slow, command).status_code == 409
     assert len(_calls(log)) == offset + 1
-    assert not list((stack.test_root / "sandbox-provider").glob("*.json"))
 
 
 def test_frozen_intent_after_interrupt_and_new_run(isolated_web_stack):
@@ -912,7 +909,6 @@ def test_frozen_intent_after_interrupt_and_new_run(isolated_web_stack):
     physical_runs = {run["run_id"] for run in client.runs.list(thread)}
     assert all(item["run_id"] in physical_runs for item in own_invocations)
     assert FIXTURE_KEY not in json.dumps(state)
-    assert not list((stack.test_root / "sandbox-provider").glob("*.json"))
 
 
 @pytest.mark.parametrize("isolated_web_stack", ["missing_key"], indirect=True)
@@ -925,7 +921,6 @@ def test_search_fetch_approval_resume_roundtrip_missing_key(isolated_web_stack):
             assert not _pending(state) and _calls(log) == []
             assert _attempts(stack, thread) == []
             assert any(message.get("content") == "not_configured" for message in state["values"]["messages"])
-    assert not list((stack.test_root / "sandbox-provider").glob("*.json"))
 
 
 def test_web_browser_against_official_stack(isolated_web_stack, tmp_path):
@@ -1024,4 +1019,3 @@ def test_web_browser_against_official_stack(isolated_web_stack, tmp_path):
     attempts = [attempt for thread in threads for attempt in _attempts(stack, thread["thread_id"])]
     assert sum(attempt["state"] == "unknown" for attempt in attempts) == 1
     assert any(attempt["resultStatus"] == "tool_error" for attempt in attempts)
-    assert not list((stack.test_root / "sandbox-provider").glob("*.json"))

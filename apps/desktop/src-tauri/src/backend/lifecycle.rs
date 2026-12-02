@@ -31,6 +31,8 @@ pub(crate) fn shutdown(app: &tauri::AppHandle) {
     if let Err(error) = tauri::async_runtime::block_on(agent.shutdown_for_exit()) {
         eprintln!("[agent-server][shutdown] {error}");
     }
+    #[cfg(windows)]
+    tauri::async_runtime::block_on(app.state::<crate::execution::ExecutionRunner>().shutdown());
     let api = app.state::<ApiServerLifecycleState>();
     tauri::async_runtime::block_on(api.shutdown_for_exit());
 }

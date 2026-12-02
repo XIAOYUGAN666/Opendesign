@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import {
-  ChevronDownIcon,
   CircleAlertIcon,
   HandIcon,
   RotateCcwIcon,
@@ -19,6 +18,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -29,16 +29,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { ApplicationPermissionProfileState } from "@/features/permissions/hooks/use-application-permission-profile";
 import type { PermissionProfile } from "@/features/permissions/permission-profile-contract";
-import {
-  acknowledgeFullAccessWarning,
-  shouldShowFullAccessWarning,
-} from "@/features/permissions/full-access-warning-preference";
 
 export type PermissionProfileSelectorProps = {
   readonly state: ApplicationPermissionProfileState;
   readonly onSelect: (profile: PermissionProfile) => void;
   readonly onRetry?: () => void;
   readonly iconOnly?: boolean;
+  readonly onOpenSettings?: () => void;
 };
 
 type ProfileChoice = {
@@ -48,30 +45,23 @@ type ProfileChoice = {
   readonly icon: LucideIcon;
 };
 
-type WarningOverride = {
-  readonly revision: number;
-  readonly open: boolean;
-};
-
 const PROFILE_CHOICES: readonly ProfileChoice[] = [
   {
     profile: "ask_user",
     label: "请求批准",
-    description: "在 E2B 离线隔离环境内工作；风险动作询问你",
+    description: "联网或写入项目外的文件前问你。",
     icon: HandIcon,
   },
   {
     profile: "auto_review",
     label: "帮我批准",
-    description:
-      "相同离线 E2B 与 Workspace 边界；由独立 reviewer 审查可委托动作",
+    description: "帮你审核联网和写入项目外文件的请求。",
     icon: UserRoundCheckIcon,
   },
   {
     profile: "full_access",
-    label: "完全访问权限",
-    description:
-      "在在线 E2B 沙箱与已注册工具范围内自动执行；不代表整个 Windows 主机",
+    label: "完全访问",
+    description: "可直接使用本机文件、运行命令和联网。",
     icon: ShieldAlertIcon,
   },
 ];
@@ -83,26 +73,20 @@ export function PermissionProfileSelector({
   onSelect,
   onRetry,
   iconOnly = false,
+  onOpenSettings,
 }: PermissionProfileSelectorProps) {
-  const [warningOverride, setWarningOverride] =
-    useState<WarningOverride | null>(null);
-  const selectedProfile =
-    state.phase === "loading" || state.phase === "unavailable"
-      ? null
-      : state.record.profile;
+  const [warningRevision, setWarningRevision] = useState<number | null>(null);
   const selectedRevision =
     state.phase === "loading" || state.phase === "unavailable"
       ? null
       : state.record.revision;
   const warningOpen =
-    warningOverride?.revision === selectedRevision
-      ? warningOverride.open
-      : selectedProfile === "full_access" && shouldShowFullAccessWarning();
+    warningRevision !== null && warningRevision === selectedRevision;
 
   if (state.phase === "loading") {
     return (
       <div role="status" aria-live="polite" aria-label="正在读取权限设置">
-        <Skeleton className={iconOnly ? "size-7" : "h-6 w-28"} />
+        <Skeleton className={iconOnly ? "size-7" : "h-6 w-20"} />
       </div>
     );
   }
@@ -117,19 +101,19 @@ export function PermissionProfileSelector({
           title={iconOnly ? "权限设置暂时不可用" : undefined}
         >
           <CircleAlertIcon data-icon="inline-start" aria-hidden="true" />
-          {!iconOnly && "权限设置暂时不可用"}
+          {!iconOnly && "暂不可用"}
         </Badge>
         {onRetry ? (
           <Button
             type="button"
             variant="link"
             size={iconOnly ? "icon-sm" : "sm"}
-            aria-label="重新读取"
-            title={iconOnly ? "重新读取" : undefined}
+            aria-label="重试"
+            title={iconOnly ? "重试" : undefined}
             onClick={onRetry}
           >
             <RotateCcwIcon aria-hidden="true" />
-            {!iconOnly && "重新读取"}
+            {!iconOnly && "重试"}
           </Button>
         ) : null}
       </div>
@@ -145,21 +129,19 @@ export function PermissionProfileSelector({
   const triggerDisabled = updating;
 
   function updateWarningOpen(open: boolean) {
-    setWarningOverride(
-      selectedRevision === null ? null : { revision: selectedRevision, open },
-    );
+    setWarningRevision(open ? selectedRevision : null);
   }
 
   function handleProfileSelect(profile: PermissionProfile) {
+    if (profile === selected) return;
     if (profile === "full_access") {
       updateWarningOpen(true);
       return;
     }
-    if (profile !== selected) onSelect(profile);
+    onSelect(profile);
   }
 
   function confirmFullAccess() {
-    acknowledgeFullAccessWarning();
     updateWarningOpen(false);
     if (selected !== "full_access") onSelect("full_access");
   }
@@ -186,7 +168,7 @@ export function PermissionProfileSelector({
                     : undefined
                 }
                 className={cn(
-                  iconOnly ? "rounded-lg" : "max-w-[9rem] min-w-0 shrink",
+                  iconOnly ? "rounded-lg" : "shrink-0 whitespace-nowrap",
                   selected === "full_access"
                     ? "text-destructive hover:text-destructive"
                     : "text-muted-foreground",
@@ -194,15 +176,7 @@ export function PermissionProfileSelector({
               >
                 <SelectedIcon data-icon="inline-start" aria-hidden="true" />
                 {!iconOnly && (
-                  <>
-                    <span className="truncate">
-                      {selectedChoice?.label ?? "权限设置"}
-                    </span>
-                    <ChevronDownIcon
-                      data-icon="inline-end"
-                      aria-hidden="true"
-                    />
-                  </>
+                  <span>{selectedChoice?.label ?? "权限设置"}</span>
                 )}
               </Button>
             }
@@ -215,15 +189,9 @@ export function PermissionProfileSelector({
           >
             <DropdownMenuGroup>
               <DropdownMenuLabel className="px-2 py-1.5 text-sm text-foreground">
-                新运行应如何批准操作？
+                操作权限
               </DropdownMenuLabel>
             </DropdownMenuGroup>
-            {selected === "full_access" ? (
-              <Badge variant="destructive" className="mx-2 mb-1">
-                <ShieldCheckIcon data-icon="inline-start" />
-                新运行默认在线完全访问
-              </Badge>
-            ) : null}
             <DropdownMenuSeparator />
             <DropdownMenuRadioGroup
               value={selected}
@@ -260,6 +228,14 @@ export function PermissionProfileSelector({
                 );
               })}
             </DropdownMenuRadioGroup>
+            {onOpenSettings ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem closeOnClick onClick={onOpenSettings}>
+                  权限设置
+                </DropdownMenuItem>
+              </>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -269,7 +245,7 @@ export function PermissionProfileSelector({
           aria-live="polite"
           className="text-xs text-destructive"
         >
-          保存未确认，已重新读取当前设置。请核对后重试。
+          未能确认更改，当前权限已刷新。
         </p>
       ) : null}
       <FullAccessWarningDialog

@@ -28,7 +28,6 @@ from src.agent.subagents.collaboration.snapshot import AdmittedRole
 from src.agent.subagents.collaboration.tasks import SERVER_LIFETIME, TaskRepository, TurnKey
 from src.agent.subagents.collaboration.tools import create_collaboration_tools
 from src.agent.workspace.api_client import get_runtime_binding
-from src.agent.workspace.sandbox.lifecycle import network_mode_for_profile
 
 logger = logging.getLogger(__name__)
 
@@ -126,7 +125,6 @@ async def plugin_subagent(config: RunnableConfig, runtime: ServerRuntime):
         web_access_enabled=False, thread_id=task.id, logical_run_id=logical_run_id,
         workspace_id=task.workspace_id, workspace_binding_version=task.workspace_binding_version,
         permission_profile=task.permission_profile, permission_profile_revision=task.permission_profile_revision,
-        sandbox_network_mode=network_mode_for_profile(task.permission_profile),
         reviewer_route=reviewer_route_for_profile(task.permission_profile), plugin_scope_ref=scope.reference,
     )
     async with borrow_logical_catalog(scope) as catalog:

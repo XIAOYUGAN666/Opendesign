@@ -15,9 +15,6 @@ const ready = {
   workspaceBindingVersion: 1,
   ready: true,
   reason: null,
-  occupiedThreadId: null,
-  changeSetId: null,
-  expiresAt: null,
 };
 
 describe("Workspace runtime contract", () => {
@@ -39,7 +36,6 @@ describe("Workspace runtime contract", () => {
     { ...ready, ready: false, reason: "SANDBOX_CLEANUP_REQUIRED" },
     { ...ready, ready: false, reason: null },
     { ...ready, workspaceId: "not-a-uuid" },
-    { ...ready, expiresAt: "not-a-timestamp" },
   ])("rejects unknown or contradictory readiness %#", (value) => {
     expect(() => parseWorkspaceExecutionReadiness(value)).toThrow(
       "Invalid Workspace execution readiness",

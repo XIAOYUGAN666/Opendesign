@@ -3,11 +3,16 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from datetime import UTC, datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from src.agent.permission_profile.repository import (
     PermissionProfileError,
     PermissionProfileRepository,
+)
+from src.agent.permission_profile.rules import (
+    RuleDefinition,
+    WorkspacePermissionRule,
+    WorkspacePermissionRules,
 )
 from src.agent.permission_profile.types import (
     ApplicationPermissionProfile,
@@ -85,7 +90,7 @@ class ApplicationPermissionProfileService:
         logical_run_id: UUID,
         binding: ThreadBinding,
         *,
-        rules_revision: int = 0,
+        require_existing: bool = False,
     ) -> RunPermissionSnapshot:
         async with self._writer_lock:
             snapshot = await self._repository.get_run(thread_id, logical_run_id)
@@ -96,8 +101,12 @@ class ApplicationPermissionProfileService:
                 ):
                     raise PermissionProfileError("PERMISSION_BINDING_CONFLICT")
                 return snapshot
+            if require_existing:
+                raise PermissionProfileError("PERMISSION_PROFILE_UNAVAILABLE")
 
-            selection = await self._read_thread(thread_id)
+            override = await self._repository.get_thread(thread_id)
+            selection = override if override is not None else await self._read_or_initialize()
+            rules = await self._read_rules(binding)
             snapshot = RunPermissionSnapshot(
                 threadId=thread_id,
                 logicalRunId=logical_run_id,
@@ -105,10 +114,53 @@ class ApplicationPermissionProfileService:
                 workspaceBindingVersion=binding.workspace_binding_version,
                 permissionProfile=selection.profile,
                 permissionProfileRevision=selection.revision,
-                rulesRevision=rules_revision,
+                rulesRevision=rules.revision,
+                rules=rules.rules,
             )
             await self._repository.put_run(snapshot)
             return snapshot
+
+    async def get_rules(self, binding: ThreadBinding) -> WorkspacePermissionRules:
+        async with self._writer_lock:
+            return await self._read_rules(binding)
+
+    async def update_rules(
+        self,
+        binding: ThreadBinding,
+        expected_revision: int,
+        *,
+        add: RuleDefinition | None = None,
+        remove: UUID | None = None,
+    ) -> WorkspacePermissionRules:
+        async with self._writer_lock:
+            current = await self._read_rules(binding)
+            if current.revision != expected_revision:
+                raise PermissionProfileError("PERMISSION_PROFILE_CONFLICT")
+            rules = tuple(entry for entry in current.rules if entry.id != remove)
+            if add is not None:
+                if any(entry.rule == add for entry in rules):
+                    return current
+                rules = (*rules, WorkspacePermissionRule(id=uuid4(), rule=add))
+            elif len(rules) == len(current.rules):
+                return current
+            replacement = WorkspacePermissionRules(
+                workspaceId=binding.workspace_id,
+                bindingVersion=binding.workspace_binding_version,
+                revision=current.revision + 1,
+                rules=rules,
+            )
+            await self._repository.put_rules(replacement)
+            return replacement
+
+    async def _read_rules(self, binding: ThreadBinding) -> WorkspacePermissionRules:
+        current = await self._repository.get_rules(binding.workspace_id)
+        if current is None or current.binding_version != binding.workspace_binding_version:
+            return WorkspacePermissionRules(
+                workspaceId=binding.workspace_id,
+                bindingVersion=binding.workspace_binding_version,
+                revision=current.revision if current is not None else 0,
+            )
+        return current
 
     async def _read_thread(self, thread_id: UUID) -> ThreadPermissionSelection:
         selection = await self._repository.get_thread(thread_id)

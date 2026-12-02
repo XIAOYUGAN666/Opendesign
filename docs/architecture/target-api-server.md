@@ -1,7 +1,5 @@
 # 目标 api-server 架构
 
-状态：目标形态与已实现的 Phase 1/3 Workspace slice。<code>apps/backend</code> 已实现 Workspace、唯一 primary WorkspaceBinding、短期 FolderIntent、principal separation、snapshot/ChangeSet 与 Thread workspace-task/overlay contract；真实 PostgreSQL migration、并发提交和故障恢复成熟度以代码、configuration、[当前状态](../status.md)与新近测试为准。
-
 最后复核：2026-09-24
 
 ## 职责
@@ -14,15 +12,8 @@ api-server 是独立的本地 FastAPI business API，拥有 OpenDesign business 
 
 ## 已接受的 Workspace / Workspace aggregate
 
-[ADR 0003](adr/0003-project-workspace-api-ownership.md) 与 [ADR 0005](adr/0005-use-workspace-snapshots-and-changesets.md) 已接受以下目标边界：
-
 - 一个 Workspace 在 v1 恰好拥有一个 active primary WorkspaceBinding；canonical local root 只存在于 api-server 私有存储和内部 service。
-- api-server 是 immutable WorkspaceSnapshot、以 Workspace/Thread/binding 为 key 的 WorkspaceTask/private overlay、Thread 内 WorkspaceRunLease、WorkspaceChangeSet、path conflict detection 与 recoverable apply journal 的唯一 owner。
-- public API 只返回安全 display data；Tauri 的目录 intent 和 Agent Server 的 snapshot/changeset 协作只走受保护 internal contract。
-- Agent Server 只持 `workspace_id`、binding version、lease/snapshot/changeset opaque id 与传输中的 bytes，不 import 本 workspace，也不直接写本机目录。
 - LangGraph Thread 仍只拥有不可变 Workspace 引用以及自己的 message/checkpoint/interrupt；api-server 不复制 Agent state。
-
-执行资源与数据隔离遵循 [ADR 0015](adr/0015-use-thread-scoped-execution-environments.md)：api-server 为每个 Workspace Thread 提供独立工作副本；E2B sandbox ID、文件、依赖和进程不写入 api-server public DTO，也不跨 Thread 共享。E2B 不可用不阻断纯回答；首次 workspace tool 才需要 sandbox。
 
 Phase 2 的 Agent-facing contract 只接受 Workspace id 与预期的 binding version，并
 返回 `workspaceStatus`、`bindingAvailability`、`workspaceBindingVersion` 和
@@ -40,8 +31,6 @@ Knowledge 是 api-server 的 `modules/knowledge` 业务模块。PostgreSQL 拥�
 开发库从旧物理索引升级时，在无并发摄取的窗口内让一个入库操作完成共享索引的首次发布。此次构建复用当前有效目录、已校验原件和解析产物。发布前，旧物理索引的检索由新运行时报告为暂不可用。共享索引发布后，普通上传继承已发布且保持有效的文档回执。旧物理索引不可回滚，清理由运维限定在已核定的开发 collection。
 
 Desktop 通过 public typed API 管理目录、任务和原件，由 Tauri 的窄原生 picker 向 intake 提交路径。知识检索的目标读端由 Agent Server 内知识子智能体实现，经官方 SDK 按发布快照查询。Business API 提供发布快照、目录和定位读取，并继续拥有索引写入、撤回与发布。旧 internal retrieval route 随切换退役；实际运行接线见当前架构。 [ADR 0011](adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md)
-
-这些是 Phase 0B 接受的目标决策。Phase 1/3 已将 Workspace、唯一 primary WorkspaceBinding、短期 WorkspaceFolderIntent、snapshot、Thread task/overlay、Thread 内 lease、ChangeSet 与 apply journal 接入 api-server；该实现仍需通过真实 PostgreSQL migration、并发提交及 crash recovery gate。admin、cache、rate limit 与通用业务 task queue 仍属后续目标。
 
 ## 后端共用的依赖与进程边界
 
@@ -192,8 +181,6 @@ uv run alembic upgrade head
 9. 补齐 unit/integration test。
 
 ## 后续扩展的触发条件
-
-扩展 snapshot、lease、changeset、admin、cache、rate limit、task 或 production delivery 前必须：
 
 1. 重新核实 product need 和 business data boundary。
 2. 阅读本文与[目标架构](target-architecture.md)。

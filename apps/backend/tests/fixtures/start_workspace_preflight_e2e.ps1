@@ -50,7 +50,6 @@ if ($TaskEndFixture) {
   $env:AGENT_SERVER_URL = "http://127.0.0.1:8123"
   $env:AGENT_SERVER_UI_TOKEN = $env:PHASE0_UI_TOKEN
   $env:AGENT_SERVER_STATE_DIR = Join-Path $runRoot "state"
-  $env:E2B_API_KEY = ""
   $env:LANGSMITH_API_KEY = ""
 }
 if ($UserInputFixture) {

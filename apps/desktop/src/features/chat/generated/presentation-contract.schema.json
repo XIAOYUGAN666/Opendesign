@@ -169,7 +169,7 @@
     "AvailableFileChange": {
       "additionalProperties": false,
       "properties": {
-        "identity": { "$ref": "#/$defs/FileChangeIdentity" },
+        "identity": { "$ref": "#/$defs/FileCallIdentity" },
         "operation": {
           "enum": ["edit", "write"],
           "title": "Operation",
@@ -798,6 +798,47 @@
       "title": "EvidenceQuote",
       "type": "object"
     },
+    "FileCallIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "threadId": { "format": "uuid", "title": "Threadid", "type": "string" },
+        "logicalRunId": {
+          "format": "uuid",
+          "title": "Logicalrunid",
+          "type": "string"
+        },
+        "branchCheckpointId": {
+          "anyOf": [{ "maxLength": 128, "type": "string" }, { "type": "null" }],
+          "title": "Branchcheckpointid"
+        },
+        "taskToolCallId": {
+          "anyOf": [{ "maxLength": 512, "type": "string" }, { "type": "null" }],
+          "title": "Tasktoolcallid"
+        },
+        "sourceMessageId": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Sourcemessageid",
+          "type": "string"
+        },
+        "toolCallId": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Toolcallid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "threadId",
+        "logicalRunId",
+        "branchCheckpointId",
+        "taskToolCallId",
+        "sourceMessageId",
+        "toolCallId"
+      ],
+      "title": "FileCallIdentity",
+      "type": "object"
+    },
     "FileChangeArtifactV1": {
       "additionalProperties": false,
       "properties": {
@@ -831,53 +872,6 @@
       },
       "required": ["fileChange"],
       "title": "FileChangeArtifactV1",
-      "type": "object"
-    },
-    "FileChangeIdentity": {
-      "additionalProperties": false,
-      "properties": {
-        "threadId": { "format": "uuid", "title": "Threadid", "type": "string" },
-        "logicalRunId": {
-          "format": "uuid",
-          "title": "Logicalrunid",
-          "type": "string"
-        },
-        "branchCheckpointId": {
-          "anyOf": [{ "maxLength": 128, "type": "string" }, { "type": "null" }],
-          "title": "Branchcheckpointid"
-        },
-        "taskToolCallId": {
-          "anyOf": [{ "maxLength": 512, "type": "string" }, { "type": "null" }],
-          "title": "Tasktoolcallid"
-        },
-        "sourceMessageId": {
-          "maxLength": 512,
-          "minLength": 1,
-          "title": "Sourcemessageid",
-          "type": "string"
-        },
-        "toolCallId": {
-          "maxLength": 512,
-          "minLength": 1,
-          "title": "Toolcallid",
-          "type": "string"
-        },
-        "sandboxGeneration": {
-          "minimum": 1,
-          "title": "Sandboxgeneration",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "threadId",
-        "logicalRunId",
-        "branchCheckpointId",
-        "taskToolCallId",
-        "sourceMessageId",
-        "toolCallId",
-        "sandboxGeneration"
-      ],
-      "title": "FileChangeIdentity",
       "type": "object"
     },
     "Finding": {
@@ -2277,7 +2271,7 @@
     "UnavailableFileChange": {
       "additionalProperties": false,
       "properties": {
-        "identity": { "$ref": "#/$defs/FileChangeIdentity" },
+        "identity": { "$ref": "#/$defs/FileCallIdentity" },
         "operation": {
           "enum": ["edit", "write"],
           "title": "Operation",

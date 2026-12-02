@@ -12,7 +12,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0005_create_knowledge_records"
-down_revision: str | Sequence[str] | None = "0004_allow_pre_snapshot_abort"
+down_revision: str | Sequence[str] | None = "0002_project_unavailable"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

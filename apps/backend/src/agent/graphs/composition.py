@@ -5,9 +5,9 @@ from pathlib import Path
 from typing import Any
 
 from deepagents import create_deep_agent
-from e2b import AsyncSandbox
 from deepagents.backends.protocol import BackendProtocol, SandboxBackendProtocol
 
+from src.agent.execution.backend import NativeWorkspaceScope
 from src.agent.graphs import assemble_agent_params
 from src.agent.workspace.middleware import create_workspace_session_middleware
 from src.agent.models import ModelEnvironment, load_model_environment
@@ -20,9 +20,8 @@ from src.agent.subagents.collaboration.tasks import TaskRepository, TurnKey
 
 def build_agent_graph(
     *,
-    sandbox: AsyncSandbox | None = None,
     backend: SandboxBackendProtocol | None = None,
-    workspace_session: object | None = None,
+    workspace_session: NativeWorkspaceScope | None = None,
     effective_run_context: EffectiveRunContext | None = None,
     model_environment: ModelEnvironment | None = None,
     logger: logging.Logger | None = None,
@@ -42,7 +41,6 @@ def build_agent_graph(
     params = assemble_agent_params(
         model_environment=environment,
         logger=active_logger,
-        sandbox=sandbox,
         backend=backend,
         workspace_execution=workspace_session is not None,
         workspace_scope=workspace_session,

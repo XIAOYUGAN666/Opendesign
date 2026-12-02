@@ -36,6 +36,10 @@ type CreateRemoteThreadListAdapterOptions = {
   selection: WorkspaceSelectionPort;
   client?: Pick<Client, "threads">;
   onListStatusChange?: (status: ThreadListRequestStatus) => void;
+  initializePermissionSelection?: (
+    localId: string,
+    remoteId: string,
+  ) => Promise<void>;
 };
 
 export type ThreadAdapterErrorCategory =
@@ -213,6 +217,7 @@ export function createRemoteThreadListAdapter({
     },
   }),
   onListStatusChange,
+  initializePermissionSelection,
 }: CreateRemoteThreadListAdapterOptions): RemoteThreadListAdapter {
   const threads = client.threads;
   const initializations = new Map<
@@ -306,6 +311,10 @@ export function createRemoteThreadListAdapter({
             assertWorkspaceBinding(validatedThread, binding);
           }
 
+          await initializePermissionSelection?.(
+            threadId,
+            validatedThread.thread_id,
+          );
           remoteThreadIds.set(threadId, validatedThread.thread_id);
           rememberTitle(validatedThread);
           selection.bindRemote(threadId, validatedThread.thread_id, binding);

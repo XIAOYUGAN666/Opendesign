@@ -212,7 +212,7 @@ def test_backend_param_is_created_directly(
     backend = StateBackend()
     observed: dict[str, object] = {}
 
-    def create_backend_param(*, skills_root=None, attachment_backend=None) -> object:
+    def create_backend_param(**_kwargs) -> object:
         observed["thread_id"] = threading.get_ident()
         return backend
 

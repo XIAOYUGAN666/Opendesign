@@ -32,7 +32,6 @@ const workspace = {
     displayPath: "…/结构审查",
     status: "active" as const,
     bindingVersion: 1,
-    syncPolicyVersion: 1,
     lastValidatedAt: timestamp,
   },
   createdAt: timestamp,

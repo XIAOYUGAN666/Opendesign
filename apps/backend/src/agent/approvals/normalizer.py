@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Mapping
-from typing import Literal, Protocol
+from pathlib import PureWindowsPath
+from typing import Protocol
 
 from pydantic import ValidationError
 
@@ -19,6 +20,11 @@ from src.agent.plugins.discovery_contract import (
 from src.agent.subagents.collaboration.tasks import (
     COLLABORATION_TOOL_NAMES,
     KNOWLEDGE_TASK_TOOL_NAMES,
+)
+from src.agent.tools.request_permissions import (
+    EXECUTE_OUTSIDE_SANDBOX,
+    REQUEST_PERMISSIONS,
+    PermissionRequestArgs,
 )
 from src.agent.tools.schemas import WebFetchInput, WebSearchInput
 from src.agent.tools.user_input_contract import USER_INPUT_TOOLS, UserInputArgs
@@ -77,6 +83,8 @@ def _integer(args: Mapping[str, object], key: str, *, minimum: int = 0) -> int:
 
 
 def _path(value: str, *, writable: bool) -> str:
+    if PureWindowsPath(value).is_absolute():
+        return value
     if (
         not value.startswith("/")
         or "\\" in value
@@ -137,14 +145,21 @@ class ActionNormalizer:
         tool_call: Mapping[str, object],
         *,
         mcp_registry: MCPRegistry | None = None,
-        network_mode: Literal["offline", "online"] = "offline",
     ) -> NormalizedAction:
-        if network_mode not in {"offline", "online"}:
-            raise ActionNormalizationError("ACTION_ARGUMENTS_INVALID")
         name = tool_call.get("name")
         args = tool_call.get("args")
         if not isinstance(name, str) or not name:
             raise ActionNormalizationError("ACTION_UNREGISTERED")
+        if name == REQUEST_PERMISSIONS:
+            try:
+                permission = PermissionRequestArgs.model_validate(args)
+            except ValidationError:
+                raise ActionNormalizationError("ACTION_ARGUMENTS_INVALID") from None
+            return _action(
+                kind="permissions", tool_name=name,
+                payload={"scopeHash": canonical_hash(permission.model_dump(mode="json"))},
+                risk="write",
+            )
         if name == PLUGIN_DISCOVERY_TOOL_NAME:
             try:
                 discovery = PluginDiscoveryInput.model_validate(args)
@@ -281,9 +296,21 @@ class ActionNormalizer:
                 payload={
                     "commandSha256": _sha256_text(command),
                     "timeout": timeout,
-                    "network": network_mode,
                 },
                 risk="read_only" if command in _READ_ONLY_COMMANDS else "destructive",
+            )
+        if name == EXECUTE_OUTSIDE_SANDBOX:
+            values = _strict_args(args, required={"command", "justification"}, optional=set())
+            command = _text(values, "command")
+            justification = _text(values, "justification")
+            if not command.strip() or not justification.strip():
+                raise ActionNormalizationError("ACTION_ARGUMENTS_INVALID")
+            return _action(
+                kind="execute", tool_name=name, risk="destructive",
+                payload={
+                    "commandSha256": _sha256_text(command),
+                    "justificationSha256": _sha256_text(justification),
+                },
             )
         if name == "write_todos":
             values = _strict_args(args, required={"todos"}, optional=set())

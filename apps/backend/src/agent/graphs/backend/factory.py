@@ -4,11 +4,9 @@ from pathlib import Path
 
 from deepagents.backends import CompositeBackend, FilesystemBackend, StateBackend
 from deepagents.backends.protocol import BackendProtocol, SandboxBackendProtocol
-from e2b import AsyncSandbox
 
 from src.agent.graphs.memory import MEMORIES_DIR, MEMORIES_MOUNT
 from src.agent.graphs.skills.paths import SKILLS_MOUNT, managed_empty_skills_dir
-from src.agent.workspace.sandbox.e2b import create_execution_backend
 
 
 _LOCAL_ROUTE_PREFIXES = (
@@ -45,20 +43,11 @@ def is_local_backend_path(path: str) -> bool:
 
 def create_backend_param(
     *,
-    sandbox: AsyncSandbox | None = None,
     backend: SandboxBackendProtocol | None = None,
     skills_root: Path | None = None,
     attachment_backend: BackendProtocol | None = None,
 ) -> CompositeBackend:
-    if sandbox is not None and backend is not None:
-        raise ValueError("provide either sandbox or backend")
-    default = (
-        backend
-        if backend is not None
-        else StateBackend()
-        if sandbox is None
-        else create_execution_backend(sandbox)
-    )
+    default = backend if backend is not None else StateBackend()
     return CompositeBackend(
         default=default,
         routes={**_local_routes(skills_root), **({"/attachments/": attachment_backend} if attachment_backend is not None else {})},

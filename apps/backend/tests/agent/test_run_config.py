@@ -52,7 +52,7 @@ async def test_server_stamps_version_and_rejects_client_version_and_unversioned_
     async def read_metadata(thread_id):
         return metadata
     monkeypatch.setattr(boundary, "get_thread_metadata", read_metadata)
-    monkeypatch.setenv("E2B_API_KEY", "fixture-only")
+
     with pytest.raises(Auth.exceptions.HTTPException) as rejected:
         await boundary.deny_thread_run(ctx, {"thread_id": uuid4()})
     assert rejected.value.status_code == 409
@@ -71,13 +71,12 @@ async def test_auth_normalizes_the_stored_kwargs_config_for_all_run_transports(m
     from src.agent.plugins import run_scope
     from src.agent.plugins.composition import PluginRuntimeComposition
     from src.agent.plugins.service import PluginRuntime
-    from tests.agent.test_effective_run_context import _profile
     composition = PluginRuntimeComposition()
     composition.local_runtime = PluginRuntime(tmp_path)
     monkeypatch.setattr(run_scope, "get_plugin_runtime_composition", lambda: composition)
 
-    async def profile():
-        return _profile()
+    async def profile(thread_id, logical_run_id, binding):
+        assert thread_id and logical_run_id and binding.workspace_binding_version == 1
 
     monkeypatch.setattr(boundary, "_capture_permission_profile", profile)
     ctx = SimpleNamespace(user=SimpleNamespace(identity="ui"))
@@ -89,7 +88,7 @@ async def test_auth_normalizes_the_stored_kwargs_config_for_all_run_transports(m
         pass
     monkeypatch.setattr(boundary, "get_thread_metadata", read_metadata)
     monkeypatch.setattr(boundary, "_revalidate_binding", revalidate)
-    monkeypatch.setenv("E2B_API_KEY", "fixture-only")
+
     config = {"max_concurrency": 99, "tags": ["official"]}
     value = {"thread_id": uuid4(), "kwargs": {"config": config}}
     await boundary.deny_thread_run(ctx, value)

@@ -5,9 +5,9 @@
   "version": "0.1.0",
   "identifier": "ai.opendesign.desktop",
   "build": {
-    "beforeDevCommand": "pnpm run dev",
+    "beforeDevCommand": "node scripts/build-execution-runner.mjs && pnpm run dev",
     "devUrl": "http://localhost:3000",
-    "beforeBuildCommand": "pnpm run build",
+    "beforeBuildCommand": "node scripts/build-execution-runner.mjs --release && pnpm run build",
     "frontendDist": "../out"
   },
   "app": {
@@ -26,7 +26,13 @@
     ]
   },
   "bundle": {
-    "active": false,
+    "active": true,
+    "targets": ["nsis"],
+    "externalBin": ["binaries/execution-runner"],
+    "resources": {
+      "crates/execution-runner/licenses/codex/LICENSE": "licenses/codex/LICENSE",
+      "crates/execution-runner/licenses/codex/NOTICE": "licenses/codex/NOTICE"
+    },
     "icon": ["icons/icon.ico"]
   }
 }

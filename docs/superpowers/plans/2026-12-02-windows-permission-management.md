@@ -10,6 +10,10 @@
 
 **规格与文件图**　实施前阅读 spec 第 1 至 4 节的产品行为、第 5 节逐文件代码树与接口、第 6 节删除清单以及第 7 节验收表。[权限管理 spec 与代码树](../specs/2026-12-01-permission-management-design.md)
 
+## 安装版验证记录
+
+安装版已用 GPT-6 Luna 完成三档权限的真实文件及联网验证。固定模型测试验证了自动拒绝、审核故障和完整应用重启后的待批恢复。可复核的入口与结果见[本机验证](../../../apps/desktop/tests/native/README.md)及[当前状态](../../status.md#windows-本机三档权限)。
+
 ## 实施约定
 
 - 本地分支和跟踪的上游分别为 `005-desktop-agent-product`、`origin/005-desktop-agent-product`。全程使用当前工作目录和单一会话，不创建分支、worktree 或子智能体。本次交付为计划与 spec 代码树，以下实施项均待执行。
@@ -181,7 +185,7 @@ assert next_run.permission_profile == "full_access"
 
 **文件**　新增 `apps/desktop/scripts/native-permissions.mjs`、`apps/desktop/tests/e2e/local-execution.spec.ts`，更新 `apps/desktop/{package.json,playwright.config.ts,tests/native/README.md}`、后端 `tests/integration/agent/test_native_execution_roundtrip.py` 与 `tests/live/{test_permission_reviewer,test_chat_attachments,test_file_change_capture}.py`。复用现有原生测试的临时数据与进程收尾方式。正式验收由 `tauri-driver` 配合匹配 WebView2 的 Microsoft Edge WebDriver，通过 `tauri:options.application` 启动安装目录中的 `OpenDesign.exe`，驱动正常聊天页、真实 API、Agent 和随包 runner。现有 `native-agent-http.mjs` 的 fixture 页面仍单独验证传输。 [Tauri 的 Windows WebDriver 入口](https://v2.tauri.app/develop/tests/webdriver/)
 
-- [ ] 在 `package.json` 注册 `test:native:permissions`。在当前开发主机上保留已安装的 Codex 及现有配置，准备一次性真实项目和两个位于全部可写根、TEMP 及授权目录之外的目标目录，另备两个可观测的非回环目标。批前、批后分别读取文件字节、服务端接收次数、命令 PID/退出码。同一套场景依次用三档运行。确定性模型只替换模型输出，实际审批、Windows 文件、进程和网络路径照常工作。
+- [ ] 在 `package.json` 注册 `test:native:permissions`。在当前 Windows 主机上启动本仓构建的安装版及随包执行器。准备一次性项目、可写范围外的目标目录和非回环 HTTP 目标。批前与批后分别检查文件字节、服务端接收次数及命令退出状态。三档都运行。确定性模式固定模型和审核输出，保留实际审批和本机行为。真实模式由发送区选择 `GPT-6 Luna`，并使用应用配置的独立审核模型。
 - [ ] 下表每一行从真实发送区触发并记下选择、审批次数、执行次数和实际结果。每次测试结束只回收测试拥有的进程和数据。用 `pnpm run test:native:permissions` 驱动，任一系统效果未发生即由该入口报错。浏览器套件不能代替此表。
 - [ ] 将该测试中的旧 `offline` 动作替换为当前权限申请，在当前主机使用已配置的审核模型。PowerShell 设置 `$env:RUN_PERMISSION_REVIEWER_LIVE_TESTS = '1'`，运行 `uv run --frozen pytest -q tests/live/test_permission_reviewer.py`。从正常发送区再发起一次需审核的文件或网络操作，核对实际模型决定和目标结果。
 - [ ] 执行下方全量命令。修复失败后重跑受影响的定向用例及所属全量套件，记录通过、失败和实际 skip 原因。原生权限、真实审核、空库和安装包各有自己的证据。提交 `test: verify Windows permissions through the installed desktop`。

@@ -15,7 +15,6 @@ from langgraph.runtime import Runtime as GraphRuntime
 from src.agent.approvals.middleware import ApprovalPolicyMiddleware
 from src.agent.plugins.catalog import PluginToolCatalog
 from src.agent.runtime.run_context import EffectiveRunContext
-from src.agent.workspace.workspace_draft import DraftReference
 
 
 class Store:
@@ -68,10 +67,6 @@ def effective(profile: str = "ask_user") -> dict[str, object]:
         logical_run_id=uuid4(),
         workspace_id=uuid4(),
         workspace_binding_version=1,
-        workspace_snapshot_id=uuid4(),
-        workspace_run_lease_id=uuid4(),
-        sandbox_generation=1,
-        sandbox_network_mode="online" if profile == "full_access" else "offline",
         permission_profile=profile,
         permission_profile_revision=1,
         reviewer_route=(
@@ -243,57 +238,6 @@ async def test_human_once_and_thread_responses_use_only_server_held_pending_acti
     assert update["pending_permission_actions"] == []
 
 
-@pytest.mark.asyncio
-async def test_pending_draft_is_sealed_before_official_interrupt_and_cleared_on_resume(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    events: list[str] = []
-    reference = DraftReference(
-        task_id=uuid4(),
-        overlay_version=2,
-        logical_run_id=uuid4(),
-        interrupt_id="sealed-stage-1",
-    )
-
-    class Scope:
-        async def seal_pending_draft(self, _interrupt_id: str) -> DraftReference:
-            events.append("sealed")
-            return reference
-
-    middleware = ApprovalPolicyMiddleware(
-        registry_service=Registry(), workspace_scope=Scope()
-    )
-    request = ModelRequest(
-        state={
-            "messages": [HumanMessage(content="run command")],
-            "effective_run_context": effective(),
-        },
-        runtime=Runtime(Store()),
-        tools=[],
-    )
-    response = await middleware.awrap_model_call(
-        request, lambda _: model_handler(execute_call())
-    )
-    assert response.command.update["workspace_draft"] == reference.storage_value()
-
-    def interrupt(_payload: object) -> dict[str, object]:
-        events.append("interrupt")
-        return {
-            "decisions": [{"type": "approve"}],
-        }
-
-    monkeypatch.setattr(approval_module, "interrupt", interrupt)
-    resumed_update = await middleware.aafter_model(
-        {
-            **request.state,
-            **response.command.update,
-            "messages": response.model_response.result,
-        },
-        request.runtime,
-    )
-    assert resumed_update is not None
-    assert "workspace_draft" not in resumed_update
-    assert events == ["sealed", "interrupt"]
 
 
 @pytest.mark.asyncio

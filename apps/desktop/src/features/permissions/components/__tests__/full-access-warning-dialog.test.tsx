@@ -14,10 +14,10 @@ describe("FullAccessWarningDialog", () => {
       />,
     );
 
-    expect(screen.getByText("要开启完全访问权限吗？")).toBeInTheDocument();
-    expect(
-      screen.getByText(/正在运行或等待审批的任务保留原权限/),
-    ).toBeInTheDocument();
+    expect(screen.getByText("开启完全访问？")).toBeInTheDocument();
+    expect(screen.getByText("项目文件")).toBeInTheDocument();
+    expect(screen.getByText("已启用的工具")).toBeInTheDocument();
+    expect(screen.getByText("互联网")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -34,7 +34,7 @@ describe("FullAccessWarningDialog", () => {
       />,
     );
 
-    const confirm = screen.getByRole("button", { name: "确认并切换" });
+    const confirm = screen.getByRole("button", { name: "开启" });
     expect(confirm).toBeDisabled();
     expect(screen.getByRole("status", { name: "加载中" })).toBeInTheDocument();
   });
@@ -49,7 +49,7 @@ describe("FullAccessWarningDialog", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "确认并切换" }));
+    fireEvent.click(screen.getByRole("button", { name: "开启" }));
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });

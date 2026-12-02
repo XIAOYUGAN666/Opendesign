@@ -7,8 +7,8 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 
-from src.interfaces.api.app_factory import create_app
 from src.infrastructure.config.settings import Settings
+from src.interfaces.api.app_factory import create_app
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
 PUBLIC_TOKEN = "public-token-runtime-binding-tests"
@@ -82,14 +82,12 @@ def test_agent_internal_runtime_binding_contract(
             "workspaceBindingVersion",
             "workspaceStatus",
             "bindingAvailability",
-            "syncPolicyVersion",
         }
         assert binding.json() == {
             "workspaceId": workspace_id,
             "workspaceBindingVersion": binding_version,
             "workspaceStatus": "active",
             "bindingAvailability": "available",
-            "syncPolicyVersion": 1,
         }
 
         stale = client.get(

@@ -8,17 +8,16 @@ dependencies = [
   "alembic==1.19.2",
   "cryptography==50.0.1",
   "deepagents==0.7.41",
-  "e2b==2.46.4",
   "fastapi==0.141.1",
   "fastcrud==0.22.3",
   "fastmcp==4.0.11",
   "google-re2==1.1.20251105",
   "httpx==0.28.1",
+  "httpx2==2.12.0",
   "jsonschema-rs==0.44.1",
   "langchain[mcp]==1.5.2",
   "langchain-core==1.8.3",
   "langchain-deepseek==1.1.0",
-  "langchain-e2b==0.0.6",
   "langchain-openai==1.7.3",
   "langchain-text-splitters==1.1.2",
   "langgraph==1.2.24",
@@ -67,11 +66,6 @@ dev = [
 
 [tool.uv]
 package = false
-# langchain-e2b 0.0.6 declares older Deep Agents and wcmatch bounds.
-override-dependencies = [
-  "deepagents==0.7.41",
-  "wcmatch>=11.0",
-]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -82,11 +76,6 @@ markers = [
   "provider_live: opt-in real cloud calls or model downloads",
   "qdrant_live: opt-in writes to a unique disposable local Qdrant collection",
   "live_web_tools: explicit RUN_WEB_SEARCH_LIVE_TESTS=1; billable official Search/Fetch component checks",
-  "live_e2b: requires RUN_E2B_LIVE_TESTS=1 and E2B_API_KEY; creates billable hosted sandboxes",
-  "live_e2b_online: additionally requires RUN_E2B_ONLINE_LIVE_TESTS=1; creates billable online hosted sandboxes",
-  "live_e2b_approval: additionally requires RUN_E2B_APPROVAL_LIVE_TESTS=1; creates billable offline hosted sandboxes",
-  "live_e2b_beta_pause: additionally probes the optional E2B beta pause capability",
-  "live_e2b_network_update: additionally requires RUN_E2B_NETWORK_UPDATE_TESTS=1; diagnostic only",
   "live_permission_reviewer: requires RUN_PERMISSION_REVIEWER_LIVE_TESTS=1 and a configured reviewer credential",
   "live_luna: requires RUN_KNOWLEDGE_RESEARCHER_LUNA_LIVE_TESTS=1 and OPENAI_API_KEY; billable synthetic image/tool probe",
 ]

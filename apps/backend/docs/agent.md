@@ -32,8 +32,6 @@ GPT Responses 的 MCP 工具定义显式关闭提供方的严格模式，让可�
 
 工具执行成功但图片无效、不受所选模型支持或超出已公开图片限制时，以及模型不支持的工具 PDF，middleware 把对应模型输入媒体替换为明确失败文字，将原始 `content` 与既有 `artifact` 包进版本化 `MediaDeliveryArtifactV1`，并设置标准 `ToolMessage.status="error"`。模型可根据真实错误决定后续操作；middleware 不取消 Run、不伪造最终答案，也不重新执行已完成工具。普通工具错误继续由原工具与 LangChain error status 表达。未知供应商限制留给实际模型响应处理。
 
-`AttachmentBackend` 是只读 `BackendProtocol`，挂在 `/attachments/`，沿用官方文件工具；读取不启动 E2B。既有授权 execute 前才复制原件到当前 generation，复制失败不执行命令。输入副本不进入 `/workspace` ChangeSet。真实模型/E2B 合成探针与原生 UI 验收分别记录。
-
 最后核实：2026-10-30
 
 作用域：`apps/backend`。本文只记录当前 Agent Server 的 LangGraph 实现；目标系统形态见仓库级 [目标架构](../../../docs/architecture/target-architecture.md)。
@@ -57,27 +55,13 @@ Frontend 通过现有 LangGraph SDK 原消息正文发送默认 directive，例�
 
 ## 责任与组装
 
-Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection、interrupt/resume，以及 Phase 3–5 Thread-scoped offline/online E2B lifecycle、默认权限与后台 reconciliation。`langgraph.json` 从 `app/agent/agent.py:agent` 导出 graph；`app/agent/params/assembly.py` 是 `create_deep_agent(...)` 参数的唯一聚合入口。参数 package 按官方 extension point 组装 model、tools、system prompt、middleware、skills、memory、permissions、backend、context schema 和 subagents。
+Agent Server 拥有模型、工具选择、Graph、Thread、checkpoint 和审批恢复。`langgraph.json` 注册 [主图](../src/agent/graphs/main.py)，[装配入口](../src/agent/graphs/assembly.py) 使用 Deep Agents 的扩展接口组装工具、模型和中间件。
 
 Agent Server 拥有市场、插件安装、设置、普通启用偏好和 Thread 生命周期内的 MCP；连接器拥有软件协议和工具合同。
 
-## Phase 4 permission boundary（已接通）
+## 本机执行与三档权限
 
-[ADR 0012](../../../docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md) 规定 Phase 4 的 Agent Server owner：application-global profile、每个运行冻结的 effective run context、normalized action identity、reviewer terminal result、Thread grant、single-use permit 与 execution-attempt claim。profile 只位于 `("application", "permission-profile")/current`；run-scoped effective context、pending approval、evaluation、permit、grant 与 review attempt 只位于 Thread checkpoint；execution-attempt claim 只位于 Agent Server Store。api-server 继续拥有 snapshot、lease、ChangeSet 和 apply journal，connector 继续拥有实际 tool schema 与外部 side effect。
-
-当前实现使每个 model-visible action 依次经过 normalization、hard deny、policy、human/automatic review、checkpointed permit 和 immediate execution gate；副作用会先写 execution-attempt claim。Tauri 只能以私有 control credential 代理固定 profile routes，Frontend 只能呈现同一 authority mirror；二者都不保存 profile、grant、permit 或 Store state。2026-09-12 的 full suite、real structured reviewer 与 real Tauri acceptance 是 schema-v2 Workspace-keyed lifecycle 的历史证据；当前 schema-v3 的真实 E2B 验收范围见下文，真实 Tauri 尚未复验。
-
-自动审查由独立、无工具权限的 structured-output reviewer 在后台完成，保留既有允许、拒绝、超时和失败策略，不自动转人工审批。reviewer 使用官方 `disable_streaming=True` 与 `nostream` tag，阻止主 graph 的 messages channel 发布 token 以及结束时的完整内部 AIMessage，同时保留正常 tracing/callbacks。审查结果只进入既有服务端 evaluation/review-attempt/permit 流程，Desktop 不展示内部审查 JSON、推理或专用审查状态卡。真实 graph 的确定性回归覆盖允许与拒绝两条分支均无公开审查消息；不等同真实模型服务验收。
-
-## 默认权限与 Thread 执行环境
-
-`ApplicationPermissionProfileService` 只管理新运行的默认策略。单进程 writer lock 下读取和按 `expectedRevision` 保存 Store 中的版本记录；返回契约为 `{record}`。保存不扫描租约、不创建或清理 E2B，也不关闭全局运行入口。Store 写入响应不确定时，客户端重新读取权威记录；没有独立的 process-local transition/recovery 状态。当前 writer lock 不提供跨 worker CAS。
-
-新运行在解析工作区前冻结 profile/revision/network mode；当前运行和已暂停的审批延续原 `EffectiveRunContext`。切换为 Full Access 不会自动批准旧动作，切回 Ask/Auto 也不立即撤销正在执行的联网操作。需要立即停止时须取消对应任务并确认其停止与环境回收；默认设置的保存成功不代表已完成撤销。
-
-`app/workspace_runtime/sandbox/` 把 Ask/Auto 映射为 offline、Full Access 映射为 online。schema-v3 mapping 按 Workspace、Thread、binding、generation、network、profile revision 和 Template fingerprint 校验。环境只在访问工作区时按需取得；姿态改变在该 Thread 下次需要环境时处理，不清理其他 Thread。online generation 结算后 kill-confirm，offline 由后台 owner 按实测保留策略回收。单实例清理失败留在该实例的 disposing/quarantined 状态并后台重试，不阻止默认设置保存或其他 Thread 的纯回答。
-
-未配置有效 `TASK_SANDBOX_RETENTION_POLICY_JSON` 时允许按需创建，但不启用空闲保留或应用侧并发上限；后台确认安全结算后回收。2026-09-24 的真实 E2B 证据覆盖 Thread task 创建、执行与 kill-confirm，不证明当前改动后的真实审批、PostgreSQL durability 或所有 native 路径。
+Agent 持有应用默认值、对话选择、项目规则和每轮冻结的快照。正常发送时，认证入口校验项目绑定并保存当前轮次的选择。需要文件或命令的工具经本机执行服务准备、审批和派发。执行器由 Tauri 管理，负责 Windows MXC 或当前用户进程、文件操作和持久回执。受限进程等待联网批准时，获准后原连接继续。
 
 ## 官方 HITL 与审批恢复
 
@@ -89,15 +73,11 @@ Frontend 经 assistant-ui interrupt/respond hooks 提交按原序的 `{decisions
 
 protocol-v2 `input.respond` 在 Agent boundary 内转成官方 runs contract 并固定 `durability="sync"`；直接 runs resume 也必须明确 interrupt ID，经过同一验证。旧 `approval_required`、`interrupt_id + tool_call_id/option_id` 响应和无版本 action/grant 读取已退役。单进程 request claim 拒绝重复提交；执行前再次规范化实际工具、检查硬性禁止、精确 permit 和持久 execution-attempt claim。外部副作用结果未知时不自动重放。
 
-审批恢复只依赖同一 Thread 的冻结上下文、当前 binding 与可选 durable task/draft；默认权限变化不参与旧审批的授权判断。E2B 可按原冻结网络策略重建，保留实例不是恢复前提。决定 body 限制 64 KiB，内部 state response 限制 8 MiB；读取失败保持拒绝。
-
-Task overlay stage 请求同时携带当前 session 的 `leaseId` 与原任务的 `logicalRunId`：API 以明确 lease 校验 Thread／Workspace／binding 和活动状态，并将 stage 锚定到该 lease；逻辑 ID 只保持审批／草稿的任务身份。lease 的 `run_id` 是物理 Server run ID，恢复请求可产生新的物理 run，不要求其与逻辑 ID 相等，也不把它重写成逻辑 ID。`DraftReference.logical_run_id` 保留原逻辑任务，不用 lease ID 或当前物理 run 替代。
-
-以上审批恢复还要求原逻辑配置 scope 仍存在于当前 Agent 进程。页面刷新或重新打开 Thread 不销毁该 scope；关闭 Desktop／重启 Agent 后，即使 checkpoint 仍能读取，缺失的 opaque scope 也按当前合同拒绝恢复，不重新捕获最新配置代替原授权。早期 Phase 6 的受控重启记录是当时实现的历史证据，不能替代当前 scope 边界。同步 durability 也不能证明断电时文件已落盘；生产 PostgreSQL persistence、多 worker CAS 和未知外部软件结果的恢复仍是独立门禁。
+本机待批操作使用原逻辑轮和稳定的执行 ID。受控重启后可从新格式 checkpoint 恢复只依赖内置工具的当前轮，校验原权限快照、目录绑定和模型选项。依赖外部连接或技能运行资源的任务沿用其原有恢复机制。已经开始且结果不明的命令通过 runner 回执报告待确认。开发态 Store 保留已落盘的 checkpoint。并发 worker 和断电后的持久化范围取决于实际 Agent Server 存储。
 
 ## 主动提问
 
-项目主会话可调用 `request_user_input` 等待下一步所需的回答。需要保留项目更改时先封存当前 Task draft，再用 LangGraph `interrupt` 发布题目。`input.respond` 绑定当前 interrupt、Thread 与原逻辑运行，并恢复已冻结的上下文。LangGraph 重新进入同一个等待工具返回答案，结果与原调用 ID 一起写入 checkpoint。同步答题使用独立问题契约和提交校验，权限审批继续使用原有 decisions 与 grants。 [工具入口](../src/agent/tools/user_input.py) · [恢复编排](../src/interfaces/langgraph/approval_resume.py)
+主会话可调用 `request_user_input`，通过 LangGraph `interrupt` 发布问题。`input.respond` 绑定当前 interrupt、Thread 与原逻辑运行，并恢复已冻结的上下文。LangGraph 重新进入同一个等待工具返回答案，结果与原调用 ID 一起写入 checkpoint。同步答题使用独立问题契约和提交校验，权限审批继续使用原有 decisions 与 grants。 [工具入口](../src/agent/tools/user_input.py) · [恢复编排](../src/interfaces/langgraph/approval_resume.py)
 
 支持同轮补充输入的 GPT 主会话也可以调用 `request_user_input_async`。工具用 LangGraph UI 状态发布题目后继续执行。答题经现有同轮提交入口绑定已发布的题目和当前逻辑运行。Agent Server 对提交去重，按运行采样边界接收答案，确认 LangGraph checkpoint 后移除待答卡片。 [同轮提交](../src/interfaces/langgraph/routes/thread_execution.py) · [Codex 异步工具参考](https://github.com/openai/codex/blob/936ac6dbe6139a0b41a2c99a9dbeb77210c5efb7/codex-rs/core/src/tools/handlers/request_user_input_async.rs)
 
@@ -109,7 +89,7 @@ Task overlay stage 请求同时携带当前 session 的 `leaseId` 与原任务�
 
 根 summary 的可选 `userMessageId` 由 admission 时最新真实 HumanMessage 的 ID 提供，恢复保持原 ID，供 Frontend 固定本轮运行区的位置；不接受客户端注入此展示事实。旧 summary 缺少关联时不补写历史或制造消息。
 
-RunActivityMiddleware 排在应用 middleware 首位，LangChain 的逆序 after_agent 链确保 Workspace finish/finalize 成功后才写 complete 与确认时间。审批暂停不写终态；异常、取消、收尾失败和无法可靠持久化的 teardown 保留未确认记录，以真实 transport error/recovery 展示，不把 Runtime 自动 complete 当根终态，也不另建 tracker。耗时使用确认的 admission/terminal 墙钟时间。
+RunActivityMiddleware 排在应用 middleware 首位，LangChain 的逆序 after_agent 链确保本机执行收尾成功后才写 complete 与确认时间。审批暂停不写终态；异常、取消、收尾失败和无法可靠持久化的 teardown 保留未确认记录，以真实 transport error/recovery 展示，不把 Runtime 自动 complete 当根终态，也不另建 tracker。耗时使用确认的 admission/terminal 墙钟时间。
 
 Python 是根注释及 `sources` 来源展示的唯一 typed source，`scripts/export_presentation_contracts.py` 与 Desktop 生成入口导出 schema/GRAPH_SCHEMA_VERSION；source UI 关联真实最终 AI。确定性 graph 测试已覆盖首 AI 前失败、取消、正常/失败收尾、恢复与 fork；开发态 Server 的实际 stream/wait/native SSE/state/history 已核验 source association 和完整根标记。原生 UI、生产 persistence 与真实 Provider 仍是独立门禁，当前后端提交不能单独部署。
 
@@ -117,9 +97,7 @@ Python 是根注释及 `sources` 来源展示的唯一 typed source，`scripts/e
 
 `RunActivityMiddleware` 从当前 run 冻结的 `PluginToolCatalog` 精确匹配 adapter alias，将 call ID、插件来源身份、native name 和 `title → annotations.title → native name` 作为可选 `toolDisplays` 附在完整 source record。它不反解 alias、不改 MCP schema；旧历史没有该字段仍可读。主图和 general-purpose 子图共用该注释路径。
 
-`FileChangeMiddleware` 在原审批门禁外建立调用局部身份，不提前打开 sandbox。门禁允许后，`LazyWorkspaceBackend` 的实际 `aedit/awrite` 在同 session/generation 内按 path 串行捕获有界完整前后像，原官方 mutation 只执行一次。只读 SDK helper 拒绝符号链接、硬链接、非 UTF-8/NUL 与超限文件，核对 inode 和实际替换结果；外部写入造成证据不一致时只降级 diff，不回滚、不重放、不改变原执行状态。每像上限 256 KiB，新增展示事实序列化上限 1 MiB。
-
-证据经权威 Pydantic 模型包装在标准 `ToolMessage.artifact`，保留 original artifact/content/status，跟随 checkpoint 回放，不把快照放进 model-facing content。Desktop 使用同一生成 schema 并匹配 Thread、logical run、branch、task、source 和 call 身份。此证据仅描述沙箱操作，不替代 Workspace ChangeSet/apply 或本机写回回执。
+文件变化由 Windows runner 捕获实际文件操作的有界前后内容，Agent 使用原工具调用身份生成展示对象。证据变化只影响差异展示，已经发生的写入仍按原回执处理。
 
 ## Runtime Context 与 model
 
@@ -139,23 +117,15 @@ thread、message、run、checkpoint 的权威 state 由 LangGraph Agent Server r
 
 Runtime conversation boundary 采用官方 `@assistant-ui/react-langchain` 的 `useStreamRuntime`，由 assistant-ui 负责 thread/message/run presentation；Retry 后由 authoritative Agent Server state hydration 恢复，不自动重新提交用户消息。deterministic multi-chunk/fault/release 流程仅属于 E2E fixture，不是生产 graph 的 streaming protocol 改造。
 
-## Phase 2 Workspace-bound Thread
+## 目录绑定
 
 `app/workspaces/thread_binding.py` 定义 `workspace_id` 与 `workspace_binding_version` 的严格 metadata contract。`app/security/auth.py` 在官方 Auth hook 中要求 UI 只能创建、搜索、读取和更新已绑定且经 api-server 重新校验为 active/available 的 Thread；Workspace 与 binding version 不可重指派。Agent 通过 `agent-internal` API route 验证 Workspace runtime binding，不直接访问 Workspace database 或 workspace path。
 
-Phase 2 的 immutable metadata 与 authorization 继续作为 Phase 3 的 run prerequisite；binding inactive/unavailable/stale 或 metadata mismatch 均在远程资源创建前拒绝。
+运行前核验不可变的 Thread 绑定 metadata。本机执行使用 API 确认的当前绑定，失效、不可用或版本过期会返回对应状态。
 
-## Phase 3 offline Workspace execution
+## 本机目录与执行器
 
-`open_workspace_execution()` 在 graph factory 创建图时验证 Workspace/binding、permission profile 和当前 Thread，但不创建 E2B、WorkspaceTask 或 run lease。`WorkspaceRunScope` 向 `create_deep_agent(...)` 传入一个实现官方 Deep Agents `SandboxBackendProtocol` 的预构造 backend 实例；第一次访问 Workspace 目录的文件或 shell tool 才通过 `ensure_workspace()` 打开该 Thread 的 task/lease，并创建或连接它自己的 E2B generation。`/skills`、`/memories` 等 CompositeBackend 本地挂载读取不触发 E2B。纯回答与不需要文件环境的 MCP 工具也不等待 E2B。
-
-新 generation mapping 以 Workspace、Thread、binding、permission revision、network posture 与 Template fingerprint 校验；同一 Thread 的后续消息可以复用匹配的热实例，不同 Thread 绝不连接对方的活实例。创建使用锁定的官方 `AsyncSandbox`；已配置有效 manifest 时使用版本化 E2B Template，否则使用 SDK 默认环境及固定内部映射标识。文件/命令仍委托给官方 `langchain_e2b.AsyncE2BSandbox`。安全姿态不兼容、binding/template 改变、credential 或 owner 缺失时 fail closed；测量 policy 缺失只关闭空闲保留和应用侧并发上限。
-
-`WorkspaceSynchronizer` 将 api-server 的 snapshot 与 Thread overlay 增量同步到 `/workspace`，只接受受限相对路径及逐项 bytes/hash；Agent 永远不接收 canonical Windows root。完成时先停稳会写入 workspace 的命令，再将安全结果 seal 到私有 overlay，由 api-server 的 ChangeSet/journal 做路径级冲突校验和本机提交。跨 Thread 改动可以并行准备，不同文件可以提交；同路径冲突保留为可导出/恢复结果。
-
-Agent state Store 中的 schema-v3 mapping 由单一 Agent 生命周期 owner 读取与更新；启动和周期 reconciler 按精确 mapping、Thread checkpoint 与 api-server lease 分类。活动任务、未决审批草稿、未知状态和安全姿态不匹配的实例不会被误杀。正常结束的 offline 实例进入 idle，有实测 policy 时达到对应 grace 后由后台 kill，否则在下一轮安全调和时 kill；online 实例不进入 idle 保留。清理失败只影响后台重试，不延迟已持久化的任务终态。运行时只接受 schema-v3 Thread-keyed mapping；schema-v1/v2 的 model、解析、回收和旧状态别名已退役，不保留兼容读取或自动迁移。旧数据须在停止唯一 Agent owner 后按精确范围清退；不得在线改写开发态 Store，亦不得将旧实例转交新 Thread。
-
-审批 checkpoint 使用同一 logical run/interrupt identity 引用 api-server 私有草稿；恢复前重验 Thread、Workspace binding、权限和动作身份。冻结运行上下文只接受当前 schema-v2；需要保留未提交 Workspace 更改的审批通过持久 Task draft 恢复，只读或没有文件更改的运行可以没有草稿，纯工具审批可保持惰性上下文。依赖旧租约和驻留实例的审批恢复分支已删除。实例可被回收并从 Template 重建，但已 claim 的 MCP/工程软件副作用不自动重放。control API readiness 按所选 Thread 返回 binding 与 actionable workspace conflict/recovery；没有独立沙箱恢复或清理路由，provider 生命周期细节留在 Agent 内部修复。
+主图复核 Thread 的目录绑定，以本轮权限构造 `NativeWorkspaceScope`。该范围首次执行时向 runner 打开会话。普通聊天与虚拟文件挂载继续使用各自服务。原生文件操作直接修改项目文件夹。回执按动作身份持久化，恢复时读取原执行结果。对应命令被取消时，执行器回收其进程树。
 
 ## Todo 状态
 
@@ -233,14 +203,7 @@ uv run python -m pytest -q
 $env:RUN_PERMISSION_REVIEWER_LIVE_TESTS = "1" # opt-in; requires a configured reviewer credential
 uv run python -m pytest -q -m live_permission_reviewer tests/live/test_permission_reviewer.py
 Remove-Item Env:RUN_PERMISSION_REVIEWER_LIVE_TESTS
-$env:RUN_E2B_LIVE_TESTS = "1" # 仅在 E2B_API_KEY 已存在时；会产生 hosted compute 费用
-$env:RUN_E2B_ONLINE_LIVE_TESTS = "1" # Phase 5 online generation；会产生 hosted compute 费用
-uv run python -m pytest -q -m "live_e2b or live_e2b_online" tests/live/test_e2b_workspace_execution.py tests/live/test_e2b_permission_gate.py tests/live/test_e2b_online_generation.py tests/live/test_task_sandbox_lifecycle.py
-Remove-Item Env:RUN_E2B_ONLINE_LIVE_TESTS
-Remove-Item Env:RUN_E2B_LIVE_TESTS
 ```
-
-集成 persistence test 位于 `tests/integration/agent/test_agent_server_persistence.py`。Phase 3 deterministic integration 另覆盖不同 Workspace 并发、同 Workspace race、冲突、取消/partial failure、Agent/API crash recovery、relink invalidation 与 credential/provider failure；Phase 5 deterministic/live tests 另覆盖 online creation、generation rotation、correlation discovery、版本化默认策略与 eager kill-confirm。Workspace binding、Auth、Desktop/Tauri、online E2B 与人工 native picker 边界见仓库 [测试](../../../docs/development/testing.md)。Approval Card/user resume 已由 Phase 6 接通；MCP/RFEM production execution 仍保留各自范围与证据边界。
 
 ### 通用协作运行契约
 
@@ -271,8 +234,6 @@ Store 读取通过现有 Auth hook 限定为可用绑定 Thread 的摘要搜索�
 `tests/integration/agent/test_subagent_process_restart.py` 真正启动、停止并重新启动本地 Agent Server，逐值验证成功、失败及取消的摘要和完整会话。测试等待一次本地 dev Store 的落盘后终止进程；它证明进程重启恢复，不证明断电 fsync 或生产 PostgreSQL。
 
 ## 内置联网读取
-
-工具及私有配置归 tools 参数 owner，经官方 LangChain/Deep Agents 注册。冻结 web_access_enabled 与既有 web_read policy/permit/claim 独立判断；通过后才调用固定 DeepSeek Search/Fetch，不访问 Workspace、不创建 E2B，不扩大知识研究员权限。结果使用标准 ToolMessage artifact；无旧供应商 fallback。决定见 [ADR 0018](../../../docs/architecture/adr/0018-use-gated-model-independent-web-tools.md)。
 
 Search 默认 8 条，关闭网页正文，保留官方十个字段。长摘要随模型结果，短摘要供来源卡片。Fetch 取得可提取正文后保留完整内容；超出模型预算的结果通过当前 Thread 的 Deep Agents StateBackend 路由续读，续读不重新抓取。
 

@@ -19,7 +19,6 @@ function makeWorkspace(id: string, name: string) {
       displayPath: `…/${name}`,
       status: "active" as const,
       bindingVersion: 1,
-      syncPolicyVersion: 1,
       lastValidatedAt: null,
     },
     createdAt: null,

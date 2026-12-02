@@ -15,7 +15,6 @@ const workspace = {
     displayPath: "…/项目",
     status: "active" as const,
     bindingVersion: 1,
-    syncPolicyVersion: 1,
     lastValidatedAt: "2026-09-10T00:00:00.000Z",
   },
   createdAt: "2026-09-10T00:00:00.000Z",
@@ -47,9 +46,6 @@ const readyExecution = {
   workspaceBindingVersion: 1,
   ready: true,
   reason: null,
-  occupiedThreadId: null,
-  changeSetId: null,
-  expiresAt: null,
 };
 const readyProfile = {
   phase: "ready" as const,
@@ -128,10 +124,7 @@ describe("evaluateWorkspaceSendGate", () => {
     },
   );
 
-  test.each([
-    "WORKSPACE_SYNC_CONFLICT",
-    "WORKSPACE_APPLY_RECOVERY_REQUIRED",
-  ] as const)(
+  test.each(["WORKSPACE_UNAVAILABLE", "WORKSPACE_BINDING_CHANGED"] as const)(
     "blocks on the selected Thread's actionable state %s",
     (reason) => {
       expect(

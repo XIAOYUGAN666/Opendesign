@@ -12,8 +12,6 @@ API Server 拥有 `modules/attachments`、PostgreSQL 引用/提取任务和私�
 
 Frontend 使用官方 `AttachmentAdapter`、Composer Attachments、File/Image 和单一 `useStreamRuntime`。消息持久化官方 opaque ID file blocks，鉴权 Blob 仅存在于显示生命周期。选择器打开后 Thread 变化会拒绝返回的文件。
 
-Agent 使用官方 middleware 临时 hydrate model request。Composer references 先解析原始用户文本；附件文本不参与技能/插件选择。媒体依据实际模型官方 profile 和 endpoint 保守检查，并限制每次调用预算。`/attachments/` 通过只读 `BackendProtocol` 挂到 `CompositeBackend`。授权 execute 前才向既有 E2B generation 复制原件，位于 `/workspace` 外；API 始终是原件 authority。
-
 MarkItDown 0.1.8 和必要 extras 锁定在 API unit。复用现有 Dockerfile 的 `attachments` target；转换容器使用无网络、read-only root、1 GiB 内存、64 PID、64 MiB `/tmp`、无 Host mount/secret 的配置。父进程控制超时和输入/输出预算并回收容器；容器入口另用镜像内 GNU `timeout --signal=KILL` 设置独立截止时间，API 意外退出也不会让转换无限运行，已用真实容器验证。不提供不受限原生 fallback。转换失败保留原件，没有新 MCP、parser、通用 broker 或 Knowledge ingestion。
 
 ## Consequences

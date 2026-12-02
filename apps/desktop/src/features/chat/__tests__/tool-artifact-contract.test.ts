@@ -36,7 +36,6 @@ it("accepts exact bounded per-call evidence while preserving its original artifa
     taskToolCallId: null,
     sourceMessageId: "ai",
     toolCallId: "call",
-    sandboxGeneration: 1,
   };
   const expected = { ...identity };
   const record = {

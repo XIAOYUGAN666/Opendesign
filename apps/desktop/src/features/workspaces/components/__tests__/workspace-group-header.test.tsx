@@ -31,7 +31,6 @@ const workspace: WorkspaceSummary = {
     displayPath: "…/Engineering",
     status: "active",
     bindingVersion: 1,
-    syncPolicyVersion: 1,
     lastValidatedAt: null,
   },
 };

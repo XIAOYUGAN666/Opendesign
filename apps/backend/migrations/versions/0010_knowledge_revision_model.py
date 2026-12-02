@@ -5,7 +5,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision = "0010_knowledge_revision_model"
-down_revision = "0009_task_draft_abandon"
+down_revision = "0008_unify_workspace_identity"
 branch_labels = None
 depends_on = None
 

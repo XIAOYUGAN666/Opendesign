@@ -3,12 +3,12 @@ import schema from "./generated/presentation-contract.schema.json";
 import mediaSchema from "./media-result.schema.generated.json";
 import type {
   FileChangeArtifactV1,
-  FileChangeIdentity,
+  FileCallIdentity,
   ToolErrorArtifactV1,
 } from "./generated/presentation-contract";
 import type { MediaDeliveryArtifactV1 } from "./media-result-contract.generated";
 
-export type FileCallIdentity = Omit<FileChangeIdentity, "sandboxGeneration">;
+export type { FileCallIdentity } from "./generated/presentation-contract";
 export type FileChangeRecordV1 = FileChangeArtifactV1["fileChange"];
 const ajv = new Ajv2020({ strict: false, validateFormats: false });
 const validChange = ajv.compile<FileChangeArtifactV1>({

@@ -106,7 +106,6 @@ export type Branchcheckpointid3 = string | null;
 export type Tasktoolcallid2 = string | null;
 export type Sourcemessageid1 = string;
 export type Toolcallid1 = string;
-export type Sandboxgeneration = number;
 export type Operation = "edit" | "write";
 export type Virtualpath = string;
 export type Evidence = "available";
@@ -675,7 +674,7 @@ export interface FileChangeArtifactV1 {
   originalArtifact?: Originalartifact;
 }
 export interface AvailableFileChange {
-  identity: FileChangeIdentity;
+  identity: FileCallIdentity;
   operation: Operation;
   virtualPath: Virtualpath;
   evidence?: Evidence;
@@ -683,17 +682,16 @@ export interface AvailableFileChange {
   afterText: Aftertext;
   occurrences?: Occurrences;
 }
-export interface FileChangeIdentity {
+export interface FileCallIdentity {
   threadId: Threadid5;
   logicalRunId: Logicalrunid3;
   branchCheckpointId: Branchcheckpointid3;
   taskToolCallId: Tasktoolcallid2;
   sourceMessageId: Sourcemessageid1;
   toolCallId: Toolcallid1;
-  sandboxGeneration: Sandboxgeneration;
 }
 export interface UnavailableFileChange {
-  identity: FileChangeIdentity;
+  identity: FileCallIdentity;
   operation: Operation1;
   virtualPath: Virtualpath1;
   evidence?: Evidence1;

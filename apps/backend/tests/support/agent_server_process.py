@@ -570,6 +570,8 @@ def running_agent_server(
         "PHASE0_CONTROL_TOKEN": control_token,
         "PHASE0_AGENT_SERVER_URL": f"http://127.0.0.1:{port}",
         "AGENT_SERVER_UI_TOKEN": ui_token,
+        "AGENT_SERVER_RUNTIME_TOKEN": internal_token,
+        "AGENT_SERVER_CONTROL_TOKEN": control_token,
         "AGENT_SERVER_URL": f"http://127.0.0.1:{port}",
         **dict(extra_env or {}),
     }

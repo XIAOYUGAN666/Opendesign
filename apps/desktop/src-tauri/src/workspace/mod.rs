@@ -3,8 +3,9 @@ mod commands;
 mod dialog;
 mod types;
 
+pub(crate) use client::LocalWorkspaceIntentClient;
 #[cfg(test)]
-pub(crate) use client::{LocalWorkspaceIntentClient, WorkspaceIntentClient};
+pub(crate) use client::WorkspaceIntentClient;
 pub use commands::{get_workspace_display, pick_workspace_folder};
 pub use types::{
     WorkspaceDisplay, WorkspaceErrorCategory, WorkspaceFolderIntentSummary,

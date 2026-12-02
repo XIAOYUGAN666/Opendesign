@@ -284,7 +284,7 @@ async def test_plain_language_deep_agent_discovers_approves_and_calls_stdio_conn
     response_tools = []
     context = EffectiveRunContext(
         web_access_enabled=False, thread_id=fixture.thread_id, logical_run_id=uuid4(),
-        workspace_id=uuid4(), workspace_binding_version=1, sandbox_network_mode="offline",
+        workspace_id=uuid4(), workspace_binding_version=1,
         permission_profile="ask_user", permission_profile_revision=1, reviewer_route="human",
         plugin_scope_ref=f"ps_{uuid4().hex}",
     )

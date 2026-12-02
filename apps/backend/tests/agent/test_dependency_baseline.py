@@ -10,8 +10,6 @@ EXPECTED_AGENT_STACK = {
     "langgraph": "langgraph==1.2.24",
     "langgraph-cli": "langgraph-cli[inmem]==0.4.31",
     "langgraph-sdk": "langgraph-sdk==0.4.6",
-    "langchain-e2b": "langchain-e2b==0.0.6",
-    "e2b": "e2b==2.46.4",
     "fastmcp": "fastmcp==4.0.11",
     "mcp": "mcp==2.2.0",
 }

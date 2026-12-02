@@ -20,11 +20,10 @@ fn plugin_ipc_is_limited_to_native_credential_input() {
     }
 }
 
-const ALLOWED_RUST_SOURCE: [&str; 41] = [
+const ALLOWED_RUST_SOURCE: [&str; 42] = [
     "src/backend.rs",
     "src/backend/development.rs",
     "src/backend/lifecycle.rs",
-    "src/backend/agent/client.rs",
     "src/backend/agent/commands.rs",
     "src/backend/agent/http_transport.rs",
     "src/backend/agent/http_transport/tests.rs",
@@ -39,6 +38,8 @@ const ALLOWED_RUST_SOURCE: [&str; 41] = [
     "src/backend/api.rs",
     "src/backend/api/readiness.rs",
     "src/backend/api/types.rs",
+    "src/execution.rs",
+    "src/execution/launcher.rs",
     "src/lib.rs",
     "src/loopback_port.rs",
     "src/main.rs",
@@ -150,6 +151,9 @@ fn tauri_surface_matches_reviewed_local_commands() {
             "allow-get-application-permission-profile",
             "allow-set-application-permission-profile",
             "allow-reset-application-permission-profile",
+            "allow-get-thread-permission-profile",
+            "allow-set-thread-permission-profile",
+            "allow-workspace-permission-rules",
             "allow-write-plugin-credential",
             "mcp-bridge:default"
         ])
@@ -172,6 +176,9 @@ fn tauri_surface_matches_reviewed_local_commands() {
         "get_application_permission_profile",
         "set_application_permission_profile",
         "reset_application_permission_profile",
+        "get_thread_permission_profile",
+        "set_thread_permission_profile",
+        "workspace_permission_rules",
         "write_plugin_credential",
     ] {
         assert!(build.contains(&format!("\"{command}\"")));

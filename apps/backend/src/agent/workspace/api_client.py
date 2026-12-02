@@ -27,7 +27,6 @@ class RuntimeBinding:
     workspace_binding_version: int
     workspace_status: str
     binding_availability: str
-    sync_policy_version: int
 
 
 class WorkspaceRuntimeBindingError(RuntimeError):
@@ -91,7 +90,6 @@ def _parse_runtime_binding(
         "workspaceBindingVersion",
         "workspaceStatus",
         "bindingAvailability",
-        "syncPolicyVersion",
     }
     if set(payload) != expected_keys:
         raise WorkspaceRuntimeBindingError("API_SERVER_UNAVAILABLE")
@@ -100,7 +98,6 @@ def _parse_runtime_binding(
     except (TypeError, ValueError) as error:
         raise WorkspaceRuntimeBindingError("API_SERVER_UNAVAILABLE") from error
     version = payload["workspaceBindingVersion"]
-    sync_policy_version = payload["syncPolicyVersion"]
     if (
         response_workspace_id != workspace_id
         or isinstance(version, bool)
@@ -108,9 +105,6 @@ def _parse_runtime_binding(
         or version != expected_version
         or payload["workspaceStatus"] != "active"
         or payload["bindingAvailability"] != "available"
-        or isinstance(sync_policy_version, bool)
-        or not isinstance(sync_policy_version, int)
-        or sync_policy_version <= 0
     ):
         raise WorkspaceRuntimeBindingError("WORKSPACE_UNAVAILABLE")
     return RuntimeBinding(
@@ -118,7 +112,6 @@ def _parse_runtime_binding(
         workspace_binding_version=version,
         workspace_status="active",
         binding_availability="available",
-        sync_policy_version=sync_policy_version,
     )
 
 

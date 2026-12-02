@@ -1,11 +1,7 @@
 import type { AgentServerConnection } from "@/lib/backend/lifecycle/agent-server-contract";
 
 export type WorkspaceExecutionReason =
-  | "WORKSPACE_UNAVAILABLE"
-  | "WORKSPACE_BINDING_CHANGED"
-  | "WORKSPACE_BUSY"
-  | "WORKSPACE_SYNC_CONFLICT"
-  | "WORKSPACE_APPLY_RECOVERY_REQUIRED";
+  "WORKSPACE_UNAVAILABLE" | "WORKSPACE_BINDING_CHANGED";
 
 export type WorkspaceExecutionReadiness = {
   readonly schemaVersion: 1;
@@ -13,9 +9,6 @@ export type WorkspaceExecutionReadiness = {
   readonly workspaceBindingVersion: number;
   readonly ready: boolean;
   readonly reason: WorkspaceExecutionReason | null;
-  readonly occupiedThreadId: string | null;
-  readonly changeSetId: string | null;
-  readonly expiresAt: string | null;
 };
 
 export type WorkspaceRuntimeClientError = {
@@ -28,9 +21,6 @@ const UUID =
 const REASONS: readonly WorkspaceExecutionReason[] = [
   "WORKSPACE_UNAVAILABLE",
   "WORKSPACE_BINDING_CHANGED",
-  "WORKSPACE_BUSY",
-  "WORKSPACE_SYNC_CONFLICT",
-  "WORKSPACE_APPLY_RECOVERY_REQUIRED",
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -60,14 +50,6 @@ export function isWorkspaceExecutionReason(
   );
 }
 
-function isUtcTimestamp(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    /^\d{4}-\d{2}-\d{2}T/u.test(value) &&
-    Number.isFinite(Date.parse(value))
-  );
-}
-
 export function parseWorkspaceExecutionReadiness(
   value: unknown,
 ): WorkspaceExecutionReadiness {
@@ -79,9 +61,6 @@ export function parseWorkspaceExecutionReadiness(
       "workspaceBindingVersion",
       "ready",
       "reason",
-      "occupiedThreadId",
-      "changeSetId",
-      "expiresAt",
     ]) ||
     value.schemaVersion !== 1 ||
     !isUuid(value.workspaceId) ||
@@ -89,22 +68,12 @@ export function parseWorkspaceExecutionReadiness(
     !Number.isSafeInteger(value.workspaceBindingVersion) ||
     value.workspaceBindingVersion <= 0 ||
     typeof value.ready !== "boolean" ||
-    (value.reason !== null && !isWorkspaceExecutionReason(value.reason)) ||
-    (value.occupiedThreadId !== null && !isUuid(value.occupiedThreadId)) ||
-    (value.changeSetId !== null && !isUuid(value.changeSetId)) ||
-    (value.expiresAt !== null && !isUtcTimestamp(value.expiresAt))
+    (value.reason !== null && !isWorkspaceExecutionReason(value.reason))
   ) {
     throw new Error("Invalid Workspace execution readiness");
   }
 
-  if (
-    (value.ready &&
-      (value.reason !== null ||
-        value.occupiedThreadId !== null ||
-        value.changeSetId !== null ||
-        value.expiresAt !== null)) ||
-    (!value.ready && value.reason === null)
-  ) {
+  if (value.ready !== (value.reason === null)) {
     throw new Error("Invalid Workspace execution readiness");
   }
 

@@ -26,7 +26,7 @@ def clients(monkeypatch):
         requests.append(request)
         payload = (
             {"workspaceId": str(WORKSPACE), "workspaceBindingVersion": 1,
-             "workspaceStatus": "active", "bindingAvailability": "available", "syncPolicyVersion": 1}
+             "workspaceStatus": "active", "bindingAvailability": "available"}
             if request.url.path.endswith("runtime-binding")
             else {"metadata": {"title": f"fresh-{len(requests)}"}}
         )
@@ -91,13 +91,11 @@ async def test_other_event_loop_never_borrows_active_client(clients):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fail", [False, True])
-async def test_control_lifespan_closes_client_after_reconciler_and_releases_owner(monkeypatch, tmp_path, clients, fail):
+async def test_control_lifespan_closes_client_after_success_or_startup_failure(monkeypatch, tmp_path, clients, fail):
     module = importlib.import_module("src.interfaces.langgraph.lifespan")
-    from src.agent.workspace.sandbox.owner_lock import AgentSandboxOwnerLock
     created, _ = clients
-    events = []
     monkeypatch.setenv("AGENT_SERVER_STATE_DIR", str(tmp_path))
-    monkeypatch.setenv("E2B_API_KEY", "fixture")
+
 
     async def prewarm():
         assert len(created) == 1 and not created[0].is_closed
@@ -105,15 +103,7 @@ async def test_control_lifespan_closes_client_after_reconciler_and_releases_owne
         if fail:
             raise RuntimeError("fixture prewarm failure")
 
-    async def reconcile(_):
-        try:
-            await asyncio.Event().wait()
-        finally:
-            assert not created[0].is_closed
-            events.append("reconciler stopped")
-
     monkeypatch.setattr(module, "get_inspection_graph", prewarm)
-    monkeypatch.setattr(module, "_sandbox_reconciler_loop", reconcile)
     app = Starlette()
     if fail:
         with pytest.raises(RuntimeError, match="fixture prewarm failure"):
@@ -122,9 +112,4 @@ async def test_control_lifespan_closes_client_after_reconciler_and_releases_owne
     else:
         async with module.lifespan(app):
             assert not created[0].is_closed
-    assert events == ["reconciler stopped"]
     assert created[0].is_closed
-    assert app.state.sandbox_owner is None
-    assert app.state.sandbox_reconciler_task is None
-    owner = AgentSandboxOwnerLock.acquire(tmp_path)
-    owner.release()

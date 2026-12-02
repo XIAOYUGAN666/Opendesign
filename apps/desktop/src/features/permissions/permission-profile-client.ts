@@ -42,14 +42,19 @@ async function invokeRecord(
   command:
     | "get_application_permission_profile"
     | "set_application_permission_profile"
-    | "reset_application_permission_profile",
+    | "reset_application_permission_profile"
+    | "get_thread_permission_profile"
+    | "set_thread_permission_profile",
   args?: Record<string, unknown>,
 ): Promise<ApplicationPermissionProfileSnapshot> {
   try {
     const value = args
       ? await invoke<unknown>(command, args)
       : await invoke<unknown>(command);
-    return parseApplicationPermissionProfileSnapshot(value);
+    return parseApplicationPermissionProfileSnapshot(
+      value,
+      command === "get_thread_permission_profile" ? 0 : 1,
+    );
   } catch (error) {
     throw safeError(error);
   }
@@ -145,4 +150,77 @@ export function asPermissionProfileClientError(
   } catch {
     return contractViolation();
   }
+}
+
+export function createConversationPermissionSelections() {
+  const application = createApplicationPermissionProfileClient();
+  const drafts = new Map<string, ApplicationPermissionProfile>();
+  const browserThreads = new Map<string, ApplicationPermissionProfile>();
+  const inherit = async () => ({
+    record: { ...(await application.get()).record, revision: 0 },
+  });
+  const save = async (
+    records: Map<string, ApplicationPermissionProfile>,
+    id: string,
+    profile: PermissionProfile,
+    expectedRevision: number,
+  ) => {
+    const current = records.get(id)?.revision ?? 0;
+    if (current !== expectedRevision)
+      throw { category: "PERMISSION_PROFILE_CONFLICT", retryable: true };
+    const record: ApplicationPermissionProfile = {
+      profile,
+      revision: current + 1,
+      schemaVersion: 1,
+      updatedAt: new Date().toISOString(),
+    };
+    records.set(id, record);
+    return { record };
+  };
+  const thread = (id: string): ApplicationPermissionProfileClient => {
+    const set = (profile: PermissionProfile, expectedRevision: number) =>
+      isTauri()
+        ? invokeRecord("set_thread_permission_profile", {
+            threadId: id,
+            profile,
+            expectedRevision,
+          })
+        : save(browserThreads, id, profile, expectedRevision);
+    return {
+      get: async () => {
+        if (isTauri())
+          return invokeRecord("get_thread_permission_profile", {
+            threadId: id,
+          });
+        const record = browserThreads.get(id);
+        return record ? { record } : inherit();
+      },
+      set,
+      reset: (revision) => set("ask_user", revision),
+    };
+  };
+  return {
+    application,
+    thread,
+    draft(id: string): ApplicationPermissionProfileClient {
+      return {
+        get: async () => {
+          const record = drafts.get(id);
+          return record ? { record } : inherit();
+        },
+        set: (profile, revision) => save(drafts, id, profile, revision),
+        reset: (revision) => save(drafts, id, "ask_user", revision),
+      };
+    },
+    async initialize(draftId: string, remoteId: string) {
+      const selection = drafts.get(draftId);
+      if (!selection) return;
+      const client = thread(remoteId);
+      const { record } = await client.get();
+      if (record.revision === 0) await client.set(selection.profile, 0);
+      else if (record.profile !== selection.profile)
+        throw { category: "PERMISSION_PROFILE_CONFLICT", retryable: true };
+      drafts.delete(draftId);
+    },
+  };
 }

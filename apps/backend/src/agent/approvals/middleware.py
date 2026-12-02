@@ -4,21 +4,25 @@ import logging
 import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, Protocol, runtime_checkable
-from uuid import UUID, uuid4
+from uuid import uuid4
 
-from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
+from langchain.agents.middleware import (
+    AgentMiddleware,
+    HumanInTheLoopMiddleware,
+    ModelRequest,
+    ModelResponse,
+)
 from langchain.agents.middleware.types import ExtendedModelResponse
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool
 from langgraph.types import Command
-from langchain.agents.middleware import HumanInTheLoopMiddleware
-from pydantic import ValidationError
 
 from src.agent.approvals.gate import (
     ExecutionAttemptRepository,
     ExecutionGate,
     ExecutionGateError,
     ExecutionPermit,
+    attempt_key,
 )
 from src.agent.approvals.grants import (
     GrantDescriptor,
@@ -30,10 +34,8 @@ from src.agent.approvals.interrupts import (
     build_approval_action,
 )
 from src.agent.approvals.normalizer import ActionNormalizer
-from src.agent.tools.user_input_contract import USER_INPUT_TOOLS
 from src.agent.approvals.policy import PermissionPolicy
 from src.agent.approvals.presentation import safe_display_for
-from src.agent.approvals.web_dispatch import bind_web_dispatch, handoff_web_dispatch_tool
 from src.agent.approvals.reviewer import (
     ReviewCallInput,
     ReviewOutcome,
@@ -47,8 +49,20 @@ from src.agent.approvals.types import (
     NormalizedAction,
     canonical_hash,
 )
+from src.agent.approvals.web_dispatch import bind_web_dispatch, handoff_web_dispatch_tool
+from src.agent.execution.approval import request_network_decision
+from src.agent.execution.backend import (
+    NativeDispatch,
+    NativeWorkspaceScope,
+    bind_native_dispatch,
+    native_action_for,
+)
+from src.agent.execution.runner_client import LocalExecutionError
+from src.agent.models.environment import ModelEnvironment
 from src.agent.plugins.catalog import PluginToolCatalog
 from src.agent.plugins.discovery_contract import PLUGIN_DISCOVERY_TOOL_NAME
+from src.agent.plugins.errors import McpToolOutcomeUnknown, PluginAdmissionError, PluginRuntimeError
+from src.agent.runtime.run_context import EffectiveRunContext
 from src.agent.subagents.collaboration.tasks import (
     COLLABORATION_TOOL_NAMES,
     KNOWLEDGE_TASK_TOOL_NAMES,
@@ -56,14 +70,10 @@ from src.agent.subagents.collaboration.tasks import (
     TaskRepository,
     TurnKey,
 )
-from src.agent.plugins.errors import McpToolOutcomeUnknown, PluginAdmissionError
-from src.agent.plugins.errors import PluginRuntimeError
-from src.agent.models.environment import ModelEnvironment
 from src.agent.tools.client import WebToolError
 from src.agent.tools.environment import ToolEnvironment, load_tool_environment
-from src.agent.runtime.run_context import EffectiveRunContext
 from src.agent.tools.errors import safe_tool_error_text, tool_error_artifact, tool_error_message
-
+from src.agent.tools.user_input_contract import USER_INPUT_TOOLS
 
 _MCP_PREPARATION_ERRORS = frozenset(
     {
@@ -322,6 +332,40 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             normalized_action_hash=action.normalized_action_hash,
         )
 
+    async def _prepare_native(self, tool_call, identity, state, effective):
+        from src.agent.execution.contracts_generated import RequestedScope4
+        from src.agent.tools.request_permissions import (
+            EXECUTE_OUTSIDE_SANDBOX,
+            matching_native_scopes,
+        )
+
+        if not isinstance(self.workspace_scope, NativeWorkspaceScope):
+            return None
+        action = native_action_for(tool_call)
+        if action is None:
+            return None
+        inputs = await self.workspace_scope.command_inputs(action)
+        return action, await self.workspace_scope.native.prepare(
+            attempt_key(identity), action, authorized=matching_native_scopes(state, effective),
+            requested=[RequestedScope4(kind="outsideSandbox")] if tool_call["name"] == EXECUTE_OUTSIDE_SANDBOX else (),
+            input_directory=inputs,
+            timeout_seconds=tool_call.get("args", {}).get("timeout"),
+        )
+
+    async def _review_native_network(self, effective, identity, state, event) -> bool:
+        if event.requires_human or effective.permission_profile == "ask_user":
+            return request_network_decision(identity, event)
+        if effective.permission_profile != "auto_review" or self.reviewer is None:
+            return False
+        request = ReviewCallInput(
+            user_intent=_latest_user_intent(state.get("messages") or []),
+            workspace_display_name=str(effective.workspace_id),
+            normalized_action={"kind": "network", "destination": {"host": event.host, "port": event.port, "protocol": event.protocol}},
+            action_identity=identity,
+        )
+        (outcome,) = await review_calls([request], reviewer=self.reviewer)
+        return outcome.status == "approved"
+
     def _grants(self, state: Mapping[str, object]) -> list[ThreadApprovalGrant]:
         values = state.get("thread_approval_grants")
         if not isinstance(values, list):
@@ -498,10 +542,14 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                 action = self.normalizer.normalize(
                     tool_call,
                     mcp_registry=call_registry,
-                    network_mode=effective.sandbox_network_mode,
                 )
                 self._web_credentials(action)
                 identity = self._identity(effective, tool_call, action)
+                native = await self._prepare_native(tool_call, identity, request.state, effective)
+            except LocalExecutionError:
+                evaluations.append(self._evaluation(tool_call=tool_call, action=None, identity=None,
+                    route="deny", reason_code="LOCAL_EXECUTION_UNAVAILABLE"))
+                continue
             except PluginAdmissionError as error:
                 category = _safe_preparation_error(error)
                 self.logger.warning(
@@ -543,6 +591,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                 matching_grant=self._matching_grant(
                     state=request.state, action=action, effective=effective
                 ),
+                native_preparation=native[1] if native is not None else None,
             )
             evaluation = self._evaluation(
                 tool_call=tool_call,
@@ -579,7 +628,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                 )
             elif decision.route == "review":
                 review_action = action.storage_value()
-                if action.kind == "web_read":
+                if action.kind in {"web_read", "permissions", "file_read", "file_write", "execute"}:
                     display = safe_display_for(tool_call=tool_call, action=action)
                     if display is None:
                         evaluation["route"] = "deny"
@@ -588,9 +637,10 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                     review_action = {
                         "kind": action.kind, "toolName": action.tool_name,
                         "normalizedActionHash": action.normalized_action_hash,
-                        "provider": "deepseek", "operation": action.normalized_payload["operation"],
                         "display": display.model_dump(mode="json"),
                     }
+                    if action.kind == "web_read":
+                        review_action.update(provider="deepseek", operation=action.normalized_payload["operation"])
                 review_evaluations.append(evaluation)
                 review_inputs.append(
                     ReviewCallInput(
@@ -649,25 +699,6 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             "execution_permits": permits,
             "review_attempts": review_attempts,
         }
-        if pending:
-            reference = None
-            seal_pending_draft = getattr(self.workspace_scope, "seal_pending_draft", None)
-            if callable(seal_pending_draft):
-                reference = await seal_pending_draft(str(uuid4()))
-            storage_value = getattr(reference, "storage_value", None)
-            if reference is not None and not callable(storage_value):
-                raise ValueError("PERMISSION_REVIEW_REQUIRED")
-            update["workspace_draft"] = (
-                storage_value() if callable(storage_value) else None
-            )
-            # Lazy workspace admission refreshes the existing run scope, while
-            # tool request state is only a request-local view. Publish that
-            # same authority together with its sealed draft before HITL pauses.
-            refreshed = getattr(self.workspace_scope, "effective_run_context", None)
-            if refreshed is not None:
-                update["effective_run_context"] = EffectiveRunContext.model_validate(
-                    refreshed
-                ).storage_value()
         return ExtendedModelResponse(
             model_response=response,
             command=Command(update=update),
@@ -811,12 +842,11 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                 action = self.normalizer.normalize(
                     tool_call,
                     mcp_registry=registry,
-                    network_mode=effective.sandbox_network_mode,
                 )
             else:
                 try:
                     action = self.normalizer.normalize(
-                        tool_call, network_mode=effective.sandbox_network_mode
+                        tool_call
                     )
                 except ActionNormalizationError as error:
                     if error.category != "ACTION_UNREGISTERED":
@@ -831,13 +861,15 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                     action = self.normalizer.normalize(
                         tool_call,
                         mcp_registry=registry,
-                        network_mode=effective.sandbox_network_mode,
                     )
                     dynamic_tool = registry.tools_by_adapter_name[action.tool_name].tool
             if action.tool_name == PLUGIN_DISCOVERY_TOOL_NAME:
                 self._require_dynamic_scope(effective)
             self._web_credentials(action)
             identity = self._identity(effective, tool_call, action)
+            native = await self._prepare_native(tool_call, identity, request.state, effective)
+        except LocalExecutionError:
+            return _safe_tool_error(tool_call, "LOCAL_EXECUTION_UNAVAILABLE")
         except PluginAdmissionError as error:
             return _safe_tool_error(tool_call, _safe_preparation_error(error))
         except ActionNormalizationError as error:
@@ -856,6 +888,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             matching_grant=self._matching_grant(
                 state=request.state, action=action, effective=effective
             ),
+            native_preparation=native[1] if native is not None else None,
         )
         if policy.route == "deny":
             return _safe_tool_error(tool_call, policy.reason_code)
@@ -878,9 +911,30 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
 
         async def invoke_admitted_tool():
             try:
-                if dynamic_tool is not None:
+                if native is not None:
+                    from src.agent.execution.backend import absolute_file_result
+                    from src.agent.tools.request_permissions import EXECUTE_OUTSIDE_SANDBOX
+
+                    native_action, preparation = native
+
+                    async def review(event) -> bool:
+                        return await self._review_native_network(effective, identity, request.state, event)
+
+                    with bind_native_dispatch(NativeDispatch(native_action, preparation, True, review)):
+                        assert isinstance(self.workspace_scope, NativeWorkspaceScope)
+                        if action.tool_name == EXECUTE_OUTSIDE_SANDBOX:
+                            output = await self.workspace_scope.backend.aexecute(tool_call["args"]["command"])
+                            return ToolMessage(
+                                name=action.tool_name, tool_call_id=tool_call["id"], content=output.output,
+                                status="success" if output.exit_code == 0 else "error",
+                            )
+                        absolute = await absolute_file_result(self.workspace_scope.backend, native_action, tool_call)
+                        if absolute is not None:
+                            return absolute
+                        result = await handler(request)
+                elif dynamic_tool is not None:
                     return await handler(request.override(tool=dynamic_tool))
-                if action.kind == "web_read":
+                elif action.kind == "web_read":
                     with bind_web_dispatch(action, identity, enabled=effective.web_access_enabled):
                         # ToolNode consumes the explicit per-call override. This
                         # capability stays in the trusted middleware request chain.
@@ -889,7 +943,8 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                         if tool is not None and callable(override):
                             return await handler(override(tool=handoff_web_dispatch_tool(tool)))
                         return await handler(request)
-                result = await handler(request)
+                else:
+                    result = await handler(request)
                 if action.kind == "execute" and isinstance(result, ToolMessage) and isinstance(result.artifact, dict):
                     exit_code = result.artifact.get("exit_code")
                     if type(exit_code) is int and exit_code != 0:
@@ -913,7 +968,10 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                 permit=permit,
                 handler=invoke_admitted_tool,
                 collaboration=(self.collaboration, sample) if sample is not None else None,
+                native=native is not None,
             )
+        except LocalExecutionError as error:
+            return _safe_tool_error(tool_call, str(error))
         except ExecutionGateError as error:
             if error.diagnostic is not None:
                 return tool_error_message(tool_call, error.category, error.diagnostic)

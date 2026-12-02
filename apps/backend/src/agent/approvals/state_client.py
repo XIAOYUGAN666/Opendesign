@@ -12,7 +12,6 @@ from src.agent.approvals.interrupts import ApprovalInterruptPayload
 from src.agent.runtime.run_context import EffectiveRunContext
 from src.agent.tools.user_input_contract import USER_INPUT_UI, UserInputPromptV1
 from src.agent.workspace.environment import PermissionProfileControlEnvironment
-from src.agent.workspace.workspace_draft import DraftReference
 
 # The official state endpoint includes transcript/tool results. Keep its bound
 # distinct from the 64 KiB client decision envelope; oversized state fails closed.
@@ -37,7 +36,6 @@ class PendingApprovalSnapshot:
     thread_id: UUID
     effective_run_context: EffectiveRunContext
     interrupts: tuple[PendingApprovalInterrupt, ...]
-    workspace_draft: DraftReference | None = None
     pending_actions: tuple[dict[str, object], ...] = ()
     thread_grants: tuple[dict[str, object], ...] = ()
     checkpoint_id: str | None = None
@@ -318,26 +316,9 @@ class ApprovalStateClient:
             effective = EffectiveRunContext.model_validate(
                 values["effective_run_context"]
             )
-            raw_draft = values.get("workspace_draft")
-            workspace_draft = (
-                None if raw_draft is None else DraftReference.from_storage(raw_draft)
-            )
         except (KeyError, ValidationError) as error:
             raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE") from error
-        except ValueError as error:
-            raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE") from error
         if effective.thread_id != thread_id:
-            raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE")
-        if workspace_draft is not None and (
-            effective.workspace_task_id != workspace_draft.task_id
-            or effective.logical_run_id != workspace_draft.logical_run_id
-            or effective.workspace_overlay_version is None
-            or workspace_draft.overlay_version
-            not in {
-                effective.workspace_overlay_version,
-                effective.workspace_overlay_version + 1,
-            }
-        ):
             raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE")
         interrupts: list[PendingApprovalInterrupt] = []
         seen_ids: set[str] = set()
@@ -382,7 +363,6 @@ class ApprovalStateClient:
             thread_id,
             effective,
             tuple(interrupts),
-            workspace_draft,
             tuple(values.get("pending_permission_actions") or []),
             tuple(values.get("thread_approval_grants") or []),
             (payload.get("checkpoint") or {}).get("checkpoint_id"),

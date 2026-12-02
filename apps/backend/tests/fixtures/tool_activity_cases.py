@@ -8,7 +8,7 @@ from src.agent.tools.schemas import (
 )
 from src.agent.middleware.file_change import (
     AvailableFileChange,
-    FileChangeIdentity,
+    FileCallIdentity,
     attach_file_change,
 )
 from src.agent.middleware.run_activity import MCPToolDisplay
@@ -151,14 +151,13 @@ def tool_ui_results(run):
             artifact=web.model_dump(mode="json") if web else {"exit_code": 0} if i == 0 else None,
         )
         if i == 3 and run:
-            identity = FileChangeIdentity(
+            identity = FileCallIdentity(
                 thread_id=run.thread_id,
                 logical_run_id=run.logical_run_id,
                 branch_checkpoint_id=run.branch_checkpoint_id,
                 task_tool_call_id=None,
                 source_message_id=SOURCE_ID,
                 tool_call_id=call["id"],
-                sandbox_generation=1,
             )
             message = attach_file_change(
                 message,

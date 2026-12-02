@@ -100,8 +100,6 @@ src/
 
 路由组合功能和应用外壳。客户端、契约、hooks、组件及单元测试放在功能目录，以工作区为例，目录查询和运行就绪分别调用各自的接口，交互测试放在 tests/e2e/。连接状态和传输放在 lib/backend/，功能通过窄接口消费，不导入启动错误类别。
 
-`features/permissions/components/permission-profile-selector.tsx` 是获准的直接 chat 产品组件：它只消费 `MyAssistantProvider` 下的 application-global authority mirror，并经 typed Desktop adapter 请求固定 control contract。它不得导入 `thread.aui.tsx`、创建 assistant-ui runtime，或把 profile/revision/grant/action/sandbox 字段加入 `runConfig`。warning acknowledgement 是 versioned presentation preference，风险视觉由 authority profile 驱动；selector 不保存 profile authority 或 generation state。Jest/typecheck/lint 覆盖 Ask/Auto mirror、conflict refresh、browser fail-closed、Full Access warning 与 persistent risk visual；2026-09-12 real Tauri WebView 进一步验证 Full warning/Cancel、online E2B、generation rotation、restart persistence 和 Full→Ask。`NEXT_PUBLIC_E2E=1` 只为 deterministic Playwright 提供不出进程的 in-memory profile fixture；普通 browser development 仍 fail closed，不会得到 profile HTTP client 或 control credential。
-
 `features/knowledge/components` 拥有静态 `/knowledge` 的 catalog/detail/intake presentation；`features/knowledge/knowledge-contract.ts` 对 public DTO 做 closed-key runtime validation，`KnowledgeClient` 只开放固定 public routes，hooks 以 abort/generation 处理 stale response，并按 server stage 在页面可见时轮询。文件入口只调用 Tauri `pick_knowledge_files`，URL 入口只接受单个公开 HTTPS 意图；两者都在操作前持续披露 MinerU、OpenAI、OpenRouter 与本机 Qdrant/artifact 边界。Frontend 不接收路径、provider body、artifact key、token、Qdrant client 或权威 job state，也不实现拖放。
 
 ## App Router 与 Client Component
@@ -177,8 +175,6 @@ function RootLayoutShell() {
 ## Workspace domain composition
 
 `features/workspaces/components/workspace-picker.tsx`、`create-workspace-dialog.tsx`、`workspace-preflight-bar.tsx`、`workspace-recovery-action.tsx` 与 `workspace-thread-tree.tsx` 是 Frontend 产品域组合，可以直接依赖 `hooks/`、`features/workspaces/`、`features/workspaces/desktop-client.ts` 和同一 assistant-ui runtime。它们负责 Workspace catalog、managed/linked create、native picker intent、relink、new-Thread selection、Send preflight 和 sidebar projection；不能持久化 raw path、复制 Thread/message state 或创建第二个 runtime。完整路径仅按架构允许的 `get_workspace_display` IPC 在项目悬浮卡片内存中展示，不扩展至普通目录 DTO、URL 或 storage。`WorkspacePicker` 使用受控 Base UI Combobox：弹层内提供搜索，项目列表保持 catalog 原顺序，选中项只在原位高亮并显示勾选；不可用但仍列出的项目可被选中以进入恢复操作，Send 继续由 gate 阻止；列表具有固定最大高度和滚动能力，“新建项目”固定在滚动区外。选择、outside press 与 Escape 会关闭弹层，不使用定时关闭。`CreateWorkspaceDialog` 在提交前选择零或一个 folder intent：零个走默认位置的 managed create（需要项目名称），一个走 linked create（使用所选文件夹的安全 display name，不再要求另填项目名称），不存在多文件夹模型；relink 始终携带既有 Workspace identity 与新 intent。项目删除只设置 `isListed=false`；会话删除、归档及运行状态是独立的 Agent-owned 语义。
-
-`components/assistant-ui/elements/` 仍只保留 generic assistant-ui presentation。Workspace-specific semantics 不写入官方元素；`thread.aui.tsx` 只接收安全的 disabled reason 和可选 Composer footer，footer 是初始空 Thread 中白色 Composer 下方的独立承托层，`WorkspacePreflightBar` 只显示项目选择、类型和紧凑的 Thread 冲突/恢复操作；不可操作 gate 的文字原因保留给 Send 的无障碍说明，对话开始后整个 footer 不再渲染。`useWorkspaceExecutionReadiness` 将当前 assistant-ui Thread ID 纳入请求和缓存键；普通对话不受远端 E2B 是否已启动或回收影响，只有服务端返回的 Workspace/binding/当前 Thread workspace 冲突状态参与 Send gate。Frontend 不管理沙箱或展示生命周期提示。
 
 Todo 展示直接消费同一 runtime 的 `useLangChainState("todos")`。`todo-list.tsx` 内的 `TodoListCard` 校验并派生展示数据，与官方 `TodoList` 同文件。卡片在 Composer 上方居中，复用 shadcn/Base UI Collapsible。展开时最多可见六项，短窗口内进一步限制高度，超出范围的任务可在列表中滚动。收起的摘要和展开的任务标题均单行省略，鼠标悬停超长标题 450 ms 后以 40 px/s 滑至末尾，移开后复位。减少动态效果时直接显示末尾。重新展开时将当前任务滚入视野，Escape 收起时将焦点还给触发器。`ThreadViewportControl` 保持箭头和等待指示器居中。
 
@@ -301,6 +297,8 @@ Prettier 的唯一配置入口是 Desktop 根 `.prettierrc.json`；保留当前�
 工具失败详情使用现有 `ToolFallbackError`。React LangChain runtime 传递同一次调用的错误状态与 artifact。前端校验 Agent Server 导出的错误契约，再以纯文本显示保留的错误原文和换行。执行结果未知使用独立提示，缺少错误 artifact 时沿已有工具结果和运行状态展示路径。
 
 权限选择器修改新运行的默认策略，已运行/待审批任务保留冻结权限。Hook 对首次读取、refresh 和 mutation 统一使用 request generation，保存中刷新等待同一 mutation；失败后读取权威 `{record}`，不保留全局资源恢复状态。读回成功可发送并显示保存未确认提示，读回失败提供重新读取。
+
+普通发送区的权限按钮使用一个图标和四字档名。单行布局只显示图标，通过无障碍名称和悬停说明提供当前档名。菜单使用日常语言概括操作，勾选显示当前设置。完全访问确认说明项目文件、工具和联网行为，使用「取消」「开启」提交选择。
 
 审批使用官方 HITL envelope 与 `approve/reject`；Python wire 经官方 SDK 映射为 `actionRequests/reviewConfigs` 后交给 UI parser，本对话允许通过独立 `grant_requests` 请求服务端签发。安全展示和权限记录类型由 `pnpm generate:approval-contracts` 从 Agent Python/官方依赖生成；`pnpm check:approval-contracts` 检查漂移。旧应用审批协议不再解析。
 

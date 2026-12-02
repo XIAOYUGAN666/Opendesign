@@ -42,7 +42,6 @@ def test_linked_create_requires_an_intent_and_serializes_only_safe_workspace_dat
             display_path="…/bridge-study",
             status="active",
             binding_version=1,
-            sync_policy_version=1,
             last_validated_at=None,
         ),
     )

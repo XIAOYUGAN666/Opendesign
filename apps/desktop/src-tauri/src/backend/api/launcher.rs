@@ -240,6 +240,7 @@ fn api_server_child_environment(
         ),
     ];
     if let Some(test_database_url) = test_database_url {
+        environment.push(("MINERU_TOKEN".to_string(), String::new()));
         environment.push(("DATABASE_URL".to_string(), test_database_url.to_string()));
     }
     environment

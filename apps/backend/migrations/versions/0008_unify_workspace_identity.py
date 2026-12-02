@@ -23,15 +23,6 @@ IDENTIFIERS = [
     ),
     ("workspace_bindings_project_fk", "workspace_bindings_workspace_fk"),
     ("workspace_bindings_project_version_unique", "workspace_bindings_workspace_version_unique"),
-    ("workspace_changesets_project_fk", "workspace_changesets_workspace_fk"),
-    ("workspace_run_leases_project_fk", "workspace_run_leases_workspace_fk"),
-    ("workspace_snapshots_project_fk", "workspace_snapshots_workspace_fk"),
-    ("workspace_tasks_binding_project_fk", "workspace_tasks_binding_workspace_fk"),
-    ("workspace_tasks_project_fk", "workspace_tasks_workspace_fk"),
-    (
-        "workspace_tasks_project_thread_binding_unique",
-        "workspace_tasks_workspace_thread_binding_unique",
-    ),
 ]
 
 

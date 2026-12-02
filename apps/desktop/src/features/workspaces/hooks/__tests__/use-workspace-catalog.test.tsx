@@ -22,7 +22,6 @@ const workspace = (
     displayPath: "…/项目",
     status: "active",
     bindingVersion: 1,
-    syncPolicyVersion: 1,
     lastValidatedAt: "2026-09-10T00:00:00.000Z",
   },
   createdAt: "2026-09-10T00:00:00.000Z",

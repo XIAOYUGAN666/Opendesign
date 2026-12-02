@@ -1,6 +1,5 @@
 import asyncio
 import json
-import os
 from types import SimpleNamespace
 from collections import Counter
 from langchain_core.runnables import RunnableConfig
@@ -13,11 +12,9 @@ from tests.fixtures.knowledge_subagent_agent import SyntheticAuthority
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from src.interfaces.langgraph import auth as authorization
-from src.agent.permission_profile.types import ApplicationPermissionProfile
-from src.agent.approvals.state_client import ApprovalStateError
+from src.agent.approvals.state_client import ApprovalStateClient, ApprovalStateError
 from src.agent.plugins.run_scope import PLUGIN_SCOPE_KEY
 from src.agent.runtime.run_context import EffectiveRunContext
-from src.agent.workspace import environment as permission_environment
 from langgraph_sdk import get_client
 from langgraph.types import interrupt
 
@@ -28,26 +25,6 @@ async def available_binding(binding):
 
 
 authorization._revalidate_binding = available_binding
-
-
-async def _fixture_permission_profile():
-    from src.agent.approvals.state_client import ApprovalStateClient
-    import importlib
-    current_environment = importlib.import_module("src.agent.workspace.environment")
-    current_environment.load_permission_profile_control_environment = _fixture_permission_environment
-    ApprovalStateClient.read_pending = _fixture_generic_pending
-    return ApplicationPermissionProfile(profile="ask_user", revision=1,
-        schemaVersion=1, updatedAt="2026-10-14T00:00:00Z")
-
-
-authorization._capture_permission_profile = _fixture_permission_profile
-
-
-def _fixture_permission_environment(_environment):
-    # The server-process harness supplies this real transport and fixture token.
-    return permission_environment.PermissionProfileControlEnvironment(
-        agent_server_url=os.environ["AGENT_SERVER_URL"],
-        agent_server_runtime_token=os.environ["AGENT_SERVER_UI_TOKEN"])
 
 
 async def _fixture_generic_pending(self, thread_id):
@@ -71,11 +48,13 @@ async def _fixture_generic_pending(self, thread_id):
         effective = EffectiveRunContext(web_access_enabled=False, thread_id=thread_id, logical_run_id=scope.logical_run_id,
             plugin_scope_ref=scope.reference, workspace_id=binding.workspace_id,
             workspace_binding_version=binding.workspace_binding_version,
-            permission_profile=profile.profile, permission_profile_revision=profile.revision,
+            permission_profile=profile.permission_profile,
+            permission_profile_revision=profile.permission_profile_revision,
             reviewer_route="human")
         return SimpleNamespace(effective_run_context=effective)
 
 
+ApprovalStateClient.read_pending = _fixture_generic_pending
 auth = authorization.auth
 
 from tests.fixtures.empty_plugin_runtime import lifespan

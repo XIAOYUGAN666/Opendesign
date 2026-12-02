@@ -198,7 +198,10 @@ def _start_api_server(
                 "if sys.platform == 'win32':\n"
                 "    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())\n"
                 "import uvicorn\n"
-                "config = uvicorn.Config('src.interfaces.api.main:app', host='127.0.0.1', "
+                "from src.infrastructure.config.settings import Settings\n"
+                "from src.interfaces.api.app_factory import create_app\n"
+                "app = create_app(Settings(_env_file=None))\n"
+                "config = uvicorn.Config(app, host='127.0.0.1', "
                 "port=int(os.environ['PHASE2_API_PORT']), log_level='warning')\n"
                 "server = uvicorn.Server(config)\n"
                 "with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:\n"
@@ -306,6 +309,7 @@ def auth_application(tmp_path: Path) -> Path:
             "disable_studio_auth": True,
         },
         "http": {
+            "app": "./src/interfaces/langgraph/app.py:app",
             "cors": {
                 "allow_origins": ["http://localhost:3000"],
                 "allow_methods": ["*"],
@@ -488,10 +492,12 @@ def test_ui_threads_are_workspace_bound_and_runs_are_closed(
             run = http.post(
                 f"/threads/{thread_id}/runs/wait",
                 headers=_headers(server.ui_token),
-                json={"assistant_id": "agent", "input": {"messages": []}},
+                json={"assistant_id": "agent", "input": {"messages": [
+                    {"role": "user", "content": "Plain chat uses no execution environment."},
+                ]}},
             )
-            assert run.status_code == 503
-            assert run.json()["detail"] == "E2B_CREDENTIAL_MISSING"
+            assert run.status_code == 200
+            assert run.json()["messages"][-1]["type"] == "ai"
 
             store = http.get(
                 "/store/items",

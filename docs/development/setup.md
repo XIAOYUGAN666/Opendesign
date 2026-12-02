@@ -11,7 +11,7 @@
 - Python 3.12 与 `uv`；FastAPI 与 Agent Server 共同使用 `apps/backend` 的环境和依赖锁，Connector 使用独立环境。
 - 开发 Rhino Provider/native Bridge 时另需 .NET SDK；只有真实 Rhino live acceptance 才需要 Rhino 8 for Windows 及其 bundled Yak。Tauri 不负责启动 Rhino。
 - Docker Desktop 中 operator-managed PostgreSQL 18，loopback `127.0.0.1:5432`；正式 `opendesign` database 只由 Alembic migration 使用，integration test 仅在同一实例创建/删除唯一命名的临时 database。
-- 真实 Agent run 需要 Agent Server 支持的 model credential。纯回答及本地 `/skills`、`/memories` 读取不需要 E2B；第一次 Workspace 目录文件或 shell 工具调用需要有效 `E2B_API_KEY`，并会使用 billable hosted compute。真实 RFEM adapter 需要 RFEM 6 与 Dlubal Python schema。
+- 真实模型需要已有的模型凭据。Windows 本机文件与命令使用随 Tauri 构建的执行器。受限档位使用支持 MXC 的 Windows。
 
 ## 初始化
 
@@ -53,16 +53,12 @@ docker build --target attachments -t attachments-markitdown:0.1.8 .
 
 启动新版本 API 前按既有部署流程运行 `uv run --frozen alembic upgrade head`，其中 `0007` 新增附件表。验收测试只迁移自己的临时数据库，不对日常数据库执行此命令。Docker/image 不可用时提取失败会保留原件，不回退到 Host 上不受限的解析进程。原件默认上限 50 MiB，每消息 10 个/100 MiB，实际限制由 API Settings 和 `/api/v1/attachments/policy` 提供。
 
-Agent Server 的 `apps/backend/.env.agent` 只保存 model、可选 LangSmith 配置及 Agent 私有 E2B 配置：
+Agent Server 从 `apps/backend/.env.agent` 读取模型、联网工具和可选追踪配置。
 
 ```powershell
 cd apps\backend
 if (-not (Test-Path .env.agent)) { Copy-Item agent.env.example .env.agent }
 ```
-
-`E2B_API_KEY` 留在 Agent Server process，不能放入 Desktop `.env*`、Tauri config、Frontend build variable 或 sandbox env。Tauri 当前不读取 launcher `.env`，也不从环境变量接受任意 command、host、port 或 assistant ID。固定开发命令、cwd、loopback host、assistant ID 与 readiness policy 由 Rust source 管理；Frontend 不读取 model/E2B credential。Agent Server URL 与 assistant ID 由 Tauri runtime validation 后交给 `MyAssistantProvider` 中唯一的官方 runtime；`NEXT_PUBLIC_E2E` 与 `NEXT_PUBLIC_E2E_AGENT_SERVER_URL` 只由 Playwright test seam 使用。
-
-`AGENT_SERVER_TEMPLATE_MANIFEST` 可指向 Agent 私有部署文件；缺失时使用 E2B SDK 默认环境，显式配置无效文件仍拒绝启动。`TASK_SANDBOX_RETENTION_POLICY_JSON` 只能由满足 schema 且基于真实冷/热运行、追问间隔、并发和 Provider 配额测量的配置填入。当前没有通过本机 live E2B 验收的测量 policy，不能填猜测值。缺失或无效时，Agent 不设置额外空闲宽限期，也不自定并发额度；后台在确认安全结算后的下一轮调和中回收。缺少 E2B credential 时，工作区文件/shell tool 仍不能执行。以上设置不进入 WebView、Thread metadata 或 sandbox environment。
 
 `NEXT_PUBLIC_BROWSER_DEV=1` 与 `NEXT_PUBLIC_BROWSER_AGENT_SERVER_URL=http://127.0.0.1:2024` 只由 `dev:browser` 注入开发浏览器 bundle。它们是公开、build-time inline 的 loopback 配置，不能保存 model credential；production static export 不设置这两个值。
 
@@ -105,7 +101,7 @@ pnpm run tauri dev
 
 Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。Desktop application `Builder::setup` 先异步启动 API child 并验证 `/ok` 的必需字段 `ok=true`、`service=api-server`、`schemaVersion=1`，再启动 Agent Server；Agent `/ok` ready 后通过 memory-only runtime principal 调固定 reconcile route，完成前不向 Frontend 发布 ready。API Server 启动失败时仍会启动 Agent child，依赖 API Server 的状态同步失败时 Desktop 保持未就绪。Frontend hydration 后只做 lifecycle/readiness 观察，ready 后由 `MyAssistantProvider` 创建唯一 assistant-ui runtime。页面刷新不会重新启动 child；Agent Server 状态同步失败且 API Server 未就绪时，对话页显示本地服务提示和「重新加载」。确认 PostgreSQL 和已配置的 Qdrant 就绪后，点击「重新加载」。Desktop 先等待 API Server 的启动结果，成功后再重试 Agent Server。Tauri 优先使用 `127.0.0.1:2024`，冲突时回退 loopback ephemeral port，并在退出时先清理 Agent、再清理 API process tree。
 
-Workspace UX 的正常路径是：仅在初始空 Thread 的 Composer 下方以轻量 `WorkspacePreflightBar` 选择或创建 managed/linked Workspace；它只显示项目选择、类型和需要用户处理的 Thread 文件冲突/恢复操作。linked Workspace 通过 Tauri native picker 产生一次性 intent 并使用安全 display name，原始路径只在 Rust/API internal boundary 使用。选择会随新 Thread 写入不可变 Workspace/binding metadata；New 清空 draft selection，对话开始后不再显示该栏。Workspace/binding/profile 校验通过即可发送普通消息；只有 Agent 首次调用文件或 shell tool 时才创建或复用该 Thread 的 E2B 工作环境。api-server 保存 Thread overlay，并在 ChangeSet apply 时按路径 hash 处理冲突。前端不显示 E2B 创建、关闭或清理操作，也没有额外沙箱等待文案。Ask/Auto 的执行网络 posture 为 offline，Full Access 为 online；不提供本机 shell fallback。
+开始新对话时选择项目和本机目录。聊天发送区提供三个权限档位。开发态运行 `pnpm tauri dev` 会先构建 Windows 执行器。
 
 ## 官方插件开发与安装
 
@@ -167,7 +163,6 @@ build 使用 Rust launcher 的 test seam：`TAURI_TEST_MODE=1`、
 `AGENT_SERVER_TEST_CONFIG` 必须同时提供。该目录必须是 `%TEMP%` 的直接子目录，config
 必须位于其中；launcher 仍用仓库 Agent workspace 的 `uv` 环境，但以临时目录作为 CWD，
 因此不会读取、复制、清空或覆盖仓库 `.langgraph_api`。该 seam 只服务一次性验收，
-不是 production configuration；实际结果见 [Phase 6 Tauri checklist](../../apps/desktop/tests/e2e/approval-phase6-tauri-checklist.md)。
 
 ## 资源目录
 

@@ -5,6 +5,10 @@ edition = "2021"
 default-run = "desktop"
 autobins = false
 
+[workspace]
+members = ["crates/execution-runner"]
+resolver = "2"
+
 # Artifact inventories contain many large files. Keep the digest implementation
 # optimized in development too, without disabling full integrity verification.
 [profile.dev.package."sha2:0.11.0"]

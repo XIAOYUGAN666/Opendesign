@@ -11,6 +11,7 @@ from src.agent.approvals.grants import (
 )
 from src.agent.approvals.presentation import safe_display_for
 from src.agent.approvals.types import NormalizedAction
+from src.agent.execution.contracts_generated import PreparedExecution
 from src.agent.permission_profile.types import PermissionProfile
 from src.agent.plugins.discovery_contract import PLUGIN_DISCOVERY_TOOL_NAME
 from src.agent.runtime.run_context import EffectiveRunContext
@@ -42,12 +43,13 @@ class PermissionPolicy:
         action: NormalizedAction,
         effective: EffectiveRunContext,
         matching_grant: ThreadApprovalGrant | None,
+        native_preparation: PreparedExecution | None = None,
     ) -> PermissionPolicyDecision:
         if effective.permission_profile != profile:
             return PermissionPolicyDecision("deny", "PROFILE_CONTEXT_MISMATCH", None)
-        expected_network_mode = "online" if profile == "full_access" else "offline"
-        if effective.sandbox_network_mode != expected_network_mode:
-            return PermissionPolicyDecision("deny", "NETWORK_PROFILE_MISMATCH", None)
+        if action.kind == "permissions":
+            route: PolicyRouteKind = {"ask_user": "human", "auto_review": "review", "full_access": "allow"}[profile]
+            return PermissionPolicyDecision(route, "PERMISSION_SCOPE_REQUESTED", None)
         if action.kind == "internal":
             return (
                 PermissionPolicyDecision("allow", "INTERNAL_CHECKPOINT_ALLOWED", None)
@@ -81,16 +83,26 @@ class PermissionPolicy:
             preference = action.normalized_payload.get("toolApprovalPreference")
             if preference == "prompt" or preference == "writes" and action.risk != "read_only":
                 return PermissionPolicyDecision(
-                    "human", "HUMAN_REVIEW_REQUIRED",
-                    ExactActionGrantDescriptor(normalized_action_hash=action.normalized_action_hash),
+                    "human", "HUMAN_REVIEW_REQUIRED", None,
                 )
+        if native_preparation is not None:
+            if action.kind not in {"file_read", "file_write", "execute"}:
+                return PermissionPolicyDecision("deny", "ACTION_UNNORMALIZABLE", None)
+            if native_preparation.decision == "forbidden":
+                return PermissionPolicyDecision("deny", "NATIVE_RULE_FORBIDDEN", None)
+            if native_preparation.decision == "needsHumanApproval":
+                return PermissionPolicyDecision("human", "HUMAN_REVIEW_REQUIRED", None)
+            if native_preparation.decision == "needsApproval" and profile == "full_access":
+                return PermissionPolicyDecision("deny", "NATIVE_RULE_FORBIDDEN", None)
         if matching_grant is not None and matches_thread_grant(
             grant=matching_grant, action=action, effective=effective
         ):
             return PermissionPolicyDecision(
                 "allow", "THREAD_GRANT_MATCHED", matching_grant.descriptor
             )
-        if action.kind != "web_read" and (
+        if native_preparation is not None and native_preparation.decision == "allow":
+            return PermissionPolicyDecision("allow", "BASELINE_ACTION_ALLOWED", None)
+        if native_preparation is None and action.kind != "web_read" and (
             action.kind in {"file_read", "file_write"} or action.risk == "read_only"
         ):
             return PermissionPolicyDecision("allow", "BASELINE_ACTION_ALLOWED", None)

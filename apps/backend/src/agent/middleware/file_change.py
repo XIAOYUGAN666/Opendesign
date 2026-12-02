@@ -3,6 +3,7 @@
 from typing import Annotated, Any, Literal
 from contextvars import ContextVar
 import posixpath
+from pathlib import PureWindowsPath
 from uuid import UUID
 
 from langchain_core.messages import ToolMessage
@@ -18,10 +19,6 @@ from pydantic import (
 from pydantic.alias_generators import to_camel
 from langchain.agents.middleware import AgentMiddleware
 from langchain_core.messages import AIMessage
-from src.agent.workspace.filesystem.file_capture import (
-    capture_file_snapshot,
-    verify_edit,
-)
 
 SNAPSHOT_MAX_BYTES = 256 * 1024
 FILE_CHANGE_MAX_BYTES = 1024 * 1024
@@ -42,12 +39,8 @@ class FileCallIdentity(EvidenceModel):
     tool_call_id: str = Field(min_length=1, max_length=512)
 
 
-class FileChangeIdentity(FileCallIdentity):
-    sandbox_generation: int = Field(ge=1)
-
-
 class FileChangeBase(EvidenceModel):
-    identity: FileChangeIdentity
+    identity: FileCallIdentity
     operation: Literal["edit", "write"]
     virtual_path: str = Field(pattern=r"^/workspace/", max_length=1024)
 
@@ -143,75 +136,39 @@ class FileCaptureScope:
         _CAPTURE.reset(self.token)
 
 
-async def capture_mutation(*, session, path, operation, invoke, expected_input):
+class NativeMutationEvidence(EvidenceModel):
+    occurrences: int | None
+    before_text: str | None
+    after_text: str | None
+
+
+def record_native_file_change(
+    path: str, operation: Literal["write", "edit"], evidence: NativeMutationEvidence
+) -> None:
     scope = _CAPTURE.get()
-    if (
-        scope is None
-        or posixpath.normpath(path) != path
-        or not path.startswith("/workspace/")
-    ):
-        return await invoke()
+    path = path.removeprefix("/workspace/")
+    if scope is None or not path or PureWindowsPath(path).drive or path.startswith(("/", "\\")):
+        return
+    virtual_path = f"/workspace/{path}"
     try:
-        identity = FileChangeIdentity(
-            **scope.identity.model_dump(),
-            sandbox_generation=session.managed.record.generation,
-        )
-        FileChangeBase(identity=identity, operation=operation, virtual_path=path)
-    except (ValueError, TypeError):
-        return await invoke()
-    reason = None
-    before = None
-    try:
-        before = await capture_file_snapshot(session.managed.sandbox, path)
-    except Exception:
-        reason = "capture_failed"
-    result = (
-        await invoke()
-    )  # Mutation exceptions/cancellation belong to the original gate.
-    if result.error:
-        return result
-    try:
-        after = await capture_file_snapshot(session.managed.sandbox, path)
-        reason = (
-            reason or (before.reason if before else "capture_failed") or after.reason
-        )
-        if not reason:
-            if after.data is None:
-                reason = "evidence_conflict"
-            elif operation == "edit":
-                if (
-                    before.data is None
-                    or before.identity[:3] != after.identity[:3]
-                    or not verify_edit(
-                        before.data,
-                        after.data,
-                        expected_input["old_string"],
-                        expected_input["new_string"],
-                        expected_input["replace_all"],
-                        result.occurrences,
-                    )
-                ):
-                    reason = "evidence_conflict"
-            elif not before.missing or after.data != expected_input["content"].encode(
-                "utf-8"
-            ):
-                reason = "evidence_conflict"
-        if not reason:
-            scope.record = AvailableFileChange(
-                identity=identity,
+        if evidence.after_text is None:
+            scope.record = UnavailableFileChange(
+                identity=scope.identity,
                 operation=operation,
-                virtual_path=path,
-                before_text=None if before.missing else before.data.decode("utf-8"),
-                after_text=after.data.decode("utf-8"),
-                occurrences=getattr(result, "occurrences", None),
+                virtual_path=virtual_path,
+                reason="too_large",
             )
-            return result
-    except Exception:
-        reason = "capture_failed"
-    scope.record = UnavailableFileChange(
-        identity=identity, operation=operation, virtual_path=path, reason=reason
-    )
-    return result
+        else:
+            scope.record = AvailableFileChange(
+                identity=scope.identity,
+                operation=operation,
+                virtual_path=virtual_path,
+                before_text=evidence.before_text,
+                after_text=evidence.after_text,
+                occurrences=evidence.occurrences,
+            )
+    except ValidationError:
+        return  # Evidence availability does not affect the native receipt.
 
 
 class FileChangeMiddleware(AgentMiddleware):

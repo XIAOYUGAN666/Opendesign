@@ -16,9 +16,6 @@ const readiness = {
   workspaceBindingVersion: 1,
   ready: true,
   reason: null,
-  occupiedThreadId: null,
-  changeSetId: null,
-  expiresAt: null,
 };
 
 describe("useWorkspaceExecutionReadiness", () => {

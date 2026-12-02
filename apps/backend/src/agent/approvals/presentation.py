@@ -3,11 +3,15 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Mapping
+from pathlib import PureWindowsPath
 from urllib.parse import unquote
+
+from pydantic import ValidationError
 
 from src.agent.approvals.grants import GrantDescriptor
 from src.agent.approvals.redaction import redact_for_review
 from src.agent.approvals.types import NormalizedAction, canonical_hash
+from src.agent.tools.request_permissions import EXECUTE_OUTSIDE_SANDBOX, PermissionRequestArgs
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
 _URL_CREDENTIALS = re.compile(r"(?i)(https?://)[^/@\s:]+:[^/@\s]+@")
@@ -106,27 +110,39 @@ def safe_display_for(*, tool_call: Mapping[str, object], action: NormalizedActio
         detail = _presentation_text(command, limit=512)
         if not detail:
             return None
-        return ApprovalDisplay(
-            title="执行命令",
-            summary="将在当前 Workspace 的离线 E2B 项目中运行。",
-            detail=detail,
-        )
-    if action.kind == "file_write":
-        path = action.normalized_payload.get("filePath")
-        digest = action.normalized_payload.get("contentSha256")
-        args = tool_call.get("args")
-        content = args.get("content") if isinstance(args, dict) else None
-        if (
-            not isinstance(path, str)
-            or not isinstance(digest, str)
-            or not isinstance(content, str)
-        ):
+        if action.tool_name == EXECUTE_OUTSIDE_SANDBOX:
+            justification = args.get("justification") if isinstance(args, dict) else None
+            summary = "本次命令将直接使用本机权限。"
+            if isinstance(justification, str):
+                summary += " " + _presentation_text(justification, limit=180)
+            return ApprovalDisplay(title="直接运行命令", summary=summary, detail=detail)
+        return ApprovalDisplay(title="执行命令", summary="将在当前目录运行命令。", detail=detail)
+    if action.kind in {"file_read", "file_write"}:
+        path = action.normalized_payload.get("filePath", action.normalized_payload.get("path"))
+        if not isinstance(path, str):
             return None
-        size = len(content.encode("utf-8"))
+        writing = action.kind == "file_write"
+        verb = "写入" if action.tool_name == "write_file" else "修改" if writing else "读取"
         return ApprovalDisplay(
-            title="写入文件",
-            summary="将在当前 Workspace 的离线 E2B 项目中修改文件。",
-            detail=f"{path} · {size} bytes · SHA-256: {digest}",
+            title=f"{verb}文件" if action.tool_name != "ls" else "查看文件夹",
+            summary=f"需要访问{_file_location(path)}。",
+            detail=_file_location(path),
+        )
+    if action.kind == "permissions":
+        try:
+            request = PermissionRequestArgs.model_validate(tool_call.get("args"))
+        except ValidationError:
+            return None
+        descriptions: list[str] = []
+        for scope in request.scopes:
+            if scope.kind == "network":
+                descriptions.append(f"联网 {_presentation_text(scope.host, limit=200)}:{scope.port}")
+            else:
+                descriptions.append(f"{'写入' if scope.kind == 'write' else '读取'} {_file_location(scope.path)}")
+        return ApprovalDisplay(
+            title="申请权限",
+            summary="授权在本对话内有效。" if request.lifetime == "session" else "授权在本轮任务内有效。",
+            detail="；".join(descriptions)[:512],
         )
     if action.kind == "mcp" and action.tool_identity is not None:
         digest = action.normalized_payload.get("argsSha256")
@@ -144,6 +160,13 @@ def safe_display_for(*, tool_call: Mapping[str, object], action: NormalizedActio
             detail=f"工具身份 SHA-256: {identity_digest} · 参数 SHA-256: {digest}",
         )
     return None
+
+
+def _file_location(path: str) -> str:
+    if PureWindowsPath(path).is_absolute():
+        name = _presentation_text(PureWindowsPath(path).name, limit=180)
+        return f"本机的 {name}" if name else "本机目录"
+    return _presentation_text(path, limit=220)
 
 
 def grant_display_for(grant_descriptor: GrantDescriptor):

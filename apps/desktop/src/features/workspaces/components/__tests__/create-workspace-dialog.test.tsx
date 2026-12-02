@@ -20,7 +20,6 @@ const workspace = {
     displayPath: "…/桥梁项目",
     status: "active" as const,
     bindingVersion: 2,
-    syncPolicyVersion: 1,
     lastValidatedAt: null,
   },
   createdAt: null,

@@ -42,6 +42,7 @@ venv/
 target/
 debug/
 release/
+apps/desktop/src-tauri/binaries/execution-runner-*.exe
 
 # Universal & OS
 .DS_Store

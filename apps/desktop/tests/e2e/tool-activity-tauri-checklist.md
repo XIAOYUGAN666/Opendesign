@@ -1,7 +1,5 @@
 # 分类工具 UI 原生验收
 
-状态：2026-10-31 完成 Windows Tauri 启动与已有会话历史加载的基础 smoke；工具详情、缩放及真实 RFEM/Rhino 联合验收未执行。浏览器官方 Runtime、真实 E2B 合成文件与原生基础 smoke 分别记录，不互相代替。
-
 ## 验收范围
 
 - 使用一次性 Thread，记录当前代码、Windows 缩放、主题及 connector 版本；不记录 credential 或不必要本地路径。
@@ -13,6 +11,5 @@
 ## 当前证据边界
 
 - 产品浏览器：由 `tool-activity.spec.ts` 和其截图验证。
-- 真实 E2B：由 `tests/live/test_file_change_capture.py` 验证完整前后像与冲突降级；权限/checkpoint 由独立集成测试验证。
 - Windows WebView 基础 smoke：现有 debug 原生窗口加载当前前端，确认原生 Tauri 上下文、1280×840 viewport、已有会话历史与折叠活动记录可加载，已结束历史无持续 shimmer。没有新建运行或发起模型/工程工具调用，也没有把旧历史中的工程软件状态当作当前连接证据。
 - Windows WebView 工具详情交互、系统 DPI/缩放和真实工程 connector 调用：未执行，不计为通过。基础启动与历史加载不能替代这些验收。

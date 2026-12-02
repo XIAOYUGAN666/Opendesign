@@ -9,6 +9,6 @@
 - Agent 调用业务能力走受保护的 typed HTTP，保持 scoped principal。禁止共享数据库连接、私有路径、token 与其他运行状态。MCP 保留签名声明及标准协议，每个插件保持独立的发行物和工具 schema。
 - Tauri 启动两个 loopback 进程并管理 readiness 与退出。业务 API 的 Windows Selector loop 与 Agent 的 stdio 运行条件分别验证。错误、日志和契约只暴露安全信息。
 - `skills/` 和 `memories/` 是只读 Agent 指令资源。配置及本机状态均留在 Git 忽略路径中。修改 memories 前读 [资源规则](memories/AGENTS.md)。
-- 在后端根运行 `uv lock --check`、`uv run --frozen python -m pytest -q`、业务范围的 Ruff/mypy 和相关集成测试。真实 Provider、Qdrant、E2B、Connector 与 Windows WebView 的证据单独记录。详见[验证](../../docs/development/testing.md)。
+- 在后端根运行 `uv lock --check`、`uv run --frozen python -m pytest -q`、业务范围的 Ruff/mypy 和相关集成测试。真实 Provider、Qdrant、Windows MXC、Connector 与 Windows WebView 的证据单独记录。详见[验证](../../docs/development/testing.md)。
 
 入口与归属见 [后端文档](docs/README.md)。

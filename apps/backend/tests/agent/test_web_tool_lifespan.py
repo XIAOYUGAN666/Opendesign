@@ -38,21 +38,14 @@ async def test_lifespan_closes_client_after_cancel(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_app_lifespan_borrows_same_client_from_request_task(monkeypatch):
+async def test_app_lifespan_borrows_same_client_from_request_task(monkeypatch, tmp_path):
     import contextvars
     import importlib
     from src.agent.tools.client import borrow_web_client
     module = importlib.import_module("src.interfaces.langgraph.app")
-    class Owner:
-        @classmethod
-        def acquire(cls, path):
-            return cls()
-        def release(self):
-            pass
     async def inspection():
         return None
-    monkeypatch.setattr("src.interfaces.langgraph.lifespan.os.environ", {})
-    monkeypatch.setattr("src.interfaces.langgraph.lifespan.AgentSandboxOwnerLock", Owner)
+    monkeypatch.setenv("AGENT_SERVER_STATE_DIR", str(tmp_path))
     monkeypatch.setattr("src.interfaces.langgraph.lifespan.get_inspection_graph", inspection)
     async with module.app.router.lifespan_context(module.app):
         async with borrow_web_client() as first:

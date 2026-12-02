@@ -34,6 +34,7 @@
     "generate:agent-http-contracts": "node scripts/generate-agent-http-contract.mjs",
     "check:agent-http-contracts": "node scripts/generate-agent-http-contract.mjs --check",
     "test:native:agent-http": "node scripts/native-agent-http.mjs",
+    "test:native:permissions": "node scripts/native-permissions.mjs",
     "generate:knowledge-contracts": "node scripts/generate-knowledge-contracts.mjs",
     "check:knowledge-contracts": "node scripts/generate-knowledge-contracts.mjs --check",
     "prepare:knowledge-assets": "node --input-type=module -e \"import {copyFile,cp,mkdir} from 'node:fs/promises'; await mkdir('public/pdfjs',{recursive:true}); await copyFile('node_modules/pdfjs-dist/LICENSE','public/pdfjs/LICENSE'); await copyFile('node_modules/pdfjs-dist/build/pdf.worker.min.mjs','public/pdf.worker.min.mjs'); for(const name of ['cmaps','standard_fonts','wasm']) await cp('node_modules/pdfjs-dist/'+name,'public/pdfjs/'+name,{recursive:true});\"",

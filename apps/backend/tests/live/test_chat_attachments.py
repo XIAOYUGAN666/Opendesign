@@ -1,22 +1,19 @@
 """Opt-in provider evidence using only synthetic media and task-owned sandbox."""
 import asyncio
 import base64
-import hashlib
 import os
 import struct
 import zlib
-from uuid import uuid4
 from pathlib import Path
 
 import pytest
-from e2b import AsyncSandbox
-from langchain_e2b import AsyncE2BSandbox
 from langchain_core.messages import HumanMessage
-from src.agent.models.factory import create_model
-from src.agent.models.environment import load_model_environment
-from src.agent.attachments.model_capabilities import model_capabilities
 
-pytestmark = pytest.mark.skipif(os.getenv("RUN_CHAT_ATTACHMENTS_LIVE") != "1", reason="Opt in to synthetic model/E2B attachment probes")
+from src.agent.attachments.model_capabilities import model_capabilities
+from src.agent.models.environment import load_model_environment
+from src.agent.models.factory import create_model
+
+pytestmark = pytest.mark.skipif(os.getenv("RUN_CHAT_ATTACHMENTS_LIVE") != "1", reason="Opt in to synthetic live model attachment probes")
 
 
 def blue_png():
@@ -54,22 +51,3 @@ async def test_selected_openai_model_reads_standard_pdf(model_id):
             {"type": "file", "base64": base64.b64encode(data).decode(), "mime_type": "application/pdf", "filename": "synthetic.pdf"},
         ])])
     assert "731" in response.text
-
-
-@pytest.mark.asyncio
-async def test_e2b_original_input_round_trip_outside_workspace():
-    if not os.getenv("E2B_API_KEY"):
-        pytest.fail("E2B credential missing for explicitly requested live probe")
-    sandbox = await AsyncSandbox.create(timeout=180, secure=True, allow_internet_access=False, envs={}, metadata={"owner": "attachment-verification", "run_id": str(uuid4())})
-    try:
-        backend = AsyncE2BSandbox(sandbox=sandbox, workdir="/home/user")
-        payload = b"\x00\xff synthetic attachment original\r\n"
-        path = f"/attachments/{uuid4()}/original/input.bin"
-        results = await backend.aupload_files([(path, payload)])
-        assert results[0].error is None
-        assert (await backend.adownload_files([path]))[0].content == payload
-        response = await backend.aexecute(f"python -c \"import hashlib; print(hashlib.sha256(open('{path}','rb').read()).hexdigest())\"", timeout=20)
-        assert response.exit_code == 0 and hashlib.sha256(payload).hexdigest() in response.output
-    finally:
-        await asyncio.wait_for(asyncio.shield(sandbox.kill()), 30)
-        assert not await sandbox.is_running()

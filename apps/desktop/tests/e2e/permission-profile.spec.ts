@@ -11,6 +11,8 @@ test.describe("application permission profile", () => {
     await expect(selector).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(selector).toHaveAccessibleName("应用权限设置：帮我批准");
+    await expect(selector).toHaveText("帮我批准");
+    await expect(selector.locator("svg")).toHaveCount(1);
     await expect(selector).toBeFocused();
     await selector.click();
     const selected = page.getByRole("menuitemradio", { name: /^帮我批准/ });
@@ -69,9 +71,9 @@ test.describe("application permission profile", () => {
     await expect(selector).toBeEnabled();
     const initialLabel = await selector.getAttribute("aria-label");
     await selector.click();
-    await page.getByRole("menuitemradio", { name: /^完全访问权限/ }).click();
+    await page.getByRole("menuitemradio", { name: /^完全访问/ }).click();
     await expect(
-      page.getByRole("dialog", { name: "要开启完全访问权限吗？" }),
+      page.getByRole("dialog", { name: "开启完全访问？" }),
     ).toBeVisible();
     await expect(
       page.locator('[data-slot="dropdown-menu-content"]'),
@@ -79,26 +81,23 @@ test.describe("application permission profile", () => {
     await expect(page.getByRole("dialog").locator(":focus")).toHaveCount(1);
     await page.getByRole("button", { name: "取消" }).click();
     await expect(
-      page.getByRole("dialog", { name: "要开启完全访问权限吗？" }),
+      page.getByRole("dialog", { name: "开启完全访问？" }),
     ).toHaveCount(0);
     await expect(selector).toHaveAttribute("aria-label", initialLabel!);
 
     await selector.click();
-    await page.getByRole("menuitemradio", { name: /^完全访问权限/ }).click();
-    await page.getByRole("button", { name: "确认并切换" }).click();
-    await expect(selector).toHaveAttribute(
-      "aria-label",
-      "应用权限设置：完全访问权限",
-    );
+    await page.getByRole("menuitemradio", { name: /^完全访问/ }).click();
+    await page.getByRole("button", { name: "开启" }).click();
+    await expect(selector).toHaveAccessibleName("应用权限设置：完全访问");
+    await expect(selector).toHaveText("完全访问");
     await selector.click();
-    await page.getByRole("menuitemradio", { name: /^完全访问权限/ }).click();
+    await page.getByRole("menuitemradio", { name: /^完全访问/ }).click();
     await expect(
-      page.getByRole("dialog", { name: "要开启完全访问权限吗？" }),
-    ).toBeVisible();
+      page.getByRole("dialog", { name: "开启完全访问？" }),
+    ).toHaveCount(0);
     await expect(
       page.locator('[data-slot="dropdown-menu-content"]'),
     ).toHaveCount(0);
-    await page.getByRole("button", { name: "取消" }).click();
-    await expect(selector).toHaveAccessibleName("应用权限设置：完全访问权限");
+    await expect(selector).toHaveAccessibleName("应用权限设置：完全访问");
   });
 });

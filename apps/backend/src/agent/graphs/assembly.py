@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any
 from deepagents.backends.protocol import BackendProtocol, SandboxBackendProtocol
 from deepagents.middleware.filesystem import FilesystemMiddleware
 from deepagents.middleware.summarization import create_summarization_middleware
-from e2b import AsyncSandbox
 
 from src.agent.graphs.backend import create_backend_param
 from src.agent.runtime.context import create_context_schema_param
@@ -27,6 +26,7 @@ from src.agent.graphs.knowledge_subagent import knowledge_role
 from src.agent.subagents.knowledge_researcher.dependencies import KnowledgeSafeSummarization
 from src.agent.graphs.system_prompt import create_system_prompt_param
 from src.agent.tools import create_tools_param
+from src.agent.tools.request_permissions import execute_outside_sandbox, request_permissions
 from src.agent.plugins.catalog import PluginToolCatalog
 from src.agent.subagents.collaboration.tasks import TaskRepository
 from src.agent.subagents.collaboration.tools import create_collaboration_tools, create_knowledge_task_tools
@@ -51,7 +51,6 @@ def assemble_agent_params(
     *,
     model_environment: ModelEnvironment,
     logger: logging.Logger,
-    sandbox: AsyncSandbox | None = None,
     backend: SandboxBackendProtocol | None = None,
     workspace_execution: bool = False,
     workspace_scope: object | None = None,
@@ -76,29 +75,18 @@ def assemble_agent_params(
             plugin_roles, plugin_catalog, effective_run_context, collaboration_repository,
         )
     tools = [*create_tools_param(), *plugin_catalog.tools, *task_tools]
+    if workspace_scope is not None:
+        tools.append(request_permissions)
+        if effective_run_context is not None and effective_run_context.permission_profile != "full_access":
+            tools.append(execute_outside_sandbox)
     question_tools = eligible_user_input_tool_names(
         effective_run_context if workspace_scope is not None else None,
         can_steer=collaboration_repository is not None,
     )
     tools.extend(tool for tool in (request_user_input, request_user_input_async) if tool.name in question_tools)
-    if backend is None:
-        backend_param = (
-            create_backend_param(
-                skills_root=skills_root, attachment_backend=attachment_backend
-            )
-            if sandbox is None
-            else create_backend_param(
-                sandbox=sandbox,
-                skills_root=skills_root,
-                attachment_backend=attachment_backend,
-            )
-        )
-    else:
-        backend_param = create_backend_param(
-            backend=backend,
-            skills_root=skills_root,
-            attachment_backend=attachment_backend,
-        )
+    backend_param = create_backend_param(
+        backend=backend, skills_root=skills_root, attachment_backend=attachment_backend,
+    )
     model = create_model_param(model_environment=model_environment)
     params: dict[str, Any] = {
         "model": model,

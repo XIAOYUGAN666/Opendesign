@@ -23,10 +23,6 @@ def effective() -> EffectiveRunContext:
         logical_run_id=uuid4(),
         workspace_id=uuid4(),
         workspace_binding_version=1,
-        workspace_snapshot_id=uuid4(),
-        workspace_run_lease_id=uuid4(),
-        sandbox_generation=1,
-        sandbox_network_mode="offline",
         permission_profile="ask_user",
         permission_profile_revision=1,
         reviewer_route="human",
@@ -87,7 +83,7 @@ def test_safe_display_is_useful_without_leaking_authority_or_secrets(
     assert str(effective().workspace_id) not in public
     if action.kind == "file_write":
         assert "/workspace/result.txt" in public
-        assert action.normalized_payload["contentSha256"] in public
+        assert action.normalized_payload["contentSha256"] not in public
 
 
 def test_registered_mcp_presentation_uses_identity_and_argument_digest_only() -> None:

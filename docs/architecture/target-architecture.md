@@ -63,27 +63,9 @@ apps/desktop/
 2. 严禁复制状态：状态只由实际知道它的单元拥有，不手写第二套 remote state machine，也不把不同 failure 压成通用 error。
 3. 严禁绕过官方协议：跨单元只通过 runtime-validated Tauri IPC、明确 HTTP API、LangGraph SDK/HTTP 或标准 MCP contract 通信。
 
-## 已接受的 Workspace、WorkspaceBinding、Sandbox 与权限方向
+## Workspace 与本机执行
 
-Phase 0B 接受了以下长期边界，当前实现成熟度见[当前状态](../status.md)：
-
-- [ADR 0003](adr/0003-project-workspace-api-ownership.md)：独立 Business API 拥有 Workspace catalog、唯一 primary Workspace binding、本机私有路径、snapshot、lease、changeset 与回写事务。
-- [ADR 0004](adr/0004-use-project-scoped-e2b-sandboxes.md)：保留 E2B 为 v1 唯一文件和 shell execution provider、禁止本机执行 fallback 的决定；Workspace-scoped generation 已由 ADR 0015 取代。
-- [ADR 0005](adr/0005-use-workspace-snapshots-and-changesets.md)：本机 Workspace 是事实源；对话使用独立 snapshot/overlay，通过逐路径冲突校验和可恢复 journal 回写。
-- [ADR 0015](adr/0015-use-thread-scoped-execution-environments.md)：活 E2B generation 按 Thread 隔离并惰性创建；同一 Thread 可复用匹配实例，idle grace 和容量上限必须来自有效实测配置，回收由 Agent Server 自动完成。
-- [ADR 0006](adr/0006-use-an-application-global-permission-profile.md)：三档 permission profile 是 Agent Server-owned application-global record；`once` 与 Thread grant 仍受 action、Thread、Workspace、binding、sandbox generation 和 policy revision 限制。
-- [ADR 0012](adr/0012-gate-model-tools-with-action-bound-permits.md)：所有模型可见 action 在 Agent Server 经 canonical normalization、hard deny、policy、durable permit 和 execution-attempt claim 后才可交给真实 tool/Provider；Tauri 只代理固定 profile control route，Frontend 只呈现 authority mirror。
-
-当前 `apps/backend` 已实现并接入当前 Workspace path；Phase 4–6 的 application-global profile、permit gate、Full Access online generation 与 Approval Card/user resume 已有实现和分层验证。Thread-scoped E2B lifecycle 的 deterministic tests 已通过，但真实 PostgreSQL、当前 E2B Template/policy 和 Tauri acceptance 未完成；生产 MCP/RFEM execution 仍按各自证据分级。ADR 0012 的真实 provider/WebView evidence 仍以[当前状态](../status.md)为准。
-
-[ADR 0009](adr/0009-enforce-project-bound-thread-metadata.md) 接受了 Phase 2 的
-Workspace-bound Thread 方向：api-server 继续拥有 Workspace/binding validation，Agent
-Server 通过官方 Auth 拥有 Thread authorization 与 legacy migration，Tauri 只负责
-scoped token 分发和 startup trigger，sidebar 只是 assistant-ui Thread store 的
-projection。Workspace/binding/profile 在 run admission 时验证；匹配 E2B generation 只在
-首次 workspace tool 调用时创建或连接，纯回答不需要 E2B。当前 Phase 3 offline 与
-Phase 5 profile-bound online generation 已接通，但
-不得把后续 target Provider/host execution 方向当成已经实现的能力。
+Workspace 持有项目身份与列表可见性，WorkspaceBinding 持有活动目录及版本。业务 API 验证绑定与使用范围。Tauri 在本机按绑定启动并管理执行器。Agent 持有档位、规则、审批与运行冻结。前端只经声明的入口操作。交付实现按 [ADR 0021](adr/0021-local-execution-and-permission-profiles.md) 验证。
 
 ## 通信与状态所有权
 
@@ -118,5 +100,3 @@ api-server 负责 business validation/authorization/database error；Tauri 负�
 - 若目标需要改变 deployment、security 或 process ownership，先记录范围、代价、回退方式并更新 ADR/本文；能力落地且有 executable verification 后再更新当前文档。
 
 相关事实源：[当前架构](overview.md)、[Desktop 架构](../../apps/desktop/docs/architecture.md)、[Frontend 工程规范](../../apps/desktop/docs/frontend-engineering.md)、[Tauri 工程规范](../../apps/desktop/docs/tauri-engineering.md) 和 [目标 API Server](target-api-server.md)。
-
-通用联网读取保持 Agent Server 工具扩展点归属，使用现有审批、claim 和标准工具结果；不进入工程 MCP Connector 或 Business API，也不授予 E2B shell 全网权限。[决定](adr/0018-use-gated-model-independent-web-tools.md)与当前实现证据分别维护。

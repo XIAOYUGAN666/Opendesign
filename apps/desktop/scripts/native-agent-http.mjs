@@ -354,7 +354,6 @@ const workspace = {
     displayPath: "…/fixture",
     status: "active",
     bindingVersion: 1,
-    syncPolicyVersion: 1,
     lastValidatedAt: null,
   },
   createdAt: null,
@@ -521,9 +520,6 @@ const server = createServer(async (request, response) => {
           workspaceBindingVersion: 1,
           ready: true,
           reason: null,
-          occupiedThreadId: null,
-          changeSetId: null,
-          expiresAt: null,
         },
         10,
       );

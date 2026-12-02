@@ -384,7 +384,6 @@ async def run_approval_probe(case: str) -> dict[str, object]:
                 "AGENT_SERVER_STATE_DIR": str(application / "private-state"),
                 "PYTHONPATH": str(AGENT_ROOT),
                 "P02_AGENT_ROOT": str(AGENT_ROOT),
-                "E2B_API_KEY": "",
                 "LANGSMITH_TRACING": "false",
             },
         ) as server:

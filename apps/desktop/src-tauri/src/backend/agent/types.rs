@@ -89,6 +89,7 @@ impl AgentServerCredentials {
         AgentServerLaunchConfig {
             api_server_endpoint,
             api_server_agent_token,
+            execution_runner: None,
             agent_server_url: format!("http://{AGENT_SERVER_HOST}:{port}"),
             ui_token: self.ui_token.clone(),
             runtime_token: self.runtime_token.clone(),
@@ -102,6 +103,7 @@ pub(crate) struct AgentServerStartContext {
     pub api_server_endpoint: Option<ApiServerEndpoint>,
     pub api_server_agent_token: Option<AgentServerApiToken>,
     pub credentials: AgentServerCredentials,
+    pub execution_runner: Option<crate::execution::RunnerConnection>,
 }
 
 impl AgentServerStartContext {
@@ -110,6 +112,7 @@ impl AgentServerStartContext {
         Self {
             api_server_endpoint,
             api_server_agent_token: None,
+            execution_runner: None,
             credentials: AgentServerCredentials {
                 ui_token: AgentUiAccessToken::from_secret("test-ui-access-token"),
                 runtime_token: AgentRuntimeAccessToken::from_secret("test-runtime-access-token"),
@@ -119,11 +122,13 @@ impl AgentServerStartContext {
     }
 
     pub(crate) fn launch_config(&self, port: u16) -> AgentServerLaunchConfig {
-        self.credentials.launch_config(
+        let mut configuration = self.credentials.launch_config(
             port,
             self.api_server_endpoint.clone(),
             self.api_server_agent_token.clone(),
-        )
+        );
+        configuration.execution_runner = self.execution_runner.clone();
+        configuration
     }
 }
 
@@ -131,6 +136,7 @@ impl AgentServerStartContext {
 pub(crate) struct AgentServerLaunchConfig {
     pub api_server_endpoint: Option<ApiServerEndpoint>,
     pub api_server_agent_token: Option<AgentServerApiToken>,
+    pub execution_runner: Option<crate::execution::RunnerConnection>,
     pub agent_server_url: String,
     pub ui_token: AgentUiAccessToken,
     pub runtime_token: AgentRuntimeAccessToken,

@@ -110,7 +110,7 @@ def test_knowledge_migration_upgrade_preserves_workspace_and_refuses_retired_dow
     postgres_url: str,
 ) -> None:
     config = _config(postgres_url)
-    command.upgrade(config, "0004_allow_pre_snapshot_abort")
+    command.upgrade(config, "0002_project_unavailable")
     engine = create_engine(postgres_url)
     workspace_id = "10000000-0000-0000-0000-000000000001"
     binding_id = "20000000-0000-0000-0000-000000000001"
@@ -127,9 +127,9 @@ def test_knowledge_migration_upgrade_preserves_workspace_and_refuses_retired_dow
             text(
                 "INSERT INTO workspace_bindings "
                 "(id, project_id, kind, canonical_root_private, canonical_root_key_private, "
-                "display_name, binding_version, sync_policy_version, workspace_revision, status) "
+                "display_name, binding_version, status) "
                 "VALUES (:binding_id, :workspace_id, 'managed', 'private', 'private-key', "
-                "'preserved', 1, 1, 1, 'active')"
+                "'preserved', 1, 'active')"
             ),
             {"binding_id": binding_id, "workspace_id": workspace_id},
         )
@@ -172,7 +172,7 @@ def test_knowledge_migration_upgrade_preserves_workspace_and_refuses_retired_dow
     import pytest
 
     with pytest.raises(RuntimeError, match="require the document revision runtime"):
-        command.downgrade(config, "0004_allow_pre_snapshot_abort")
+        command.downgrade(config, "0002_project_unavailable")
     assert KNOWLEDGE_TABLES <= set(inspect(engine).get_table_names())
     engine.dispose()
 

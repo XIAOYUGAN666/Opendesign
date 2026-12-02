@@ -22,7 +22,6 @@ const workspace = {
     displayPath: "…/托管项目",
     status: "active" as const,
     bindingVersion: 1,
-    syncPolicyVersion: 1,
     lastValidatedAt: timestamp,
   },
   createdAt: timestamp,

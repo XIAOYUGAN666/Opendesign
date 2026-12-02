@@ -67,6 +67,6 @@ def test_current_agent_server_source_does_not_reference_legacy_backend_terms() -
 def test_task_scoped_backend_uses_the_official_deepagents_extension_point() -> None:
     from deepagents.backends.protocol import SandboxBackendProtocol
 
-    from src.agent.workspace.lazy_backend import LazyWorkspaceBackend
+    from src.agent.execution.backend import NativeWorkspaceBackend
 
-    assert issubclass(LazyWorkspaceBackend, SandboxBackendProtocol)
+    assert issubclass(NativeWorkspaceBackend, SandboxBackendProtocol)

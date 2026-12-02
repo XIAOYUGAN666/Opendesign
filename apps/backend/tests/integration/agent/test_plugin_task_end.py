@@ -1,6 +1,5 @@
 """T22 production App boundary; deterministic official server fixture follows below."""
 
-import os
 from uuid import uuid4
 
 import httpx
@@ -95,49 +94,28 @@ async def inject(request):
     return JSONResponse({})
 app.router.routes.append(Route('/test/fail-after-first/{thread}', inject, methods=['POST']))
 os.environ['AGENT_SERVER_RUNTIME_TOKEN'] = os.environ['PHASE0_INTERNAL_TOKEN']
-owner = json.loads(os.environ.get('T22_TEST_OWNER', '{}'))
-os.environ['API_SERVER_URL'] = owner.get('apiUrl', os.environ['PHASE0_AGENT_SERVER_URL'])
-os.environ['API_SERVER_AGENT_TOKEN'] = owner.get('agentToken', 'isolated-api-token')
-os.environ['E2B_API_KEY'] = 'isolated-invalid-not-an-e2b-key'
+os.environ['API_SERVER_URL'] = os.environ['PHASE0_AGENT_SERVER_URL']
+os.environ['API_SERVER_AGENT_TOKEN'] = 'isolated-api-token'
 async def binding(workspace_id, version):
-    return RuntimeBinding(workspace_id, version, 'active', 'available', 1)
-if not owner:
-    security.get_runtime_binding = binding
-else:
-    security.uuid4 = lambda: UUID(owner['logicalRunId'] if owner.get('emptyTask') else owner['draftReference']['logicalRunId'])
+    return RuntimeBinding(workspace_id, version, 'active', 'available')
+security.get_runtime_binding = binding
 async def scope_observation(request):
     await settle_existing_scopes()
     return JSONResponse({'references':list(get_plugin_runtime_composition().logical_scopes)})
 app.router.routes.append(Route('/test/scopes', scope_observation))
-async def unresolved(request): return JSONResponse([])
-app.router.routes.append(Route('/api/internal/v1/workspace-run-leases/unresolved', unresolved))
-cleanup_complete = False
-async def abandon_draft(request):
-    value = await request.json()
-    return JSONResponse({'schemaVersion':1,'taskId':request.path_params['task'],'logicalRunId':value['logicalRunId'],'interruptId':value['interruptId'],'overlayVersion':value['expectedOverlayVersion'],'state':'abandoned','cleanupComplete':cleanup_complete})
-async def allow_cleanup(request):
-    global cleanup_complete
-    cleanup_complete = True
-    return JSONResponse({})
-app.router.routes.append(Route('/api/internal/v1/workspace-tasks/{task}/drafts/abandon', abandon_draft, methods=['POST']))
-app.router.routes.append(Route('/test/allow-cleanup', allow_cleanup, methods=['POST']))
 class State(TypedDict):
     messages: Annotated[list, add_messages]
     effective_run_context: dict
     pending_permission_actions: list
     execution_permits: list
     thread_approval_grants: list
-    workspace_draft: dict
     permission_evaluations: list
     test_mode: str
 async def seed(state, config, runtime: Runtime):
     mode = state['messages'][-1].content
     thread = UUID(config['configurable']['thread_id'])
     scope = resolve_logical_scope(config['configurable']['plugin_scope_ref'], thread)
-    reference = owner.get('draftReference')
-    if not owner and state['messages'][-1].content == 'owner-false':
-        reference = {'schemaVersion':1,'taskId':str(uuid4()),'logicalRunId':str(scope.logical_run_id),'interruptId':'draft-owner-false','overlayVersion':1}
-    effective = EffectiveRunContext(web_access_enabled=False, thread_id=thread, logical_run_id=scope.logical_run_id, workspace_id=UUID(owner.get('workspaceId', '11111111-1111-4111-8111-111111111111')), workspace_binding_version=1, permission_profile='ask_user', permission_profile_revision=1, reviewer_route='human', plugin_scope_ref=scope.reference, workspace_task_id=UUID(reference['taskId']) if reference else UUID(owner['taskId']) if owner.get('emptyTask') else None, workspace_overlay_version=reference['overlayVersion'] if reference else 0 if owner.get('emptyTask') else None, workspace_run_lease_id=UUID(owner['leaseId']) if owner.get('emptyTask') else None)
+    effective = EffectiveRunContext(web_access_enabled=False, thread_id=thread, logical_run_id=scope.logical_run_id, workspace_id=UUID('11111111-1111-4111-8111-111111111111'), workspace_binding_version=1, permission_profile='ask_user', permission_profile_revision=1, reviewer_route='human', plugin_scope_ref=scope.reference)
     calls = [{'id':'call-1','name':'execute','args':{'command':'echo end-test'}}]
     if mode in {'mixed', 'mixed-completed', 'pending-result', 'resume-factory-error-mixed'}:
         calls.append({'id':'call-2','name':'read_file','args':{'file_path':'/workspace/readme.md'}})
@@ -160,7 +138,7 @@ async def seed(state, config, runtime: Runtime):
         attempt = await repository.claim(identity=completed, permit_id=uuid4())
         await repository.complete(identity=completed, attempt=attempt, result_status='succeeded')
         history.append(ToolMessage(id=str(uuid4()), content='current-completed', tool_call_id='call-2', status='success'))
-    return {'effective_run_context': effective.storage_value(), 'workspace_draft':reference, 'pending_permission_actions': [evaluations[0]], 'permission_evaluations':evaluations, 'execution_permits': [], 'thread_approval_grants': [grant.storage_value()], 'messages': history, 'test_mode':mode}
+    return {'effective_run_context': effective.storage_value(), 'pending_permission_actions': [evaluations[0]], 'permission_evaluations':evaluations, 'execution_permits': [], 'thread_approval_grants': [grant.storage_value()], 'messages': history, 'test_mode':mode}
 async def race_observation(request):
     state = getattr(app.state, 'race_state', {})
     if request.method == 'POST':
@@ -224,7 +202,6 @@ auth = security.auth
         "mixed",
         "mixed-completed",
         "pending-result",
-        "owner-false",
         "race-respond",
         "race-end",
         "resume-factory-error",
@@ -240,6 +217,7 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
 
     from langchain_core.messages import convert_to_messages
     from langgraph_sdk import get_client
+
     from tests.support.agent_server_process import running_agent_server
 
     root = Path(__file__).resolve().parents[3]
@@ -264,7 +242,6 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
         fixture,
         workspace_root=root,
         extra_env={
-            "E2B_API_KEY": "",
             "LANGSMITH_API_KEY": "",
             "AGENT_SERVER_STATE_DIR": str(fixture / "state"),
         },
@@ -488,35 +465,6 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
                     f"/threads/{thread_id}/execution/end", json=intent
                 )
                 assert result.status_code == 200, result.text
-                if mode == "owner-false":
-                    assert result.json()["status"] == "ending"
-                    stopped = await client.threads.get_state(thread_id)
-                    assert stopped["next"] == [] and stopped["tasks"] == []
-                    # After END removed interrupts, navigation can recover only
-                    # the same accepted owner intent; the read never resumes it.
-                    recovered = await http.get(read_path)
-                    assert recovered.status_code == 200, recovered.text
-                    assert recovered.json()["continuation"] == intent
-                    assert recovered.json()["result"] == result.json()
-                    assert (await client.threads.get_state(thread_id)) == stopped
-                    assert (await http.get("/test/scopes")).json()["references"] == [
-                        current["values"]["effective_run_context"]["pluginScopeRef"]
-                    ]
-                    assert (
-                        await http.post(
-                            f"/threads/{thread_id}/runs",
-                            json={"assistant_id": "agent", "input": {"messages": []}},
-                        )
-                    ).status_code == 409
-                    again = await http.post(
-                        f"/threads/{thread_id}/execution/end", json=intent
-                    )
-                    assert again.json()["status"] == "ending"
-                    await http.post("/test/allow-cleanup")
-                    result = await http.post(
-                        read_path, json=recovered.json()["continuation"]
-                    )
-                    assert (await client.threads.get_state(thread_id)) == stopped
                 if mode == "unknown":
                     assert result.json()["status"] == "externalResultUnknown"
                     unknown = await http.get(read_path)
@@ -659,6 +607,7 @@ def test_running_stop_uses_official_interrupt_cancel_and_keeps_state_writes_clos
     from pathlib import Path
 
     from langgraph_sdk import get_client
+
     from tests.support.agent_server_process import running_agent_server
 
     root = Path(__file__).resolve().parents[3]
@@ -683,7 +632,6 @@ def test_running_stop_uses_official_interrupt_cancel_and_keeps_state_writes_clos
         fixture,
         workspace_root=root,
         extra_env={
-            "E2B_API_KEY": "",
             "LANGSMITH_API_KEY": "",
             "AGENT_SERVER_STATE_DIR": str(fixture / "state"),
         },
@@ -777,303 +725,3 @@ def test_running_stop_uses_official_interrupt_cancel_and_keeps_state_writes_clos
                 ).status_code == 404
 
         asyncio.run(exercise())
-
-
-@pytest.mark.skipif(
-    os.environ.get("T22_RUN_REAL_API_OWNER") != "1",
-    reason="Explicit disposable PostgreSQL/API child integration",
-)
-@pytest.mark.parametrize("owner_mode", ["draft", "empty-task"])
-def test_workspace_draft_is_settled_by_its_owner(tmp_path, owner_mode):
-    import asyncio
-    import json
-    import subprocess
-    import time
-    from pathlib import Path
-
-    from langgraph_sdk import get_client
-    from tests.support.agent_server_process import running_agent_server
-
-    root = Path(__file__).resolve().parents[3]
-    api_root = root
-    thread_id, logical = str(uuid4()), str(uuid4())
-    ready_file = tmp_path / "api-ready.json"
-    child = subprocess.Popen(
-        [
-            str(api_root / ".venv/Scripts/python.exe"),
-            "-B",
-            "-m",
-            "tests.support.plugin_task_end_server",
-            "--ready-file",
-            str(ready_file),
-            "--thread-id",
-            thread_id,
-            "--logical-run-id",
-            logical,
-            "--interrupt-id",
-            "draft-owner-1",
-        ],
-        cwd=api_root,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    try:
-        deadline = time.monotonic() + 45
-        ready = None
-        while ready is None and time.monotonic() < deadline:
-            if child.poll() is not None:
-                raise AssertionError("API owner exited before readiness")
-            try:
-                ready = json.loads(ready_file.read_text(encoding="utf-8"))
-            except (FileNotFoundError, json.JSONDecodeError):
-                time.sleep(0.05)
-        assert ready is not None, "API owner did not become ready"
-        control = None
-        control_thread_id = thread_id
-        if owner_mode == "empty-task":
-            control = ready
-            thread_id, logical = str(uuid4()), str(uuid4())
-            with httpx.Client(
-                base_url=ready["apiUrl"],
-                headers={"authorization": "Bearer " + ready["agentToken"]},
-                timeout=15,
-            ) as api:
-                binding = {
-                    "threadId": thread_id,
-                    "workspaceBindingVersion": ready["workspaceBindingVersion"],
-                }
-                task = api.post(
-                    f"/api/internal/v1/workspaces/{ready['workspaceId']}/workspace-tasks",
-                    json=binding,
-                )
-                assert task.status_code == 201, task.text
-                lease = api.post(
-                    f"/api/internal/v1/workspaces/{ready['workspaceId']}/workspace-run-leases",
-                    json={**binding, "runId": logical},
-                )
-                assert lease.status_code == 201, lease.text
-                task_id, lease_id = task.json()["taskId"], lease.json()["leaseId"]
-                refreshed = api.post(
-                    f"/api/internal/v1/workspace-tasks/{task_id}/refresh",
-                    json={"leaseId": lease_id},
-                )
-                assert refreshed.status_code == 200, refreshed.text
-                interrupted = api.post(
-                    f"/api/internal/v1/workspace-run-leases/{lease_id}/interrupt"
-                )
-                assert interrupted.status_code == 200, interrupted.text
-            ready = {
-                key: value for key, value in ready.items() if key != "draftReference"
-            } | {
-                "emptyTask": True,
-                "taskId": task_id,
-                "leaseId": lease_id,
-                "logicalRunId": logical,
-            }
-        fixture = tmp_path / "application"
-        fixture.mkdir()
-        (fixture / "fixture.py").write_text(
-            "import sys\nsys.path.insert(0, " + repr(str(root)) + ")\n" + _FIXTURE,
-            encoding="utf-8",
-        )
-        (fixture / "langgraph.json").write_text(
-            json.dumps(
-                {
-                    "dependencies": ["."],
-                    "graphs": {"agent": "./fixture.py:agent"},
-                    "auth": {"path": "./fixture.py:auth"},
-                    "http": {"app": "./fixture.py:app"},
-                    "env": {},
-                }
-            )
-        )
-        with running_agent_server(
-            fixture,
-            workspace_root=root,
-            extra_env={
-                "E2B_API_KEY": "",
-                "LANGSMITH_API_KEY": "",
-                "AGENT_SERVER_STATE_DIR": str(fixture / "state"),
-                "T22_TEST_OWNER": json.dumps(ready),
-            },
-        ) as server:
-
-            async def exercise():
-                ui = {"authorization": "Bearer " + server.ui_token}
-                async with (
-                    get_client(url=server.url, headers=ui) as client,
-                    httpx.AsyncClient(
-                        base_url=server.url, headers=ui, timeout=30
-                    ) as http,
-                    httpx.AsyncClient(
-                        base_url=ready["apiUrl"],
-                        headers={"authorization": "Bearer " + ready["agentToken"]},
-                        timeout=10,
-                    ) as api,
-                ):
-                    await client.threads.create(
-                        thread_id=thread_id,
-                        metadata={
-                            "graph_id": "agent",
-                            "workspace_id": ready["workspaceId"],
-                            "workspace_binding_version": 1,
-                        },
-                    )
-                    run = await client.runs.create(
-                        thread_id,
-                        "agent",
-                        input={"messages": [{"role": "user", "content": "joint"}]},
-                    )
-                    await client.runs.join(thread_id, run["run_id"])
-                    current = await client.threads.get_state(thread_id)
-                    if owner_mode == "draft":
-                        assert (
-                            current["values"]["workspace_draft"]
-                            == ready["draftReference"]
-                        )
-                    else:
-                        assert current["values"]["workspace_draft"] is None
-                        assert (
-                            current["values"]["effective_run_context"][
-                                "workspaceTaskId"
-                            ]
-                            == ready["taskId"]
-                        )
-                        assert (
-                            current["values"]["effective_run_context"][
-                                "workspaceOverlayVersion"
-                            ]
-                            == 0
-                        )
-                    reference = ready.get(
-                        "draftReference", {"taskId": ready.get("taskId")}
-                    )
-                    intent = {
-                        "threadId": thread_id,
-                        "checkpointId": current["checkpoint"]["checkpoint_id"],
-                        "interruptIds": [
-                            item["id"]
-                            for task in current["tasks"]
-                            for item in task.get("interrupts", [])
-                        ],
-                        "requestId": str(uuid4()),
-                    }
-                    assert (
-                        await api.get(
-                            f"/api/internal/v1/workspace-tasks/{reference['taskId']}"
-                        )
-                    ).json()["overlayVersion"] == (1 if owner_mode == "draft" else 0)
-                    original_leases = await api.get(
-                        "/api/internal/v1/workspace-run-leases/unresolved",
-                        params={
-                            "workspaceId": ready["workspaceId"],
-                            "threadId": thread_id,
-                        },
-                    )
-                    assert original_leases.status_code == 200
-                    assert len(original_leases.json()) == 1
-                    original_lease = original_leases.json()[0]
-                    assert original_lease["state"] == "interrupted"
-                    lease_path = f"/api/internal/v1/workspace-run-leases/{original_lease['leaseId']}"
-                    exact_lease = await api.get(lease_path)
-                    assert exact_lease.status_code == 200
-                    assert exact_lease.json()["runId"] == logical
-                    assert exact_lease.json()["threadId"] == thread_id
-                    assert exact_lease.json()["state"] == "interrupted"
-                    result = await http.post(
-                        f"/threads/{thread_id}/execution/end", json=intent
-                    )
-                    assert (
-                        result.status_code == 200 and result.json()["status"] == "ended"
-                    ), result.text
-                    unresolved = await api.get(
-                        "/api/internal/v1/workspace-run-leases/unresolved",
-                        params={
-                            "workspaceId": ready["workspaceId"],
-                            "threadId": thread_id,
-                        },
-                    )
-                    assert unresolved.status_code == 200 and unresolved.json() == [], (
-                        unresolved.text
-                    )
-                    settled_lease = await api.get(lease_path)
-                    assert settled_lease.status_code == 200
-                    assert settled_lease.json()["state"] == "aborted"
-                    final = await client.threads.get_state(thread_id)
-                    assert final["next"] == [] and final["tasks"] == []
-                    assert (
-                        await api.get(
-                            f"/api/internal/v1/workspace-tasks/{reference['taskId']}"
-                        )
-                    ).json()["overlayVersion"] == (2 if owner_mode == "draft" else 0)
-                    if owner_mode == "draft":
-                        old = await api.get(
-                            f"/api/internal/v1/workspace-tasks/{reference['taskId']}/drafts/{logical}/{reference['interruptId']}"
-                        )
-                        assert old.status_code == 404
-                        retry = await api.post(
-                            f"/api/internal/v1/workspace-tasks/{reference['taskId']}/drafts/abandon",
-                            json={
-                                "logicalRunId": logical,
-                                "interruptId": reference["interruptId"],
-                                "expectedOverlayVersion": 1,
-                            },
-                        )
-                        assert (
-                            retry.status_code == 200
-                            and retry.json()["cleanupComplete"] is True
-                            and retry.json()["overlayVersion"] == 1
-                        )
-                    else:
-                        control_ref = control["draftReference"]
-                        prior = await api.get(
-                            f"/api/internal/v1/workspace-tasks/{control_ref['taskId']}/drafts/{control_ref['logicalRunId']}/{control_ref['interruptId']}"
-                        )
-                        assert prior.status_code == 200
-                        assert {
-                            key: value
-                            for key, value in prior.json().items()
-                            if key != "state"
-                        } == control_ref
-                        assert prior.json()["state"] == "sealed"
-                        retained = await api.get(
-                            "/api/internal/v1/workspace-run-leases/unresolved",
-                            params={
-                                "workspaceId": control["workspaceId"],
-                                "threadId": control_thread_id,
-                            },
-                        )
-                        assert (
-                            len(retained.json()) == 1
-                            and retained.json()[0]["state"] == "interrupted"
-                        )
-                    assert (await http.get("/test/scopes")).json()["references"] == []
-                    if owner_mode == "empty-task":
-                        repeated = await http.post(
-                            f"/threads/{thread_id}/execution/end", json=intent
-                        )
-                        assert repeated.json()["status"] == "ended"
-                        assert (await client.threads.get_state(thread_id)) == final
-                        assert (
-                            await api.get(lease_path)
-                        ).json() == settled_lease.json()
-                        next_run = await http.post(
-                            f"/threads/{thread_id}/runs",
-                            json={
-                                "assistant_id": "agent",
-                                "input": {
-                                    "messages": [{"role": "user", "content": "joint"}]
-                                },
-                            },
-                        )
-                        assert next_run.status_code == 200, next_run.text
-                        await client.runs.join(thread_id, next_run.json()["run_id"])
-
-            asyncio.run(exercise())
-    finally:
-        output, errors = child.communicate('{"command":"shutdown"}\n', timeout=35)
-        assert child.returncode == 0, errors
-        assert output == ""
-        assert not ready_file.exists()

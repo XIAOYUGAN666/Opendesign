@@ -46,9 +46,10 @@ async def test_async_tools_require_gate_and_preserve_artifact():
 async def test_real_tools_in_official_graph_claim_before_http(monkeypatch, name, args, payload):
     import httpx
     from langchain_core.messages import AIMessage
-    from langgraph.graph import StateGraph, START, END
+    from langgraph.graph import END, START, StateGraph
     from langgraph.prebuilt import ToolNode
     from langgraph.store.memory import InMemoryStore
+
     from src.agent.approvals.middleware import ApprovalPolicyMiddleware
     from src.agent.approvals.state import ApprovalMiddlewareState
     from src.agent.tools import client as client_module
@@ -95,11 +96,12 @@ async def test_real_tools_in_official_graph_claim_before_http(monkeypatch, name,
 async def test_real_wrapper_preserves_error_and_gate_fact(monkeypatch, outcome, category, state):
     from contextlib import asynccontextmanager
     from types import SimpleNamespace
+
     from src.agent.approvals.middleware import ApprovalPolicyMiddleware
     from src.agent.tools import web
     from src.agent.tools.client import WebToolError
-    from tests.agent.test_web_dispatch import Store
     from tests.agent.test_web_approval import call, configured, effective, evaluate
+    from tests.agent.test_web_dispatch import Store
 
     class Client:
         async def search(self, request):
@@ -124,6 +126,7 @@ async def test_real_wrapper_preserves_error_and_gate_fact(monkeypatch, outcome, 
 async def test_web_http_failure_preserves_body_and_status_without_credentials():
     import httpx
     from pydantic import SecretStr
+
     from src.agent.tools.client import DeepSeekWebClient, WebToolError
     from src.agent.tools.environment import ToolEnvironment
     from src.agent.tools.schemas import WebSearchInput
@@ -144,12 +147,13 @@ async def test_web_http_failure_preserves_body_and_status_without_credentials():
 @pytest.mark.asyncio
 async def test_chat_model_switch_does_not_change_web_credential(monkeypatch):
     import httpx
+    from pydantic import SecretStr
+
     from src.agent.models.environment import ModelEnvironment
     from src.agent.models.factory import create_model
     from src.agent.tools import client as client_module
-    from src.agent.tools.schemas import WebSearchInput
-    from pydantic import SecretStr
     from src.agent.tools.environment import ToolEnvironment
+    from src.agent.tools.schemas import WebSearchInput
 
     search_key = "synthetic-shared-key"
     environment = ToolEnvironment(deepseek_search_api_key=SecretStr(search_key))
@@ -173,10 +177,11 @@ async def test_real_wrapper_cancellation_marks_unknown_and_blocks_replay(monkeyp
     import asyncio
     from contextlib import asynccontextmanager
     from types import SimpleNamespace
+
     from src.agent.approvals.middleware import ApprovalPolicyMiddleware
     from src.agent.tools import web
-    from tests.agent.test_web_dispatch import Store
     from tests.agent.test_web_approval import call, configured, effective, evaluate
+    from tests.agent.test_web_dispatch import Store
     started = asyncio.Event()
     class Client:
         async def search(self, request):
@@ -208,6 +213,7 @@ async def test_real_wrapper_cancellation_marks_unknown_and_blocks_replay(monkeyp
 async def test_real_wrapper_rejects_sibling_or_mismatched_invocation(monkeypatch, fault):
     import asyncio
     from contextlib import asynccontextmanager
+
     from src.agent.approvals.web_dispatch import bind_web_dispatch
     from src.agent.tools import web
     from tests.agent.test_web_dispatch import action_identity
@@ -234,10 +240,22 @@ async def test_real_wrapper_rejects_sibling_or_mismatched_invocation(monkeypatch
                 await web.web_search.ainvoke(call)
     assert not calls
 
+def _require_native_command_approval(monkeypatch, scope):
+    from uuid import uuid4
+
+    from src.agent.execution.contracts_generated import PreparedExecution
+
+    async def prepare(execution_id, action, **kwargs):
+        return PreparedExecution(executionId=execution_id, approvalId=uuid4(), decision="needsApproval", scopes=[])
+
+    monkeypatch.setattr(scope.native, "prepare", prepare)
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("tool_name", ["web_search", "execute"])
 async def test_full_deep_agent_workspace_gate_preserves_order(monkeypatch, tool_name):
     import logging
+
     import httpx
     from deepagents import create_deep_agent
     from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
@@ -245,23 +263,21 @@ async def test_full_deep_agent_workspace_gate_preserves_order(monkeypatch, tool_
     from langgraph.checkpoint.memory import InMemorySaver
     from langgraph.store.memory import InMemoryStore
     from langgraph.types import Command
+
+    from src.agent.execution.backend import NativeWorkspaceScope
     from src.agent.graphs.assembly import assemble_agent_params
-    from src.agent.workspace.lazy_backend import WorkspaceRunScope
-    from src.agent.workspace.middleware import create_workspace_session_middleware
     from src.agent.models.environment import ModelEnvironment
     from src.agent.tools import client as client_module
+    from src.agent.workspace.middleware import create_workspace_session_middleware
     from tests.agent.test_web_approval import effective
 
     class Model(FakeMessagesListChatModel):
         def bind_tools(self, tools, **kwargs):
             return self
-    ensure_calls = []
-    async def factory():
-        ensure_calls.append(True)
-        raise AssertionError("unapproved or web call created E2B")
-    scope = WorkspaceRunScope(factory)
     context = effective("full_access" if tool_name == "web_search" else "ask_user")
-    scope.effective_run_context = context
+    scope = NativeWorkspaceScope(context)
+    if tool_name == "execute":
+        _require_native_command_approval(monkeypatch, scope)
     args = {"query": "official docs"} if tool_name == "web_search" else {"command": "echo synthetic"}
     model = Model(responses=[AIMessage(content="", tool_calls=[{"name": tool_name, "id": "main-1", "args": args}]), AIMessage(content="done")])
     provider_calls = []
@@ -288,14 +304,17 @@ async def test_full_deep_agent_workspace_gate_preserves_order(monkeypatch, tool_
         result = await graph.ainvoke(Command(resume={"decisions": [{"type": "reject"}]}), config=config)
         assert any(message.type == "tool" and "reject" in str(message.content).lower() for message in result["messages"])
     assert len(provider_calls) == (1 if tool_name == "web_search" else 0)
-    assert ensure_calls == [] and not scope.started
+    assert scope.native._handle is None
 
 @pytest.mark.asyncio
 async def test_private_handoff_is_single_use_and_expires(monkeypatch):
     import asyncio
+
     import httpx
+
     from src.agent.approvals.web_dispatch import bind_web_dispatch, handoff_web_dispatch_tool
-    from src.agent.tools import client as client_module, web
+    from src.agent.tools import client as client_module
+    from src.agent.tools import web
     from tests.agent.test_web_dispatch import action_identity
     calls = []
     async def transport(request):
@@ -378,11 +397,13 @@ async def test_missing_reviewer_key_only_fails_auto_route(monkeypatch):
 ])
 async def test_official_private_handoff_faults_invalidate_and_prevent_replay(monkeypatch, fault, category, expected_state):
     import asyncio
+
     import httpx
     from langchain_core.messages import AIMessage
-    from langgraph.graph import StateGraph, START, END
+    from langgraph.graph import END, START, StateGraph
     from langgraph.prebuilt import ToolNode
     from langgraph.store.memory import InMemoryStore
+
     from src.agent.approvals.middleware import ApprovalPolicyMiddleware
     from src.agent.approvals.state import ApprovalMiddlewareState
     from src.agent.tools import client as client_module
@@ -448,12 +469,13 @@ async def test_openai_only_production_graph_executes_gated_search(monkeypatch):
     from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
     from langchain_core.messages import AIMessage, HumanMessage
     from langgraph.store.memory import InMemoryStore
+
+    import src.agent.middleware.runtime.model as dynamic
+    from src.agent.execution.backend import NativeWorkspaceScope
     from src.agent.graphs.composition import build_agent_graph
-    from src.agent.workspace.lazy_backend import WorkspaceRunScope
     from src.agent.runtime.context import AgentRuntimeContext
     from src.agent.tools import client as client_module
     from tests.agent.test_web_approval import effective
-    import src.agent.middleware.runtime.model as dynamic
 
     class Model(FakeMessagesListChatModel):
         def bind_tools(self, tools, **kwargs):
@@ -473,11 +495,8 @@ async def test_openai_only_production_graph_executes_gated_search(monkeypatch):
         selected.append((model_id, bool(environment.openai_api_key), bool(environment.deepseek_api_key)))
         return model
     monkeypatch.setattr(dynamic, "create_model", selected_model)
-    async def no_workspace():
-        raise AssertionError("web search must not create Workspace")
-    scope = WorkspaceRunScope(no_workspace)
     context = effective("full_access")
-    scope.effective_run_context = context
+    scope = NativeWorkspaceScope(context)
     graph = build_agent_graph(backend=scope.backend, workspace_session=scope, effective_run_context=context, skills_sources=())
     graph.store = InMemoryStore()
     output = await graph.ainvoke({"messages": [HumanMessage(content="search official docs")]}, context=AgentRuntimeContext(model="openai:gpt-6-luna"))
@@ -485,7 +504,7 @@ async def test_openai_only_production_graph_executes_gated_search(monkeypatch):
     assert message.status == "success" and message.artifact["kind"] == "web-read"
     assert calls == ["https://api.deepseek.com/v1/tools/search"]
     assert selected and all(item == ("openai:gpt-6-luna", True, False) for item in selected)
-    assert not scope.started
+    assert scope.native._handle is None
 
 
 @pytest.mark.asyncio
@@ -494,12 +513,13 @@ async def test_deepseek_only_production_graph_executes_gated_search(monkeypatch)
     from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
     from langchain_core.messages import AIMessage, HumanMessage
     from langgraph.store.memory import InMemoryStore
+
+    import src.agent.middleware.runtime.model as dynamic
+    from src.agent.execution.backend import NativeWorkspaceScope
     from src.agent.graphs.composition import build_agent_graph
-    from src.agent.workspace.lazy_backend import WorkspaceRunScope
     from src.agent.runtime.context import AgentRuntimeContext
     from src.agent.tools import client as client_module
     from tests.agent.test_web_approval import effective
-    import src.agent.middleware.runtime.model as dynamic
 
     class Model(FakeMessagesListChatModel):
         def bind_tools(self, tools, **kwargs):
@@ -519,11 +539,8 @@ async def test_deepseek_only_production_graph_executes_gated_search(monkeypatch)
         selected.append((model_id, bool(environment.openai_api_key), bool(environment.deepseek_api_key)))
         return model
     monkeypatch.setattr(dynamic, "create_model", selected_model)
-    async def no_workspace():
-        raise AssertionError("web search must not create Workspace")
-    scope = WorkspaceRunScope(no_workspace)
     context = effective("full_access")
-    scope.effective_run_context = context
+    scope = NativeWorkspaceScope(context)
     graph = build_agent_graph(backend=scope.backend, workspace_session=scope, effective_run_context=context, skills_sources=())
     graph.store = InMemoryStore()
     output = await graph.ainvoke({"messages": [HumanMessage(content="search official docs")]}, context=AgentRuntimeContext(model="deepseek:deepseek-flash"))
@@ -531,7 +548,7 @@ async def test_deepseek_only_production_graph_executes_gated_search(monkeypatch)
     assert message.status == "success" and message.artifact["kind"] == "web-read"
     assert calls == ["https://api.deepseek.com/v1/tools/search"]
     assert selected and all(item == ("deepseek:deepseek-flash", False, True) for item in selected)
-    assert not scope.started
+    assert scope.native._handle is None
 
 @pytest.mark.asyncio
 async def test_openai_only_ask_graph_interrupts_then_approved_search(monkeypatch):
@@ -541,12 +558,13 @@ async def test_openai_only_ask_graph_interrupts_then_approved_search(monkeypatch
     from langgraph.checkpoint.memory import InMemorySaver
     from langgraph.store.memory import InMemoryStore
     from langgraph.types import Command
+
+    import src.agent.middleware.runtime.model as dynamic
+    from src.agent.execution.backend import NativeWorkspaceScope
     from src.agent.graphs.composition import build_agent_graph
-    from src.agent.workspace.lazy_backend import WorkspaceRunScope
     from src.agent.runtime.context import AgentRuntimeContext
     from src.agent.tools import client as client_module
     from tests.agent.test_web_approval import effective
-    import src.agent.middleware.runtime.model as dynamic
 
     class Model(FakeMessagesListChatModel):
         def bind_tools(self, tools, **kwargs):
@@ -562,34 +580,33 @@ async def test_openai_only_ask_graph_interrupts_then_approved_search(monkeypatch
     monkeypatch.setattr(client_module, "_new_web_http_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(transport), trust_env=False))
     model = Model(responses=[AIMessage(content="", tool_calls=[{"name": "web_search", "id": "ask-1", "args": {"query": "official docs"}}]), AIMessage(content="done")])
     monkeypatch.setattr(dynamic, "create_model", lambda *args: model)
-    async def no_workspace():
-        raise AssertionError("web search must not create Workspace")
-    scope = WorkspaceRunScope(no_workspace)
     effective_context = effective("ask_user")
-    scope.effective_run_context = effective_context
+    scope = NativeWorkspaceScope(effective_context)
     graph = build_agent_graph(backend=scope.backend, workspace_session=scope, effective_run_context=effective_context, skills_sources=())
     graph.store = InMemoryStore()
     graph.checkpointer = InMemorySaver()
     config = {"configurable": {"thread_id": str(effective_context.thread_id)}}
     runtime = AgentRuntimeContext(model="openai:gpt-6-luna")
     first = await graph.ainvoke({"messages": [HumanMessage(content="search official docs")]}, config=config, context=runtime)
-    assert first.get("__interrupt__") and calls == [] and not scope.started
+    assert first.get("__interrupt__") and calls == [] and scope.native._handle is None
     final = await graph.ainvoke(Command(resume={"decisions": [{"type": "approve"}]}), config=config, context=runtime)
     message = next(item for item in final["messages"] if item.type == "tool")
     assert message.status == "success" and message.artifact["kind"] == "web-read"
-    assert calls == [True] and not scope.started
+    assert calls == [True] and scope.native._handle is None
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("requested", ["deepseek:deepseek-flash", None])
 async def test_missing_selected_deepseek_key_never_invokes_bootstrap_model(monkeypatch, requested):
     from unittest.mock import AsyncMock
+
     from langchain_core.messages import HumanMessage
     from langchain_openai import ChatOpenAI
+
+    from src.agent.execution.backend import NativeWorkspaceScope
     from src.agent.graphs.composition import build_agent_graph
-    from src.agent.workspace.lazy_backend import WorkspaceRunScope
-    from src.agent.runtime.context import AgentRuntimeContext
     from src.agent.models.deepseek_responses import DeepSeekResponses
     from src.agent.models.environment import MissingModelEnvironmentError
+    from src.agent.runtime.context import AgentRuntimeContext
     from tests.agent.test_web_approval import effective
 
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic-openai")
@@ -601,11 +618,8 @@ async def test_missing_selected_deepseek_key_never_invokes_bootstrap_model(monke
     monkeypatch.setattr(ChatOpenAI, "_astream", bootstrap_stream)
     monkeypatch.setattr(DeepSeekResponses, "_agenerate", deepseek_generate)
     monkeypatch.setattr(DeepSeekResponses, "_astream", deepseek_stream)
-    async def no_workspace():
-        raise AssertionError("model error must not start Workspace")
-    scope = WorkspaceRunScope(no_workspace)
     context = effective("full_access")
-    scope.effective_run_context = context
+    scope = NativeWorkspaceScope(context)
     graph = build_agent_graph(backend=scope.backend, workspace_session=scope, effective_run_context=context, skills_sources=())
     runtime = AgentRuntimeContext(model=requested) if requested else AgentRuntimeContext()
     with pytest.raises(MissingModelEnvironmentError) as error:
@@ -615,7 +629,7 @@ async def test_missing_selected_deepseek_key_never_invokes_bootstrap_model(monke
     bootstrap_stream.assert_not_called()
     deepseek_generate.assert_not_called()
     deepseek_stream.assert_not_called()
-    assert not scope.started
+    assert scope.native._handle is None
 
 @pytest.mark.asyncio
 async def test_resumed_graph_revalidates_selected_model_before_generation(monkeypatch):
@@ -624,13 +638,14 @@ async def test_resumed_graph_revalidates_selected_model_before_generation(monkey
     from langgraph.checkpoint.memory import InMemorySaver
     from langgraph.store.memory import InMemoryStore
     from langgraph.types import Command
+
+    import src.agent.middleware.runtime.model as dynamic
+    from src.agent.execution.backend import NativeWorkspaceScope
     from src.agent.graphs.composition import build_agent_graph
-    from src.agent.workspace.lazy_backend import WorkspaceRunScope
-    from src.agent.runtime.context import AgentRuntimeContext
     from src.agent.models.environment import MissingModelEnvironmentError
     from src.agent.models.factory import create_model
+    from src.agent.runtime.context import AgentRuntimeContext
     from tests.agent.test_web_approval import effective
-    import src.agent.middleware.runtime.model as dynamic
 
     class Model(FakeMessagesListChatModel):
         def bind_tools(self, tools, **kwargs):
@@ -641,21 +656,19 @@ async def test_resumed_graph_revalidates_selected_model_before_generation(monkey
     def selected_model(model_id, environment):
         return model if model_id == "openai:gpt-6-luna" else create_model(model_id, environment)
     monkeypatch.setattr(dynamic, "create_model", selected_model)
-    async def no_workspace():
-        raise AssertionError("rejected execute must not create Workspace")
-    scope = WorkspaceRunScope(no_workspace)
     context = effective("ask_user")
-    scope.effective_run_context = context
+    scope = NativeWorkspaceScope(context)
+    _require_native_command_approval(monkeypatch, scope)
     graph = build_agent_graph(backend=scope.backend, workspace_session=scope, effective_run_context=context, skills_sources=())
     graph.store = InMemoryStore()
     graph.checkpointer = InMemorySaver()
     config = {"configurable": {"thread_id": str(context.thread_id)}}
     first = await graph.ainvoke({"messages": [HumanMessage(content="synthetic")]}, config=config, context=AgentRuntimeContext(model="openai:gpt-6-luna"))
-    assert first.get("__interrupt__") and model.i == 1 and not scope.started
+    assert first.get("__interrupt__") and model.i == 1 and scope.native._handle is None
     with pytest.raises(MissingModelEnvironmentError) as error:
         await graph.ainvoke(Command(resume={"decisions": [{"type": "reject"}]}), config=config, context=AgentRuntimeContext(model="deepseek:deepseek-flash"))
     assert error.value.missing == ("DEEPSEEK_API_KEY",)
-    assert model.i == 1 and not scope.started
+    assert model.i == 1 and scope.native._handle is None
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("url,append_body", [
@@ -669,6 +682,7 @@ async def test_fetch_handles_mintlify_envelope_before_character_pagination(url, 
 
     import httpx
     from pydantic import SecretStr
+
     from src.agent.tools.client import DeepSeekWebClient, WebToolError
     from src.agent.tools.environment import ToolEnvironment
     from src.agent.tools.schemas import WebFetchInput

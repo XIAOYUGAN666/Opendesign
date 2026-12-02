@@ -25,7 +25,6 @@ from src.agent.permission_profile.types import (
     RUN_PERMISSION_NAMESPACE,
     THREAD_PROFILE_NAMESPACE,
 )
-from src.agent.workspace.sandbox.repository import SANDBOX_MAPPING_NAMESPACE
 from src.agent.workspace.api_client import (
     AgentThreadReadError,
     WorkspaceRuntimeBindingError,
@@ -45,11 +44,13 @@ VERIFIED_SOURCES_ARTIFACT_KEY = "verified_sources"
 auth = Auth()
 
 
-async def _capture_permission_profile():
+async def _capture_permission_profile(thread_id, logical_run_id, binding, *, require_existing=False):
     from src.interfaces.langgraph.routes.permission_profile import application_permission_profile_service
 
     async with application_permission_profile_service() as service:
-        return await service.get_or_initialize()
+        return await service.resolve_for_run(
+            thread_id, logical_run_id, binding, require_existing=require_existing,
+        )
 
 
 def _validated_runtime_context(kwargs, thread_id=None):
@@ -103,8 +104,10 @@ def _validated_runtime_context(kwargs, thread_id=None):
         raise ValueError("INVALID_RUNTIME_CONTEXT") from None
 
 
-async def _admit_plugin_scope(thread_id, kwargs, value):
+async def _admit_plugin_scope(thread_id, kwargs, value, binding):
     from src.agent.approvals.state_client import ApprovalStateClient
+    from src.agent.permission_profile.repository import PermissionProfileError
+    from src.agent.plugins.errors import PluginRuntimeError
     from src.agent.plugins.run_scope import (
         PLUGIN_ADMISSION_KEY,
         PLUGIN_SCOPE_KEY,
@@ -132,23 +135,46 @@ async def _admit_plugin_scope(thread_id, kwargs, value):
             load_permission_profile_control_environment(os.environ)
         ).read_pending(thread_id)
         if pending is None or not pending.effective_run_context.plugin_scope_ref:
-            from src.agent.plugins.errors import PluginRuntimeError
-
             raise PluginRuntimeError("scopeUnavailable")
-        scope = resolve_logical_scope(
-            pending.effective_run_context.plugin_scope_ref, thread_id
-        )
+        effective = pending.effective_run_context
+        reference = effective.plugin_scope_ref
+        try:
+            scope = resolve_logical_scope(reference, thread_id)
+        except PluginRuntimeError:
+            if effective.native_resume_context is None or (
+                reference in get_plugin_runtime_composition().logical_scopes
+            ):
+                raise
+            try:
+                profile = await _capture_permission_profile(
+                    thread_id, effective.logical_run_id, binding, require_existing=True,
+                )
+            except PermissionProfileError as error:
+                raise PluginRuntimeError("scopeUnavailable") from error
+            if (
+                profile.workspace_id != effective.workspace_id
+                or profile.workspace_binding_version != effective.workspace_binding_version
+                or profile.permission_profile != effective.permission_profile
+                or profile.permission_profile_revision != effective.permission_profile_revision
+                or profile.rules_revision != effective.rules_revision
+            ):
+                raise PluginRuntimeError("scopeUnavailable")
+            scope = await capture_logical_scope(
+                thread_id, effective.logical_run_id, web_access_enabled=effective.web_access_enabled,
+                tool_limit={}, restored_reference=reference, approval_snapshot=pending,
+                native_recovery=True,
+            )
+            scope = replace(scope, permission_profile=profile, runtime_context=effective.native_resume_context)
+            get_plugin_runtime_composition().logical_scopes[reference] = scope
         if (
-            scope.logical_run_id != pending.effective_run_context.logical_run_id
-            or scope.web_access_enabled
-            != pending.effective_run_context.web_access_enabled
+            scope.logical_run_id != effective.logical_run_id
+            or scope.web_access_enabled != effective.web_access_enabled
         ):
-            from src.agent.plugins.errors import PluginRuntimeError
-
             raise PluginRuntimeError("scopeUnavailable")
     else:
         await settle_existing_scopes(thread_id)
-        profile = await _capture_permission_profile()
+        logical_run_id = uuid4()
+        profile = await _capture_permission_profile(thread_id, logical_run_id, binding)
         references = ()
         if get_plugin_runtime_composition().local_runtime is not None:
             from src.agent.middleware.factory import _parse_composer_references
@@ -168,7 +194,7 @@ async def _admit_plugin_scope(thread_id, kwargs, value):
                         for kind, identifier in _parse_composer_references(part) if kind == "plugin"
                     ))
         scope = await capture_logical_scope(
-            thread_id, uuid4(), web_access_enabled=context.web_access_enabled, plugin_references=references,
+            thread_id, logical_run_id, web_access_enabled=context.web_access_enabled, plugin_references=references,
         )
         try:
             scope = replace(scope, permission_profile=profile, runtime_context=context)
@@ -198,6 +224,7 @@ def validate_public_plugin_scope(value: Any) -> None:
             "logical_run_id",
             "logicalRunId",
             "effective_run_context",
+            "native_permission_grants",
             "dispatch_id",
             "parent_thread_id",
         }.intersection(value):
@@ -565,12 +592,8 @@ async def deny_thread_run(
         config.update(normalized)
     else:
         kwargs["config"] = normalized
-    if not os.environ.get("E2B_API_KEY", ""):
-        raise Auth.exceptions.HTTPException(
-            status_code=503, detail="E2B_CREDENTIAL_MISSING"
-        )
     try:
-        await _admit_plugin_scope(thread_id, kwargs, value)
+        await _admit_plugin_scope(thread_id, kwargs, value, binding)
     except Exception as error:
         category = getattr(error, "category", "scopePreparationUnavailable")
         raise Auth.exceptions.HTTPException(status_code=409, detail=category) from None
@@ -643,19 +666,19 @@ async def allow_workspace_runtime_store(
         except (ValueError, TypeError, Auth.exceptions.HTTPException):
             return False
         return True
-    if tuple(namespace or ()) == SANDBOX_MAPPING_NAMESPACE:
-        return True
     if getattr(ctx, "action", None) in {"get", "put"}:
+        from src.agent.permission_profile.rules import WORKSPACE_RULES_NAMESPACE
+
         key = value.get("key")
+        if candidate_namespace == PROFILE_NAMESPACE:
+            return key == PROFILE_KEY
         try:
             if isinstance(key, str) and str(UUID(key)) == key:
-                if candidate_namespace == THREAD_PROFILE_NAMESPACE:
+                if candidate_namespace in {THREAD_PROFILE_NAMESPACE, WORKSPACE_RULES_NAMESPACE}:
                     return True
                 if candidate_namespace[:-1] == RUN_PERMISSION_NAMESPACE:
                     thread = candidate_namespace[-1]
                     return str(UUID(thread)) == thread
         except (TypeError, ValueError, AttributeError):
             return False
-    return (
-        tuple(namespace or ()) == PROFILE_NAMESPACE and value.get("key") == PROFILE_KEY
-    )
+    return False

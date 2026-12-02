@@ -4,10 +4,6 @@ use std::time::{Duration, Instant};
 use tokio::sync::{watch, Mutex};
 
 use super::{
-    client::{
-        AgentRuntimeReconcileClient, AgentRuntimeReconcilePort,
-        UnavailableAgentRuntimeReconcilePort,
-    },
     launcher::{AgentServerChild, AgentServerLauncher, DevelopmentAgentServerLauncher},
     readiness::{AgentServerReadinessPort, LangGraphReadinessPort, ReadinessObservation},
     types::{
@@ -68,11 +64,25 @@ impl AgentServerLifecycleState {
             .credentials
             .as_ref()
             .map_err(|category| AgentServerPublicError::for_category(*category))?;
+        #[cfg(windows)]
+        let execution_runner =
+            if let (Some(app), Some(endpoint)) = (app, api_server_endpoint.as_ref()) {
+                use tauri::Manager;
+                app.state::<crate::execution::ExecutionRunner>()
+                    .connect(app, endpoint.as_str())
+                    .await
+                    .ok()
+            } else {
+                None
+            };
+        #[cfg(not(windows))]
+        let execution_runner = None;
         self.core
             .start_with_context(AgentServerStartContext {
                 api_server_endpoint,
                 api_server_agent_token,
                 credentials: credentials.clone(),
+                execution_runner,
             })
             .await
     }
@@ -132,7 +142,6 @@ struct LifecycleCore {
     allocator: Box<dyn PortAllocator>,
     launcher: Box<dyn AgentServerLauncher>,
     readiness: Box<dyn AgentServerReadinessPort>,
-    runtime_reconciler: Box<dyn AgentRuntimeReconcilePort>,
     state: Mutex<LifecycleInner>,
     poll_interval: Duration,
     readiness_timeout: Duration,
@@ -151,16 +160,10 @@ struct LifecycleInner {
 
 impl LifecycleCore {
     fn production() -> Arc<Self> {
-        let runtime_reconciler: Box<dyn AgentRuntimeReconcilePort> =
-            match AgentRuntimeReconcileClient::new() {
-                Ok(client) => Box::new(client),
-                Err(error) => Box::new(UnavailableAgentRuntimeReconcilePort::new(error)),
-            };
         Self::new(
             Box::new(LoopbackPortAllocator),
             Box::new(DevelopmentAgentServerLauncher),
             Box::new(LangGraphReadinessPort),
-            runtime_reconciler,
             LifecycleTiming {
                 poll_interval: POLL_INTERVAL,
                 readiness_timeout: READINESS_TIMEOUT,
@@ -174,7 +177,6 @@ impl LifecycleCore {
         allocator: Box<dyn PortAllocator>,
         launcher: Box<dyn AgentServerLauncher>,
         readiness: Box<dyn AgentServerReadinessPort>,
-        runtime_reconciler: Box<dyn AgentRuntimeReconcilePort>,
         timing: LifecycleTiming,
     ) -> Arc<Self> {
         Arc::new(Self {
@@ -182,7 +184,6 @@ impl LifecycleCore {
             allocator,
             launcher,
             readiness,
-            runtime_reconciler,
             state: Mutex::new(LifecycleInner {
                 snapshot: AgentServerLifecycleSnapshot::Stopped,
                 generation: 0,
@@ -398,28 +399,6 @@ impl LifecycleCore {
                             address.port(),
                             launch_config.ui_token.clone(),
                         );
-                        if let Err(error) = self
-                            .runtime_reconciler
-                            .reconcile(&connection, launch_config.runtime_token.clone())
-                            .await
-                        {
-                            eprintln!(
-                                "[agent-server][startup] runtime reconcile request failed: {:?}",
-                                error
-                            );
-                            let _ = shutdown_child(owned.clone(), self.shutdown_timeout).await;
-                            let public = runtime_reconciliation_error();
-                            self.finish_generation(
-                                generation,
-                                AgentServerLifecycleSnapshot::Failed {
-                                    error: public.clone(),
-                                },
-                                None,
-                                Err(public.clone()),
-                            )
-                            .await;
-                            return Err(public);
-                        }
                         if !self
                             .finish_generation(
                                 generation,
@@ -650,10 +629,6 @@ fn readiness_timeout_error() -> AgentServerPublicError {
     AgentServerPublicError::for_category(AgentServerErrorCategory::ReadinessTimeout)
 }
 
-fn runtime_reconciliation_error() -> AgentServerPublicError {
-    AgentServerPublicError::for_category(AgentServerErrorCategory::RuntimeReconciliationFailed)
-}
-
 fn server_exited_error() -> AgentServerPublicError {
     AgentServerPublicError::for_category(AgentServerErrorCategory::ServerExited)
 }
@@ -674,10 +649,7 @@ mod tests {
 
     use tokio::{sync::Mutex, task::yield_now};
 
-    use super::super::{
-        client::{AgentRuntimeReconcileError, AgentRuntimeReconcilePort},
-        types::{AgentRuntimeAccessToken, AgentServerCredentials},
-    };
+    use super::super::types::AgentServerCredentials;
     use super::{shutdown_child, AgentServerLifecycleState, LifecycleCore, LifecycleTiming};
     use crate::backend::agent::{
         AgentServerConnection, AgentServerErrorCategory, AgentServerLifecycleSnapshot,
@@ -884,36 +856,6 @@ mod tests {
     }
 
     #[derive(Clone)]
-    struct FakeRuntimeReconciler {
-        result: Result<(), AgentRuntimeReconcileError>,
-        calls: Arc<StdMutex<usize>>,
-    }
-
-    impl FakeRuntimeReconciler {
-        fn ready() -> Self {
-            Self {
-                result: Ok(()),
-                calls: Arc::default(),
-            }
-        }
-    }
-
-    impl AgentRuntimeReconcilePort for FakeRuntimeReconciler {
-        fn reconcile(
-            &self,
-            _connection: &AgentServerConnection,
-            _runtime_token: AgentRuntimeAccessToken,
-        ) -> AgentServerFuture<'_, Result<(), AgentRuntimeReconcileError>> {
-            let calls = self.calls.clone();
-            let result = self.result;
-            Box::pin(async move {
-                *calls.lock().expect("reconcile calls lock") += 1;
-                result
-            })
-        }
-    }
-
-    #[derive(Clone)]
     struct BlockingReadiness {
         entered: Arc<tokio::sync::Notify>,
         release: Arc<tokio::sync::Notify>,
@@ -954,31 +896,10 @@ mod tests {
         exit_monitor_interval: Duration,
         shutdown_timeout: Duration,
     ) -> Arc<LifecycleCore> {
-        fixture_with_reconciler(
-            allocator,
-            launcher,
-            readiness,
-            Box::new(FakeRuntimeReconciler::ready()),
-            readiness_timeout,
-            exit_monitor_interval,
-            shutdown_timeout,
-        )
-    }
-
-    fn fixture_with_reconciler(
-        allocator: FakeAllocator,
-        launcher: FakeLauncher,
-        readiness: impl AgentServerReadinessPort,
-        runtime_reconciler: Box<dyn AgentRuntimeReconcilePort>,
-        readiness_timeout: Duration,
-        exit_monitor_interval: Duration,
-        shutdown_timeout: Duration,
-    ) -> Arc<LifecycleCore> {
         LifecycleCore::new(
             Box::new(allocator),
             Box::new(launcher),
             Box::new(readiness),
-            runtime_reconciler,
             LifecycleTiming {
                 poll_interval: Duration::from_millis(1),
                 readiness_timeout,
@@ -1029,39 +950,6 @@ mod tests {
                 .category,
             AgentHttpErrorCategory::ConnectionUnavailable
         );
-    }
-
-    #[tokio::test]
-    async fn runtime_reconcile_must_succeed_before_ready_is_published() {
-        let child = FakeChild::default();
-        let child_state = child.state.clone();
-        let reconciler = FakeRuntimeReconciler {
-            result: Err(AgentRuntimeReconcileError::AuthorizationDenied),
-            calls: Arc::default(),
-        };
-        let calls = reconciler.calls.clone();
-        let core = fixture_with_reconciler(
-            FakeAllocator::default(),
-            FakeLauncher::with_children([child]),
-            FakeReadiness::new([ReadinessObservation::Ready], ReadinessObservation::Ready),
-            Box::new(reconciler),
-            Duration::from_secs(1),
-            Duration::from_secs(1),
-            Duration::from_millis(10),
-        );
-
-        let error = core.start().await.expect_err("reconcile failure");
-
-        assert_eq!(
-            error.category,
-            AgentServerErrorCategory::RuntimeReconciliationFailed
-        );
-        assert_eq!(*calls.lock().expect("reconcile calls lock"), 1);
-        assert!(child_state.lock().await.exited);
-        assert!(matches!(
-            core.snapshot().await,
-            AgentServerLifecycleSnapshot::Failed { .. }
-        ));
     }
 
     #[tokio::test]

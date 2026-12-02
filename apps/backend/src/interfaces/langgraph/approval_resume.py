@@ -170,6 +170,7 @@ def _end_group(pending):
         action.tool_call_id: action
         for interrupt in pending.interrupts
         if not isinstance(interrupt.payload, UserInputPromptV1)
+        and not _native_network_interrupt(interrupt.payload)
         for action in interrupt.payload.actions
     }
     if len(call_ids) != len(calls) or not set(public).issubset(call_ids):
@@ -231,7 +232,7 @@ def _end_group(pending):
             if entry is None or entry.identity != action.tool_identity:
                 raise ValueError("tool identity mismatch")
         normalized = ActionNormalizer().normalize(
-            call, mcp_registry=registry, network_mode=effective.sandbox_network_mode
+            call, mcp_registry=registry
         )
         if normalized.storage_value() != action.storage_value():
             raise ValueError("action arguments mismatch")
@@ -363,8 +364,6 @@ class ApprovalResumeCoordinator:
 
     async def end_task(self, request: EndTaskRequestV1) -> EndTaskResultV1:
         from langchain_core.messages import ToolMessage
-
-        from src.agent.workspace.session import WorkspaceExecutionSession
 
         thread_id = UUID(request.threadId)
         if thread_id not in self._locks and len(self._locks) >= _MAX_TRACKED_THREADS:
@@ -587,15 +586,10 @@ class ApprovalResumeCoordinator:
                     intent.stage = "settle"
                 if intent.stage in {"settle", "release"}:
                     if intent.stage == "settle":
-                        if not await WorkspaceExecutionSession.abandon_pending_draft(
-                            intent.snapshot
-                        ):
-                            return EndTaskResultV1(
-                                threadId=request.threadId,
-                                requestId=request.requestId,
-                                status="ending",
-                            )
-                        intent.stage = "release"
+                        from src.agent.execution.session import close_native_run
+
+                        await close_native_run(intent.snapshot.effective_run_context)
+                    intent.stage = "release"
                     from src.agent.plugins.run_scope import (
                         settle_existing_scopes,
                     )
@@ -1013,6 +1007,12 @@ def _one_response(value: Mapping[str, object]) -> dict[str, ApprovalInterruptRes
     return {interrupt_id: response}
 
 
+def _native_network_interrupt(payload):
+    from src.agent.execution.approval import NETWORK_APPROVAL_NAME
+
+    return len(payload.action_requests) == 1 and payload.action_requests[0]["name"] == NETWORK_APPROVAL_NAME
+
+
 def _rewrite_resume_as_sync_run(
     request: Request,
     claim: ApprovalResumeClaim,
@@ -1031,8 +1031,7 @@ def _rewrite_resume_as_sync_run(
             scope = resolve_logical_scope(reference, claim.thread_id)
             context = scope.runtime_context
         except PluginRuntimeError:
-            # Run admission handles unavailable scopes through the normal rejection path.
-            pass
+            context = claim.snapshot.effective_run_context.native_resume_context
     config = normalize_run_config(config)
     if context is not None:
         # The official Runs endpoint copies configurable into context. It
@@ -1041,13 +1040,19 @@ def _rewrite_resume_as_sync_run(
             **config.get("configurable", {}),
             **context.model_dump(),
         }
+    native_responses = {
+        item.interrupt_id: item.payload.actions[0].action_hash
+        for item in claim.snapshot.interrupts
+        if not isinstance(item.payload, UserInputPromptV1) and _native_network_interrupt(item.payload)
+    }
     encoded = json.dumps(
         {
             "assistant_id": "agent",
             "command": {
                 "resume": {
                     interrupt_id: (response.model_dump(mode="json") if isinstance(response, UserInputResponseV1)
-                                   else response.official_response())
+                                   else {**response.official_response(),
+                                         **({"network_action_hash": native_responses[interrupt_id]} if interrupt_id in native_responses else {})})
                     for interrupt_id, response in claim.responses.items()
                 },
                 **({"update": {"thread_approval_grants": list(claim.grants)}}

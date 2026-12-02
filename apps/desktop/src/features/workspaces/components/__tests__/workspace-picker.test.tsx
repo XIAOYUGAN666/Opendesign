@@ -168,7 +168,6 @@ function workspace(
       status:
         status === "active" ? ("active" as const) : ("unavailable" as const),
       bindingVersion: 1,
-      syncPolicyVersion: 1,
       lastValidatedAt: null,
     },
     createdAt: null,

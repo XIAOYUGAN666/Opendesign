@@ -29,6 +29,9 @@
     "allow-get-application-permission-profile",
     "allow-set-application-permission-profile",
     "allow-reset-application-permission-profile",
+    "allow-get-thread-permission-profile",
+    "allow-set-thread-permission-profile",
+    "allow-workspace-permission-rules",
     "allow-write-plugin-credential",
     "mcp-bridge:default"
   ]

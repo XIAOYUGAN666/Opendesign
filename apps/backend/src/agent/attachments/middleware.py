@@ -119,6 +119,7 @@ class AttachmentMiddleware(AgentMiddleware):
                                 except TimeoutError:
                                     pass
                         description = f"Attachment original: {view.path}. Direct content was not supplied to this model call."
+                        description += " For a Windows command, use the equivalent path under $env:ATTACHMENTS_DIR, relative to /attachments/."
                         if image and not capabilities.images:
                             description += " The selected model does not support image input, so the image was not sent."
                         if extraction.status == "ready":

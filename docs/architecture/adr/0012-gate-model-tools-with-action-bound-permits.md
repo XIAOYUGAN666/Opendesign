@@ -9,13 +9,11 @@ side effect 之间的精确边界。若 Thread metadata、run input、checkpoint
 就会产生 client-controlled policy、跨代 sandbox replay 或重放时重复 side effect。
 
 ADR 0002 保持 MCP Provider 为 schema 和外部 side effect owner，ADR 0004 和 ADR 0010
-保持 api-server 为 Workspace snapshot、lease、ChangeSet 与本机 apply owner。它们不
 提供 application-global profile admission、一次性 execution permit 或 ambiguous
 dispatch 的 fail-closed 语义。
 
 ## Decision
 
-Phase 4 在不改变 api-server、E2B 或 Provider ownership 的前提下，采用 action-bound
 permission gate。
 
 - Agent Server 是 `ApplicationPermissionProfile`、冻结的 profile/revision、normalized
@@ -71,11 +69,8 @@ permission gate。
 - [官方 Human-in-the-loop](https://docs.langchain.com/oss/python/langchain/human-in-the-loop)
 - [官方 Deep Agents HITL](https://docs.langchain.com/oss/python/deepagents/human-in-the-loop)
 
-
 - [ADR 0002](0002-use-runtime-mcp-discovery-and-provider-owned-schemas.md)
-- [ADR 0004](0004-use-project-scoped-e2b-sandboxes.md)
 - [ADR 0006](0006-use-an-application-global-permission-profile.md)
-- [ADR 0010](0010-use-bounded-workspace-sync-and-offline-e2b-runs.md)
 - [Phase 4 implementation plan](https://github.com/XIAOYUGAN666/Opendesign/blob/0e52981b257d09407c97ff9e038227abf64cf095/docs/superpowers/plans/2026-09-11-project-permission-profile-approval-execution-gate-phase-4.md)
 
 This ADR accepts the boundary and does not itself prove a Phase 4 runtime

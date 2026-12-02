@@ -6,7 +6,7 @@ use serde::Deserialize;
 use super::{
     ApplicationPermissionProfileSnapshot, PermissionProfile, PermissionProfileErrorCategory,
     PermissionProfilePublicError, ResetApplicationPermissionProfileRequest,
-    SetApplicationPermissionProfileRequest,
+    SetApplicationPermissionProfileRequest, WorkspaceRules, WorkspaceRulesAction,
 };
 use crate::backend::agent::AgentServerControlConnection;
 
@@ -54,7 +54,7 @@ impl PermissionProfileClient {
             .send()
             .await
             .map_err(network_error)?;
-        parse_response(response).await
+        parse_response(response, 1).await
     }
 
     pub(crate) async fn set(
@@ -63,7 +63,51 @@ impl PermissionProfileClient {
         profile: PermissionProfile,
         expected_revision: u64,
     ) -> Result<ApplicationPermissionProfileSnapshot, PermissionProfilePublicError> {
-        let endpoint = profile_endpoint(connection, PROFILE_PATH)?;
+        self.update(connection, PROFILE_PATH, profile, expected_revision)
+            .await
+    }
+
+    pub(crate) async fn get_thread(
+        &self,
+        connection: &AgentServerControlConnection,
+        thread_id: uuid::Uuid,
+    ) -> Result<ApplicationPermissionProfileSnapshot, PermissionProfilePublicError> {
+        let endpoint =
+            profile_endpoint(connection, &format!("{PROFILE_PATH}/threads/{thread_id}"))?;
+        let response = self
+            .get_client
+            .get(endpoint)
+            .bearer_auth(connection.control_token().secret())
+            .send()
+            .await
+            .map_err(network_error)?;
+        parse_response(response, 0).await
+    }
+
+    pub(crate) async fn set_thread(
+        &self,
+        connection: &AgentServerControlConnection,
+        thread_id: uuid::Uuid,
+        profile: PermissionProfile,
+        expected_revision: u64,
+    ) -> Result<ApplicationPermissionProfileSnapshot, PermissionProfilePublicError> {
+        self.update(
+            connection,
+            &format!("{PROFILE_PATH}/threads/{thread_id}"),
+            profile,
+            expected_revision,
+        )
+        .await
+    }
+
+    async fn update(
+        &self,
+        connection: &AgentServerControlConnection,
+        path: &str,
+        profile: PermissionProfile,
+        expected_revision: u64,
+    ) -> Result<ApplicationPermissionProfileSnapshot, PermissionProfilePublicError> {
+        let endpoint = profile_endpoint(connection, path)?;
         let body = serde_json::to_vec(&SetApplicationPermissionProfileRequest {
             profile,
             expected_revision,
@@ -79,7 +123,7 @@ impl PermissionProfileClient {
             .send()
             .await
             .map_err(network_error)?;
-        parse_response(response).await
+        parse_response(response, 1).await
     }
 
     pub(crate) async fn reset(
@@ -101,7 +145,51 @@ impl PermissionProfileClient {
             .send()
             .await
             .map_err(network_error)?;
-        parse_response(response).await
+        parse_response(response, 1).await
+    }
+
+    pub(crate) async fn rules(
+        &self,
+        connection: &AgentServerControlConnection,
+        workspace_id: uuid::Uuid,
+        binding_version: u32,
+        action: WorkspaceRulesAction,
+    ) -> Result<WorkspaceRules, PermissionProfilePublicError> {
+        let base = format!("/application/permission-rules/workspaces/{workspace_id}");
+        let endpoint = profile_endpoint(connection, &base)?;
+        let request = match action {
+            WorkspaceRulesAction::List => self.get_client.get(endpoint),
+            WorkspaceRulesAction::Save {
+                expected_revision,
+                rule,
+            } => self
+                .mutation_client
+                .post(endpoint)
+                .json(&serde_json::json!({"expectedRevision": expected_revision, "rule": rule})),
+            WorkspaceRulesAction::Remove {
+                expected_revision,
+                rule_id,
+            } => self
+                .mutation_client
+                .delete(format!("{endpoint}/{rule_id}"))
+                .query(&[("expectedRevision", expected_revision)]),
+        };
+        let response = request
+            .query(&[("bindingVersion", binding_version)])
+            .bearer_auth(connection.control_token().secret())
+            .send()
+            .await
+            .map_err(network_error)?;
+        if response.status() != StatusCode::OK {
+            return parse_error_response(response).await;
+        }
+        let body = bounded_body(response).await?;
+        let rules: WorkspaceRules = serde_json::from_slice(&body)
+            .map_err(|_| PermissionProfilePublicError::unavailable(false))?;
+        if rules.workspace_id != workspace_id || rules.binding_version != binding_version {
+            return Err(PermissionProfilePublicError::unavailable(false));
+        }
+        Ok(rules)
     }
 }
 
@@ -128,6 +216,7 @@ fn network_error(error: reqwest::Error) -> PermissionProfilePublicError {
 
 async fn parse_response(
     response: reqwest::Response,
+    minimum_revision: u64,
 ) -> Result<ApplicationPermissionProfileSnapshot, PermissionProfilePublicError> {
     if response.status() != StatusCode::OK {
         return parse_error_response(response).await;
@@ -136,14 +225,14 @@ async fn parse_response(
     let snapshot: ApplicationPermissionProfileSnapshot = serde_json::from_slice(&body)
         .map_err(|_| PermissionProfilePublicError::unavailable(false))?;
     snapshot
-        .is_valid()
+        .is_valid(minimum_revision)
         .then_some(snapshot)
         .ok_or_else(|| PermissionProfilePublicError::unavailable(false))
 }
 
-async fn parse_error_response(
+async fn parse_error_response<T>(
     response: reqwest::Response,
-) -> Result<ApplicationPermissionProfileSnapshot, PermissionProfilePublicError> {
+) -> Result<T, PermissionProfilePublicError> {
     let status = response.status();
     let fallback_retryable = matches!(
         status,

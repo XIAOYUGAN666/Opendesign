@@ -222,11 +222,8 @@ async def test_terminal_follows_workspace_finalization(fail_finalization):
     events = []
 
     class Session:
-        async def finish_if_started(self, **kwargs):
+        async def finish(self):
             events.append("finish")
-
-        async def finalize_pending_draft(self):
-            events.append("finalize")
             if fail_finalization:
                 raise RuntimeError("finalization failed")
 
@@ -259,7 +256,7 @@ async def test_terminal_follows_workspace_finalization(fail_finalization):
             and item["props"].get("terminal") == "complete"
         )
         assert terminal["props"]["terminalAt"] >= terminal["props"]["startedAt"]
-    assert events == ["finish", "finalize"]
+    assert events == ["finish"]
 
 
 @pytest.mark.asyncio

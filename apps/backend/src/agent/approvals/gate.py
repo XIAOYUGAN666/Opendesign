@@ -183,6 +183,7 @@ class ExecutionGate:
         permit: ExecutionPermit,
         handler: Callable[[], Awaitable[Any]],
         collaboration: tuple[TaskRepository, SampleKey] | None = None,
+        native: bool = False,
     ) -> Any:
         if action.normalized_action_hash != identity.normalized_action_hash or not permit.matches(identity):
             self._audit.record(identity=identity, route="deny", status="blocked", reason_code="PERMIT_INVALID")
@@ -215,10 +216,18 @@ class ExecutionGate:
                 and action.tool_name == WAIT_TOOL
                 and action_key is None
             )
-            if admitted != "admitted" and not resuming_wait:
+            if admitted != "admitted" and not resuming_wait and not (native and admitted == "already_admitted"):
                 reason = "TOOL_SUPERSEDED" if admitted == "superseded" else "EXECUTION_RESULT_UNKNOWN"
                 self._audit.record(identity=identity, route="deny", status="blocked", reason_code=reason)
                 raise ExecutionGateError(reason)
+        if native:
+            # The runner claims the same ActionIdentity durably. Let a resumed
+            # graph call recover that record rather than claim a second attempt.
+            result = await handler()
+            if collaboration is not None:
+                await journal.complete_tool(sample.turn, identity.tool_call_id)
+            self._audit.record(identity=identity, route="allow", status="completed", reason_code="NATIVE_RECEIPT")
+            return result
         if action.kind not in {"file_write", "execute", "mcp", "web_read"}:
             result = await handler()
             self._audit.record(identity=identity, route="allow", status="completed", reason_code="READ_ONLY")

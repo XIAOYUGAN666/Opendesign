@@ -25,7 +25,6 @@ def effective(profile="ask_user", *, enabled=True):
         web_access_enabled=enabled, thread_id=uuid4(), logical_run_id=uuid4(),
         workspace_id=uuid4(), workspace_binding_version=1,
         permission_profile=profile, permission_profile_revision=1,
-        sandbox_network_mode="online" if profile == "full_access" else "offline",
         reviewer_route={"ask_user": "human", "auto_review": "automatic", "full_access": "none"}[profile],
     )
 

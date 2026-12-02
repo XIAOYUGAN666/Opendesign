@@ -14,7 +14,6 @@ from src.agent.tools.user_input_contract import WAIT_TOOL, UserInputArgs
 
 class UserInputState(AgentState[Any], total=False):
     effective_run_context: dict[str, object]
-    workspace_draft: dict[str, object] | None
 
 
 def _replan(calls: Sequence[ToolCall], reason: str) -> dict[str, Any]:
@@ -52,18 +51,16 @@ class UserInputMiddleware(AgentMiddleware[UserInputState, Any]):
         if self._scope is None or effective is None:
             return _replan(calls, "Waiting for structured input is unavailable in this run.")
         try:
-            prompt = prompt_for_call(
+            prompt_for_call(
                 UserInputArgs.model_validate(calls[0]["args"]),
                 {"effective_run_context": effective.storage_value()},
                 call_id,
                 "blocking",
             )
-            draft = await self._scope.seal_pending_draft(str(prompt.requestId))
         except (KeyError, TypeError, ValueError, RuntimeError):
             return _replan(
                 calls, "The current task could not be safely paused. Ask in the conversation."
             )
         return {
             "effective_run_context": effective.storage_value(),
-            "workspace_draft": draft.storage_value() if draft else None,
         }

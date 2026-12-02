@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from langchain_core.runnables import RunnableConfig
 
 ROOT_MAX_CONCURRENCY = 3
-GRAPH_SCHEMA_VERSION = "agent-chat-20261201"
+GRAPH_SCHEMA_VERSION = "agent-chat-20261202"
 
 
 def normalize_run_config(config: RunnableConfig | None) -> RunnableConfig:

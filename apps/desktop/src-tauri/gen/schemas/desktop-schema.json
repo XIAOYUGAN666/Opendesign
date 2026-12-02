@@ -423,6 +423,12 @@
           "markdownDescription": "Enables the get_plugin_operation command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_thread_permission_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-thread-permission-profile",
+          "markdownDescription": "Enables the get_thread_permission_profile command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_workspace_display command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-workspace-display",
@@ -651,6 +657,12 @@
           "markdownDescription": "Enables the set_plugin_skill_enabled command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_thread_permission_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-thread-permission-profile",
+          "markdownDescription": "Enables the set_thread_permission_profile command without any pre-configured scope."
+        },
+        {
           "description": "Enables the show_window_system_menu command without any pre-configured scope.",
           "type": "string",
           "const": "allow-show-window-system-menu",
@@ -679,6 +691,12 @@
           "type": "string",
           "const": "allow-update-plugin-generic",
           "markdownDescription": "Enables the update_plugin_generic command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the workspace_permission_rules command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-workspace-permission-rules",
+          "markdownDescription": "Enables the workspace_permission_rules command without any pre-configured scope."
         },
         {
           "description": "Enables the write_plugin_credential command without any pre-configured scope.",
@@ -763,6 +781,12 @@
           "type": "string",
           "const": "deny-get-plugin-operation",
           "markdownDescription": "Denies the get_plugin_operation command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_thread_permission_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-thread-permission-profile",
+          "markdownDescription": "Denies the get_thread_permission_profile command without any pre-configured scope."
         },
         {
           "description": "Denies the get_workspace_display command without any pre-configured scope.",
@@ -993,6 +1017,12 @@
           "markdownDescription": "Denies the set_plugin_skill_enabled command without any pre-configured scope."
         },
         {
+          "description": "Denies the set_thread_permission_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-thread-permission-profile",
+          "markdownDescription": "Denies the set_thread_permission_profile command without any pre-configured scope."
+        },
+        {
           "description": "Denies the show_window_system_menu command without any pre-configured scope.",
           "type": "string",
           "const": "deny-show-window-system-menu",
@@ -1021,6 +1051,12 @@
           "type": "string",
           "const": "deny-update-plugin-generic",
           "markdownDescription": "Denies the update_plugin_generic command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the workspace_permission_rules command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-workspace-permission-rules",
+          "markdownDescription": "Denies the workspace_permission_rules command without any pre-configured scope."
         },
         {
           "description": "Denies the write_plugin_credential command without any pre-configured scope.",

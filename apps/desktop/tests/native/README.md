@@ -85,3 +85,30 @@ latencies do not validate the current composition and must not be cited as
 product acceptance. Current full-composition results are printed by the runner;
 report actual failures and timings without substituting earlier
 simplified measurements.
+
+## Windows 本机权限验证
+
+从 `apps/desktop` 构建安装包并验证权限菜单、完全访问确认和审批卡。
+
+```powershell
+pnpm tauri build --debug --bundles nsis
+pnpm exec playwright test tests/e2e/permission-profile.spec.ts tests/e2e/approval-presentation.spec.ts
+```
+
+在 `apps/desktop/src-tauri` 运行前两条命令，在 `apps/backend` 运行第三条。两组测试观察本机文件、进程和网络的实际效果。
+
+```powershell
+cargo test -p execution-runner --locked
+cargo build -p execution-runner --locked
+uv run --frozen pytest -q tests/integration/agent/test_native_execution_roundtrip.py tests/integration/agent/test_approval_execution_flow.py
+```
+
+安装态测试需要与本机 WebView2 版本匹配的 `msedgedriver.exe`、可在 PATH 找到的 `tauri-driver`、可创建临时数据库的本机 PostgreSQL 管理连接，以及使用测试数据的 Windows 环境。设置 `MSEDGEDRIVER_PATH` 和 `API_SERVER_TEST_ADMIN_URL` 后，从 `apps/desktop` 运行 `pnpm run test:native:permissions`。也可用 `NATIVE_PERMISSIONS_INSTALLER` 指定本次构建的调试安装包。脚本使用临时应用目录、实际随包 runner、独立库和自有 HTTP 目标，测试后清理这些资源。若已安装日常使用的 OpenDesign，使用独立的 Windows 测试环境。
+
+确定性模式使用固定模型和审核结果，覆盖人工批准与拒绝、自动允许与拒绝、审核失败、完全访问、页面刷新及受控重启。真实模型验收先在当前 `apps/backend/.env.agent` 配置主模型与审核模型，再运行下列命令。测试每次发送前确认选择 `GPT-6 Luna`，使用应用实际配置的审核模型，按文件内容及 HTTP 目标计数判断结果。
+
+```powershell
+$env:NATIVE_PERMISSIONS_LIVE_GPT = '1'
+pnpm run test:native:permissions
+Remove-Item Env:NATIVE_PERMISSIONS_LIVE_GPT
+```

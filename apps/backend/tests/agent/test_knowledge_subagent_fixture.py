@@ -69,7 +69,7 @@ def test_server_child_tool_returns_are_real_protocol_messages(tmp_path):
         encoding="utf-8",
     )
     with running_agent_server(
-        tmp_path, workspace_root=workspace, extra_env={"E2B_API_KEY": "fixture-only"}
+        tmp_path, workspace_root=workspace
     ) as server:
         client = get_sync_client(
             url=server.url, headers={"Authorization": "Bearer " + server.ui_token}

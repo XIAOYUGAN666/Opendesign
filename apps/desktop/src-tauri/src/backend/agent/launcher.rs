@@ -459,6 +459,10 @@ fn agent_server_child_environment(
     state_dir: &Path,
 ) -> Vec<(String, String)> {
     let mut environment = Vec::with_capacity(7);
+    if let Some(runner) = &config.execution_runner {
+        environment.push(("EXECUTION_RUNNER_URL".to_owned(), runner.endpoint.clone()));
+        environment.push(("EXECUTION_RUNNER_TOKEN".to_owned(), runner.token.clone()));
+    }
     if let Some(endpoint) = &config.api_server_endpoint {
         environment.push(("API_SERVER_URL".to_string(), endpoint.as_str().to_string()));
     }
@@ -598,6 +602,7 @@ mod credential_scope_tests {
         let config = AgentServerLaunchConfig {
             api_server_endpoint: Some(endpoint),
             api_server_agent_token: Some(AgentServerApiToken::from_secret("agent-api-token")),
+            execution_runner: None,
             agent_server_url: "http://127.0.0.1:8123".to_string(),
             ui_token: credentials.ui_token.clone(),
             runtime_token: credentials.runtime_token.clone(),

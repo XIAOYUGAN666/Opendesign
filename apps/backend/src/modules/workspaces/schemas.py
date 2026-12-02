@@ -72,7 +72,6 @@ class WorkspaceBindingView(WorkspaceSchema):
     display_path: str = Field(pattern=r"^…/[^/\\]+$")
     status: WorkspaceBindingStatus
     binding_version: int = Field(gt=0)
-    sync_policy_version: int = Field(gt=0)
     last_validated_at: datetime | None
 
 
@@ -100,7 +99,6 @@ class RuntimeBindingView(WorkspaceSchema):
     workspace_binding_version: int = Field(gt=0)
     workspace_status: Literal[WorkspaceStatus.ACTIVE]
     binding_availability: Literal["available"]
-    sync_policy_version: int = Field(gt=0)
 
 
 class WorkspaceFolderIntentSummary(WorkspaceSchema):

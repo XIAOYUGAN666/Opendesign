@@ -9,8 +9,11 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, inspect
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
-PHASE_THREE_TABLES = frozenset(
+RETIRED_TABLES = frozenset(
     {
+        "workspace_tasks",
+        "workspace_task_overlays",
+        "workspace_task_overlay_stages",
         "workspace_snapshots",
         "workspace_snapshot_entries",
         "workspace_run_leases",
@@ -28,7 +31,7 @@ def migration_config(postgres_url: str) -> Config:
     return config
 
 
-def test_workspace_migration_defines_the_phase_one_database_contract(postgres_url: str) -> None:
+def test_clean_database_migrates_to_local_workspace_contract(postgres_url: str) -> None:
     assert (WORKSPACE_ROOT / "alembic.ini").is_file()
     assert (WORKSPACE_ROOT / "migrations" / "env.py").is_file()
 
@@ -43,11 +46,14 @@ def test_workspace_migration_defines_the_phase_one_database_contract(postgres_ur
             MigrationContext.configure(connection).get_current_revision()
             == script.get_current_head()
         )
+    assert len(script.get_heads()) == 1
     inspector = inspect(engine)
-    assert {"workspaces", "workspace_bindings", "workspace_folder_intents"} <= set(
-        inspector.get_table_names()
-    )
-    assert PHASE_THREE_TABLES <= set(inspector.get_table_names())
+    assert {
+        "workspaces", "workspace_bindings", "workspace_folder_intents",
+        "chat_attachments", "chat_attachment_references", "knowledge_bases", "knowledge_documents",
+    } <= set(inspector.get_table_names())
+    assert RETIRED_TABLES.isdisjoint(inspector.get_table_names())
+    assert "sync_policy_version" not in {c["name"] for c in inspector.get_columns("workspace_bindings")}
 
     workspace_foreign_keys = {
         foreign_key["name"]: foreign_key for foreign_key in inspector.get_foreign_keys("workspaces")
@@ -75,8 +81,6 @@ def test_workspace_migration_defines_the_phase_one_database_contract(postgres_ur
     }
     assert {
         "workspace_bindings_binding_version_positive",
-        "workspace_bindings_sync_policy_version_positive",
-        "workspace_bindings_workspace_revision_positive",
     } <= binding_checks
     assert "workspace_folder_intents_expiry_after_creation" in intent_checks
 
@@ -90,58 +94,3 @@ def test_workspace_migration_defines_the_phase_one_database_contract(postgres_ur
         columns = {column["name"]: column for column in inspector.get_columns(table_name)}
         assert "UUID" in str(columns["id"]["type"]).upper()
         assert columns["created_at"]["type"].timezone is True
-
-
-def test_task_draft_abandon_is_a_forward_migration(postgres_url: str) -> None:
-    config = migration_config(postgres_url)
-    command.upgrade(config, "head")
-    engine = create_engine(postgres_url)
-    try:
-        after = {
-            row["name"]: row["sqltext"]
-            for row in inspect(engine).get_check_constraints("workspace_task_overlay_stages")
-        }
-        assert "abandoned" in after["workspace_task_overlay_stages_state_check"]
-        assert "abandoned" in after["workspace_task_overlay_stages_sealed_at_check"]
-        columns = {
-            row["name"]: row for row in inspect(engine).get_columns("workspace_task_overlay_stages")
-        }
-        assert columns["lease_id"]["nullable"] is True
-        lease_fk = next(
-            row
-            for row in inspect(engine).get_foreign_keys("workspace_task_overlay_stages")
-            if row["name"] == "workspace_task_overlay_stages_lease_fk"
-        )
-        assert lease_fk["constrained_columns"] == ["lease_id"]
-        assert lease_fk["referred_table"] == "workspace_run_leases"
-    finally:
-        engine.dispose()
-
-
-def test_workspace_sync_downgrade_removes_only_phase_three_records(
-    postgres_url: str,
-) -> None:
-    config = migration_config(postgres_url)
-    command.upgrade(config, "0003_workspace_sync_records")
-    command.downgrade(config, "0002_project_unavailable")
-
-    engine = create_engine(postgres_url)
-    try:
-        inspector = inspect(engine)
-        assert "workspace_revision" not in {
-            column["name"] for column in inspector.get_columns("workspace_bindings")
-        }
-        assert not PHASE_THREE_TABLES & set(inspector.get_table_names())
-    finally:
-        engine.dispose()
-
-    command.upgrade(config, "0003_workspace_sync_records")
-    engine = create_engine(postgres_url)
-    try:
-        inspector = inspect(engine)
-        assert "workspace_revision" in {
-            column["name"] for column in inspector.get_columns("workspace_bindings")
-        }
-        assert PHASE_THREE_TABLES <= set(inspector.get_table_names())
-    finally:
-        engine.dispose()

@@ -1,7 +1,5 @@
 # ADR 0009：由 Agent Server 强制 Project-bound Thread metadata
 
-> 本 ADR 的 Phase 2 `E2B_UNAVAILABLE` run gate 已由 [ADR 0015](0015-use-thread-scoped-execution-environments.md) 取代；Project binding、runtime principal 与 Thread metadata 所有权仍然有效。
-
 ## Context
 
 Phase 1 已让独立 api-server 拥有 Project、primary WorkspaceBinding 和安全的
@@ -10,7 +8,6 @@ display data，但 Agent Server 的 Thread 仍需要一个可以被服务端验�
 在首条消息后重新绑定；把 Thread migration 放入 Tauri 或 api-server 也会跨越
 LangGraph Thread/Store 的所有权边界。
 
-Phase 2 还没有 E2B execution plane。创建或选择 Project 因而不能被解释为可以
 执行本地文件或 shell 操作；UI 和 Agent Server 必须共享同一个明确的拒绝原因。
 
 ## Decision
@@ -31,8 +28,6 @@ Phase 2 还没有 E2B execution plane。创建或选择 Project 因而不能被�
    和验证 binding，不读取 LangGraph storage。
 4. **Phase 2 run admission 固定关闭（历史决定，已被 ADR 0015 取代）。** 当时即使
    Project binding 有效，Agent Server 仍拒绝 UI create-run/run/resume，安全错误码为
-   `E2B_UNAVAILABLE`。当前 run 先验证 Project/binding/profile；只有文件或 shell 工具
-   实际需要工作区时才要求 E2B，不增加本机执行 fallback。
 5. **Sidebar 是 projection。** api-server catalog 拥有 Project；assistant-ui
    runtime 拥有 Thread list、active Thread、pagination、archive 和 selection。
    Desktop sidebar 只从官方 Thread store 的 `custom.projectId` 投影分组，不建立
@@ -58,14 +53,12 @@ validation client 和安全 migration Store record。Desktop 必须在首发前�
 
 代价是首次发送路径增加一次 binding contract 和一个不可绕过的 Phase 2 disabled
 状态；收益是 Project identity、Thread ownership、migration 和 execution denial
-均有唯一 owner，且未来可以在不改变 Thread metadata 的情况下接入 E2B。
 
 ## Rollback boundary
 
 本 ADR 只约束 Phase 2 的 metadata、principal、migration 和 run-admission boundary。
 若锁定版本的官方 LangGraph Auth 无法表达这些 handlers，必须回到本 ADR 和计划
 重新评审，不得以 URL 正则 middleware、私有 `langgraph_api` import 或数据库直写
-替代。E2B、WorkspaceSnapshot、WorkspaceRunLease、ChangeSet 和 approval profile
 仍属于后续 ADR/Phase，不因本决策变成当前能力。
 
 ## Status

@@ -18,7 +18,6 @@ const workspace = {
     displayPath: "…/结构项目",
     status: "active" as const,
     bindingVersion: 2,
-    syncPolicyVersion: 1,
     lastValidatedAt: null,
   },
   createdAt: null,
@@ -28,7 +27,7 @@ const workspace = {
 const gate: WorkspaceSendGateResult = {
   allowed: false,
   disabled: true,
-  reasonCode: "WORKSPACE_BUSY",
+  reasonCode: "WORKSPACE_REQUIRED",
   reason: "项目正在使用。",
 };
 

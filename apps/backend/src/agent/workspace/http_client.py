@@ -37,7 +37,7 @@ _timing_logger = logging.getLogger("src.agent.workspace.read_timing")
 
 @contextmanager
 def _read_timing(stage: Literal[
-    "readiness", "binding", "thread-metadata", "recovery-lease-store",
+    "readiness", "binding", "thread-metadata",
     "sdk-slot-create", "thread-request", "api-request",
 ]) -> Iterator[None]:
     started = perf_counter()

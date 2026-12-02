@@ -19,6 +19,9 @@ fn main() {
             "get_application_permission_profile",
             "set_application_permission_profile",
             "reset_application_permission_profile",
+            "get_thread_permission_profile",
+            "set_thread_permission_profile",
+            "workspace_permission_rules",
             "write_plugin_credential",
         ]),
     ))

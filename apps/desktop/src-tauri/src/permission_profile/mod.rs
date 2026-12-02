@@ -9,4 +9,5 @@ pub use types::{
 
 pub(crate) use types::{
     ResetApplicationPermissionProfileRequest, SetApplicationPermissionProfileRequest,
+    WorkspaceRules, WorkspaceRulesAction,
 };

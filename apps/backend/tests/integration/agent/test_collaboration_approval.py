@@ -27,7 +27,7 @@ async def test_direct_parent_followup_replaces_old_pause_and_new_call_is_approve
     store = InMemoryStore()
     journal = TaskRepository(store, coordination_path=tmp_path / "approvals.sqlite")
     await journal.initialize_coordination()
-    context = authority().model_copy(update={"permission_profile": "ask_user", "sandbox_network_mode": "offline"})
+    context = authority().model_copy(update={"permission_profile": "ask_user"})
     root = await journal.register_team(uuid4(), context.workspace_id, context.workspace_binding_version)
     child = await journal.reserve_spawn(root, "child", uuid4(), context.thread_id)
     await journal.commit_spawn(child)
