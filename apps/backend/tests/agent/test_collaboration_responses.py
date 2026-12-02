@@ -15,14 +15,14 @@ from src.agent.models.responses_item_stream import (
 )
 
 
-def item(kind="message", *, identity="msg_item", phase="commentary", text="Observed"):
+def item(kind="message", *, identity="msg_item", phase="commentary", text="Observed", name="sample_tool"):
     if kind == "message":
         return {
             "type": kind, "id": identity, "role": "assistant", "status": "completed",
             "phase": phase, "content": [{"type": "output_text", "text": text, "annotations": []}],
         }
     return {
-        "type": "function_call", "id": identity, "name": "sample_tool",
+        "type": "function_call", "id": identity, "name": name,
         "status": "completed", "call_id": "call_unique", "arguments": "{}",
     }
 
@@ -110,6 +110,16 @@ async def test_item_done_replans_before_response_end():
     assert retained[0].text == "Observed"
     assert retained[-1].status == "error"
     assert retained[-1].tool_call_id == retained[-2].tool_calls[0]["id"]
+
+
+def test_preempted_passive_wait_does_not_become_a_tool_failure():
+    response = ResponsesItems()
+    response.observe(done())
+    response.observe(done(1, kind="function_call", identity="fc_wait", name="wait_agent"))
+
+    retained = stopped_response(response.snapshot())
+    assert len(retained) == 1
+    assert retained[0].text == "Observed"
 
 
 def test_drain_omitted_item_id_preserves_identity():

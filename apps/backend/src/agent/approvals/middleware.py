@@ -40,6 +40,7 @@ from src.agent.approvals.reviewer import (
     review_calls,
 )
 from src.agent.approvals.state import ApprovalMiddlewareState
+from src.agent.approvals.tool_input import materialize_tool_input
 from src.agent.approvals.types import (
     ActionIdentity,
     ActionNormalizationError,
@@ -489,8 +490,11 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                     and tool_call.get("name") in advertised.tools_by_adapter_name
                 ):
                     self._require_dynamic_scope(effective)
+                    materialize_tool_input(tool_call, ai_message, [*request.messages, *response.result])
                     call_registry = await dynamic_registry.prepare_call(tool_call, advertised)
                     self._require_dynamic_scope(effective)
+                elif tool_call.get("name") in registry.tools_by_adapter_name:
+                    materialize_tool_input(tool_call, ai_message, [*request.messages, *response.result])
                 action = self.normalizer.normalize(
                     tool_call,
                     mcp_registry=call_registry,

@@ -129,7 +129,7 @@ const mockReadEndTask = jest.fn();
 let mockRenderApproval = false;
 let mockHydration: Promise<void> | undefined;
 let mockStreamController: unknown;
-let mockStreamThreadId = "remote-thread";
+let mockStreamThreadId: string | undefined = "remote-thread";
 const mockSwitch = jest.fn(async (id: string) => {
   void id;
 });
@@ -885,6 +885,7 @@ function LoadProbe() {
 }
 
 describe("unified thread loading integration", () => {
+  const selectionKey = `chat-thread-selection:${connection.agentServerUrl}:${connection.assistantId}`;
   async function readState(id: string) {
     const response = await getAgentServerFetch(connection)(
       `${connection.agentServerUrl}/threads/${id}/state`,
@@ -892,6 +893,7 @@ describe("unified thread loading integration", () => {
     await response.json();
   }
   afterEach(() => {
+    sessionStorage.removeItem(selectionKey);
     jest.restoreAllMocks();
   });
 
@@ -938,6 +940,26 @@ describe("unified thread loading integration", () => {
     }));
     mockReloadMainThread.mockReset().mockResolvedValue(undefined);
     mockEndTask.mockClear();
+  });
+  it("restores the last loaded conversation when the runtime is recreated", async () => {
+    const id = "00000000-0000-4000-8000-000000000019";
+    active(id);
+    const view = render(fixture());
+    await waitFor(() => expect(sessionStorage.getItem(selectionKey)).toBe(id));
+    view.unmount();
+
+    mockStreamThreadId = undefined;
+    mockAuiState = {
+      thread: { isLoading: false, isEmpty: true, messages: [] },
+      threads: { mainThreadId: "draft", threadItems: [] },
+    };
+    const restored = render(fixture());
+    expect(mockSwitch).toHaveBeenCalledWith(id, { unarchive: false });
+    active(id);
+    restored.rerender(fixture());
+    await waitFor(() =>
+      expect(screen.getByTestId("load-phase")).toHaveTextContent(`ready:${id}`),
+    );
   });
   it("keeps a repaired cached controller ready after A-B-A without rereading history", async () => {
     const originalError = new Error("initial read aborted");

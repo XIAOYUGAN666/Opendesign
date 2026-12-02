@@ -39,6 +39,8 @@ UI 中“项目”对应唯一业务实体 `Workspace`；`WorkspaceBinding` 仅�
 
 Windows Tauri 的所有 Agent clients 共享连接级 `lib/backend/transport/http-transport.ts` fetch 适配器，官方 SDK 保持协议 owner。`src-tauri/src/backend/agent/http_transport.rs` 的创建/发送/读取/取消 IPC 只转发当前 Agent 连接的网络字节，绑定窗口和 generation，强制 loopback、`no_proxy` 及禁止重定向。二进制按需读取和 AbortSignal 回收传输，不取消服务端任务；失败不静默回退到浏览器。DTO/Schema 由 Rust 生成，使用 `pnpm run check:agent-http-contracts` 检查。职责扩展及代价见 [ADR 0017](../../../docs/architecture/adr/0017-use-scoped-native-agent-http.md)。
 
+当前 WebView 记住同一 Agent 连接最近完成加载的远端对话 ID。运行时重新挂载时，经统一的只读加载入口恢复该选择。显式新建对话会清除记录。
+
 ## 分类工具呈现
 
 `MyAssistant.tsx` 在原 `AssistantRuntimeProvider` 通过官方 `AuiConfig/Tools` 安装 `elements/tool-ui/toolkit.ts` 的 backend render-only toolkit。内置工具按类别复用 renderer；官方显式 tool UI 的优先级保持。`tool-fallback-router.tsx` 只处理未匹配调用：有精确、按调用冻结的 MCP 注释时使用 `mcp-tool-ui.tsx`，其他调用使用通用 Fallback。通用详情沿用同一工具行和可折叠卡片，调用参数与返回结果分区显示。长 JSON 按滚动位置高亮附近代码行，完整内容可滚动和复制，媒体沿用预览组件。原审批、Todo、Task 和只读子会话 owner 不迁移。

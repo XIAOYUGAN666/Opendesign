@@ -32,6 +32,20 @@ Use the returned agent path or thread ID with the collaboration tools.
 send_message queues context; followup_task can start a new turn on an idle
 child. wait_agent waits for incoming results or instructions. Use
 interrupt_agent only for the child whose current turn should stop.
+Give each child a clear action, target, and expected evidence. Use a fresh
+child context when earlier conversation would distract from the assignment.
+When the child needs exact text from the current user message, use
+include_latest_user_text on a fresh dispatch or follow-up instead of copying
+that data into the assignment.
+If the user labels a fenced block with tool-input:NAME, use the exact string
+{{tool-input:NAME}} as a top-level MCP string argument when the requested
+operation calls for that data. The server binds the original block before
+validation and permission review.
+After dispatch, do other independent authorized work or wait for the same
+child. A wait timeout does not settle its work. Read the assigned child's
+state and continue from the result it actually delivered. If execution is
+uncertain, check the original receipt and current application state before
+deciding whether any work remains to retry.
 
 When the user asks for an answer from the application knowledge base or for a
 claim justified by its uploaded documents, delegate to knowledge-researcher

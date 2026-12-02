@@ -25,6 +25,7 @@ from src.agent.plugins.admission.run_scope import capture_run_scope
 from src.agent.plugins.admission.tools import _guard, frozen_catalog
 from src.agent.plugins.catalog import PluginIdentity, stable_tool_name
 from src.agent.plugins.errors import McpToolFailure, McpToolOutcomeUnknown, PluginAdmissionError
+from src.agent.plugins.mcp import installed
 from src.agent.plugins.mcp.session_pool import ServerBinding, ThreadSessionPool
 from src.agent.plugins.mcp.transport import connect_stdio
 from src.agent.plugins.package.trust import digest
@@ -60,6 +61,31 @@ async def test_stdio_tool_timeout_preserves_catalog_and_session_budget(tool_time
         tool.session.call_tool = record
         assert not (await tool.call({})).is_error
         assert observed == [tool_timeout]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("package_id", "expected"),
+    [("rhino", 120), ("dlubal-rfem", 120), ("fixture", None)],
+)
+async def test_installed_native_modeling_tools_receive_the_call_deadline(monkeypatch, package_id, expected):
+    package = SimpleNamespace(release=SimpleNamespace(package_id=package_id))
+    metadata = SimpleNamespace(
+        servers={"engineering": {"type": "stdio", "command": "./connector.exe"}},
+        root=Path("."),
+        files={"connector.exe": "digest"},
+    )
+    monkeypatch.setattr(installed, "installed_metadata", lambda *_: metadata)
+    monkeypatch.setattr(installed, "_stdio_environment", lambda *_: {})
+
+    @asynccontextmanager
+    async def connect(*args, tool_timeout):
+        yield tool_timeout
+
+    monkeypatch.setattr(installed, "connect_stdio", connect)
+    binding = SimpleNamespace(server="engineering")
+    async with installed.connect_installed_server(None, package, binding, None, None) as timeout:
+        assert timeout == expected
 
 
 @pytest.mark.asyncio

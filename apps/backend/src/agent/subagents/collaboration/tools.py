@@ -12,8 +12,14 @@ from pydantic import Field
 from src.agent.subagents.collaboration.model import select_child_model, supports_collaboration_model
 
 from .mentions import KNOWLEDGE_WAIT_SECONDS, selected_roles
-from .service import SubagentService, child_client, graph_for_role
-from .tasks import TaskRecord, TaskRepository, TaskTool, WaitOutcome
+from .service import SubagentService, child_client
+from .tasks import (
+    TaskRecord,
+    TaskRepository,
+    TaskTool,
+    WaitOutcome,
+    assignment_with_latest_user_text,
+)
 
 Description = Annotated[str, Field(min_length=1, max_length=10000)]
 TaskName = Annotated[str, Field(min_length=1, max_length=120)]
@@ -169,10 +175,13 @@ def create_collaboration_tools(roles, catalog, effective, repository: TaskReposi
         role_id: str, message: Description, runtime: ToolRuntime,
         fork_turns: Literal["all", "none"] = "all",
         model: str | None = None, reasoning_effort: str | None = None,
+        include_latest_user_text: bool = False,
     ) -> dict:
         """Create a named teammate when the user or applicable instructions authorize delegation.
         Delegate well-scoped work and keep working while it runs. Honor requests to work without delegation.
         By default the teammate inherits visible conversation history. Use fork_turns="none" for a fresh thread.
+        With a fresh thread, set include_latest_user_text=true to include the original latest user text
+        as reference input. Keep the assignment separate and concise. Use this for long exact data or code.
         """
         role = by_id.get(role_id)
         if role is None or not runtime.tool_call_id or not allow_spawn:
@@ -186,6 +195,14 @@ def create_collaboration_tools(roles, catalog, effective, repository: TaskReposi
             return {"status": "model_unavailable"}
         if not supports_collaboration_model(selection.model):
             return {"status": "model_unavailable"}
+        history = runtime.state.get("messages", ())
+        user_reference = {}
+        if fork_turns == "none" and include_latest_user_text:
+            expanded = assignment_with_latest_user_text(history, message)
+            if expanded is None:
+                return {"status": "user_text_unavailable"}
+            message, length = expanded
+            user_reference["user_reference_length"] = length
         links = ()
         if role.definition.tools:
             active = await catalog.catalog_for_role(role)
@@ -210,7 +227,7 @@ def create_collaboration_tools(roles, catalog, effective, repository: TaskReposi
         )
         return await invoke(
             "spawn_agent", record, message, identity, name,
-            runtime.state.get("messages", ()), fork_turns=fork_turns,
+            history, fork_turns=fork_turns, **user_reference,
         )
 
     @tool
@@ -222,9 +239,24 @@ def create_collaboration_tools(roles, catalog, effective, repository: TaskReposi
     async def followup_task(
         target: TaskName, message: Description, runtime: ToolRuntime,
         reasoning_effort: str | None = None,
+        include_latest_user_text: bool = False,
     ) -> dict:
-        """Send a follow-up task to an existing child. An idle child can begin a new turn on the same thread."""
-        return await invoke("followup_task", target, message, intent(runtime), reasoning_effort=reasoning_effort)
+        """Send a follow-up task to an existing child. An idle child starts work on the same thread.
+
+        Set include_latest_user_text=true to include the original latest user text as reference input.
+        Use this when the task needs exact user-supplied data. Put only the assignment in message.
+        """
+        user_reference = {}
+        if include_latest_user_text:
+            expanded = assignment_with_latest_user_text(runtime.state.get("messages", ()), message)
+            if expanded is None:
+                return {"status": "user_text_unavailable"}
+            message, length = expanded
+            user_reference["user_reference_length"] = length
+        return await invoke(
+            "followup_task", target, message, intent(runtime), reasoning_effort=reasoning_effort,
+            **user_reference,
+        )
 
     @tool
     async def wait_agent(timeout_seconds: Annotated[float, Field(ge=0, le=3600)] = 30) -> dict:

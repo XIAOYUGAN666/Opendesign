@@ -6,7 +6,7 @@ import json
 import re
 import sqlite3
 from asyncio import Lock, gather, timeout, to_thread
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -16,7 +16,7 @@ from typing import Literal, TypeVar
 from uuid import UUID, uuid4, uuid5
 from weakref import WeakValueDictionary
 
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langgraph.graph.message import add_messages
 from langgraph.store.base import BaseStore
 from pydantic import BaseModel, ConfigDict, Field
@@ -121,6 +121,7 @@ class MailboxMessage:
     parent_turn_id: UUID | None = None
     root_turn_id: UUID | None = None
     reasoning_effort: str | None = None
+    user_reference_length: int | None = None
 
     @property
     def triggers_turn(self) -> bool:
@@ -196,6 +197,7 @@ CREATE TABLE IF NOT EXISTS mailbox (
     recipient TEXT NOT NULL REFERENCES agents(thread_id),
     kind TEXT NOT NULL, body TEXT NOT NULL, parent_turn_id TEXT, root_turn_id TEXT,
     reasoning_effort TEXT, assigned_turn TEXT, consumed INTEGER NOT NULL DEFAULT 0, accepted_at TEXT NOT NULL,
+    user_reference_length INTEGER,
     UNIQUE (sender, message_id)
 );
 CREATE INDEX IF NOT EXISTS pending_mail ON mailbox(recipient, consumed, sequence);
@@ -331,8 +333,12 @@ class TaskRepository:
 
     async def initialize_coordination(self) -> None:
         def initialize():
-            with closing(self._connect()) as db:
+            with closing(self._connect()) as db, db:
                 db.executescript(_COORDINATION_SCHEMA)
+                db.execute("BEGIN IMMEDIATE")
+                columns = {row["name"] for row in db.execute("PRAGMA table_info(mailbox)")}
+                if "user_reference_length" not in columns:
+                    db.execute("ALTER TABLE mailbox ADD COLUMN user_reference_length INTEGER")
 
         await to_thread(initialize)
 
@@ -482,6 +488,7 @@ class TaskRepository:
                 UUID(row["parent_turn_id"]) if row["parent_turn_id"] else None,
                 UUID(row["root_turn_id"]) if row["root_turn_id"] else None,
                 row["reasoning_effort"],
+                row["user_reference_length"],
             ),
         )
 
@@ -509,13 +516,14 @@ class TaskRepository:
             """
             INSERT INTO mailbox (
                 sender, message_id, recipient, kind, body, parent_turn_id, root_turn_id,
-                reasoning_effort, accepted_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                reasoning_effort, accepted_at, user_reference_length
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 *address, str(message.recipient.thread_id), message.kind.value, message.body,
                 str(message.parent_turn_id) if message.parent_turn_id else None,
                 str(message.root_turn_id) if message.root_turn_id else None, message.reasoning_effort, datetime.now(UTC).isoformat(),
+                message.user_reference_length,
             ),
         )
         assert result.lastrowid is not None
@@ -1434,14 +1442,7 @@ class TaskRepository:
                 outward = row["sender"] == str(agent.thread_id)
                 events.append(TaskEvent(
                     action="reported" if row["kind"] == MessageKind.RESULT else ("consumed" if row["consumed"] else "queued"),
-                    **{
-                        "time": datetime.fromisoformat(row["accepted_at"]),
-                        "messageId": row["message_id"], "eventId": str(uuid5(UUID(row["sender"]), row["message_id"])),
-                        "sourceAgentPath": row["source_path"], "targetAgentPath": row["target_path"],
-                        "direction": "outgoing" if outward else "incoming",
-                        "logicalTurnId": UUID(row["assigned_turn"]) if row["assigned_turn"] else None,
-                        "sequence": row["sequence"],
-                    },
+                    time=datetime.fromisoformat(row["accepted_at"]), messageId=row["message_id"], eventId=str(uuid5(UUID(row["sender"]), row["message_id"])), sourceAgentPath=row["source_path"], targetAgentPath=row["target_path"], direction="outgoing" if outward else "incoming", logicalTurnId=UUID(row["assigned_turn"]) if row["assigned_turn"] else None, sequence=row["sequence"],
                 ))
             return tuple(events)
 
@@ -1525,9 +1526,13 @@ class TaskRepository:
         async def capture(text: str):
             async with timeout(1), self.lock(task.parent_thread_id):
                 active = await self.read(task.parent_thread_id, task.id)
-                if active and active.dispatch_id == task.dispatch_id and active.status in {"starting", "running"}:
-                    if not active.events or (active.events[-1].action, active.events[-1].text) != ("reviewing", text):
-                        await self.save(active.record("reviewing", text))
+                if (
+                    active
+                    and active.dispatch_id == task.dispatch_id
+                    and active.status in {"starting", "running"}
+                    and (not active.events or (active.events[-1].action, active.events[-1].text) != ("reviewing", text))
+                ):
+                    await self.save(active.record("reviewing", text))
 
         return capture
 
@@ -1572,22 +1577,74 @@ class TaskRepository:
             return True
 
 
-def delegated_messages(messages, description: str, *, mode: Literal["fork", "isolated"]):
+def _visible_text(message: AIMessage | HumanMessage) -> str:
+    content = message.content
+    if isinstance(content, str):
+        return content
+    return "\n".join(
+        item if isinstance(item, str) else item["text"]
+        for item in content
+        if isinstance(item, str) or (
+            isinstance(item, dict) and item.get("type") == "text"
+            and isinstance(item.get("text"), str)
+        )
+    )
+
+
+_USER_REFERENCE_PREFIX = "Original user text for reference in your assigned work:\n\n"
+_USER_REFERENCE_SUFFIX = "\n\nAssignment for you from the delegating agent:\n\n"
+
+
+def latest_user_reference(
+    messages: Sequence[BaseMessage], *, include_forwarded: bool = False,
+) -> str | None:
+    for message in reversed(messages):
+        if not isinstance(message, HumanMessage):
+            continue
+        extra = message.additional_kwargs
+        mail = extra.get("collaboration_mail")
+        if "collaboration_history" in extra:
+            continue
+        if mail is not None:
+            if not isinstance(mail, dict):
+                continue
+            kind = mail.get("kind")
+            if kind in (MessageKind.DISPATCH, MessageKind.FOLLOWUP) and include_forwarded:
+                length = mail.get("user_reference_length")
+                body = _visible_text(message)
+                start = len(_USER_REFERENCE_PREFIX)
+                if (
+                    type(length) is int and length > 0
+                    and body.startswith(_USER_REFERENCE_PREFIX)
+                    and body.startswith(_USER_REFERENCE_SUFFIX, start + length)
+                ):
+                    return body[start:start + length]
+                return None
+            if kind != MessageKind.STEER:
+                continue
+        text = _visible_text(message)
+        return text if text.strip() else None
+    return None
+
+
+def assignment_with_latest_user_text(
+    messages: Sequence[BaseMessage], assignment: str,
+) -> tuple[str, int] | None:
+    text = latest_user_reference(messages, include_forwarded=True)
+    if text is None:
+        return None
+    return f"{_USER_REFERENCE_PREFIX}{text}{_USER_REFERENCE_SUFFIX}{assignment}", len(text)
+
+
+def delegated_messages(
+    messages: Sequence[BaseMessage], description: str, *, mode: Literal["fork", "isolated"],
+) -> list[dict[str, str]]:
     shared: list[dict[str, str]] = []
     if mode == "fork":
         for message in messages:
             if not isinstance(message, (HumanMessage, AIMessage)):
                 continue
-            content = message.content
-            if not isinstance(content, str):
-                content = "\n".join(
-                    item if isinstance(item, str) else item["text"]
-                    for item in content
-                    if isinstance(item, str) or (
-                        isinstance(item, dict) and item.get("type") == "text"
-                        and isinstance(item.get("text"), str)
-                    )
-                )
+            content = _visible_text(message)
             if content.strip():
                 shared.append({
                     "role": "user" if isinstance(message, HumanMessage) else "assistant",

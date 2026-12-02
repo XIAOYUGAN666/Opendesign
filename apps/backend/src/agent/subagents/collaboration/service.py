@@ -14,9 +14,20 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langgraph_sdk import get_client
 
 from .tasks import (
-    MAX_OPEN_TASKS, OPEN_TASK_STATUSES, SERVER_LIFETIME, AgentId, AgentPath, ChildTurn,
-    MailboxEntry, MailboxMessage, MessageKind, TaskRecord, TaskRepository, TurnKey,
-    WaitOutcome, delegated_messages,
+    MAX_OPEN_TASKS,
+    OPEN_TASK_STATUSES,
+    SERVER_LIFETIME,
+    AgentId,
+    AgentPath,
+    ChildTurn,
+    MailboxEntry,
+    MailboxMessage,
+    MessageKind,
+    TaskRecord,
+    TaskRepository,
+    TurnKey,
+    WaitOutcome,
+    delegated_messages,
 )
 
 PLUGIN_SUBAGENT_GRAPH = "plugin_subagent"
@@ -58,6 +69,7 @@ class SubagentService:
     async def spawn_agent(
         self, caller: AgentId, parent_turn: TurnKey, authority: TaskRecord, message: str,
         intent: UUID, name: str, history, *, fork_turns: Literal["all", "none"] = "all",
+        user_reference_length: int | None = None,
     ) -> dict[str, str]:
         if not message.strip():
             raise ValueError("Empty agent message")
@@ -95,6 +107,7 @@ class SubagentService:
             await self._send(MailboxMessage(
                 intent, caller, child, MessageKind.DISPATCH, message, parent_turn.logical_turn_id,
                 root, authority.reasoning_effort,
+                user_reference_length=user_reference_length,
             ))
             inherited = self._fork_history(caller, history) if fork_turns == "all" else ()
             status = await self._start_pending(child, history=inherited)
@@ -110,6 +123,7 @@ class SubagentService:
     @staticmethod
     def model_mail(entry: MailboxEntry) -> dict:
         import json
+
         from src.agent.tools.user_input_contract import USER_INPUT_MAIL, UserInputHistoryV1
 
         message = entry.message
@@ -125,6 +139,8 @@ class SubagentService:
             "additional_kwargs": {**extra, "collaboration_mail": {
                 "kind": message.kind.value, "sender": str(message.sender.path),
                 "sender_thread_id": str(message.sender.thread_id), "sequence": entry.sequence, "message_id": str(message.id),
+                **({"user_reference_length": message.user_reference_length}
+                   if message.user_reference_length is not None else {}),
             }},
         }
 
@@ -157,6 +173,7 @@ class SubagentService:
     async def followup_task(
         self, caller: AgentId, turn: TurnKey, target: str, message: str, identity: UUID,
         *, reasoning_effort: str | None = None,
+        user_reference_length: int | None = None,
     ):
         await self._require_turn(caller, turn)
         recipient = await self._target(caller, target)
@@ -170,6 +187,7 @@ class SubagentService:
         entry = await self._send(MailboxMessage(
             identity, caller, recipient, MessageKind.FOLLOWUP, message, turn.logical_turn_id,
             await self._root_turn(caller, turn), reasoning_effort,
+            user_reference_length=user_reference_length,
         ))
         async with self.repository.lock(recipient.thread_id):
             active = await self.repository.active_child_turn(recipient)
@@ -379,7 +397,10 @@ class SubagentService:
 
     @staticmethod
     async def _release_turn_scope(turn: TurnKey) -> None:
-        from src.agent.plugins.run_scope import get_plugin_runtime_composition, release_logical_scope
+        from src.agent.plugins.run_scope import (
+            get_plugin_runtime_composition,
+            release_logical_scope,
+        )
 
         composition = get_plugin_runtime_composition()
         for scope in tuple(composition.logical_scopes.values()):
@@ -475,18 +496,25 @@ class SubagentService:
         from src.agent.approvals.state_client import ApprovalStateError
         from src.agent.plugins.errors import PluginRuntimeError
 
-        for child in await self.repository.pollable_children():
-            try:
-                active = await self.repository.active_child_turn(child)
-                if active is None:
-                    async with self.repository.lock(child.thread_id):
-                        await self._start_pending(child)
-                else:
-                    await self.reconcile_child(child)
-            except (ApprovalStateError, PluginRuntimeError, PermissionError, ValueError, httpx.HTTPError, TimeoutError) as error:
-                logger.warning("Collaboration child reconciliation deferred", extra={
-                    "failure": type(error).__name__,
-                })
+        children = iter(await self.repository.pollable_children())
+
+        async def reconcile_pending() -> None:
+            for child in children:
+                try:
+                    active = await self.repository.active_child_turn(child)
+                    if active is None:
+                        async with self.repository.lock(child.thread_id):
+                            await self._start_pending(child)
+                    else:
+                        await self.reconcile_child(child)
+                except (ApprovalStateError, PluginRuntimeError, PermissionError, ValueError, httpx.HTTPError, TimeoutError) as error:
+                    logger.warning("Collaboration child reconciliation deferred", extra={
+                        "failure": type(error).__name__,
+                    })
+
+        async with asyncio.TaskGroup() as group:
+            for _ in range(4):
+                group.create_task(reconcile_pending())
 
     async def tick_roots(self) -> None:
         for turn, physical_id in await self.repository.active_root_runs():
@@ -545,7 +573,10 @@ class SubagentService:
 
     @staticmethod
     async def _release_scope(task):
-        from src.agent.plugins.run_scope import get_plugin_runtime_composition, release_logical_scope
+        from src.agent.plugins.run_scope import (
+            get_plugin_runtime_composition,
+            release_logical_scope,
+        )
 
         composition = get_plugin_runtime_composition()
         scope = next((scope for scope in composition.logical_scopes.values() if scope.thread_id == task.id), None)
@@ -573,9 +604,9 @@ class SubagentService:
 
     @staticmethod
     async def _restore_approval_scope(task, snapshot):
-        from src.agent.plugins.run_scope import capture_logical_scope
         from src.agent.graphs.plugin_subagent import _role_for_task
         from src.agent.plugins.errors import PluginRuntimeError
+        from src.agent.plugins.run_scope import capture_logical_scope
 
         effective = snapshot.effective_run_context
         logical_run_id = task.logical_turn_id or task.id
@@ -688,8 +719,12 @@ class SubagentService:
                             child = state.get("values", {})
                             values["knowledge_delivery"] = child.get("structured_response")
                             if item_ids is not None or offset is not None:
-                                from src.agent.subagents.knowledge_researcher.finalize import delivery_page
-                                from src.agent.subagents.knowledge_researcher.schemas import KnowledgeDelivery
+                                from src.agent.subagents.knowledge_researcher.finalize import (
+                                    delivery_page,
+                                )
+                                from src.agent.subagents.knowledge_researcher.schemas import (
+                                    KnowledgeDelivery,
+                                )
 
                                 full = child.get("full_knowledge_delivery") or values["knowledge_delivery"]
                                 page = delivery_page(KnowledgeDelivery.model_validate(full), item_ids, offset or 0) if full else None

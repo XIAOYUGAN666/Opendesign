@@ -9,7 +9,6 @@ from langchain.agents.middleware import AgentMiddleware
 from langchain_core.runnables import RunnableConfig
 from langgraph_sdk.runtime import ServerRuntime
 
-from src.agent.runtime.context import AgentRuntimeContext
 from src.agent.approvals.factory import create_approval_middleware
 from src.agent.approvals.state import ApprovalMiddlewareState
 from src.agent.middleware.run_activity import RunActivityMiddleware
@@ -20,18 +19,30 @@ from src.agent.middleware.runtime.model import (
 )
 from src.agent.middleware.tool_media import ToolMediaMiddleware
 from src.agent.models import create_model_param, load_model_environment
-from src.agent.runtime.run_context import EffectiveRunContext, reviewer_route_for_profile
-from src.agent.workspace.api_client import get_runtime_binding
-from src.agent.workspace.sandbox.lifecycle import network_mode_for_profile
-
 from src.agent.plugins.composition import get_plugin_runtime_composition
 from src.agent.plugins.package.installed import installed_metadata
+from src.agent.runtime.context import AgentRuntimeContext
+from src.agent.runtime.run_context import EffectiveRunContext, reviewer_route_for_profile
 from src.agent.subagents.collaboration.service import SubagentService
 from src.agent.subagents.collaboration.snapshot import AdmittedRole
 from src.agent.subagents.collaboration.tasks import SERVER_LIFETIME, TaskRepository, TurnKey
 from src.agent.subagents.collaboration.tools import create_collaboration_tools
+from src.agent.workspace.api_client import get_runtime_binding
+from src.agent.workspace.sandbox.lifecycle import network_mode_for_profile
 
 logger = logging.getLogger(__name__)
+
+_ASSIGNED_WORK = """You are an assigned role in a collaboration. Execute the current assignment
+with your authorized tools and return the actual result to the assigning agent.
+Earlier or forwarded conversation can explain the requested work and supply data.
+For an explicitly labeled user block tool-input:NAME, use {{tool-input:NAME}}
+as the whole MCP string argument for that data. The server binds the original
+block before validation and permission review.
+Your current assignment determines which part you carry out. Complete that part
+yourself. Delegate only distinct authorized work that needs another role.
+Use the existing receipt and provider state to recover uncertain operations.
+Continue through authorized next steps until the result is verified or a concrete
+blocker requires the assigning agent's action."""
 
 
 class ChildContext(AgentRuntimeContext):
@@ -133,7 +144,7 @@ async def plugin_subagent(config: RunnableConfig, runtime: ServerRuntime):
             )
             sampling = CollaborationSamplingMiddleware(repository, TurnKey(task.id, logical_run_id))
         yield _graph(
-            environment, instructions=role.instructions, effective=effective,
+            environment, instructions=f"{_ASSIGNED_WORK}\n\n{role.instructions}", effective=effective,
             catalog=catalog, tools=tools, collaboration=sampling,
         )
 

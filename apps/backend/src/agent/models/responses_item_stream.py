@@ -231,6 +231,9 @@ def stopped_response(output: tuple[CompletedOutput, ...], *, preserve_final: boo
         identity = point.item_id or str(uuid5(NAMESPACE_URL, f"{point.response_id}/item/{point.index}"))
         metadata: dict[str, Any] = {"collaboration_response": point.response_id}
         if point.kind == "function_call":
+            if item.get("name") == "wait_agent":
+                # The mailbox caused replanning before this passive wait ran.
+                continue
             try:
                 args = json.loads(item["arguments"])
             except (KeyError, ValueError):

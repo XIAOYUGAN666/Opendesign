@@ -90,6 +90,45 @@ async def test_queue_mail_and_active_followup_neither_start_another_run(collabor
     assert [e.message.body for e in batch.entries] == ["Review", "Keep going", "Check again"]
 
 
+async def test_followup_passes_original_user_text_without_model_copying(collaboration, monkeypatch):
+    from src.agent.subagents.collaboration import tools as collaboration_tools
+
+    service, root, parent, authority = collaboration
+    await service.spawn_agent(root, parent, authority, "Review", uuid4(), "review", [])
+    child = await service.repository.resolve_agent(root, "review")
+
+    async def execute(_store, action, *args, **kwargs):
+        return await getattr(service, action)(*args, **kwargs)
+
+    monkeypatch.setattr(collaboration_tools, "_execute_child_action", execute)
+    toolset = create_collaboration_tools(
+        (), None, SimpleNamespace(thread_id=root.thread_id, logical_run_id=parent.logical_turn_id),
+        service.repository,
+    )
+    followup = next(item for item in toolset if item.name == "followup_task")
+    source = "  exact rows\n" + "datum 001\n" * 1050 + "  trailing spaces  "
+    runtime = SimpleNamespace(tool_call_id="transfer", store=None, state={"messages": [
+        HumanMessage("old and unrelated"),
+        HumanMessage(source),
+        HumanMessage("collaborator reply", additional_kwargs={"collaboration_mail": {"kind": "result"}}),
+    ]})
+    result = await followup.coroutine(
+        target="review", message="Check the supplied rows.", include_latest_user_text=True, runtime=runtime,
+    )
+
+    assert result["status"] == "queued"
+    current = await service.repository.active_child_turn(child)
+    batch = await service.repository.assign_pending(current.turn)
+    deliverable = batch.entries[-1].message.body
+    assert str(batch.entries[-1].message.id) == result["message_id"]
+    assert source in deliverable
+    assert batch.entries[-1].message.user_reference_length == len(source)
+    assert service.model_mail(batch.entries[-1])["additional_kwargs"]["collaboration_mail"]["user_reference_length"] == len(source)
+    assert deliverable.endswith("Check the supplied rows.")
+    assert "old and unrelated" not in deliverable and "collaborator reply" not in deliverable
+    assert service.client.runs.create.await_count == 1
+
+
 async def test_terminal_result_wakes_parent_once_and_idle_followups_reuse_thread(collaboration):
     service, root, parent, authority = collaboration
     await service.spawn_agent(root, parent, authority, "Review", uuid4(), "review", [])

@@ -165,6 +165,7 @@ class CollaborationSamplingMiddleware(AgentMiddleware):
             await self.repository.ack_checkpoint(self.turn, sequences)
         if ui:
             from langgraph.graph.ui import delete_ui_message
+
             from src.agent.tools.user_input_contract import USER_INPUT_MAIL, USER_INPUT_UI
 
             pending = {item.get("id") for item in ui
@@ -254,6 +255,16 @@ class CollaborationSamplingMiddleware(AgentMiddleware):
                 # can route that proposal to approval or to a tool.
                 if self.pausable and await self.repository.has_same_turn_input(self.turn, cursor):
                     for message in messages:
+                        if isinstance(message, AIMessage) and any(
+                            call["name"] == "wait_agent" for call in message.tool_calls
+                        ):
+                            remaining_calls = {
+                                call["id"] for call in (*message.tool_calls, *message.invalid_tool_calls)
+                                if call.get("id") and call.get("name") != "wait_agent"
+                            }
+                            message = self._verified_proposal(message, remaining_calls, sample.generation)
+                            if not (message.content or message.tool_calls or message.invalid_tool_calls):
+                                continue
                         proposed.append(message)
                         if isinstance(message, AIMessage):
                             proposed.extend(

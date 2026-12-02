@@ -3,22 +3,27 @@ from dataclasses import replace
 from types import SimpleNamespace
 from zipfile import ZipFile, ZipInfo
 
-import pytest
 import httpx
+import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from starlette.applications import Starlette
 
-from src.agent.plugins.configuration.service import PreferenceService
 from src.agent.plugins.configuration.package_settings import PackageSettings
+from src.agent.plugins.configuration.service import PreferenceService
 from src.agent.plugins.install.commit import InstallCommitter
 from src.agent.plugins.install.stage import stage_archive
 from src.agent.plugins.marketplace import MarketIndex
 from src.agent.plugins.package.manifest import MarketRelease
-from src.agent.plugins.package.trust import PublisherTrust, canonical_bytes, digest, verify_signature
+from src.agent.plugins.package.trust import (
+    PublisherTrust,
+    canonical_bytes,
+    digest,
+    verify_signature,
+)
+from src.agent.plugins.service import PluginRuntime
 from src.agent.plugins.store.installed import InstalledStore
 from src.agent.plugins.store.layout import PluginLayout
-from src.agent.plugins.service import PluginRuntime
 from src.interfaces.langgraph.routes.plugin_management import routes
-from starlette.applications import Starlette
 
 
 def test_package_settings_exclude_secrets_and_reject_stale_revisions(tmp_path):
@@ -298,6 +303,7 @@ def test_recover_files_after_install_record_write_failed(tmp_path, monkeypatch):
 @pytest.mark.asyncio
 async def test_market_refresh_and_install_start_allow_async_io(tmp_path, monkeypatch):
     from blockbuster import BlockBuster
+
     from src.agent.plugins import marketplace
 
     runtime = PluginRuntime(tmp_path)
@@ -343,22 +349,52 @@ async def test_market_refresh_and_install_start_allow_async_io(tmp_path, monkeyp
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("proxy_error", [False, True])
-async def test_archive_download_retries_directly_only_after_proxy_failure(tmp_path, monkeypatch, proxy_error):
+@pytest.mark.parametrize("failed_attempts", [0, 1, 2])
+async def test_archive_download_retries_after_transport_failure(tmp_path, monkeypatch, failed_attempts):
     from src.agent.plugins.install import download
 
     calls = []
 
-    async def fetch(client, release, target, on_progress=None):
-        calls.append(client.trust_env)
+    async def fetch(client, release, target, on_progress=None, *, segment_size=None):
+        calls.append((client.trust_env, segment_size))
         assert release == "signed-release"
         assert target == tmp_path / "download.zip"
-        if client.trust_env and proxy_error:
-            raise httpx.ReadError("proxy dropped the download")
+        if len(calls) <= failed_attempts:
+            raise httpx.ReadError("connection dropped the download")
 
     monkeypatch.setattr(download, "download_archive", fetch)
     await download.download_official_archive("signed-release", tmp_path / "download.zip")
-    assert calls == ([True, False] if proxy_error else [True])
+    assert calls == [(True, None), (False, None), (True, download._RECOVERY_RANGE_BYTES)][:failed_attempts + 1]
+
+
+@pytest.mark.asyncio
+async def test_archive_download_resumes_with_bounded_ranges(tmp_path):
+    from src.agent.plugins.install import download
+    from src.agent.plugins.package.manifest import MarketRelease
+
+    data = b"authorized signed archive data"
+    target = tmp_path / "download.zip"
+    target.write_bytes(data[:3])
+    release = MarketRelease(
+        "official", "example", "1.0.0", 1, digest(data),
+        "https://github.com/XIAOYUGAN666/opendesign-plugins/releases/download/v1/example.zip",
+    )
+    ranges = []
+
+    def handle(request):
+        if request.url.host == "github.com":
+            return httpx.Response(302, headers={"Location": "https://release-assets.githubusercontent.com/example"})
+        begin, end = map(int, request.headers["Range"].removeprefix("bytes=").split("-"))
+        ranges.append((begin, end))
+        end = min(end, len(data) - 1)
+        return httpx.Response(206, headers={"Content-Range": f"bytes {begin}-{end}/{len(data)}"},
+                              stream=httpx.ByteStream(data[begin:end + 1]))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+        await download.download_archive(client, release, target, segment_size=8)
+
+    assert ranges == [(3, 10), (11, 18), (19, 26), (27, 34)]
+    assert target.read_bytes() == data
 
 
 @pytest.mark.asyncio
@@ -516,6 +552,7 @@ async def test_next_run_adopts_the_saved_configuration_version(tmp_path, monkeyp
 @pytest.mark.asyncio
 async def test_pause_and_discard_download_retains_installed_version(tmp_path, monkeypatch):
     import asyncio
+
     from src.agent.plugins.install import operations
 
     runtime = PluginRuntime(tmp_path)
@@ -586,8 +623,8 @@ async def test_exit_after_setup_restores_previous_package_before_removing_target
 
 
 def test_installed_skill_display_names_preserve_directory_identity(tmp_path):
-    from src.agent.plugins.skills.inventory import inventory
     from src.agent.plugins.package.trust import digest
+    from src.agent.plugins.skills.inventory import inventory
 
     sources = {
         "skills/rhino-scene/SKILL.md": (

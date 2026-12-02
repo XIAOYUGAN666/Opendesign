@@ -23,6 +23,32 @@ def _running_task():
     )
 
 
+async def test_slow_child_reconciliation_does_not_block_another_child(monkeypatch):
+    slow, fast = SimpleNamespace(thread_id=uuid4()), SimpleNamespace(thread_id=uuid4())
+    release_slow, fast_done = asyncio.Event(), asyncio.Event()
+    repository = SimpleNamespace(
+        pollable_children=AsyncMock(return_value=[slow, fast]),
+        active_child_turn=AsyncMock(return_value=object()),
+    )
+    service = SubagentService(repository, None)
+
+    async def reconcile(child):
+        if child == slow:
+            await release_slow.wait()
+        else:
+            fast_done.set()
+
+    monkeypatch.setattr(service, "reconcile_child", reconcile)
+    ticking = asyncio.create_task(service.tick_children())
+    try:
+        async with asyncio.timeout(1):
+            await fast_done.wait()
+        assert not ticking.done()
+    finally:
+        release_slow.set()
+        await ticking
+
+
 async def test_wait_joins_the_child_without_polling_or_holding_the_parent_lock():
     task = _running_task()
     repository = TaskRepository(InMemoryStore())

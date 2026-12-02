@@ -434,6 +434,27 @@ function AgentModelSelectionProvider({ children }: PropsWithChildren) {
 const subscribeNoController = () => () => {};
 const noControllerSnapshot = () => null;
 
+function rememberThreadSelection(storageKey: string, remoteId: string | null) {
+  try {
+    if (remoteId === null) window.sessionStorage.removeItem(storageKey);
+    else window.sessionStorage.setItem(storageKey, remoteId);
+  } catch {
+    // A restricted WebView can still navigate in the active runtime.
+  }
+}
+
+function readThreadSelection(storageKey: string): string | null {
+  try {
+    const value = window.sessionStorage.getItem(storageKey);
+    return value &&
+      /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(value)
+      ? value
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /** UI progress only. Messages, interrupts and task receipts retain their existing owners. */
 export function ThreadLoadingRuntime({
   runtime,
@@ -462,6 +483,7 @@ export function ThreadLoadingRuntime({
   const historyLoading =
     runtimeHistoryLoading || controllerSnapshot?.isThreadLoading === true;
   const remoteId = active?.remoteId ?? undefined;
+  const selectionKey = `chat-thread-selection:${connection.agentServerUrl}:${connection.assistantId}`;
   const [load] = useState(() => new ThreadLoadCoordinator());
   useLayoutEffect(() => {
     load.setTimeoutHandler((targetId) => {
@@ -707,6 +729,7 @@ export function ThreadLoadingRuntime({
     try {
       await aui.threads().switchToNewThread();
       if (load.getSnapshot().attempt !== attempt) return;
+      rememberThreadSelection(selectionKey, null);
       const id = runtime.threads.getState().mainThreadId;
       requested.current = null;
       seenMain.current = id;
@@ -714,7 +737,20 @@ export function ThreadLoadingRuntime({
     } catch {
       load.report(attempt, "history", "failed", "navigation");
     }
-  }, [aui, connection, load, runtime, remoteId]);
+  }, [aui, connection, load, runtime, remoteId, selectionKey]);
+  const restoredSelection = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (restoredSelection.current === selectionKey) return;
+    restoredSelection.current = selectionKey;
+    if (remoteId || requested.current) return;
+    const rememberedId = readThreadSelection(selectionKey);
+    if (rememberedId) void selectThread(rememberedId);
+  }, [remoteId, selectThread, selectionKey]);
+  useEffect(() => {
+    if (remoteId && state.targetId === mainId && state.phase === "ready") {
+      rememberThreadSelection(selectionKey, remoteId);
+    }
+  }, [mainId, remoteId, selectionKey, state.phase, state.targetId]);
   useLayoutEffect(() => {
     if (
       state.targetId !== mainId ||

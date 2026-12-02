@@ -42,14 +42,17 @@ async def connect_installed_server(layout, package, binding, oauth, settings):
             async with oauth.connect((package.installation_id, binding.server, declaration["url"]), declaration, auth) as tools:
                 yield tools
             return
-        async with httpx2.AsyncClient(headers=declaration.get("headers"), follow_redirects=False) as client:
-            async with connect_https(declaration["url"], client) as tools:
-                yield tools
+        async with (
+            httpx2.AsyncClient(headers=declaration.get("headers"), follow_redirects=False) as client,
+            connect_https(declaration["url"], client) as tools,
+        ):
+            yield tools
         return
 
     env = await asyncio.to_thread(_stdio_environment, layout, package.release, metadata, binding.server, settings)
     command = declaration["command"]
-    tool_timeout = 120 if package.release.package_id == "dlubal-rfem" else None
+    # Native document I/O and solver calls can outlast the shared MCP session deadline.
+    tool_timeout = 120 if package.release.package_id in {"dlubal-rfem", "rhino"} else None
     async with connect_stdio(
         metadata.root, command, declaration.get("args", []),
         metadata.files[command[2:]], env, tool_timeout=tool_timeout,

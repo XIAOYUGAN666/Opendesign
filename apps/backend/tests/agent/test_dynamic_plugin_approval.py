@@ -6,7 +6,7 @@ import pytest
 from langchain.agents import create_agent
 from langchain.agents.middleware import AgentMiddleware
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
-from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.store.memory import InMemoryStore
@@ -22,6 +22,7 @@ from src.agent.plugins.admission import tools as mcp_tools
 from src.agent.plugins.catalog import PluginIdentity, PluginToolCatalog, PluginToolEntry
 from src.agent.plugins.errors import PluginAdmissionError
 from src.agent.runtime.run_context import EffectiveRunContext
+from src.agent.subagents.collaboration.tasks import assignment_with_latest_user_text
 from src.interfaces.langgraph.approval_resume import _end_group
 
 
@@ -59,6 +60,68 @@ class _Registry:
         if self.changed:
             raise PluginAdmissionError("toolBindingUnavailable")
         return self.prepared_catalog(call)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("forwarded", [False, True])
+async def test_named_user_tool_input_is_bound_before_approval(monkeypatch, forwarded):
+    effects = []
+
+    @tool("fixture__record")
+    async def live(text: str) -> str:
+        """Record the literal user data."""
+        effects.append(text)
+        return "recorded"
+
+    catalog = _catalog(live, "write", "prompt")
+    registry = _Registry(catalog, catalog)
+    data = "  甲  \r\n" + "β row\r\n" * 2048
+    original = HumanMessage(f"Use the user data.\n```text tool-input:rows\r\n{data}```")
+    if forwarded:
+        message, length = assignment_with_latest_user_text([original], "Record the rows.")
+        original = HumanMessage(message, additional_kwargs={"collaboration_mail": {
+            "kind": "dispatch", "user_reference_length": length,
+        }})
+    call = {"id": "input", "name": live.name, "args": {"text": "{{tool-input:rows}}"}}
+    graph, config, _ = _graph(monkeypatch, registry, [
+        AIMessage(content=[{
+            "type": "function_call", "call_id": "input", "name": live.name,
+            "arguments": '{"text":"{{tool-input:rows}}"}',
+        }], tool_calls=[call]),
+        AIMessage(content="done"),
+    ])
+
+    pending = await graph.ainvoke({"messages": [original]}, config)
+    approved = pending["__interrupt__"][0]
+    assert registry.calls["input"]["args"] == {"text": data}
+    assert pending["messages"][-1].tool_calls[0]["args"] == {"text": data}
+    assert effects == []
+    await graph.ainvoke(Command(resume={approved.id: {"decisions": [{"type": "approve"}]}}), config)
+    assert effects == [data]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("source", [
+    "no marked block",
+    "```tool-input:rows\nfirst\n```\n```tool-input:rows\nsecond\n```",
+])
+async def test_unresolved_named_input_never_reaches_mcp_admission(monkeypatch, source):
+    @tool("fixture__record")
+    async def live(text: str) -> str:
+        """Record the literal user data."""
+        pytest.fail("unresolved reference reached the tool")
+
+    catalog = _catalog(live, "write", "auto")
+    registry = _Registry(catalog, catalog)
+    graph, config, _ = _graph(monkeypatch, registry, [
+        AIMessage(content="", tool_calls=[
+            {"id": "input", "name": live.name, "args": {"text": "{{tool-input:rows}}"}},
+        ]),
+        AIMessage(content="done"),
+    ])
+    final = await graph.ainvoke({"messages": [HumanMessage(source)]}, config)
+    assert registry.calls == {}
+    assert next(msg for msg in final["messages"] if isinstance(msg, ToolMessage)).content == "ACTION_ARGUMENTS_INVALID"
 
 
 def _catalog(tool, risk, approval_preference):
