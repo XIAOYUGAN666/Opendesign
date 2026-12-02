@@ -92,14 +92,14 @@ describe("CreateWorkspaceDialog", () => {
     expect(props.onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  test("shows a compact read-only sync policy without adding another field", () => {
+  test("omits the retired sync notice from the local-folder dialog", () => {
     renderDialog();
 
-    expect(screen.getByText("同步规则")).toBeInTheDocument();
-    expect(screen.queryByText(/单个文件最多/)).not.toBeVisible();
-    fireEvent.click(screen.getByText("同步规则"));
-    expect(screen.getByText(/单个文件最多 32 MiB/)).toBeVisible();
-    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(screen.queryByText("同步规则")).not.toBeInTheDocument();
+    expect(screen.queryByText(/32 MiB|512 MiB/)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "选择本地文件夹" }),
+    ).toBeVisible();
   });
 
   test("creates a linked workspace from the selected folder without a workspace name", async () => {

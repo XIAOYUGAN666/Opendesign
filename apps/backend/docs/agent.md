@@ -16,6 +16,8 @@ Auth 的 Thread metadata、API runtime-binding 及 Workspace runtime 的 Thread/
 
 项目列表可见性归 API 所有，Agent 不以 `isListed` 判断绑定或执行权限。隐藏入口不会改变 Thread metadata、checkpoint、binding version 或正在运行的任务。升级必须保持旧会话历史和授权范围；已结束的审计原始记录不全文替换。迁移流程与边界见[开发环境](../../../docs/development/setup.md#workspace-命名升级)。
 
+打开历史会话同时读取结束任务状态。没有结束回执时，该只读接口沿用官方会话读取授权，并返回空状态。存在回执时按当前执行版本和目录绑定校验。运行、恢复和结束任务仍走执行准入。
+
 ## 聊天附件边界
 
 `app/attachments` 通过 API HTTP 访问原件和提取状态；consumer models 从 API OpenAPI 生成。上传 route 从真实 LangGraph Thread 和 runtime-binding 解析 scope，不接受 UI 自报 Workspace。

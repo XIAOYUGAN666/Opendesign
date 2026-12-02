@@ -52,7 +52,13 @@ export type WorkspaceFolderSelection =
     };
 
 export type WorkspacePickerErrorCategory =
-  "browserDevelopmentUnavailable" | "requestFailed" | "contractViolation";
+  | "apiUnavailable"
+  | "browserDevelopmentUnavailable"
+  | "contractViolation"
+  | "dialogFailure"
+  | "intentRejected"
+  | "requestFailed"
+  | "requestTimeout";
 
 export class WorkspacePickerError extends Error {
   readonly category: WorkspacePickerErrorCategory;
@@ -140,6 +146,16 @@ export async function pickWorkspaceFolder(
     return parseWorkspaceFolderSelection(payload);
   } catch (error) {
     if (error instanceof WorkspacePickerError) throw error;
+    if (isRecord(error) && typeof error.retryable === "boolean") {
+      switch (error.category) {
+        case "apiUnavailable":
+        case "contractViolation":
+        case "dialogFailure":
+        case "intentRejected":
+        case "requestTimeout":
+          throw new WorkspacePickerError(error.category, error.retryable);
+      }
+    }
     if (
       error instanceof Error &&
       error.message === "Invalid workspace folder selection"

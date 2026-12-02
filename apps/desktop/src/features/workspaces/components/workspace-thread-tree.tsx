@@ -16,9 +16,10 @@ import {
 import { useState } from "react";
 import { useThreadLoading } from "@/features/chat/components/thread-loading-context";
 
-import type {
-  WorkspaceThreadGroup,
-  WorkspaceThreadProjection,
+import {
+  UNGROUPED_THREAD_GROUP_KEY,
+  type WorkspaceThreadGroup,
+  type WorkspaceThreadProjection,
 } from "@/features/workspaces/workspace-thread-projection";
 import {
   SidebarMenu,
@@ -393,9 +394,8 @@ export function WorkspaceThreadTree({
       <div data-testid="workspace-thread-tree" className="grid gap-3">
         {projection.activeGroups.map((group) => {
           const isGroupLoading =
-            Boolean(
-              group.workspace && loadingWorkspaceId === group.workspace.id,
-            ) ||
+            loadingWorkspaceId ===
+              (group.workspace?.id ?? UNGROUPED_THREAD_GROUP_KEY) ||
             (!loadingWorkspaceId && isLoadingMore);
 
           return (

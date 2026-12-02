@@ -4,6 +4,15 @@ test("workspace edits retain the bound chat and survive reload", async ({
   page,
 }) => {
   await page.goto("/");
+  const ungrouped = page.getByRole("region", { name: "未分组", exact: true });
+  const ungroupedFolder = ungrouped.getByRole("button", {
+    name: "未分组",
+    exact: true,
+  });
+  await expect(ungroupedFolder).toBeEnabled();
+  await expect(
+    ungrouped.getByRole("button", { name: "未分组的更多操作" }),
+  ).toHaveCount(0);
   await page.getByRole("combobox", { name: "选择项目" }).click();
   await page.getByRole("button", { name: "新建项目" }).click();
   await page.getByLabel("项目名称").fill("目录编辑验收");
@@ -61,17 +70,18 @@ test("workspace edits retain the bound chat and survive reload", async ({
   await expect(remove).toContainText("文件夹与会话记录会保留");
   await remove.getByRole("button", { name: "删除项目" }).click();
   await expect(renamed).toHaveCount(0);
-  await expect(
-    page.getByRole("region", { name: "未分组", exact: true }),
-  ).toContainText("目录编辑会话");
+  const movedThread = ungrouped.getByRole("button", {
+    name: "目录编辑会话",
+    exact: true,
+  });
+  await expect(movedThread).toBeVisible();
+  await ungroupedFolder.click();
+  await expect(ungroupedFolder).toHaveAttribute("aria-expanded", "false");
+  await expect(movedThread).toHaveCount(0);
   await page.reload();
-  await expect(
-    page.getByRole("region", { name: "未分组", exact: true }),
-  ).toContainText("目录编辑会话");
-  await page
-    .getByRole("region", { name: "未分组", exact: true })
-    .getByRole("button", { name: "目录编辑会话", exact: true })
-    .click();
+  await expect(ungroupedFolder).toHaveAttribute("aria-expanded", "false");
+  await ungroupedFolder.click();
+  await movedThread.click();
   await page
     .getByRole("textbox", { name: "消息输入框" })
     .fill("移除后继续对话");

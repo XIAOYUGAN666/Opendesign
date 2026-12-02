@@ -149,3 +149,45 @@ async def test_end_read_http_uses_existing_ui_and_binding_authority(monkeypatch)
     assert result.status_code == 200
     assert result.json()["continuation"] == request.model_dump()
     assert calls == [("bound", thread), ("binding", binding)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("version", [None, "agent-chat-20261028"])
+async def test_history_can_read_empty_end_state_for_old_threads(monkeypatch, version):
+    import src.interfaces.langgraph.approval_resume as resume
+    import src.interfaces.langgraph.auth as security
+    from src.agent.workspace.api_client import AgentThreadReadError
+    from src.interfaces.langgraph.app import app
+
+    monkeypatch.setenv("AGENT_SERVER_URL", "http://127.0.0.1:2024")
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "read-test-ui")
+    thread = uuid4()
+
+    async def read_metadata(thread_id):
+        if thread_id != thread:
+            raise AgentThreadReadError("THREAD_NOT_FOUND", status_code=404)
+        return {"graph_schema_version": version} if version else {}
+
+    monkeypatch.setattr(security, "get_thread_metadata", read_metadata)
+    monkeypatch.setattr(
+        resume, "get_approval_resume_coordinator", lambda: ApprovalResumeCoordinator(object())
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app), base_url="http://127.0.0.1:2024"
+    ) as client:
+        response = await client.get(
+            f"/threads/{thread}/execution/end",
+            headers={"authorization": "Bearer read-test-ui"},
+        )
+        denied = await client.get(
+            f"/threads/{uuid4()}/execution/end",
+            headers={"authorization": "Bearer invalid-ui-token"},
+        )
+        missing = await client.get(
+            f"/threads/{uuid4()}/execution/end",
+            headers={"authorization": "Bearer read-test-ui"},
+        )
+    assert response.status_code == 200
+    assert response.json() == {"threadId": str(thread), "result": None, "continuation": None}
+    assert denied.status_code == 403
+    assert missing.status_code == 404

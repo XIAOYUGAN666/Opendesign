@@ -50,6 +50,36 @@ const secondWorkspace = makeWorkspace(
 );
 
 describe("workspaceThreadProjection", () => {
+  test("always includes the default folder and groups older unbound chats there", () => {
+    const empty = workspaceThreadProjection({
+      workspaces: [],
+      threadItems: [],
+    });
+    expect(empty.activeGroups).toEqual([
+      expect.objectContaining({
+        key: "ungrouped",
+        label: "未分组",
+        empty: true,
+      }),
+    ]);
+
+    const oldThread = makeThread("old-thread", undefined);
+    const collapsed = workspaceThreadProjection({
+      workspaces: [firstWorkspace],
+      threadItems: [oldThread],
+      expandedWorkspaceIds: new Set(),
+    });
+    const defaultFolder = collapsed.activeGroups.find(
+      ({ key }) => key === "ungrouped",
+    );
+    expect(defaultFolder).toMatchObject({
+      expanded: false,
+      workspace: null,
+      threads: [oldThread],
+      visibleThreads: [],
+    });
+  });
+
   test("keeps newly initialized runtime items visible before server creation metadata arrives", () => {
     const recent = makeThread("new-runtime-item", {
       workspaceId: firstWorkspace.id,
@@ -84,6 +114,7 @@ describe("workspaceThreadProjection", () => {
     expect(closed.activeGroups.map((group) => group.label)).toEqual([
       "项目一",
       "项目二",
+      "未分组",
     ]);
     expect(closed.activeGroups[0]).toMatchObject({
       expanded: false,

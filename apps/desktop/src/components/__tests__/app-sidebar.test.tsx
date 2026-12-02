@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import { AppSidebar } from "@/components/app-sidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
@@ -341,7 +341,9 @@ describe("AppSidebar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "结构项目" }));
 
-    const expandButton = screen.getByRole("button", { name: "展开显示" });
+    const expandButton = within(
+      screen.getByRole("region", { name: "结构项目" }),
+    ).getByRole("button", { name: "展开显示" });
     expect(expandButton).toBeInTheDocument();
   });
 

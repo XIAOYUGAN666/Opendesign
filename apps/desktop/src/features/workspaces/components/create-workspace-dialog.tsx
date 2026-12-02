@@ -11,9 +11,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Field, FieldLabel } from "@/components/ui/field";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import {
   pickWorkspaceFolder,
+  WorkspacePickerError,
   type WorkspaceFolderSelection,
 } from "@/features/workspaces/desktop-client";
 import type { WorkspaceSummary } from "@/features/workspaces/workspace-contract";
@@ -92,8 +98,16 @@ export function CreateWorkspaceDialog({
       if (picked.outcome === "selected") {
         setSelectedFolder(picked.intent);
       }
-    } catch {
-      setError("无法打开本地文件夹选择器，请重试。");
+    } catch (error) {
+      const category =
+        error instanceof WorkspacePickerError ? error.category : undefined;
+      if (category === "apiUnavailable" || category === "requestTimeout") {
+        setError("项目服务暂时不可用，请稍后重试。");
+      } else if (category === "dialogFailure") {
+        setError("无法打开本地文件夹选择器，请重试。");
+      } else {
+        setError("无法添加此文件夹，请重新选择。");
+      }
     } finally {
       setSelectingFolder(false);
     }
@@ -191,24 +205,22 @@ export function CreateWorkspaceDialog({
               {workspaceToRelink.name}
             </p>
           ) : selectedFolder ? null : (
-            <label className="grid gap-2" htmlFor="workspace-name">
-              <span className="sr-only">项目名称</span>
-              <span className="flex h-10 items-center rounded-xl border border-input bg-background px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
-                <Folder
-                  aria-hidden="true"
-                  className="size-4 shrink-0 text-muted-foreground"
-                />
-                <Input
+            <Field className="gap-2">
+              <FieldLabel htmlFor="workspace-name">项目名称</FieldLabel>
+              <InputGroup className="h-10 has-[[data-slot=input-group-control]:focus-visible]:outline-offset-0">
+                <InputGroupAddon className="pl-3">
+                  <Folder aria-hidden="true" className="size-4" />
+                </InputGroupAddon>
+                <InputGroupInput
                   id="workspace-name"
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   autoFocus
-                  placeholder="项目名称"
                   disabled={submitting || selectingFolder}
-                  className="h-full border-0 bg-transparent px-2 shadow-none focus-visible:border-0 focus-visible:ring-0"
+                  className="h-full"
                 />
-              </span>
-            </label>
+              </InputGroup>
+            </Field>
           )}
           <section className="grid gap-2" aria-label="源文件夹">
             <span className="text-sm font-medium">源文件夹</span>
@@ -251,18 +263,6 @@ export function CreateWorkspaceDialog({
               </Button>
             )}
           </section>
-          {!isRelinking ? (
-            <details className="text-sm text-muted-foreground">
-              <summary className="cursor-pointer select-none text-foreground">
-                同步规则
-              </summary>
-              <p className="mt-2 leading-6">
-                同步常规文件；忽略
-                .env、密钥、.git、依赖目录和构建产物。单个文件最多 32
-                MiB，全部文件最多 512 MiB。
-              </p>
-            </details>
-          ) : null}
           {error ? (
             <p role="alert" className="text-sm text-destructive">
               {error}

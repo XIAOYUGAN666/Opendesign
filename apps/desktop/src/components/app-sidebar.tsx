@@ -35,6 +35,7 @@ import { useAuiState } from "@assistant-ui/react";
 import { useWorkspaceActions } from "@/features/workspaces/hooks/use-workspace-actions";
 import { WorkspaceThreadTree } from "@/features/workspaces/components/workspace-thread-tree";
 import {
+  UNGROUPED_THREAD_GROUP_KEY,
   WORKSPACE_THREAD_EXPAND_STEP,
   WORKSPACE_THREAD_INITIAL_LIMIT,
   workspaceThreadProjection,
@@ -45,25 +46,27 @@ import {
   createThreadTitle,
   hasThreadTitle,
 } from "@/features/chat/threads/thread-title";
-const WORKSPACE_EXPANSION_STORAGE_KEY = "sidebar.workspace-expansion.v1";
+const WORKSPACE_EXPANSION_STORAGE_KEY = "sidebar.workspace-expansion.v2";
+const PREVIOUS_WORKSPACE_EXPANSION_STORAGE_KEY =
+  "sidebar.workspace-expansion.v1";
 const subscribeToHydration = () => () => undefined;
 const getClientHydrationSnapshot = () => true;
 const getServerHydrationSnapshot = () => false;
 
-function readWorkspaceIds(storageKey: string): string[] {
-  if (typeof window === "undefined") return [];
+function readWorkspaceIds(storageKey: string): string[] | null {
+  if (typeof window === "undefined") return null;
   try {
     const parsed: unknown = JSON.parse(
-      window.localStorage.getItem(storageKey) ?? "[]",
+      window.localStorage.getItem(storageKey) ?? "null",
     );
     return Array.isArray(parsed)
       ? parsed.filter(
           (workspaceId): workspaceId is string =>
             typeof workspaceId === "string" && workspaceId.length > 0,
         )
-      : [];
+      : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -79,8 +82,12 @@ function writeWorkspaceIds(
 }
 
 function useWorkspaceExpansion() {
-  const [expandedWorkspaceIds, setExpandedWorkspaceIds] = useState(() =>
-    readWorkspaceIds(WORKSPACE_EXPANSION_STORAGE_KEY),
+  const [expandedWorkspaceIds, setExpandedWorkspaceIds] = useState(
+    () =>
+      readWorkspaceIds(WORKSPACE_EXPANSION_STORAGE_KEY) ?? [
+        ...(readWorkspaceIds(PREVIOUS_WORKSPACE_EXPANSION_STORAGE_KEY) ?? []),
+        UNGROUPED_THREAD_GROUP_KEY,
+      ],
   );
   const [workspaceLimits, setWorkspaceLimits] = useState<
     Record<string, number>
@@ -358,7 +365,7 @@ function ReadyHistory() {
 
   const handleExpandMoreWorkspace = useCallback(
     async (group: WorkspaceThreadGroup) => {
-      const workspaceId = group.workspace?.id ?? "ungrouped";
+      const workspaceId = group.workspace?.id ?? UNGROUPED_THREAD_GROUP_KEY;
       const currentLimit =
         workspaceLimits[workspaceId] ?? WORKSPACE_THREAD_INITIAL_LIMIT;
       const nextLimit = currentLimit + WORKSPACE_THREAD_EXPAND_STEP;
@@ -454,8 +461,7 @@ function ReadyHistory() {
       isLoadingMore={isLoadingMore}
       loadingWorkspaceId={loadingWorkspaceId}
       onToggleWorkspace={(group) => {
-        if (!group.workspace) return;
-        toggle(group.workspace.id);
+        toggle(group.workspace?.id ?? UNGROUPED_THREAD_GROUP_KEY);
         if (!group.expanded && group.threads.length === 0 && hasMore) {
           void loadMore().catch(() => undefined);
         }

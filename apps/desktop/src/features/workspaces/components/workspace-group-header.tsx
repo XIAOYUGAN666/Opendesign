@@ -77,7 +77,7 @@ export function WorkspaceGroupHeader({
   const [error, setError] = useState<string>();
   const [path, setPath] = useState("正在读取路径…");
   const request = useRef(0);
-  const canToggle = workspace !== null && !group.readOnly;
+  const canToggle = !group.readOnly;
 
   async function loadPath() {
     if (!workspace) return;

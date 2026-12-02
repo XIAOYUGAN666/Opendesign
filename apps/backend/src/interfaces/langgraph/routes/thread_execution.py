@@ -4,6 +4,7 @@ import json
 from uuid import UUID
 
 import httpx
+from langgraph_sdk import Auth
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
@@ -62,8 +63,8 @@ async def end_task(request: Request) -> JSONResponse:
 async def end_task_state(request: Request) -> JSONResponse:
     if (denied := authorize(request, "ui")) is not None:
         return denied
-    from src.agent.plugins.errors import PluginRuntimeError
     from src.agent.approvals.state_client import ApprovalStateError
+    from src.agent.plugins.errors import PluginRuntimeError
     from src.interfaces.langgraph.approval_resume import (
         ApprovalResumeError,
         _status_for,
@@ -71,6 +72,7 @@ async def end_task_state(request: Request) -> JSONResponse:
     )
     from src.interfaces.langgraph.auth import (
         _bound_thread_metadata,
+        _read_thread_metadata,
         _require_execution_version,
         _revalidate_binding,
     )
@@ -83,11 +85,17 @@ async def end_task_state(request: Request) -> JSONResponse:
             raise PluginRuntimeError("invalidRequest") from error
         if str(thread_id) != raw_thread:
             raise PluginRuntimeError("invalidRequest")
-        metadata, binding = await _bound_thread_metadata(thread_id)
-        _require_execution_version(metadata)
-        await _revalidate_binding(binding)
         state = await get_approval_resume_coordinator().read_end_state(thread_id)
+        if state.result is None:
+            # The same authorized history read also supports pre-binding Threads.
+            await _read_thread_metadata(thread_id)
+        else:
+            metadata, binding = await _bound_thread_metadata(thread_id)
+            _require_execution_version(metadata)
+            await _revalidate_binding(binding)
         return JSONResponse(EndTaskStateV1.model_validate(state).model_dump(mode="json"))
+    except Auth.exceptions.HTTPException as error:
+        return JSONResponse({"detail": error.detail}, status_code=error.status_code)
     except (ValueError, PluginRuntimeError) as error:
         category = error.category if isinstance(error, PluginRuntimeError) else "invalidRequest"
         return JSONResponse({"error": {"category": category}}, 422 if category == "invalidRequest" else 409)

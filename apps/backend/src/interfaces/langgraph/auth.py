@@ -6,7 +6,7 @@ import json
 from collections.abc import Mapping
 from dataclasses import replace
 from secrets import compare_digest
-from typing import Any
+from typing import Any, NoReturn
 from uuid import UUID, uuid4
 
 from langchain_core.messages import BaseMessage, ToolMessage
@@ -386,7 +386,7 @@ def _raise_workspace_error(error: WorkspaceRuntimeBindingError) -> None:
     )
 
 
-def _raise_thread_read_error(error: AgentThreadReadError) -> None:
+def _raise_thread_read_error(error: AgentThreadReadError) -> NoReturn:
     raise Auth.exceptions.HTTPException(
         status_code=error.status_code if error.status_code in {404, 409} else 503,
         detail=error.category,
@@ -412,13 +412,17 @@ async def _revalidate_binding(binding: ThreadBinding) -> None:
         )
 
 
+async def _read_thread_metadata(thread_id: UUID) -> dict[str, Any]:
+    try:
+        return await get_thread_metadata(thread_id)
+    except AgentThreadReadError as error:
+        _raise_thread_read_error(error)
+
+
 async def _bound_thread_metadata(
     thread_id: UUID,
 ) -> tuple[dict[str, Any], ThreadBinding]:
-    try:
-        metadata = await get_thread_metadata(thread_id)
-    except AgentThreadReadError as error:
-        _raise_thread_read_error(error)
+    metadata = await _read_thread_metadata(thread_id)
     try:
         binding = parse_thread_binding(metadata, allow_extra_keys=True)
     except ThreadBindingError as error:

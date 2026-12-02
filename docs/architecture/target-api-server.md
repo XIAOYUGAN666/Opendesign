@@ -15,12 +15,7 @@ api-server 是独立的本地 FastAPI business API，拥有 OpenDesign business 
 - 一个 Workspace 在 v1 恰好拥有一个 active primary WorkspaceBinding；canonical local root 只存在于 api-server 私有存储和内部 service。
 - LangGraph Thread 仍只拥有不可变 Workspace 引用以及自己的 message/checkpoint/interrupt；api-server 不复制 Agent state。
 
-Phase 2 的 Agent-facing contract 只接受 Workspace id 与预期的 binding version，并
-返回 `workspaceStatus`、`bindingAvailability`、`workspaceBindingVersion` 和
-`syncPolicyVersion` 等安全字段。该 contract 由 `agent-internal` principal 保护；
-它不返回 canonical root、binding database id、folder intent、provider secret 或
-sandbox data。Agent Server 使用它在 Thread create/retry 时验证不可变 Workspace
-binding，api-server 不因此拥有 Thread migration 或 run admission。
+Agent-facing 目录绑定接口接受 Workspace ID 与预期的绑定版本，由 `agent-internal` principal 保护。它返回 `workspaceId`、`workspaceBindingVersion`、`workspaceStatus` 和 `bindingAvailability`。Agent Server 使用它验证 Thread 的目录绑定。Windows 执行器通过 Tauri 的私有路径解析直接访问实际目录。 [本机执行与三档权限](adr/0021-local-execution-and-permission-profiles.md)
 
 ## 已接受的 Knowledge aggregate
 

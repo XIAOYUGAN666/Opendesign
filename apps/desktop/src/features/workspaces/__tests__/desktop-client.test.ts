@@ -11,6 +11,17 @@ const intent = {
 };
 
 describe("workspace picker contract", () => {
+  test("preserves the native project service failure category", async () => {
+    await expect(
+      pickWorkspaceFolder({
+        isTauriRuntime: () => true,
+        invokeImpl: async () => {
+          throw { category: "apiUnavailable", retryable: true };
+        },
+      }),
+    ).rejects.toMatchObject({ category: "apiUnavailable", retryable: true });
+  });
+
   test("accepts selected and cancelled native results", async () => {
     const invoke = jest.fn(async () => ({ outcome: "selected", intent }));
     await expect(

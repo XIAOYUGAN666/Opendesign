@@ -35,7 +35,22 @@ test.describe("workspace preflight", () => {
 
     await selectedPicker.click();
     await page.getByRole("button", { name: "新建项目" }).click();
-    await expect(page.getByRole("heading", { name: "创建项目" })).toBeVisible();
+    const createDialog = page.getByRole("dialog", { name: "创建项目" });
+    await expect(createDialog).toBeVisible();
+    await expect(
+      createDialog.getByText("项目名称", { exact: true }),
+    ).toBeVisible();
+    const name = createDialog.getByRole("textbox", { name: "项目名称" });
+    await name.click();
+    await expect(name).toBeFocused();
+    await expect(name).toHaveCSS("outline-style", "none");
+    await expect(name).toHaveCSS("border-top-width", "0px");
+    const nameGroup = createDialog.locator('[data-slot="input-group"]');
+    await expect(nameGroup).toHaveCSS("outline-style", "solid");
+    await expect(nameGroup).toHaveCSS("outline-offset", "0px");
+    await expect(
+      createDialog.getByText("同步规则", { exact: true }),
+    ).toHaveCount(0);
     await page.evaluate(() =>
       window.history.replaceState({}, "", "/?e2ePicker=cancel"),
     );

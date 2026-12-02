@@ -3,6 +3,7 @@ import type { WorkspaceSummary } from "@/features/workspaces/workspace-contract"
 export const WORKSPACE_THREAD_INITIAL_LIMIT = 20;
 export const WORKSPACE_THREAD_EXPAND_STEP = 10;
 export const WORKSPACE_THREAD_PREVIEW_LIMIT = WORKSPACE_THREAD_INITIAL_LIMIT;
+export const UNGROUPED_THREAD_GROUP_KEY = "ungrouped";
 
 export type WorkspaceThreadItem = {
   readonly id: string;
@@ -121,7 +122,7 @@ export function workspaceThreadProjection({
   workspaces,
   threadItems,
   activeThreadId,
-  expandedWorkspaceIds = new Set<string>(),
+  expandedWorkspaceIds = new Set([UNGROUPED_THREAD_GROUP_KEY]),
   fullyExpandedWorkspaceIds = new Set<string>(),
   workspaceVisibleLimits,
 }: WorkspaceThreadProjectionInput): WorkspaceThreadProjection {
@@ -165,21 +166,19 @@ export function workspaceThreadProjection({
   const ungrouped = activeThreads.filter(
     (thread) => !workspaceById.has(workspaceIdOf(thread) ?? ""),
   );
-  if (ungrouped.length) {
-    activeGroups.push(
-      makeGroup(
-        "ungrouped",
-        "未分组",
-        null,
-        ungrouped,
-        true,
-        false,
-        workspaceVisibleLimits?.get("ungrouped") ??
-          WORKSPACE_THREAD_INITIAL_LIMIT,
-        false,
-      ),
-    );
-  }
+  activeGroups.push(
+    makeGroup(
+      UNGROUPED_THREAD_GROUP_KEY,
+      "未分组",
+      null,
+      ungrouped,
+      expandedWorkspaceIds.has(UNGROUPED_THREAD_GROUP_KEY),
+      fullyExpandedWorkspaceIds.has(UNGROUPED_THREAD_GROUP_KEY),
+      workspaceVisibleLimits?.get(UNGROUPED_THREAD_GROUP_KEY) ??
+        WORKSPACE_THREAD_INITIAL_LIMIT,
+      false,
+    ),
+  );
   return {
     activeGroups,
     archivedThreads,
@@ -187,7 +186,7 @@ export function workspaceThreadProjection({
       activeThread && activeThread.status !== "archived"
         ? activeThreadWorkspaceId && workspaceById.has(activeThreadWorkspaceId)
           ? `workspace:${activeThreadWorkspaceId}`
-          : "ungrouped"
+          : UNGROUPED_THREAD_GROUP_KEY
         : null,
   };
 }
