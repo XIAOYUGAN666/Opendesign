@@ -19,13 +19,16 @@ test.describe("workspace preflight", () => {
 
     const picker = page.getByRole("combobox", { name: "选择项目" });
     await picker.click();
-    await expect(page.getByPlaceholder("搜索项目")).toBeVisible();
+    const search = page.getByPlaceholder("搜索项目");
+    const project = page.getByRole("option", { name: "浏览器项目" });
+    const createProject = page.getByRole("button", { name: "新建项目" });
+    await expect(search).toBeVisible();
+    for (const element of [picker, search, project, createProject]) {
+      await expect(element).toHaveCSS("font-size", "14px");
+    }
     await page.waitForTimeout(2_500);
-    await expect(page.getByPlaceholder("搜索项目")).toBeVisible();
-    await page
-      .locator('[role="option"]')
-      .filter({ has: page.getByText("浏览器项目", { exact: true }) })
-      .click();
+    await expect(search).toBeVisible();
+    await project.click();
     const selectedPicker = page
       .getByTestId("workspace-preflight-bar")
       .getByRole("combobox", { name: "浏览器项目" });

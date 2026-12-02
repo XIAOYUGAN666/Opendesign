@@ -92,7 +92,7 @@ export function WorkspacePicker({
         >
           <Combobox.Popup
             aria-label="项目选择"
-            className="motion-reduce:animate-none! motion-reduce:transition-none! group/combobox-content w-[min(16.5rem,calc(100vw-1rem))] origin-(--transform-origin) overflow-hidden rounded-[var(--ds-radius-large)] bg-popover p-1.5 text-sm text-popover-foreground shadow-[var(--ds-shadow-overlay)] ring-1 ring-[var(--ds-border)] outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+            className="motion-reduce:animate-none! motion-reduce:transition-none! group/combobox-content w-[min(16.5rem,calc(100vw-1rem))] origin-(--transform-origin) overflow-hidden rounded-[var(--ds-radius-large)] bg-popover p-1.5 text-body text-popover-foreground shadow-[var(--ds-shadow-overlay)] ring-1 ring-[var(--ds-border)] outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
           >
             <div className="relative mb-1">
               <Combobox.Input
@@ -100,13 +100,13 @@ export function WorkspacePicker({
                 autoComplete="off"
                 name="workspace-search"
                 placeholder="搜索项目"
-                className="h-8 w-full rounded-xl bg-transparent px-2 pl-7 text-sm outline-none placeholder:text-muted-foreground focus-visible:bg-muted/60"
+                className="h-8 w-full rounded-xl bg-transparent px-2 pl-7 outline-none placeholder:text-muted-foreground focus-visible:bg-muted/60"
               />
               <span className="pointer-events-none absolute inset-y-0 left-1.5 flex items-center">
                 <Search aria-hidden="true" className="size-4 opacity-50" />
               </span>
             </div>
-            <Combobox.Empty className="hidden px-2 py-6 text-center text-sm text-muted-foreground group-data-empty/combobox-content:block">
+            <Combobox.Empty className="hidden px-2 py-6 text-center text-muted-foreground group-data-empty/combobox-content:block">
               没有匹配的项目
             </Combobox.Empty>
             <Combobox.List className="max-h-36 overflow-y-auto overscroll-contain outline-none [scrollbar-color:var(--color-border)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-track]:bg-transparent">
@@ -118,7 +118,7 @@ export function WorkspacePicker({
                     key={workspace.id}
                     value={workspace}
                     disabled={!selectable}
-                    className="relative flex h-7 w-full cursor-default items-center gap-2 rounded-lg py-1 pr-8 pl-2 text-body-small outline-none select-none data-highlighted:bg-muted data-selected:bg-muted data-disabled:pointer-events-none data-disabled:opacity-40"
+                    className="relative flex h-7 w-full cursor-default items-center gap-2 rounded-lg py-1 pr-8 pl-2 outline-none select-none data-highlighted:bg-muted data-selected:bg-muted data-disabled:pointer-events-none data-disabled:opacity-40"
                   >
                     <Folder aria-hidden="true" className="size-4 shrink-0" />
                     <span className="min-w-0 flex-1 truncate">
@@ -137,7 +137,7 @@ export function WorkspacePicker({
             <div className="mt-1 border-t border-border/60 pt-1">
               <button
                 type="button"
-                className="flex h-7 w-full items-center gap-2 rounded-lg px-2 text-left text-body-small outline-none hover:bg-muted focus-visible:bg-muted"
+                className="flex h-7 w-full items-center gap-2 rounded-lg px-2 text-left outline-none hover:bg-muted focus-visible:bg-muted"
                 onClick={() => {
                   setOpen(false);
                   onCreateWorkspace();
