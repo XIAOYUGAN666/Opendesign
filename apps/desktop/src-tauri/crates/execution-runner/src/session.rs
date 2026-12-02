@@ -477,8 +477,14 @@ impl ExecutionSessions {
                 .stderr
                 .take()
                 .context("missing command errors")?;
-            let output_thread = pump(out, Arc::clone(&receipts), id.clone());
-            let error_thread = pump(errors, receipts, id);
+            let workspace = p.session.root.clone();
+            let output_thread = pump(
+                out,
+                Arc::clone(&receipts),
+                id.clone(),
+                file.is_none().then(|| workspace.clone()),
+            );
+            let error_thread = pump(errors, receipts, id, Some(workspace));
             let mut stdin = process
                 .child
                 .stdin
@@ -748,14 +754,48 @@ fn pump(
     mut pipe: impl Read + Send + 'static,
     receipts: Arc<Receipts>,
     id: ExecutionId,
+    workspace: Option<PathBuf>,
 ) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let mut captured = Vec::new();
         let _ = (&mut pipe).take(4 * 1024 * 1024).read_to_end(&mut captured);
         let _ = io::copy(&mut pipe, &mut io::sink());
         if !captured.is_empty() {
-            let text = String::from_utf8_lossy(&captured).into_owned();
+            let output = String::from_utf8_lossy(&captured);
+            let text = match workspace {
+                Some(workspace) => public_command_output(&output, &workspace),
+                None => output.into_owned(),
+            };
             let _ = receipts.post_event(&id, &ExecutionEvent::Output { text });
         }
     })
+}
+
+fn public_command_output(output: &str, workspace: &Path) -> String {
+    let root = workspace.to_string_lossy();
+    let forward = root.replace('\\', "/");
+    let pattern = format!(
+        r#"(?i)(?:\\\\\?\\)?(?:{}|{})(?P<suffix>[/\\\s'"\x60),;:]|$)"#,
+        regex::escape(&root),
+        regex::escape(&forward),
+    );
+    regex::Regex::new(&pattern)
+        .expect("escaped workspace path")
+        .replace_all(output, "/workspace${suffix}")
+        .into_owned()
+}
+
+#[cfg(test)]
+mod output_tests {
+    use super::public_command_output;
+    use std::path::Path;
+
+    #[test]
+    fn command_results_use_the_workspace_alias_for_the_private_root() {
+        let output = "D:\\Local Project\r\nd:/local project/result.txt\n\\\\?\\D:\\Local Project\\file.txt\nD:\\Local Project Notes";
+        assert_eq!(
+            public_command_output(output, Path::new(r"D:\Local Project")),
+            "/workspace\r\n/workspace/result.txt\n/workspace\\file.txt\n/workspace Notes",
+        );
+    }
 }

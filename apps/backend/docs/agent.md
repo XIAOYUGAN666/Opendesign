@@ -127,6 +127,8 @@ Runtime conversation boundary 采用官方 `@assistant-ui/react-langchain` 的 `
 
 主图复核 Thread 的目录绑定，以本轮权限构造 `NativeWorkspaceScope`。该范围首次执行时向 runner 打开会话。普通聊天与虚拟文件挂载继续使用各自服务。原生文件操作直接修改项目文件夹。回执按动作身份持久化，恢复时读取原执行结果。对应命令被取消时，执行器回收其进程树。
 
+命令输出中的实际绑定根目录在执行器内替换为 `/workspace`，然后写入回执。文件原件内容按工具原样返回。
+
 ## Todo 状态
 
 `create_deep_agent(...)` 默认装配官方 `TodoListMiddleware`，无需在应用 middleware 列表重复添加。`write_todos` 整体替换 `state.todos`；官方 Todo 字段为 `content` 和 `status`（`pending/in_progress/completed`）。Todo 属于 thread/checkpoint state，出现在 graph 输出 schema 中，但不作为普通消息输入字段。

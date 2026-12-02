@@ -262,7 +262,10 @@ async def test_full_access_uses_the_current_windows_user_without_network_review(
     ):
         handle = await client.open_session(request)
         execution_id = sha256(b"full-access normal Windows token").hexdigest()
-        script = f"Set-Content -LiteralPath '{str(target).replace(chr(39), chr(39) * 2)}' -Value (whoami.exe)"
+        script = (
+            f"Set-Content -LiteralPath '{str(target).replace(chr(39), chr(39) * 2)}' -Value (whoami.exe); "
+            "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Write-Output (Get-Location).Path"
+        )
         action = Action1(
             kind="command",
             argv=["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
@@ -280,6 +283,9 @@ async def test_full_access_uses_the_current_windows_user_without_network_review(
             )
         )
         assert (await terminal(client, execution_id)).state == "succeeded"
+        output = await client.get_execution(ReadExecution(execution_id=execution_id, after=0))
+        assert isinstance(output.event, ExecutionEvent2)
+        assert output.event.text.strip() == "/workspace"
 
     reference = await asyncio.to_thread(
         subprocess.check_output, ["whoami.exe"], creationflags=subprocess.CREATE_NO_WINDOW
