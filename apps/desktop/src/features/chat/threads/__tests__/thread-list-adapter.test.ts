@@ -132,12 +132,14 @@ describe("RemoteThreadListAdapter", () => {
       delete: jest.fn(),
       search,
     };
+    const onListStatusChange = jest.fn();
     const adapter = createRemoteThreadListAdapter({
       apiUrl: "http://127.0.0.1:8123",
       assistantId: "agent",
       uiAccessToken: "test-ui-access-token",
       selection: makeSelection(),
       client: { threads: threadApi } as never,
+      onListStatusChange,
     });
 
     const firstPage = await adapter.list();
@@ -149,6 +151,7 @@ describe("RemoteThreadListAdapter", () => {
     ).toBe(true);
     expect(firstPage.nextCursor).toBe("20");
     expect(secondPage).toEqual({ threads: [] });
+    expect(onListStatusChange.mock.calls).toEqual([["loading"], ["ready"]]);
     expect(search).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({

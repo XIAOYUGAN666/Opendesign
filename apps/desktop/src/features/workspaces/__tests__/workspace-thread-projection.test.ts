@@ -50,18 +50,18 @@ const secondWorkspace = makeWorkspace(
 );
 
 describe("workspaceThreadProjection", () => {
-  test("always includes the default folder and groups older unbound chats there", () => {
+  test("only includes the default folder for visible ungrouped chats", () => {
     const empty = workspaceThreadProjection({
       workspaces: [],
-      threadItems: [],
+      threadItems: [
+        makeThread("archived", undefined, "archived"),
+        makeThread("deleted", undefined, "deleted"),
+        { ...makeThread("draft", undefined, "new"), remoteId: undefined },
+      ],
+      activeThreadId: "draft",
     });
-    expect(empty.activeGroups).toEqual([
-      expect.objectContaining({
-        key: "ungrouped",
-        label: "未分组",
-        empty: true,
-      }),
-    ]);
+    expect(empty.activeGroups).toEqual([]);
+    expect(empty.activeThreadGroupKey).toBeNull();
 
     const oldThread = makeThread("old-thread", undefined);
     const collapsed = workspaceThreadProjection({
@@ -114,7 +114,6 @@ describe("workspaceThreadProjection", () => {
     expect(closed.activeGroups.map((group) => group.label)).toEqual([
       "项目一",
       "项目二",
-      "未分组",
     ]);
     expect(closed.activeGroups[0]).toMatchObject({
       expanded: false,

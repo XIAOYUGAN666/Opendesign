@@ -149,7 +149,6 @@ function useWorkspaceExpansion() {
   return {
     expandedSet,
     visibleLimitsMap,
-    workspaceLimits,
     open,
     toggle,
     expandMore,
@@ -334,21 +333,19 @@ function ReadyHistory() {
         : undefined,
     [activeThreadMessages],
   );
-  const {
-    expandedSet,
-    visibleLimitsMap,
-    workspaceLimits,
-    open,
-    toggle,
-    expandMore,
-  } = useWorkspaceExpansion();
-  const [loadingWorkspaceId, setLoadingWorkspaceId] = useState<string | null>(
-    null,
-  );
+  const { expandedSet, visibleLimitsMap, open, toggle, expandMore } =
+    useWorkspaceExpansion();
 
   useEffect(() => {
     if (selection) open(selection.workspaceId);
   }, [open, selection]);
+
+  useEffect(() => {
+    // The remote cursor is shared, so load its metadata independently of group expansion.
+    if (status === "ready" && !isLoading && hasMore && !isLoadingMore) {
+      void loadMore().catch(() => undefined);
+    }
+  }, [status, isLoading, hasMore, isLoadingMore, loadMore]);
 
   const handleSelectThread = useCallback(
     (_threadId: string, group: WorkspaceThreadGroup) => {
@@ -361,29 +358,6 @@ function ReadyHistory() {
       }
     },
     [open, pathname, router, selectWorkspace],
-  );
-
-  const handleExpandMoreWorkspace = useCallback(
-    async (group: WorkspaceThreadGroup) => {
-      const workspaceId = group.workspace?.id ?? UNGROUPED_THREAD_GROUP_KEY;
-      const currentLimit =
-        workspaceLimits[workspaceId] ?? WORKSPACE_THREAD_INITIAL_LIMIT;
-      const nextLimit = currentLimit + WORKSPACE_THREAD_EXPAND_STEP;
-
-      expandMore(workspaceId);
-
-      if (group.threads.length < nextLimit && hasMore && !isLoadingMore) {
-        setLoadingWorkspaceId(workspaceId);
-        try {
-          await loadMore();
-        } catch {
-          // Ignore pagination error and preserve current UI state
-        } finally {
-          setLoadingWorkspaceId(null);
-        }
-      }
-    },
-    [expandMore, hasMore, isLoadingMore, loadMore, workspaceLimits],
   );
 
   if (isLoading) return <LoadingHistory />;
@@ -457,16 +431,12 @@ function ReadyHistory() {
       onRenameWorkspace={workspaceActions.rename}
       onRemoveWorkspace={(id) => workspaceActions.setListed(id, false)}
       projection={projection}
-      hasMore={hasMore}
-      isLoadingMore={isLoadingMore}
-      loadingWorkspaceId={loadingWorkspaceId}
-      onToggleWorkspace={(group) => {
-        toggle(group.workspace?.id ?? UNGROUPED_THREAD_GROUP_KEY);
-        if (!group.expanded && group.threads.length === 0 && hasMore) {
-          void loadMore().catch(() => undefined);
-        }
-      }}
-      onExpandMoreWorkspace={handleExpandMoreWorkspace}
+      onToggleWorkspace={(group) =>
+        toggle(group.workspace?.id ?? UNGROUPED_THREAD_GROUP_KEY)
+      }
+      onExpandMoreWorkspace={(group) =>
+        expandMore(group.workspace?.id ?? UNGROUPED_THREAD_GROUP_KEY)
+      }
       onSelectThread={handleSelectThread}
     />
   );

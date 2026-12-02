@@ -170,7 +170,7 @@ describe("WorkspaceThreadTree", () => {
     mockThreadsItem.mockClear();
   });
 
-  test("renders matching rows through the official Items and expands within workspace folder without outer button", () => {
+  test("renders matching rows through the official Items without an unused more action", () => {
     mockThreadItems = [
       makeThread("thread-1", "审查一"),
       makeThread("thread-2", "审查二"),
@@ -189,8 +189,6 @@ describe("WorkspaceThreadTree", () => {
       <SidebarProvider>
         <WorkspaceThreadTree
           projection={projection}
-          hasMore
-          isLoadingMore={false}
           onToggleWorkspace={onToggleWorkspace}
           onExpandMoreWorkspace={onExpandMoreWorkspace}
         />
@@ -213,11 +211,9 @@ describe("WorkspaceThreadTree", () => {
       screen.queryByRole("button", { name: "加载更多" }),
     ).not.toBeInTheDocument();
 
-    // 在项目内因为 hasMore 为 true，显示“展开显示”按钮
-    const expandButton = screen.getByRole("button", { name: "展开显示" });
-    expect(expandButton).toBeInTheDocument();
-    fireEvent.click(expandButton);
-    expect(onExpandMoreWorkspace).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByRole("button", { name: "展开显示" }),
+    ).not.toBeInTheDocument();
   });
 
   test("hides a closed workspace's chats until that workspace is opened", () => {
@@ -233,8 +229,6 @@ describe("WorkspaceThreadTree", () => {
       <SidebarProvider>
         <WorkspaceThreadTree
           projection={projection}
-          hasMore={false}
-          isLoadingMore={false}
           onToggleWorkspace={onToggleWorkspace}
           onExpandMoreWorkspace={jest.fn()}
         />
@@ -266,8 +260,6 @@ describe("WorkspaceThreadTree", () => {
       <SidebarProvider>
         <WorkspaceThreadTree
           projection={projection}
-          hasMore={false}
-          isLoadingMore={false}
           onToggleWorkspace={jest.fn()}
           onExpandMoreWorkspace={onExpandMoreWorkspace}
         />
@@ -298,11 +290,7 @@ describe("WorkspaceThreadTree", () => {
       <SidebarProvider>
         <WorkspaceThreadTree
           projection={projection}
-          hasMore={false}
-          isLoadingMore={false}
           onToggleWorkspace={jest.fn()}
-          onShowAllWorkspace={jest.fn()}
-          onLoadMore={jest.fn()}
         />
       </SidebarProvider>,
     );
@@ -324,11 +312,7 @@ describe("WorkspaceThreadTree", () => {
       <SidebarProvider>
         <WorkspaceThreadTree
           projection={projection}
-          hasMore={false}
-          isLoadingMore={false}
           onToggleWorkspace={jest.fn()}
-          onShowAllWorkspace={jest.fn()}
-          onLoadMore={jest.fn()}
         />
       </SidebarProvider>,
     );
@@ -364,11 +348,7 @@ describe("WorkspaceThreadTree", () => {
       <SidebarProvider>
         <WorkspaceThreadTree
           projection={projection}
-          hasMore={false}
-          isLoadingMore={false}
           onToggleWorkspace={jest.fn()}
-          onShowAllWorkspace={jest.fn()}
-          onLoadMore={jest.fn()}
         />
       </SidebarProvider>,
     );
@@ -395,8 +375,6 @@ describe("WorkspaceThreadTree", () => {
       <SidebarProvider>
         <WorkspaceThreadTree
           projection={projection}
-          hasMore={false}
-          isLoadingMore={false}
           onToggleWorkspace={jest.fn()}
           onExpandMoreWorkspace={jest.fn()}
         />
@@ -422,8 +400,6 @@ describe("WorkspaceThreadTree", () => {
       <SidebarProvider>
         <WorkspaceThreadTree
           projection={projection}
-          hasMore={false}
-          isLoadingMore={false}
           onToggleWorkspace={jest.fn()}
         />
       </SidebarProvider>,
@@ -456,8 +432,6 @@ describe("WorkspaceThreadTree", () => {
       <SidebarProvider>
         <WorkspaceThreadTree
           projection={projection}
-          hasMore={false}
-          isLoadingMore={false}
           onToggleWorkspace={jest.fn()}
         />
       </SidebarProvider>,
@@ -483,8 +457,6 @@ describe("WorkspaceThreadTree", () => {
       <SidebarProvider>
         <WorkspaceThreadTree
           projection={projection}
-          hasMore={false}
-          isLoadingMore={false}
           onToggleWorkspace={jest.fn()}
         />
       </SidebarProvider>,
@@ -531,8 +503,6 @@ describe("WorkspaceThreadTree", () => {
       <SidebarProvider>
         <WorkspaceThreadTree
           projection={projection}
-          hasMore={false}
-          isLoadingMore={false}
           onToggleWorkspace={jest.fn()}
         />
       </SidebarProvider>,
@@ -577,8 +547,6 @@ describe("WorkspaceThreadTree", () => {
       <SidebarProvider>
         <WorkspaceThreadTree
           projection={projection}
-          hasMore={false}
-          isLoadingMore={false}
           onToggleWorkspace={jest.fn()}
         />
       </SidebarProvider>,
@@ -620,8 +588,6 @@ describe("WorkspaceThreadTree", () => {
         <SidebarProvider>
           <WorkspaceThreadTree
             projection={projection}
-            hasMore={false}
-            isLoadingMore={false}
             onToggleWorkspace={jest.fn()}
             onSelectThread={onSelectThread}
           />

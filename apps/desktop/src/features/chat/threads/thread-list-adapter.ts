@@ -240,7 +240,8 @@ export function createRemoteThreadListAdapter({
 
   return {
     async list(params) {
-      reportListStatus("loading");
+      const firstPage = params?.after === undefined;
+      if (firstPage) reportListStatus("loading");
       try {
         const offset = parseOffsetCursor(params?.after);
         const response = await threads.search(
@@ -252,7 +253,7 @@ export function createRemoteThreadListAdapter({
         const page = graphThreads.slice(0, THREAD_LIST_PAGE_SIZE);
         page.forEach(rememberTitle);
 
-        reportListStatus("ready");
+        if (firstPage) reportListStatus("ready");
         return {
           threads: page.map(toRemoteThreadMetadata),
           ...(graphThreads.length > THREAD_LIST_PAGE_SIZE

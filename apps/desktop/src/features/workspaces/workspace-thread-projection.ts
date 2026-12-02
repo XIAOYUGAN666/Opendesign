@@ -1,7 +1,7 @@
 import type { WorkspaceSummary } from "@/features/workspaces/workspace-contract";
 
 export const WORKSPACE_THREAD_INITIAL_LIMIT = 20;
-export const WORKSPACE_THREAD_EXPAND_STEP = 10;
+export const WORKSPACE_THREAD_EXPAND_STEP = 20;
 export const WORKSPACE_THREAD_PREVIEW_LIMIT = WORKSPACE_THREAD_INITIAL_LIMIT;
 export const UNGROUPED_THREAD_GROUP_KEY = "ungrouped";
 
@@ -141,7 +141,7 @@ export function workspaceThreadProjection({
   const archivedThreads = sortThreadsByCreatedAt(
     threadItems.filter((thread) => thread.status === "archived"),
   );
-  const activeThread = threadItems.find(
+  const activeThread = activeThreads.find(
     (thread) => thread.id === activeThreadId,
   );
   const activeThreadWorkspaceId = activeThread
@@ -166,27 +166,28 @@ export function workspaceThreadProjection({
   const ungrouped = activeThreads.filter(
     (thread) => !workspaceById.has(workspaceIdOf(thread) ?? ""),
   );
-  activeGroups.push(
-    makeGroup(
-      UNGROUPED_THREAD_GROUP_KEY,
-      "未分组",
-      null,
-      ungrouped,
-      expandedWorkspaceIds.has(UNGROUPED_THREAD_GROUP_KEY),
-      fullyExpandedWorkspaceIds.has(UNGROUPED_THREAD_GROUP_KEY),
-      workspaceVisibleLimits?.get(UNGROUPED_THREAD_GROUP_KEY) ??
-        WORKSPACE_THREAD_INITIAL_LIMIT,
-      false,
-    ),
-  );
+  if (ungrouped.length > 0) {
+    activeGroups.push(
+      makeGroup(
+        UNGROUPED_THREAD_GROUP_KEY,
+        "未分组",
+        null,
+        ungrouped,
+        expandedWorkspaceIds.has(UNGROUPED_THREAD_GROUP_KEY),
+        fullyExpandedWorkspaceIds.has(UNGROUPED_THREAD_GROUP_KEY),
+        workspaceVisibleLimits?.get(UNGROUPED_THREAD_GROUP_KEY) ??
+          WORKSPACE_THREAD_INITIAL_LIMIT,
+        false,
+      ),
+    );
+  }
   return {
     activeGroups,
     archivedThreads,
-    activeThreadGroupKey:
-      activeThread && activeThread.status !== "archived"
-        ? activeThreadWorkspaceId && workspaceById.has(activeThreadWorkspaceId)
-          ? `workspace:${activeThreadWorkspaceId}`
-          : UNGROUPED_THREAD_GROUP_KEY
-        : null,
+    activeThreadGroupKey: activeThread
+      ? activeThreadWorkspaceId && workspaceById.has(activeThreadWorkspaceId)
+        ? `workspace:${activeThreadWorkspaceId}`
+        : UNGROUPED_THREAD_GROUP_KEY
+      : null,
   };
 }

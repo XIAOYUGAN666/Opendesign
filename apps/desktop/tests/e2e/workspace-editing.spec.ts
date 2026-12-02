@@ -1,5 +1,40 @@
 import { expect, test } from "@playwright/test";
 
+test("shows older ungrouped history in batches of twenty", async ({ page }) => {
+  const threads = Array.from({ length: 45 }, (_, index) => {
+    const timestamp = new Date(Date.UTC(2026, 0, 1, 0, -index)).toISOString();
+    return {
+      thread_id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      created_at: timestamp,
+      updated_at: timestamp,
+      status: "idle",
+      metadata: { graph_id: "agent", title: `旧会话-${index}` },
+    };
+  });
+  const offsets: number[] = [];
+  await page.route("**/threads/search", async (route) => {
+    const { offset = 0, limit = 21 } = route.request().postDataJSON() as {
+      offset?: number;
+      limit?: number;
+    };
+    offsets.push(offset);
+    await route.fulfill({ json: threads.slice(offset, offset + limit) });
+  });
+  await page.goto("/");
+
+  const folder = page.getByRole("region", { name: "未分组", exact: true });
+  const chats = folder.getByRole("button", { name: /^旧会话-\d+$/ });
+  const showMore = folder.getByRole("button", { name: "展开显示" });
+
+  await expect.poll(() => offsets).toEqual([0, 20, 40]);
+  await expect(chats).toHaveCount(20);
+  await showMore.click();
+  await expect(chats).toHaveCount(40);
+  await showMore.click();
+  await expect(chats).toHaveCount(45);
+  await expect(showMore).toHaveCount(0);
+});
+
 test("workspace edits retain the bound chat and survive reload", async ({
   page,
 }) => {
@@ -9,10 +44,8 @@ test("workspace edits retain the bound chat and survive reload", async ({
     name: "未分组",
     exact: true,
   });
-  await expect(ungroupedFolder).toBeEnabled();
-  await expect(
-    ungrouped.getByRole("button", { name: "未分组的更多操作" }),
-  ).toHaveCount(0);
+  await expect(page.getByTestId("workspace-thread-tree")).toBeVisible();
+  await expect(ungrouped).toHaveCount(0);
   await page.getByRole("combobox", { name: "选择项目" }).click();
   await page.getByRole("button", { name: "新建项目" }).click();
   await page.getByLabel("项目名称").fill("目录编辑验收");
@@ -70,6 +103,10 @@ test("workspace edits retain the bound chat and survive reload", async ({
   await expect(remove).toContainText("文件夹与会话记录会保留");
   await remove.getByRole("button", { name: "删除项目" }).click();
   await expect(renamed).toHaveCount(0);
+  await expect(ungroupedFolder).toBeEnabled();
+  await expect(
+    ungrouped.getByRole("button", { name: "未分组的更多操作" }),
+  ).toHaveCount(0);
   const movedThread = ungrouped.getByRole("button", {
     name: "目录编辑会话",
     exact: true,

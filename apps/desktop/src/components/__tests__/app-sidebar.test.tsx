@@ -113,6 +113,7 @@ jest.mock("@/hooks/use-mobile", () => ({
 describe("AppSidebar", () => {
   const retry = jest.fn();
   const reload = jest.fn(async () => undefined);
+  const loadMore = jest.fn(async () => undefined);
 
   beforeEach(() => {
     mockUseThreadLoading.mockReturnValue(null);
@@ -125,6 +126,7 @@ describe("AppSidebar", () => {
     mockPush.mockReset();
     retry.mockReset();
     reload.mockClear();
+    loadMore.mockClear();
     mockUseWorkspaceRuntime.mockReturnValue({
       catalog: {
         activeWorkspaces: [],
@@ -170,7 +172,7 @@ describe("AppSidebar", () => {
       isLoadingMore: false,
       hasMore,
       reload,
-      loadMore: jest.fn(async () => undefined),
+      loadMore,
     });
 
     return render(
@@ -308,44 +310,65 @@ describe("AppSidebar", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("never renders outer load-more button and confines pagination to open workspace folder", () => {
-    const workspace = {
-      id: "workspace-1",
-      isListed: true,
-      systemKey: null,
-      name: "结构项目",
-      kind: "managed" as const,
-      status: "active" as const,
-      sortOrder: 0,
-      primaryWorkspace: {
-        id: "ws-1",
-        kind: "managed" as const,
-        displayName: "结构项目",
-        displayPath: "…/结构项目",
-        status: "active" as const,
-        bindingVersion: 1,
-        lastValidatedAt: null,
-      },
-      createdAt: null,
-      updatedAt: null,
-    };
-    mockUseWorkspaceRuntime.mockReturnValue({
-      catalog: { activeWorkspaces: [workspace] },
-    });
-
+  it("hides the default folder when it contains no chats", () => {
     renderSidebar("ready", "ready", true);
 
     expect(
-      screen.queryByRole("button", { name: "加载更多" }),
+      screen.queryByRole("region", { name: "未分组" }),
     ).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "结构项目" }));
-
-    const expandButton = within(
-      screen.getByRole("region", { name: "结构项目" }),
-    ).getByRole("button", { name: "展开显示" });
-    expect(expandButton).toBeInTheDocument();
+    expect(loadMore).toHaveBeenCalledTimes(1);
   });
+
+  it.each([0, 20])(
+    "hides pagination in a workspace with %i chats even if more history exists",
+    (count) => {
+      const workspace = {
+        id: "workspace-1",
+        isListed: true,
+        systemKey: null,
+        name: "结构项目",
+        kind: "managed" as const,
+        status: "active" as const,
+        sortOrder: 0,
+        primaryWorkspace: {
+          id: "ws-1",
+          kind: "managed" as const,
+          displayName: "结构项目",
+          displayPath: "…/结构项目",
+          status: "active" as const,
+          bindingVersion: 1,
+          lastValidatedAt: null,
+        },
+        createdAt: null,
+        updatedAt: null,
+      };
+      mockUseWorkspaceRuntime.mockReturnValue({
+        catalog: { activeWorkspaces: [workspace] },
+      });
+      mockThreadsState.threadItems = Array.from(
+        { length: count },
+        (_, index) => ({
+          id: `existing-${index}`,
+          remoteId: `existing-${index}`,
+          status: "regular",
+          custom: { workspaceId: workspace.id },
+        }),
+      );
+
+      renderSidebar("ready", "ready", true);
+
+      expect(
+        screen.queryByRole("button", { name: "加载更多" }),
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "结构项目" }));
+
+      const group = within(screen.getByRole("region", { name: "结构项目" }));
+      expect(
+        group.queryByRole("button", { name: "展开显示" }),
+      ).not.toBeInTheDocument();
+    },
+  );
 
   it("resets expanded count back to initial 20 when workspace folder is collapsed and reopened", () => {
     const workspace = {
@@ -372,7 +395,7 @@ describe("AppSidebar", () => {
       catalog: { activeWorkspaces: [workspace] },
     });
 
-    const threadItems = Array.from({ length: 25 }, (_, index) => ({
+    const threadItems = Array.from({ length: 45 }, (_, index) => ({
       id: `thread-${index}`,
       remoteId: `thread-${index}`,
       title: `审查对话-${index}`,
@@ -398,8 +421,14 @@ describe("AppSidebar", () => {
     // 点击“展开显示”
     fireEvent.click(screen.getByRole("button", { name: "展开显示" }));
 
-    // 步进展开后显示第 21 个（index 20）
     expect(screen.getByText("审查对话-20")).toBeInTheDocument();
+    expect(screen.getByText("审查对话-39")).toBeInTheDocument();
+    expect(screen.queryByText("审查对话-40")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "展开显示" }));
+    expect(screen.getByText("审查对话-44")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "展开显示" }),
+    ).not.toBeInTheDocument();
 
     // 收起折叠项目
     fireEvent.click(trigger);

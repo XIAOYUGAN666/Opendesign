@@ -16,10 +16,9 @@ import {
 import { useState } from "react";
 import { useThreadLoading } from "@/features/chat/components/thread-loading-context";
 
-import {
-  UNGROUPED_THREAD_GROUP_KEY,
-  type WorkspaceThreadGroup,
-  type WorkspaceThreadProjection,
+import type {
+  WorkspaceThreadGroup,
+  WorkspaceThreadProjection,
 } from "@/features/workspaces/workspace-thread-projection";
 import {
   SidebarMenu,
@@ -71,13 +70,8 @@ import {
 
 export type WorkspaceThreadTreeProps = WorkspaceEditActions & {
   readonly projection: WorkspaceThreadProjection;
-  readonly hasMore: boolean;
-  readonly isLoadingMore: boolean;
-  readonly loadingWorkspaceId?: string | null;
   readonly onToggleWorkspace: (group: WorkspaceThreadGroup) => void;
   readonly onExpandMoreWorkspace?: (group: WorkspaceThreadGroup) => void;
-  readonly onShowAllWorkspace?: (group: WorkspaceThreadGroup) => void;
-  readonly onLoadMore?: () => void;
   readonly onSelectThread?: (
     threadId: string,
     group: WorkspaceThreadGroup,
@@ -299,17 +293,11 @@ function WorkspaceGroup({
   onRenameWorkspace,
   onRemoveWorkspace,
   group,
-  hasMore,
-  isLoadingMore,
-  isGroupLoading,
   onToggle,
   onExpandMore,
   onSelectThread,
 }: WorkspaceEditActions & {
   readonly group: WorkspaceThreadGroup;
-  readonly hasMore: boolean;
-  readonly isLoadingMore: boolean;
-  readonly isGroupLoading: boolean;
   readonly onToggle: () => void;
   readonly onExpandMore: () => void;
   readonly onSelectThread?: (
@@ -317,8 +305,6 @@ function WorkspaceGroup({
     group: WorkspaceThreadGroup,
   ) => void;
 }) {
-  const canExpandMore = group.hiddenLoadedCount > 0 || hasMore;
-
   return (
     <section
       aria-label={group.label}
@@ -349,19 +335,18 @@ function WorkspaceGroup({
               </ThreadListPrimitive.Items>
             </SidebarMenu>
           )}
-          {canExpandMore ? (
+          {group.hiddenLoadedCount > 0 ? (
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
                   type="button"
-                  disabled={isLoadingMore}
                   onClick={onExpandMore}
                   className="text-muted-foreground/75 hover:text-foreground/75 hover:bg-sidebar-accent/50"
                   tooltip="展开显示"
                 >
                   <span aria-hidden="true" className="size-4 shrink-0 block" />
                   <span className="min-w-0 flex-1 truncate text-left">
-                    {isLoadingMore && isGroupLoading ? "正在加载…" : "展开显示"}
+                    展开显示
                   </span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -377,42 +362,24 @@ export function WorkspaceThreadTree({
   onRenameWorkspace,
   onRemoveWorkspace,
   projection,
-  hasMore,
-  isLoadingMore,
-  loadingWorkspaceId,
   onToggleWorkspace,
   onExpandMoreWorkspace,
-  onShowAllWorkspace,
-  onLoadMore,
   onSelectThread,
 }: WorkspaceThreadTreeProps) {
-  const handleExpandMore =
-    onExpandMoreWorkspace ?? onShowAllWorkspace ?? onLoadMore;
-
   return (
     <ThreadListPrimitive.Root className="contents">
       <div data-testid="workspace-thread-tree" className="grid gap-3">
-        {projection.activeGroups.map((group) => {
-          const isGroupLoading =
-            loadingWorkspaceId ===
-              (group.workspace?.id ?? UNGROUPED_THREAD_GROUP_KEY) ||
-            (!loadingWorkspaceId && isLoadingMore);
-
-          return (
-            <WorkspaceGroup
-              onRenameWorkspace={onRenameWorkspace}
-              onRemoveWorkspace={onRemoveWorkspace}
-              key={group.key}
-              group={group}
-              hasMore={hasMore}
-              isLoadingMore={isLoadingMore}
-              isGroupLoading={isGroupLoading}
-              onToggle={() => onToggleWorkspace(group)}
-              onExpandMore={() => handleExpandMore?.(group)}
-              onSelectThread={onSelectThread}
-            />
-          );
-        })}
+        {projection.activeGroups.map((group) => (
+          <WorkspaceGroup
+            onRenameWorkspace={onRenameWorkspace}
+            onRemoveWorkspace={onRemoveWorkspace}
+            key={group.key}
+            group={group}
+            onToggle={() => onToggleWorkspace(group)}
+            onExpandMore={() => onExpandMoreWorkspace?.(group)}
+            onSelectThread={onSelectThread}
+          />
+        ))}
         {projection.archivedThreads.length > 0 ? (
           <section aria-label="已归档" data-workspace-group="archived">
             <SidebarMenu>
