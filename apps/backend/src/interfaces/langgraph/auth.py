@@ -19,7 +19,12 @@ from src.agent.runtime.run_config import (
     require_graph_schema_version,
 )
 from src.interfaces.langgraph.run_requests import RUN_CANCEL_CONTEXT
-from src.agent.permission_profile.types import PROFILE_KEY, PROFILE_NAMESPACE
+from src.agent.permission_profile.types import (
+    PROFILE_KEY,
+    PROFILE_NAMESPACE,
+    RUN_PERMISSION_NAMESPACE,
+    THREAD_PROFILE_NAMESPACE,
+)
 from src.agent.workspace.sandbox.repository import SANDBOX_MAPPING_NAMESPACE
 from src.agent.workspace.api_client import (
     AgentThreadReadError,
@@ -640,6 +645,17 @@ async def allow_workspace_runtime_store(
         return True
     if tuple(namespace or ()) == SANDBOX_MAPPING_NAMESPACE:
         return True
+    if getattr(ctx, "action", None) in {"get", "put"}:
+        key = value.get("key")
+        try:
+            if isinstance(key, str) and str(UUID(key)) == key:
+                if candidate_namespace == THREAD_PROFILE_NAMESPACE:
+                    return True
+                if candidate_namespace[:-1] == RUN_PERMISSION_NAMESPACE:
+                    thread = candidate_namespace[-1]
+                    return str(UUID(thread)) == thread
+        except (TypeError, ValueError, AttributeError):
+            return False
     return (
         tuple(namespace or ()) == PROFILE_NAMESPACE and value.get("key") == PROFILE_KEY
     )

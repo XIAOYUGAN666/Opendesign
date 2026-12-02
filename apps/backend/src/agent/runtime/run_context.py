@@ -8,6 +8,25 @@ from pydantic import BaseModel, ConfigDict, Field
 from src.agent.permission_profile.types import PermissionProfile
 
 
+class RunPermissionSnapshot(BaseModel):
+    """Permission authority frozen for a logical run, including its resume attempts."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
+
+    schema_version: Literal[1] = Field(default=1, alias="schemaVersion")
+    thread_id: UUID = Field(alias="threadId")
+    logical_run_id: UUID = Field(alias="logicalRunId")
+    workspace_id: UUID = Field(alias="workspaceId")
+    workspace_binding_version: int = Field(alias="workspaceBindingVersion", gt=0, strict=True)
+    permission_profile: PermissionProfile = Field(alias="permissionProfile")
+    permission_profile_revision: int = Field(alias="permissionProfileRevision", ge=0, strict=True)
+    rules_revision: int = Field(alias="rulesRevision", ge=0, strict=True)
+
+    @property
+    def reviewer_route(self) -> Literal["human", "automatic", "none"]:
+        return reviewer_route_for_profile(self.permission_profile)
+
+
 class EffectiveRunContext(BaseModel):
     """Frozen, server-only authority for one Workspace execution attempt."""
 

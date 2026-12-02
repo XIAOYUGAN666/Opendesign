@@ -16,6 +16,7 @@ from src.interfaces.langgraph.routes.permission_profile import (
     get_application_permission_profile,
     reset_application_permission_profile,
     set_application_permission_profile,
+    thread_permission_profile,
 )
 from src.interfaces.langgraph.approval_resume import ApprovalResumeMiddleware
 from src.interfaces.langgraph.run_requests import RunRequestMiddleware
@@ -46,6 +47,11 @@ app = Starlette(
             "/application/permission-profile/reset",
             reset_application_permission_profile,
             methods=["POST"],
+        ),
+        Route(
+            "/application/permission-profile/threads/{thread_id:uuid}",
+            thread_permission_profile,
+            methods=["GET", "PUT"],
         ),
         Route("/workspace-runtime/reconcile", reconcile, methods=["POST"]),
         Route(

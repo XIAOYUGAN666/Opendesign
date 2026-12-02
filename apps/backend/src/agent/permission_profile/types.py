@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 PermissionProfile = Literal["ask_user", "auto_review", "full_access"]
 PROFILE_NAMESPACE = ("application", "permission-profile")
 PROFILE_KEY = "current"
+THREAD_PROFILE_NAMESPACE = (*PROFILE_NAMESPACE, "threads")
+RUN_PERMISSION_NAMESPACE = (*PROFILE_NAMESPACE, "runs")
 
 
 class ApplicationPermissionProfile(BaseModel):
@@ -47,3 +49,9 @@ class ApplicationPermissionProfileSnapshot(BaseModel):
         return {
             "record": self.record.storage_value(),
         }
+
+
+class ThreadPermissionSelection(ApplicationPermissionProfile):
+    """Revision zero represents inheritance from the current application default."""
+
+    revision: int = Field(ge=0, strict=True)

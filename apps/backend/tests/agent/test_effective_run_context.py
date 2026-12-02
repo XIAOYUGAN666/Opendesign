@@ -15,6 +15,7 @@ from src.agent.permission_profile.repository import (
     PermissionProfileRepository,
 )
 from src.agent.permission_profile.types import ApplicationPermissionProfile
+from src.agent.workspace.thread_binding import ThreadBinding
 
 
 class InMemoryStore:
@@ -32,6 +33,34 @@ class InMemoryStore:
         **_kwargs: object,
     ) -> None:
         self.value = value
+
+
+@pytest.mark.asyncio
+async def test_resume_keeps_original_profile_after_other_window_updates() -> None:
+    from langgraph.store.memory import InMemoryStore as GraphStore
+
+    store = GraphStore()
+    service = create_application_permission_profile_composition().service(
+        PermissionProfileRepository(store)
+    )
+    thread, turn, workspace = (uuid4() for _ in range(3))
+    binding = ThreadBinding(workspace, 3)
+    await service.set_thread_profile(thread, "auto_review", 0)
+    original = await service.resolve_for_run(thread, turn, binding, rules_revision=8)
+    await service.set_thread_profile(thread, "full_access", 1)
+
+    restarted = create_application_permission_profile_composition().service(
+        PermissionProfileRepository(store)
+    )
+    resumed = await restarted.resolve_for_run(thread, turn, binding, rules_revision=9)
+    next_run = await restarted.resolve_for_run(thread, uuid4(), binding, rules_revision=9)
+    assert resumed == original
+    assert resumed.permission_profile == "auto_review"
+    assert resumed.rules_revision == 8
+    assert next_run.permission_profile == "full_access"
+    assert next_run.rules_revision == 9
+    with pytest.raises(PermissionProfileError, match="PERMISSION_BINDING_CONFLICT"):
+        await restarted.resolve_for_run(thread, turn, ThreadBinding(workspace, 4))
 
 
 def _profile(profile: str = "ask_user") -> ApplicationPermissionProfile:

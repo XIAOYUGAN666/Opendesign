@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -86,6 +88,30 @@ async def _request(
             headers={"authorization": f"Bearer {token}", "host": host},
             json=payload,
         )
+
+
+@pytest.mark.asyncio
+async def test_thread_selection_is_independent_of_application_default(control_environment):
+    root = "/application/permission-profile"
+    first = f"{root}/threads/{uuid4()}"
+    second = f"{root}/threads/{uuid4()}"
+    assert (await _request("GET", first, token="ui-token")).status_code == 403
+    initial = await _request("GET", first)
+    assert initial.status_code == 200
+    assert initial.json()["record"]["revision"] == 0
+
+    writes = await asyncio.gather(*(
+        _request("PUT", first, payload={"profile": "auto_review", "expectedRevision": 0})
+        for _ in range(2)
+    ))
+    assert sorted(response.status_code for response in writes) == [200, 409]
+    saved = (await _request("GET", first)).json()["record"]
+    assert saved["revision"] == 1
+    assert saved["profile"] == "auto_review"
+    assert (await _request("GET", second)).json()["record"]["profile"] == "ask_user"
+    assert (await _request("GET", root)).json()["record"]["profile"] == "ask_user"
+    malformed = await _request("PUT", second, payload={"profile": [], "expectedRevision": 0})
+    assert malformed.status_code == 422
 
 
 @pytest.mark.asyncio

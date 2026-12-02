@@ -22,9 +22,7 @@ class ApplicationPermissionProfileComposition:
         )
 
 
-def create_application_permission_profile_composition() -> (
-    ApplicationPermissionProfileComposition
-):
+def create_application_permission_profile_composition() -> ApplicationPermissionProfileComposition:
     """Create the narrowly scoped process owner shared by graph and control routes."""
 
     return ApplicationPermissionProfileComposition()
@@ -33,9 +31,7 @@ def create_application_permission_profile_composition() -> (
 _process_composition: ApplicationPermissionProfileComposition | None = None
 
 
-def get_application_permission_profile_composition() -> (
-    ApplicationPermissionProfileComposition
-):
+def get_application_permission_profile_composition() -> ApplicationPermissionProfileComposition:
     """Return the process-local settings owner for routes and graph runs."""
 
     global _process_composition
