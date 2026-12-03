@@ -1,6 +1,6 @@
 "use client";
 
-import { ThreadListPrimitive } from "@assistant-ui/react";
+import { ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { BookOpen, Puzzle, RefreshCw, SquarePen } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -31,7 +31,6 @@ import {
   SidebarMenuSkeleton,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { useAuiState } from "@assistant-ui/react";
 import { useWorkspaceActions } from "@/features/workspaces/hooks/use-workspace-actions";
 import { WorkspaceThreadTree } from "@/features/workspaces/components/workspace-thread-tree";
 import {
@@ -39,8 +38,9 @@ import {
   WORKSPACE_THREAD_EXPAND_STEP,
   WORKSPACE_THREAD_INITIAL_LIMIT,
   workspaceThreadProjection,
-  type WorkspaceThreadGroup,
 } from "@/features/workspaces/workspace-thread-projection";
+import { useWorkspaceSidebarPreferences } from "@/features/workspaces/workspace-sidebar-preferences";
+import type { WorkspaceSummary } from "@/features/workspaces/workspace-contract";
 import { selectionFromWorkspace } from "@/features/workspaces/workspace-selection-store";
 import {
   createThreadTitle,
@@ -227,13 +227,14 @@ function NewChatGroup({ ready }: { ready: boolean }) {
 
 function ReadyNewChatButton() {
   const threadLoading = useThreadLoading();
-  const { reset } = useWorkspaceSelection();
+  const { reset, store } = useWorkspaceSelection();
   const pathname = usePathname();
   const router = useRouter();
   const isNewThread = useAuiState(
     (state) => state.threads.newThreadId === state.threads.mainThreadId,
   );
   const isActive = pathname === "/" && isNewThread;
+  const newThreadId = useAuiState((state) => state.threads.newThreadId);
   return (
     <SidebarMenuButton
       isActive={isActive}
@@ -247,7 +248,8 @@ function ReadyNewChatButton() {
         if (threadLoading) {
           event.preventDefault();
         }
-        reset();
+        if (newThreadId) store.reset(newThreadId);
+        else reset();
         if (threadLoading) void threadLoading.newThread();
         if (pathname !== "/") router.push("/");
       }}
@@ -264,17 +266,12 @@ function WorkspaceHistoryGroup({
 }: {
   phase: AgentServerLifecycleState["phase"];
 }) {
+  if (phase === "ready") return <ReadyHistory />;
   return (
     <SidebarGroup>
       <SidebarGroupLabel>项目</SidebarGroupLabel>
       <SidebarGroupContent className="group-data-[collapsible=icon]:hidden">
-        {phase === "ready" ? (
-          <ReadyHistory />
-        ) : phase === "failed" ? (
-          <UnavailableHistory />
-        ) : (
-          <LoadingHistory />
-        )}
+        {phase === "failed" ? <UnavailableHistory /> : <LoadingHistory />}
       </SidebarGroupContent>
     </SidebarGroup>
   );
@@ -314,14 +311,13 @@ function UnavailableHistory() {
 
 function ReadyHistory() {
   const workspaceActions = useWorkspaceActions();
+  const history = useWorkspaceSidebarPreferences();
+  const aui = useAui();
+  const threadLoading = useThreadLoading();
   const { status, isLoading, isLoadingMore, hasMore, reload, loadMore } =
     useThreadListStatus();
   const { catalog } = useWorkspaceRuntime();
-  const {
-    selection,
-    selectWorkspace,
-    store: selectionStore,
-  } = useWorkspaceSelection();
+  const { selection, store: selectionStore } = useWorkspaceSelection();
   const pathname = usePathname();
   const router = useRouter();
   const threads = useAuiState((state) => state.threads);
@@ -348,37 +344,56 @@ function ReadyHistory() {
   }, [status, isLoading, hasMore, isLoadingMore, loadMore]);
 
   const handleSelectThread = useCallback(
-    (_threadId: string, group: WorkspaceThreadGroup) => {
-      if (group.workspace) {
-        open(group.workspace.id);
-        selectWorkspace(selectionFromWorkspace(group.workspace));
-      }
+    (workspaceId: string | undefined) => {
+      if (workspaceId) open(workspaceId);
       if (pathname !== "/") {
         router.push("/");
       }
     },
-    [open, pathname, router, selectWorkspace],
+    [open, pathname, router],
   );
 
-  if (isLoading) return <LoadingHistory />;
+  function startWorkspaceChat(workspace: WorkspaceSummary) {
+    const draftId = threads.newThreadId;
+    if (
+      !draftId ||
+      !selectionStore.select(draftId, selectionFromWorkspace(workspace))
+    )
+      return;
+    open(workspace.id);
+    if (threadLoading) void threadLoading.newThread();
+    else void aui.threads().switchToNewThread();
+    if (pathname !== "/") router.push("/");
+  }
+
+  if (isLoading)
+    return (
+      <SidebarGroup>
+        <SidebarGroupLabel>项目</SidebarGroupLabel>
+        <LoadingHistory />
+      </SidebarGroup>
+    );
 
   if (status === "error") {
     return (
-      <SidebarMenu>
-        <SidebarMenuItem>
-          <span className="block px-2 py-1 text-xs text-muted-foreground">
-            加载失败
-          </span>
-          <SidebarMenuButton
-            onClick={() => void reload().catch(() => undefined)}
-            render={<button type="button" />}
-            tooltip="重试"
-          >
-            <RefreshCw aria-hidden="true" />
-            <span>重试</span>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
-      </SidebarMenu>
+      <SidebarGroup>
+        <SidebarGroupLabel>项目</SidebarGroupLabel>
+        <SidebarMenu className="group-data-[collapsible=icon]:hidden">
+          <SidebarMenuItem>
+            <span className="block px-2 py-1 text-xs text-muted-foreground">
+              加载失败
+            </span>
+            <SidebarMenuButton
+              onClick={() => void reload().catch(() => undefined)}
+              render={<button type="button" />}
+              tooltip="重试"
+            >
+              <RefreshCw aria-hidden="true" />
+              <span>重试</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroup>
     );
   }
 
@@ -424,12 +439,16 @@ function ReadyHistory() {
     activeThreadId: threads.mainThreadId,
     expandedWorkspaceIds: expandedSet,
     workspaceVisibleLimits: visibleLimitsMap,
+    pinnedThreadIds: history.preferences.pinnedThreads,
+    threadGroups: history.preferences.threadGroups,
   });
 
   return (
     <WorkspaceThreadTree
       onRenameWorkspace={workspaceActions.rename}
       onRemoveWorkspace={(id) => workspaceActions.setListed(id, false)}
+      onNewWorkspaceChat={startWorkspaceChat}
+      history={history}
       projection={projection}
       onToggleWorkspace={(group) =>
         toggle(group.workspace?.id ?? UNGROUPED_THREAD_GROUP_KEY)

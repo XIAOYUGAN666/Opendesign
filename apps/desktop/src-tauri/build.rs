@@ -13,6 +13,7 @@ fn main() {
             "get_api_server_status",
             "pick_workspace_folder",
             "get_workspace_display",
+            "open_workspace_folder",
             "pick_knowledge_files",
             "save_knowledge_document",
             "pick_knowledge_chunk_image",

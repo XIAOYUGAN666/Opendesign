@@ -27,7 +27,7 @@ use permission_profile::commands::{
     set_thread_permission_profile, workspace_permission_rules,
 };
 use tauri::Manager;
-use workspace::{get_workspace_display, pick_workspace_folder};
+use workspace::{get_workspace_display, open_workspace_folder, pick_workspace_folder};
 
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -76,6 +76,7 @@ pub fn run() {
             get_api_server_status,
             pick_workspace_folder,
             get_workspace_display,
+            open_workspace_folder,
             pick_knowledge_files,
             save_knowledge_document,
             pick_knowledge_chunk_image,

@@ -665,6 +665,7 @@ const Segment = memo(function Segment() {
       liveRunning={liveRunning}
       sources={scope.sources}
       sourceId={scope.sourceId}
+      hideInlineApprovalActions
       externallyOwnedApprovalIds={scope.ownedToolCallIds}
       approvalPreviews={scope.approvalPreviews}
     >

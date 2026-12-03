@@ -17,6 +17,10 @@ export type WorkspaceThreadItem = {
   readonly isRunning?: boolean;
 };
 
+export function threadPreferenceId(thread: WorkspaceThreadItem): string {
+  return thread.remoteId ?? thread.id;
+}
+
 export type WorkspaceThreadGroup = {
   readonly key: string;
   readonly label: string;
@@ -31,6 +35,8 @@ export type WorkspaceThreadGroup = {
 
 export type WorkspaceThreadProjection = {
   readonly activeGroups: readonly WorkspaceThreadGroup[];
+  readonly pinnedThreads: readonly WorkspaceThreadItem[];
+  readonly threadWorkspaceIds: ReadonlyMap<string, string>;
   readonly archivedThreads: readonly WorkspaceThreadItem[];
   readonly activeThreadGroupKey: string | null;
 };
@@ -42,6 +48,8 @@ export type WorkspaceThreadProjectionInput = {
   readonly expandedWorkspaceIds?: ReadonlySet<string>;
   readonly fullyExpandedWorkspaceIds?: ReadonlySet<string>;
   readonly workspaceVisibleLimits?: ReadonlyMap<string, number>;
+  readonly pinnedThreadIds?: readonly string[];
+  readonly threadGroups?: Readonly<Record<string, string | null>>;
 };
 
 function workspaceIdOf(thread: WorkspaceThreadItem): string | undefined {
@@ -125,6 +133,8 @@ export function workspaceThreadProjection({
   expandedWorkspaceIds = new Set([UNGROUPED_THREAD_GROUP_KEY]),
   fullyExpandedWorkspaceIds = new Set<string>(),
   workspaceVisibleLimits,
+  pinnedThreadIds = [],
+  threadGroups = {},
 }: WorkspaceThreadProjectionInput): WorkspaceThreadProjection {
   const listedWorkspaces = workspaces.filter(
     (workspace) => workspace.isListed && workspace.status !== "archived",
@@ -141,12 +151,40 @@ export function workspaceThreadProjection({
   const archivedThreads = sortThreadsByCreatedAt(
     threadItems.filter((thread) => thread.status === "archived"),
   );
-  const activeThread = activeThreads.find(
-    (thread) => thread.id === activeThreadId,
-  );
-  const activeThreadWorkspaceId = activeThread
-    ? workspaceIdOf(activeThread)
-    : undefined;
+  const pinnedIds = new Set(pinnedThreadIds);
+  const pinnedThreads: WorkspaceThreadItem[] = [];
+  const ungrouped: WorkspaceThreadItem[] = [];
+  const threadsByWorkspace = new Map<string, WorkspaceThreadItem[]>();
+  const threadWorkspaceIds = new Map<string, string>();
+  let activeThreadGroupKey: string | null = null;
+
+  for (const thread of activeThreads) {
+    const id = threadPreferenceId(thread);
+    const workspaceId = Object.hasOwn(threadGroups, id)
+      ? threadGroups[id]
+      : workspaceIdOf(thread);
+    const workspace = workspaceId ? workspaceById.get(workspaceId) : undefined;
+    if (workspace) threadWorkspaceIds.set(thread.id, workspace.id);
+    const pinned = pinnedIds.has(id);
+    if (thread.id === activeThreadId) {
+      activeThreadGroupKey = pinned
+        ? "pinned"
+        : workspace
+          ? `workspace:${workspace.id}`
+          : UNGROUPED_THREAD_GROUP_KEY;
+    }
+
+    if (pinned) {
+      pinnedThreads.push(thread);
+    } else if (!workspace) {
+      ungrouped.push(thread);
+    } else {
+      const threads = threadsByWorkspace.get(workspace.id) ?? [];
+      threads.push(thread);
+      threadsByWorkspace.set(workspace.id, threads);
+    }
+  }
+
   const activeGroups = listedWorkspaces.map((workspace) => {
     const limit =
       workspaceVisibleLimits?.get(workspace.id) ??
@@ -155,7 +193,7 @@ export function workspaceThreadProjection({
       `workspace:${workspace.id}`,
       workspace.name,
       workspace,
-      activeThreads.filter((thread) => workspaceIdOf(thread) === workspace.id),
+      threadsByWorkspace.get(workspace.id) ?? [],
       expandedWorkspaceIds.has(workspace.id),
       fullyExpandedWorkspaceIds.has(workspace.id),
       limit,
@@ -163,9 +201,6 @@ export function workspaceThreadProjection({
     );
   });
 
-  const ungrouped = activeThreads.filter(
-    (thread) => !workspaceById.has(workspaceIdOf(thread) ?? ""),
-  );
   if (ungrouped.length > 0) {
     activeGroups.push(
       makeGroup(
@@ -183,11 +218,9 @@ export function workspaceThreadProjection({
   }
   return {
     activeGroups,
+    pinnedThreads: sortThreadsByCreatedAt(pinnedThreads),
+    threadWorkspaceIds,
     archivedThreads,
-    activeThreadGroupKey: activeThread
-      ? activeThreadWorkspaceId && workspaceById.has(activeThreadWorkspaceId)
-        ? `workspace:${activeThreadWorkspaceId}`
-        : UNGROUPED_THREAD_GROUP_KEY
-      : null,
+    activeThreadGroupKey,
   };
 }

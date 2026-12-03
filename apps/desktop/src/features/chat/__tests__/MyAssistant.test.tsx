@@ -961,6 +961,20 @@ describe("unified thread loading integration", () => {
       expect(screen.getByTestId("load-phase")).toHaveTextContent(`ready:${id}`),
     );
   });
+  it("clears a remembered conversation when the runtime replaces it with a draft", async () => {
+    const id = "00000000-0000-4000-8000-000000000019";
+    active(id);
+    const view = render(fixture());
+    await waitFor(() => expect(sessionStorage.getItem(selectionKey)).toBe(id));
+
+    mockStreamThreadId = undefined;
+    mockAuiState = {
+      thread: { isLoading: false, isEmpty: true, messages: [] },
+      threads: { mainThreadId: "draft", threadItems: [] },
+    };
+    view.rerender(fixture());
+    expect(sessionStorage.getItem(selectionKey)).toBeNull();
+  });
   it("keeps a repaired cached controller ready after A-B-A without rereading history", async () => {
     const originalError = new Error("initial read aborted");
     const rejected = Promise.reject(originalError);

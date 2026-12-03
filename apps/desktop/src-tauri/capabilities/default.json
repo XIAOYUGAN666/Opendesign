@@ -23,6 +23,7 @@
     "allow-get-api-server-status",
     "allow-pick-workspace-folder",
     "allow-get-workspace-display",
+    "allow-open-workspace-folder",
     "allow-pick-knowledge-files",
     "allow-save-knowledge-document",
     "allow-pick-knowledge-chunk-image",

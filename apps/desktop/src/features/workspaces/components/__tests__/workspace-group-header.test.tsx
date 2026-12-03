@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { WorkspaceGroupHeader } from "@/features/workspaces/components/workspace-group-header";
 import { workspaceThreadProjection } from "@/features/workspaces/workspace-thread-projection";
@@ -43,6 +43,7 @@ function setup(
     threadItems: [],
   }).activeGroups[0]!;
   const toggle = jest.fn();
+  const newChat = jest.fn();
   render(
     <SidebarProvider>
       <WorkspaceGroupHeader
@@ -50,17 +51,23 @@ function setup(
         onToggle={toggle}
         onRemoveWorkspace={remove}
         onRenameWorkspace={rename}
+        onNewWorkspaceChat={newChat}
+        onTogglePin={jest.fn()}
+        pinned={false}
       />
     </SidebarProvider>,
   );
-  return { remove, rename, toggle };
+  return { remove, rename, toggle, newChat };
 }
 
 test("project row exposes its own action trigger without toggling", () => {
-  setup();
-  expect(
-    screen.getByRole("button", { name: "结构设计的更多操作" }),
-  ).toBeInTheDocument();
+  const { newChat, toggle } = setup();
+  const menu = screen.getByRole("button", { name: "结构设计的更多操作" });
+  const create = screen.getByRole("button", { name: "在结构设计中新对话" });
+  expect(create.nextElementSibling).toBe(menu);
+  fireEvent.click(create);
+  expect(newChat).toHaveBeenCalledWith(workspace);
+  expect(toggle).not.toHaveBeenCalled();
 });
 test("unlisted workspaces move their threads without changing bindings", () => {
   const thread = {

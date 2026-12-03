@@ -558,7 +558,11 @@ export function ThreadLoadingRuntime({
     [connection, load, mainId, remoteId, runtime],
   );
   const requested = useRef<string | null>(null);
-  const seenMain = useRef<string | null>(null);
+  const seenMain = useRef<{
+    id: string;
+    remoteId?: string;
+    selectionKey: string;
+  } | null>(null);
   const checkpoint = useRef({
     attempt: 0,
     phase: "loading" as ThreadLoadPhase,
@@ -648,14 +652,24 @@ export function ThreadLoadingRuntime({
       requested.current !== remoteId
     )
       return;
-    if (seenMain.current !== mainId) {
-      seenMain.current = mainId;
+    const previous = seenMain.current;
+    seenMain.current = { id: mainId, remoteId, selectionKey };
+    if (previous?.id !== mainId) {
+      if (
+        !remoteId &&
+        previous?.remoteId &&
+        previous.selectionKey === selectionKey &&
+        readThreadSelection(selectionKey) === previous.remoteId
+      ) {
+        // The official runtime can switch to a draft while deleting the active thread.
+        rememberThreadSelection(selectionKey, null);
+      }
       if (requested.current) {
         requested.current = null;
         load.bindTarget(mainId, active?.title || "新对话");
       } else load.begin(mainId, active?.title || "新对话", Boolean(remoteId));
     }
-  }, [mainId, remoteId, active?.title, load]);
+  }, [mainId, remoteId, active?.title, load, selectionKey]);
   useEffect(() => {
     if (
       state.targetId !== mainId ||
@@ -754,7 +768,7 @@ export function ThreadLoadingRuntime({
       rememberThreadSelection(selectionKey, null);
       const id = runtime.threads.getState().mainThreadId;
       requested.current = null;
-      seenMain.current = id;
+      seenMain.current = { id, selectionKey };
       load.begin(id, "新对话", false);
     } catch {
       load.report(attempt, "history", "failed", "navigation");

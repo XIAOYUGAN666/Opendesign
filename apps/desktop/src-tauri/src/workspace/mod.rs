@@ -6,7 +6,7 @@ mod types;
 pub(crate) use client::LocalWorkspaceIntentClient;
 #[cfg(test)]
 pub(crate) use client::WorkspaceIntentClient;
-pub use commands::{get_workspace_display, pick_workspace_folder};
+pub use commands::{get_workspace_display, open_workspace_folder, pick_workspace_folder};
 pub use types::{
     WorkspaceDisplay, WorkspaceErrorCategory, WorkspaceFolderIntentSummary,
     WorkspaceFolderSelectionOutcome, WorkspacePublicError,

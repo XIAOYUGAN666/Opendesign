@@ -1556,7 +1556,7 @@ describe("authoritative root activity composition", () => {
       screen.getByText("The MCP provider rejected the image output."),
     ).toBeVisible();
   });
-  it("root tool approval is omitted only for its actual external owner or read-only history", async () => {
+  it("keeps pending tool details without inline approval actions even without an exact owner match", () => {
     const pending = fromThreadMessageLike(
       {
         id: "pending",
@@ -1567,7 +1567,7 @@ describe("authoritative root activity composition", () => {
             toolName: "inspect",
             toolCallId: "pending-call",
             args: {},
-            argsText: "{}",
+            argsText: "",
             approval: { id: "request", prompt: "actual root approval" },
           },
         ],
@@ -1579,15 +1579,16 @@ describe("authoritative root activity composition", () => {
     expect(
       screen.getByRole("button", { name: /使用工具.*待审批/ }),
     ).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("actual root approval")).toBeVisible();
     expect(
-      screen.getByRole("button", { name: /Allow|Approve|Accept|Continue/i }),
-    ).toBeVisible();
+      screen.queryAllByRole("button", { name: /Allow|Deny/i }),
+    ).toHaveLength(0);
     view.rerender(
       <Scope messages={[pending]} owners={new Set(["pending-call"])} />,
     );
     expect(
-      screen.queryByRole("button", { name: /Allow|Approve|Accept|Continue/i }),
-    ).not.toBeInTheDocument();
+      screen.queryAllByRole("button", { name: /Allow|Deny/i }),
+    ).toHaveLength(0);
   });
 });
 

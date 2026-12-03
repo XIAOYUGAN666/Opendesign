@@ -6,6 +6,27 @@ export type WorkspaceDisplay = {
   readonly displayPath: string;
 };
 
+export async function openWorkspaceFolder(
+  workspaceId: string,
+  workspaceBindingVersion: number,
+): Promise<void> {
+  if (
+    !isTauri() ||
+    !UUID_PATTERN.test(workspaceId) ||
+    !Number.isSafeInteger(workspaceBindingVersion) ||
+    workspaceBindingVersion < 1
+  ) {
+    throw new Error("Workspace folder unavailable");
+  }
+  const result: unknown = await tauriInvoke("open_workspace_folder", {
+    workspaceId,
+    workspaceBindingVersion,
+  });
+  if (result !== null && result !== undefined) {
+    throw new Error("Unexpected response opening workspace folder");
+  }
+}
+
 export async function getWorkspaceDisplay(
   workspaceId: string,
 ): Promise<WorkspaceDisplay> {

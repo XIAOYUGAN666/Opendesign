@@ -51,11 +51,13 @@ pub enum WorkspaceErrorCategory {
     ContractViolation,
     IntentRejected,
     DialogFailure,
+    BindingChanged,
+    FolderUnavailable,
 }
 
 #[derive(Debug, Clone, Serialize, thiserror::Error, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-#[error("Workspace folder selection failed")]
+#[error("Workspace folder operation failed")]
 pub struct WorkspacePublicError {
     pub category: WorkspaceErrorCategory,
     pub retryable: bool,

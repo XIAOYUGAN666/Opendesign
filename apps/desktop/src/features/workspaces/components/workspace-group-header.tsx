@@ -7,10 +7,18 @@ import {
   FolderOpen,
   MoreHorizontal,
   Pencil,
+  Pin,
+  PinOff,
+  SquarePen,
   Trash2,
 } from "lucide-react";
 import type { WorkspaceThreadGroup } from "@/features/workspaces/workspace-thread-projection";
-import { getWorkspaceDisplay } from "@/features/workspaces/desktop-client";
+import {
+  getWorkspaceDisplay,
+  openWorkspaceFolder,
+} from "@/features/workspaces/desktop-client";
+import type { WorkspaceSummary } from "@/features/workspaces/workspace-contract";
+import { toast } from "@/components/ui/toast";
 import {
   SidebarMenuItem,
   SidebarMenuButton,
@@ -64,9 +72,15 @@ export function WorkspaceGroupHeader({
   onToggle,
   onRenameWorkspace,
   onRemoveWorkspace,
+  onNewWorkspaceChat,
+  onTogglePin,
+  pinned,
 }: WorkspaceEditActions & {
   readonly group: WorkspaceThreadGroup;
   readonly onToggle: () => void;
+  readonly onNewWorkspaceChat: (workspace: WorkspaceSummary) => void;
+  readonly onTogglePin: (workspaceId: string) => void;
+  readonly pinned: boolean;
 }) {
   const workspace = group.workspace;
   const [menuOpen, setMenuOpen] = useState(false);
@@ -145,6 +159,11 @@ export function WorkspaceGroupHeader({
               disabled={!canToggle}
               aria-expanded={canToggle ? group.expanded : undefined}
               onClick={canToggle ? onToggle : undefined}
+              className={
+                workspace
+                  ? "group-has-data-[sidebar=menu-action]/menu-item:pr-14"
+                  : undefined
+              }
             />
           }
         >
@@ -178,6 +197,22 @@ export function WorkspaceGroupHeader({
         )}
       </Tooltip>
       {workspace && !group.readOnly && (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <SidebarMenuAction
+                className="right-7"
+                aria-label={`在${workspace.name}中新对话`}
+                onClick={() => onNewWorkspaceChat(workspace)}
+              />
+            }
+          >
+            <SquarePen aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipContent side="right">新对话</TooltipContent>
+        </Tooltip>
+      )}
+      {workspace && !group.readOnly && (
         <DropdownMenu
           open={menuOpen}
           onOpenChange={(open) => {
@@ -196,6 +231,27 @@ export function WorkspaceGroupHeader({
             }
           />
           <DropdownMenuContent side="right" align="start">
+            <DropdownMenuItem onClick={() => onTogglePin(workspace.id)}>
+              {pinned ? (
+                <PinOff aria-hidden="true" />
+              ) : (
+                <Pin aria-hidden="true" />
+              )}
+              {pinned ? "取消置顶" : "置顶"}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                void openWorkspaceFolder(
+                  workspace.id,
+                  workspace.primaryWorkspace.bindingVersion,
+                ).catch(() =>
+                  toast.add({ title: "无法打开项目文件夹", type: "error" }),
+                );
+              }}
+            >
+              <FolderOpen aria-hidden="true" />
+              打开文件夹
+            </DropdownMenuItem>
             <DropdownMenuItem
               disabled={!onRenameWorkspace}
               onClick={() => openDialog("rename")}
@@ -276,7 +332,7 @@ export function WorkspaceGroupHeader({
             <AlertDialogTitle>删除项目</AlertDialogTitle>
             <AlertDialogDescription>
               将“{workspace?.name}
-              ”从项目列表中移除。文件夹与会话记录会保留，其会话将显示在“未分组”下。
+              ”从项目列表中移除。文件夹与会话记录会保留，分在此项目下的会话将归入“未分组”。
             </AlertDialogDescription>
           </AlertDialogHeader>
           {error && (

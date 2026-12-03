@@ -4,13 +4,60 @@ use super::{
     WorkspaceErrorCategory, WorkspaceFolderSelectionOutcome, WorkspacePublicError,
 };
 use crate::backend::api::{ApiServerLifecycleSnapshot, ApiServerLifecycleState};
+use tauri_plugin_opener::OpenerExt;
 
 #[tauri::command]
 pub async fn get_workspace_display(
     workspace_id: String,
     api_server: tauri::State<'_, ApiServerLifecycleState>,
 ) -> Result<super::WorkspaceDisplay, WorkspacePublicError> {
-    let id = uuid::Uuid::parse_str(&workspace_id).map_err(|_| {
+    resolve_workspace_display(&workspace_id, &api_server).await
+}
+
+#[tauri::command]
+pub async fn open_workspace_folder(
+    app: tauri::AppHandle,
+    workspace_id: String,
+    workspace_binding_version: u64,
+    api_server: tauri::State<'_, ApiServerLifecycleState>,
+) -> Result<(), WorkspacePublicError> {
+    if workspace_binding_version == 0 {
+        return Err(WorkspacePublicError::for_category(
+            WorkspaceErrorCategory::ContractViolation,
+        ));
+    }
+    let display = resolve_workspace_display(&workspace_id, &api_server).await?;
+    let directory = checked_workspace_directory(display, workspace_binding_version).await?;
+    app.opener()
+        .open_path(directory, None::<&str>)
+        .map_err(|_| WorkspacePublicError::for_category(WorkspaceErrorCategory::FolderUnavailable))
+}
+
+async fn checked_workspace_directory(
+    display: super::WorkspaceDisplay,
+    expected_version: u64,
+) -> Result<String, WorkspacePublicError> {
+    if display.workspace_binding_version != expected_version {
+        return Err(WorkspacePublicError::for_category(
+            WorkspaceErrorCategory::BindingChanged,
+        ));
+    }
+    let is_dir = tokio::fs::metadata(&display.display_path)
+        .await
+        .is_ok_and(|metadata| metadata.is_dir());
+    if !is_dir {
+        return Err(WorkspacePublicError::for_category(
+            WorkspaceErrorCategory::FolderUnavailable,
+        ));
+    }
+    Ok(display.display_path)
+}
+
+async fn resolve_workspace_display(
+    workspace_id: &str,
+    api_server: &ApiServerLifecycleState,
+) -> Result<super::WorkspaceDisplay, WorkspacePublicError> {
+    let id = uuid::Uuid::parse_str(workspace_id).map_err(|_| {
         WorkspacePublicError::for_category(WorkspaceErrorCategory::ContractViolation)
     })?;
     let connection = match api_server.snapshot().await {
@@ -141,5 +188,30 @@ mod tests {
             WorkspaceFolderSelectionOutcome::Cancelled
         ));
         assert_eq!(calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn folder_open_requires_the_expected_binding_and_an_existing_directory() {
+        let directory = tempfile::tempdir().expect("test directory");
+        let file = tempfile::NamedTempFile::new_in(directory.path()).expect("test file");
+        let display = |path: &std::path::Path| super::super::WorkspaceDisplay {
+            workspace_id: uuid::Uuid::new_v4(),
+            workspace_binding_version: 2,
+            display_path: path.to_string_lossy().into_owned(),
+        };
+
+        assert!(
+            super::checked_workspace_directory(display(directory.path()), 2)
+                .await
+                .is_ok()
+        );
+        assert!(matches!(
+            super::checked_workspace_directory(display(directory.path()), 1).await,
+            Err(error) if error.category == WorkspaceErrorCategory::BindingChanged
+        ));
+        assert!(matches!(
+            super::checked_workspace_directory(display(file.path()), 2).await,
+            Err(error) if error.category == WorkspaceErrorCategory::FolderUnavailable
+        ));
     }
 }

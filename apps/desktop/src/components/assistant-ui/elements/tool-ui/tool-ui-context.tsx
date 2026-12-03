@@ -15,6 +15,7 @@ export type ToolUIScope = {
   liveRunning?: boolean;
   sources?: ReadonlyMap<string, SourceActivityRecord>;
   sourceId?: string;
+  hideInlineApprovalActions?: boolean;
   externallyOwnedApprovalIds?: ReadonlySet<string>;
   approvalPreviews?: ReadonlyMap<string, string>;
 };

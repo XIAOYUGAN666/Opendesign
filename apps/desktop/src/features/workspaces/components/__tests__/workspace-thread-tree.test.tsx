@@ -1,14 +1,23 @@
 import React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 
 import { SidebarProvider } from "@/components/ui/sidebar";
-import { WorkspaceThreadTree } from "@/features/workspaces/components/workspace-thread-tree";
+import {
+  WorkspaceThreadTree as Tree,
+  type WorkspaceThreadTreeProps,
+} from "@/features/workspaces/components/workspace-thread-tree";
+import { useWorkspaceSidebarPreferences } from "@/features/workspaces/workspace-sidebar-preferences";
 import {
   workspaceThreadProjection,
   type WorkspaceThreadItem,
 } from "@/features/workspaces/workspace-thread-projection";
 
 let mockThreadItems: readonly WorkspaceThreadItem[] = [];
+function mockItems(archived: boolean) {
+  return mockThreadItems.filter(
+    (item) => (item.status === "archived") === archived,
+  );
+}
 const mockThreadContext = React.createContext<WorkspaceThreadItem | undefined>(
   undefined,
 );
@@ -28,7 +37,7 @@ const mockUseThreadLoading = jest.fn();
 jest.mock("@/features/chat/components/thread-loading-context", () => ({
   useThreadLoading: () => mockUseThreadLoading(),
 }));
-const mockThreadsItem = jest.fn((_options: { id: string }) => ({
+const mockThreadsItem = jest.fn(() => ({
   rename: mockItemRename,
   delete: mockItemDelete,
 }));
@@ -55,23 +64,29 @@ jest.mock("@assistant-ui/react", () => {
       ),
     },
     ThreadListPrimitive: {
-      Items: ({
-        children,
+      ItemByIndex: ({
+        index,
+        archived,
+        components: { ThreadListItem },
       }: {
-        children?: (item: WorkspaceThreadItem) => React.ReactNode;
+        index: number;
+        archived: boolean;
+        components: { ThreadListItem: React.ComponentType };
       }) => (
-        <>
-          {mockThreadItems.map((item) => (
-            <MockThreadItem key={item.id} item={item}>
-              {children?.(item)}
-            </MockThreadItem>
-          ))}
-        </>
+        <MockThreadItem item={mockItems(archived)[index]!}>
+          <ThreadListItem />
+        </MockThreadItem>
       ),
       Root: Primitive,
     },
     useAuiState: (selector: (state: unknown) => unknown) =>
-      selector({ threadListItem: React.useContext(mockThreadContext) }),
+      selector({
+        threadListItem: React.useContext(mockThreadContext),
+        threads: {
+          threadIds: mockItems(false).map((item) => item.id),
+          archivedThreadIds: mockItems(true).map((item) => item.id),
+        },
+      }),
     useAui: () => ({
       threads: {
         item: mockThreadsItem,
@@ -121,6 +136,12 @@ jest.mock("@/components/ui/dropdown-menu", () => {
         {children}
       </button>
     ),
+    DropdownMenuSeparator: () => <hr />,
+    DropdownMenuSub: ({ children }: React.PropsWithChildren) => <>{children}</>,
+    DropdownMenuSubTrigger: ({ children }: React.PropsWithChildren) => (
+      <div role="menuitem">{children}</div>
+    ),
+    DropdownMenuSubContent: () => null,
   };
 });
 
@@ -161,6 +182,24 @@ function makeThread(id: string, title: string): WorkspaceThreadItem {
   };
 }
 
+function WorkspaceThreadTree(
+  props: Omit<
+    WorkspaceThreadTreeProps,
+    "history" | "onNewWorkspaceChat" | "onSelectThread"
+  > &
+    Pick<Partial<WorkspaceThreadTreeProps>, "onSelectThread">,
+) {
+  const history = useWorkspaceSidebarPreferences();
+  return (
+    <Tree
+      history={history}
+      onNewWorkspaceChat={jest.fn()}
+      onSelectThread={jest.fn()}
+      {...props}
+    />
+  );
+}
+
 describe("WorkspaceThreadTree", () => {
   beforeEach(() => {
     mockUseThreadLoading.mockReturnValue(null);
@@ -168,9 +207,10 @@ describe("WorkspaceThreadTree", () => {
     mockItemRename.mockClear();
     mockItemDelete.mockClear();
     mockThreadsItem.mockClear();
+    window.localStorage.clear();
   });
 
-  test("renders matching rows through the official Items without an unused more action", () => {
+  test("renders matching rows through the official indexed item without an unused more action", () => {
     mockThreadItems = [
       makeThread("thread-1", "审查一"),
       makeThread("thread-2", "审查二"),
@@ -327,7 +367,9 @@ describe("WorkspaceThreadTree", () => {
       screen.queryByRole("status", { name: "正在生成" }),
     ).not.toBeInTheDocument();
     // 16px placeholder slot exists
-    const placeholder = container.querySelector(".size-4.shrink-0.block");
+    const placeholder = container.querySelector(
+      ".size-4.shrink-0.place-items-center",
+    );
     expect(placeholder).toBeInTheDocument();
   });
 
@@ -396,7 +438,7 @@ describe("WorkspaceThreadTree", () => {
       expandedWorkspaceIds: new Set([workspace.id]),
     });
 
-    const { container } = render(
+    render(
       <SidebarProvider>
         <WorkspaceThreadTree
           projection={projection}
@@ -405,16 +447,16 @@ describe("WorkspaceThreadTree", () => {
       </SidebarProvider>,
     );
 
-    // ChevronDown / ChevronRight should not exist in the folder header
+    const folder = screen.getByRole("region", { name: workspace.name });
     expect(
-      container.querySelector("svg.lucide-chevron-down"),
+      folder.querySelector("svg.lucide-chevron-down"),
     ).not.toBeInTheDocument();
     expect(
-      container.querySelector("svg.lucide-chevron-right"),
+      folder.querySelector("svg.lucide-chevron-right"),
     ).not.toBeInTheDocument();
   });
 
-  test("renders more options button for threads and disables it when thread is running", () => {
+  test("allows sidebar actions while a running thread disables rename and deletion", () => {
     const idleThread = makeThread("thread-idle", "空闲线程");
     const runningThread = {
       ...makeThread("thread-running", "运行线程"),
@@ -440,7 +482,11 @@ describe("WorkspaceThreadTree", () => {
     const actionButtons = screen.getAllByRole("button", { name: "更多操作" });
     expect(actionButtons).toHaveLength(2);
     expect(actionButtons[0]).toBeEnabled();
-    expect(actionButtons[1]).toBeDisabled();
+    fireEvent.click(actionButtons[1]!);
+    const menu = within(screen.getByRole("menu"));
+    expect(menu.getByRole("menuitem", { name: "置顶" })).toBeEnabled();
+    expect(menu.getByRole("menuitem", { name: "重命名" })).toBeDisabled();
+    expect(menu.getByRole("menuitem", { name: "永久删除" })).toBeDisabled();
   });
 
   test("opens rename dialog and renames thread upon form submit", async () => {
@@ -519,10 +565,10 @@ describe("WorkspaceThreadTree", () => {
 
     // AlertDialog should appear
     expect(
-      screen.getByRole("heading", { name: "删除对话" }),
+      screen.getByRole("heading", { name: "永久删除对话" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("确定要删除该对话吗？删除后将无法恢复。"),
+      screen.getByText("确定要永久删除“待删除标题”吗？删除后将无法恢复。"),
     ).toBeInTheDocument();
 
     await act(async () => {
@@ -560,7 +606,7 @@ describe("WorkspaceThreadTree", () => {
     });
 
     expect(
-      screen.getByRole("heading", { name: "删除对话" }),
+      screen.getByRole("heading", { name: "永久删除对话" }),
     ).toBeInTheDocument();
     act(() => {
       fireEvent.click(screen.getByRole("button", { name: "取消" }));
@@ -596,10 +642,7 @@ describe("WorkspaceThreadTree", () => {
 
       const threadButton = screen.getByRole("button", { name: "审查一" });
       expect(fireEvent.click(threadButton)).toBe(!withLoading);
-      expect(onSelectThread).toHaveBeenCalledWith(
-        "thread-1",
-        expect.objectContaining({ key: `workspace:${workspace.id}` }),
-      );
+      expect(onSelectThread).toHaveBeenCalledWith(workspace.id);
       expect(selectThread).toHaveBeenCalledTimes(withLoading ? 1 : 0);
       if (withLoading) expect(selectThread).toHaveBeenCalledWith("thread-1");
     },

@@ -18,6 +18,8 @@
 
 UI 中“项目”对应唯一业务实体 `Workspace`；`WorkspaceBinding` 仅表示本地目录绑定。前端完整目录 `byId` 服务于已有会话，`listedWorkspaces` 服务于侧边栏及新草稿选择。无项目的历史会话和已移除项目的会话归入可折叠的“未分组”文件夹，文件夹有会话时才显示。项目移除只更新 `isListed`，保留 Thread 绑定，重新添加同一目录恢复原分组。
 
+侧栏的“置顶”和“项目”可独立折叠，无置顶内容时隐藏“置顶”。置顶的项目文件夹带着组内会话移到上方，单独置顶的会话只显示在置顶区。项目行三点菜单左侧的新对话按钮为当前新草稿选择该项目。移动会话或移出项目更新本机侧栏分组，已有会话的工程目录和运行绑定继续由 Agent 保存。置顶、手动未读、分组和折叠使用版本化的本机偏好，只保存 ID 和展示状态。打开会话会清除未读标记，永久删除由既有 Thread client 确认执行。
+
 展开文件夹时先显示最新 20 条会话。组内还有未显示的会话时，点击“展开显示”再显示最多 20 条。侧栏通过现有会话列表在后台读取后续页的摘要，以发现较早的会话及其归属。
 
 | 代码路径（相对 `apps/desktop/src`）                                                                            | 职责                                            |
@@ -31,9 +33,11 @@ UI 中“项目”对应唯一业务实体 `Workspace`；`WorkspaceBinding` 仅�
 | `features/workspaces/workspace-selection-store.ts`、`workspace-thread-projection.ts`、`workspace-send-gate.ts` | 选择状态、分组投影和发送门禁                    |
 | `features/workspaces/workspace-contract.ts`、`workspaces-client.ts`                                            | `/api/v1/workspaces` DTO、校验与 HTTP           |
 | `features/workspaces/workspace-runtime-contract.ts`、`workspace-runtime-client.ts`                             | `/workspace-runtime` 运行契约与 HTTP            |
-| `features/workspaces/desktop-client.ts`                                                                        | 原生目录选择及完整路径展示的 typed IPC          |
+| `features/workspaces/desktop-client.ts`                                                                        | 原生目录选择、打开及路径展示的 typed IPC        |
 
 `app-sidebar.tsx` 组合目录和 Thread store；`MyAssistant.tsx` 拥有唯一聊天 runtime；`thread-list-adapter.ts` 读写 `workspace_id` metadata。名称去首尾空白并限制 1–120 个字符，重命名不操作目录。悬浮卡片使用 `createdAt` 的本机时区和只存在于组件内存中的完整路径；路径只经 `get_workspace_display` IPC 读取，不进入普通目录 DTO、模型上下文或持久化存储。
+
+“打开文件夹”将项目 ID 和 binding version 提交给 `open_workspace_folder`。Tauri 经既有内部接口解析并检查版本与目录，再调用系统文件管理器。项目行动作使用项目当前版本，线程行动作使用会话实际绑定版本。无绑定的线程禁用该操作。打开命令只返回操作结果。
 
 ## 线程加载与 Agent 传输
 

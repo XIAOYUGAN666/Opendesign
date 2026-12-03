@@ -38,6 +38,7 @@ import React, { createContext, useContext } from "react";
 let mockThreadsState = {
   threadItems: [] as Array<Record<string, unknown>>,
   mainThreadId: undefined as string | undefined,
+  newThreadId: undefined as string | undefined,
 };
 
 const mockThreadContext = createContext<
@@ -62,22 +63,24 @@ jest.mock("@assistant-ui/react", () => {
     ThreadListPrimitive: {
       Root,
       New: Button,
-      Items: ({
-        children,
+      ItemByIndex: ({
+        index,
+        archived,
+        components: { ThreadListItem },
       }: {
-        children?: (value: unknown) => React.ReactNode;
-      }) => (
-        <>
-          {mockThreadsState.threadItems.map((item) => (
-            <mockThreadContext.Provider
-              key={String(item.id)}
-              value={item as { id?: string; title?: string }}
-            >
-              {children ? children(item) : null}
-            </mockThreadContext.Provider>
-          ))}
-        </>
-      ),
+        index: number;
+        archived: boolean;
+        components: { ThreadListItem: React.ComponentType };
+      }) => {
+        const item = mockThreadsState.threadItems.filter(
+          (item) => (item.status === "archived") === archived,
+        )[index];
+        return (
+          <mockThreadContext.Provider value={item}>
+            <ThreadListItem />
+          </mockThreadContext.Provider>
+        );
+      },
       LoadMore: Button,
     },
     ThreadListItemPrimitive: {
@@ -92,7 +95,15 @@ jest.mock("@assistant-ui/react", () => {
       const item = useContext(mockThreadContext);
       return selector({
         threadListItem: item,
-        threads: mockThreadsState,
+        threads: {
+          ...mockThreadsState,
+          threadIds: mockThreadsState.threadItems
+            .filter((thread) => thread.status !== "archived")
+            .map((thread) => thread.id),
+          archivedThreadIds: mockThreadsState.threadItems
+            .filter((thread) => thread.status === "archived")
+            .map((thread) => thread.id),
+        },
       });
     },
     useAui: () => ({
@@ -139,6 +150,7 @@ describe("AppSidebar", () => {
     mockThreadsState = {
       threadItems: [],
       mainThreadId: undefined,
+      newThreadId: undefined,
     };
   });
 
@@ -282,16 +294,36 @@ describe("AppSidebar", () => {
     },
   );
 
-  it("uses a static workspaces label instead of a global history toggle", () => {
+  it("collapses the pinned and project sections independently", () => {
+    window.localStorage.setItem(
+      "sidebar.history.v1",
+      JSON.stringify({ pinnedThreads: ["pinned-thread"] }),
+    );
+    mockThreadsState.threadItems = [
+      {
+        id: "pinned-thread",
+        remoteId: "pinned-thread",
+        title: "置顶对话",
+        status: "regular",
+      },
+    ];
     renderSidebar("ready");
 
+    const pinned = screen.getByRole("button", { name: "置顶" });
+    const projects = screen.getByRole("button", { name: "项目" });
+    expect(pinned).toHaveAttribute("aria-expanded", "true");
+    expect(projects).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(pinned);
+    expect(pinned).toHaveAttribute("aria-expanded", "false");
+    expect(projects).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(projects);
+    expect(projects).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("hides the pinned section while it is empty", () => {
+    renderSidebar("ready");
     expect(
-      screen.getByText("项目", {
-        selector: '[data-slot="sidebar-group-label"]',
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "历史记录" }),
+      screen.queryByRole("button", { name: "置顶" }),
     ).not.toBeInTheDocument();
   });
 
@@ -404,6 +436,7 @@ describe("AppSidebar", () => {
       isRunning: false,
     }));
     mockThreadsState = {
+      ...mockThreadsState,
       threadItems,
       mainThreadId: undefined,
     };
@@ -442,14 +475,18 @@ describe("AppSidebar", () => {
     expect(screen.queryByText("审查对话-20")).not.toBeInTheDocument();
   });
 
-  it("navigates to chat route and selects workspace when an existing thread is clicked from knowledge", () => {
-    const selectWorkspace = jest.fn();
+  it("navigates to chat and uses the project only when starting a new draft", () => {
+    const select = jest.fn(() => true);
+    const newThread = jest.fn().mockResolvedValue(undefined);
+    mockUseThreadLoading.mockReturnValue({
+      newThread,
+      selectThread: jest.fn(),
+    });
     mockUsePathname.mockReturnValue("/knowledge");
     mockUseWorkspaceSelection.mockReturnValue({
       reset: jest.fn(),
-      selectWorkspace,
       selection: null,
-      store: { get: jest.fn(() => null) },
+      store: { get: jest.fn(() => null), select },
     });
 
     const workspace = {
@@ -488,6 +525,7 @@ describe("AppSidebar", () => {
         },
       ],
       mainThreadId: undefined,
+      newThreadId: "draft-id",
     };
 
     renderSidebar("ready");
@@ -499,9 +537,12 @@ describe("AppSidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: "测试对话" }));
 
     expect(mockPush).toHaveBeenCalledWith("/");
-    expect(selectWorkspace).toHaveBeenCalledWith({
+    expect(select).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "在结构项目中新对话" }));
+    expect(select).toHaveBeenCalledWith("draft-id", {
       workspaceId: "workspace-1",
       workspaceBindingVersion: 1,
     });
+    expect(newThread).toHaveBeenCalledTimes(1);
   });
 });

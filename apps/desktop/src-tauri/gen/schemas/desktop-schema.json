@@ -495,6 +495,12 @@
           "markdownDescription": "Enables the open_plugin_link command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_workspace_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-workspace-folder",
+          "markdownDescription": "Enables the open_workspace_folder command without any pre-configured scope."
+        },
+        {
           "description": "Enables the pick_knowledge_chunk_image command without any pre-configured scope.",
           "type": "string",
           "const": "allow-pick-knowledge-chunk-image",
@@ -853,6 +859,12 @@
           "type": "string",
           "const": "deny-open-plugin-link",
           "markdownDescription": "Denies the open_plugin_link command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_workspace_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-workspace-folder",
+          "markdownDescription": "Denies the open_workspace_folder command without any pre-configured scope."
         },
         {
           "description": "Denies the pick_knowledge_chunk_image command without any pre-configured scope.",

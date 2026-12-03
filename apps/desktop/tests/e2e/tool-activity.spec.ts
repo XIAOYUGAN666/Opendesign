@@ -358,8 +358,10 @@ test("uses only the standalone approval card and resumes the same grouped proces
   await expect(
     chain(page).locator('[data-slot="tool-group-trigger"]'),
   ).toHaveAttribute("aria-expanded", "true");
+  const toolRow = chain(page).locator('[data-slot="tool-fallback-trigger"]');
+  await expect(toolRow).toHaveAttribute("aria-expanded", "true");
   await expect(
-    chain(page).getByRole("button", { name: /拒绝|允许/u }),
+    chain(page).getByRole("button", { name: /拒绝|允许|\bAllow\b|\bDeny\b/iu }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "拒绝", exact: true }).click();
   await expect(page.locator('[data-slot="approval-card"]')).toHaveCount(0);

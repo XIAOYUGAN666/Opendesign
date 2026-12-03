@@ -1,5 +1,6 @@
 "use client";
 import { useThreadReadOnly } from "./thread-readonly";
+import { useToolUIContext } from "./tool-ui/tool-ui-context";
 
 import {
   forwardRef,
@@ -966,6 +967,7 @@ function ToolFallbackApprovalImpl({
   carryFocusRef: React.MutableRefObject<boolean>;
 }) {
   const readOnly = useThreadReadOnly();
+  const { hideInlineApprovalActions } = useToolUIContext();
   const [submitted, setSubmitted] = useState(false);
   const voiceActive = useAuiState((s) => s.thread.voice !== undefined);
   const canAnswer = useAuiState((s) => s.thread.capabilities.answerToolCall);
@@ -1059,7 +1061,7 @@ function ToolFallbackApprovalImpl({
     </p>
   ) : null;
 
-  if (!canAnswer || readOnly)
+  if (!canAnswer || readOnly || hideInlineApprovalActions)
     return (
       promptText && (
         <div

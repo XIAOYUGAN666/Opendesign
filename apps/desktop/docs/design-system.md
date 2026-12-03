@@ -8,13 +8,13 @@ OpenDesign Desktop 使用 ADS 的设计基础和组件指导，以现有 Next.js
 
 保留当前布局 A：一个左侧主导航及项目／会话树，右侧主内容，聊天按需打开右侧栏。保留现有知识库卡片／文档表／双栏阅读器、插件目录／详情／技能及聊天的组成形式。不会因为 ADS 示例采用另一种布局就改变这些形式，不新增设置页面或顶部产品导航。
 
-| 入口              | 当前组合和内容                                                 | 权威 owner                                                             |
-| ----------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `/`               | 对话、Composer、引用、附件、工具、审批；按需右侧栏和只读子会话 | assistant-ui 唯一 Runtime 与现有呈现组件；运行状态来自 Agent Server    |
-| `/knowledge`      | 知识库总览、库内文档、处理记录及阅读器；URL 恢复同一库内选择   | API public contract 与 Knowledge hooks；本机文件通过窄 Tauri adapter   |
-| `/plugins`        | 发现／已安装、分类、详情、配置、工具和技能                     | Host、Agent attachment、签名安装及实际软件状态分别确认                 |
-| `/plugins/skills` | 技能包及内容、导入／删除／信任相关流程                         | 原有技能包与 Host owner                                                |
-| 项目树            | 项目分组、会话、展开和更多操作                                 | Workspace API 与官方 thread-list adapter；隐藏项目不停止运行或解除绑定 |
+| 入口              | 当前组合和内容                                                 | 权威 owner                                                           |
+| ----------------- | -------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `/`               | 对话、Composer、引用、附件、工具、审批；按需右侧栏和只读子会话 | assistant-ui 唯一 Runtime 与现有呈现组件；运行状态来自 Agent Server  |
+| `/knowledge`      | 知识库总览、库内文档、处理记录及阅读器；URL 恢复同一库内选择   | API public contract 与 Knowledge hooks；本机文件通过窄 Tauri adapter |
+| `/plugins`        | 发现／已安装、分类、详情、配置、工具和技能                     | Host、Agent attachment、签名安装及实际软件状态分别确认               |
+| `/plugins/skills` | 技能包及内容、导入／删除／信任相关流程                         | 原有技能包与 Host owner                                              |
+| 项目树            | 置顶、项目及未分组会话、折叠和更多操作                         | Workspace API、官方 thread-list adapter 与本机侧栏偏好               |
 
 主聊天页面是 `(chat)/page.tsx`，右侧并行路由为 `(chat)/@sidepanel`；`(chat)/layout.tsx` 将隐式 `children` 与命名 `sidepanel` slot 组合为并列区域。路由只负责组合，不把数据、权限、安装或消息状态迁入基础组件。标题栏保留 OpenDesign 品牌、主题选择和原生窗口操作。
 
